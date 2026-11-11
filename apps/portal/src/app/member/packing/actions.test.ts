@@ -128,6 +128,7 @@ describe("member packing actions", () => {
         supabaseUserId: "sb-1",
         orgId: "org-1",
         year: 2027,
+        shelterScope: { kind: "event", eventId: "event-a" },
         slug: "shelter-setup/tent",
       });
       expect(h.mockSetPackingItemStatus).toHaveBeenCalledWith("sb-1", "shelter-setup/tent", 2027, "packed");
@@ -154,6 +155,10 @@ describe("member packing actions", () => {
         ...h.memberEventOptions,
         access: "write",
       });
+      // An annual year's shelters are the legacy ones: year = 2026 AND event_id IS NULL.
+      expect(h.mockIsKnownPackingSlug).toHaveBeenCalledWith(
+        expect.objectContaining({ year: 2026, shelterScope: { kind: "annual", year: 2026 } }),
+      );
       expect(h.mockSetPackingItemStatus).toHaveBeenCalledWith("sb-1", "shelter-setup/tent", 2026, "have");
     });
 
@@ -205,6 +210,7 @@ describe("member packing actions", () => {
         supabaseUserId: "sb-1",
         orgId: "org-1",
         year: 2027,
+        shelterScope: { kind: "event", eventId: "event-a" },
         slug: "not-a-real/item",
       });
       expect(h.mockSetPackingItemStatus).not.toHaveBeenCalled();

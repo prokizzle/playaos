@@ -104,19 +104,24 @@ describe("getResolvedPackingList", () => {
     // Without this, a caller active in two orgs could have org A's packing list filtered
     // by a shelter assignment from org B — the leak Task 6's review caught.
     const { resolveShelterType } = await import("./shelter-preference");
-    await getResolvedPackingList({ supabaseUserId: "u1", orgId: "o1", year: 2026 });
+    await getResolvedPackingList({
+      supabaseUserId: "u1",
+      orgId: "o1",
+      year: 2026,
+      shelterScope: { kind: "event", eventId: "e1" },
+    });
     expect(resolveShelterType).toHaveBeenCalledWith(
-      expect.objectContaining({ supabaseUserId: "u1", orgId: "o1", year: 2026 }),
+      expect.objectContaining({ supabaseUserId: "u1", orgId: "o1", scope: { kind: "event", eventId: "e1" } }),
     );
   });
 
   it("returns an empty list rather than throwing for an anonymous caller with no org", async () => {
-    await expect(getResolvedPackingList({ year: 2026 })).resolves.toEqual([]);
+    await expect(getResolvedPackingList({ year: 2026, shelterScope: { kind: "none" } })).resolves.toEqual([]);
   });
 
   it("widens the base query to curated-or-joined sources once the caller has joined one", async () => {
     mockJoinsWhere.mockReturnValueOnce([{ sourceList: "community" }]);
-    await getResolvedPackingList({ supabaseUserId: "u1", orgId: "o1", year: 2026 });
+    await getResolvedPackingList({ supabaseUserId: "u1", orgId: "o1", year: 2026, shelterScope: { kind: "none" } });
 
     expect(mockTemplateItemsWhere).toHaveBeenCalledTimes(1);
     const condition = mockTemplateItemsWhere.mock.calls[0]?.[0];

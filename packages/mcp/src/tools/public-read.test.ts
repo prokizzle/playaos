@@ -174,7 +174,8 @@ describe("registerPublicReadTools", () => {
     mockGetResolvedPackingList.mockResolvedValue([{ slug: "tent", category: "Shelter", name: "Tent" }]);
     const r = await callTool(makeServer(), "playaos_my_packing_list", { shelter: "rv" }, AUTHED);
     expect(mockGetResolvedPackingList).toHaveBeenCalledWith(
-      expect.objectContaining({ supabaseUserId: USER, orgId: null, shelter: "rv" }),
+      // No camp: no assignment read, the explicit shelter still filters (playa-0i3qp.11.5.12).
+      expect.objectContaining({ supabaseUserId: USER, orgId: null, shelterScope: { kind: "none" }, shelter: "rv" }),
     );
     expect(r.isError).toBeFalsy();
     expect(payload(r)).toMatchObject({ items: [{ slug: "tent", category: "Shelter", name: "Tent" }], total: 1 });

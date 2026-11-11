@@ -848,6 +848,7 @@ apps/portal/src/lib/member-api-scope.ts	apps/portal	source-candidate	migrated	-	
 apps/portal/src/lib/member-document-scope.test.ts	apps/portal	tests	owned:playa-0i3qp.11.2.7	playa-0i3qp.11.2.7	portal request event scope resolver and shared portal helpers
 apps/portal/src/lib/member-document-scope.ts	apps/portal	source-candidate	owned:playa-0i3qp.11.2.7	playa-0i3qp.11.2.7	portal request event scope resolver and shared portal helpers
 apps/portal/src/lib/operations-event-scope.ts	apps/portal	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
+apps/portal/src/lib/packing-shelter-scope.ts	apps/portal	source-candidate	owned:playa-0i3qp.11.2.7	playa-0i3qp.11.2.7	portal request event scope resolver and shared portal helpers
 apps/portal/src/lib/participation-scope.ts	apps/portal	source-candidate	owned:playa-0i3qp.11.2.7	playa-0i3qp.11.2.7	portal request event scope resolver and shared portal helpers
 apps/portal/src/lib/request-event-context.test.ts	apps/portal	tests	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 apps/portal/src/lib/request-event-context.ts	apps/portal	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
@@ -1847,6 +1848,7 @@ packages/db/src/__tests__/kitchen-allergy-alerts-year.integration.test.ts	packag
 packages/db/src/__tests__/member-dues-status-logged-in.integration.test.ts	packages/db	tests	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared schema, views and query layer; annual compatibility retires with the legacy writers
 packages/db/src/__tests__/member-inbox.integration.test.ts	packages/db	tests	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared schema, views and query layer; annual compatibility retires with the legacy writers
 packages/db/src/__tests__/packing-per-year.integration.test.ts	packages/db	tests	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared schema, views and query layer; annual compatibility retires with the legacy writers
+packages/db/src/__tests__/packing-shelter-scope.integration.test.ts	packages/db	tests	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared schema, views and query layer; annual compatibility retires with the legacy writers
 packages/db/src/__tests__/packing-template-rls.integration.test.ts	packages/db	tests	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared schema, views and query layer; annual compatibility retires with the legacy writers
 packages/db/src/__tests__/pla1032-camp-services-fks.test.ts	packages/db	tests	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared schema, views and query layer; annual compatibility retires with the legacy writers
 packages/db/src/__tests__/pla1185-org-aware-cron-audits-migration.test.ts	packages/db	tests	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared schema, views and query layer; annual compatibility retires with the legacy writers
@@ -2024,7 +2026,7 @@ packages/mcp/src/tools/annual-dues-status.ts	packages/mcp	source-candidate	owned
 packages/mcp/src/tools/burning-man.test.ts	packages/mcp	tests	annual-exception	ADR-132	ADR-132 annual-only: Burning Man reference catalog (public dataset years)
 packages/mcp/src/tools/burning-man.ts	packages/mcp	source-candidate	annual-exception	ADR-132	ADR-132 annual-only: Burning Man reference catalog (public dataset years)
 packages/mcp/src/tools/camp-read.test.ts	packages/mcp	tests	owned:playa-0i3qp.11.3.13	playa-0i3qp.11.3.13	event-aware MCP tools
-packages/mcp/src/tools/camp-read.ts	packages/mcp	source-candidate	owned:playa-0i3qp.11.3.13	playa-0i3qp.11.3.13	event-aware MCP tools
+packages/mcp/src/tools/camp-read.ts	packages/mcp	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 packages/mcp/src/tools/camp-write.test.ts	packages/mcp	tests	owned:playa-0i3qp.11.3.13	playa-0i3qp.11.3.13	event-aware MCP tools
 packages/mcp/src/tools/camp-write.ts	packages/mcp	source-candidate	owned:playa-0i3qp.11.3.13	playa-0i3qp.11.3.13	event-aware MCP tools
 packages/mcp/src/tools/event-scope.test.ts	packages/mcp	tests	owned:playa-0i3qp.11.3.13	playa-0i3qp.11.3.13	event-aware MCP tools

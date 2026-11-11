@@ -93,6 +93,8 @@ export function registerPublicReadTools(server: McpServer): void {
             supabaseUserId: account.supabaseUserId,
             orgId: null,
             year,
+            // No camp, so no event to read a shelter assignment from: explicit shelter or the account preference.
+            shelterScope: { kind: "none" },
             shelter: input.shelter ?? null,
           });
           return { items, year, total: items.length };
