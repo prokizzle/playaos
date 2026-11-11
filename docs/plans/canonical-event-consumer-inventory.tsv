@@ -2354,7 +2354,7 @@ packages/portal-data/src/members/mobile-dashboard.test.ts	packages/portal-data	t
 packages/portal-data/src/members/mobile-dashboard.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.5.4	playa-0i3qp.11.5.4	member profile, onboarding and group writers move to the shared participation writer
 packages/portal-data/src/members/onboarding-gates.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5.4	playa-0i3qp.11.5.4	member profile, onboarding and group writers move to the shared participation writer
 packages/portal-data/src/members/onboarding-gates.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.5.4	playa-0i3qp.11.5.4	member profile, onboarding and group writers move to the shared participation writer
-packages/portal-data/src/members/onboarding-update.main-event.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5.4	playa-0i3qp.11.5.4	member profile, onboarding and group writers move to the shared participation writer
+packages/portal-data/src/members/onboarding-update.main-event.test.ts	packages/portal-data	tests	removed	-	file deleted or no longer matches a discovery signal
 packages/portal-data/src/members/onboarding-update.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5.4	playa-0i3qp.11.5.4	member profile, onboarding and group writers move to the shared participation writer
 packages/portal-data/src/members/onboarding-update.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.5.4	playa-0i3qp.11.5.4	member profile, onboarding and group writers move to the shared participation writer
 packages/portal-data/src/members/photo-export.test.ts	packages/portal-data	tests	annual-exception	ADR-132	ADR-132 annual-only: member photo exports
@@ -2368,10 +2368,10 @@ packages/portal-data/src/members/self-profile-seat-locks.integration.test.ts	pac
 packages/portal-data/src/members/self-profile.main-event.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5.4	playa-0i3qp.11.5.4	member profile, onboarding and group writers move to the shared participation writer
 packages/portal-data/src/members/self-profile.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5.4	playa-0i3qp.11.5.4	member profile, onboarding and group writers move to the shared participation writer
 packages/portal-data/src/members/self-profile.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.5.4	playa-0i3qp.11.5.4	member profile, onboarding and group writers move to the shared participation writer
-packages/portal-data/src/members/update-full-helpers.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5.4	playa-0i3qp.11.5.4	member profile, onboarding and group writers move to the shared participation writer
-packages/portal-data/src/members/update-full-helpers.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.5.4	playa-0i3qp.11.5.4	member profile, onboarding and group writers move to the shared participation writer
-packages/portal-data/src/members/update-full.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5.4	playa-0i3qp.11.5.4	member profile, onboarding and group writers move to the shared participation writer
-packages/portal-data/src/members/update-full.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.5.4	playa-0i3qp.11.5.4	member profile, onboarding and group writers move to the shared participation writer
+packages/portal-data/src/members/update-full-helpers.test.ts	packages/portal-data	tests	removed	-	file deleted or no longer matches a discovery signal
+packages/portal-data/src/members/update-full-helpers.ts	packages/portal-data	source-candidate	removed	-	file deleted or no longer matches a discovery signal
+packages/portal-data/src/members/update-full.test.ts	packages/portal-data	tests	removed	-	file deleted or no longer matches a discovery signal
+packages/portal-data/src/members/update-full.ts	packages/portal-data	source-candidate	removed	-	file deleted or no longer matches a discovery signal
 packages/portal-data/src/notifications/admin-dispatch.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.4.10	playa-0i3qp.11.4.10	event-scoped push audience and logistics notifications
 packages/portal-data/src/notifications/admin-dispatch.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.4.10	playa-0i3qp.11.4.10	event-scoped push audience and logistics notifications
 packages/portal-data/src/notifications/broadcast.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.4.10	playa-0i3qp.11.4.10	event-scoped push audience and logistics notifications

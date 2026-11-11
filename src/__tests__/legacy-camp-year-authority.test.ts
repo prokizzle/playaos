@@ -299,10 +299,7 @@ const CAMP_YEAR_HELPERS: readonly string[] = [
   // annual write, extracted from admin/members/actions.ts so it can take the org lock first
   // (playa-0i3qp.11.2.33). actions.ts keeps its inviteUser upsert. Removal is tracked by .11.34.
   "packages/portal-data/src/members/admin-full-profile-write.ts",
-  "packages/portal-data/src/members/admin-operations.ts",
   "packages/portal-data/src/members/main-event-sync.ts",
-  "packages/portal-data/src/members/onboarding-update.ts",
-  "packages/portal-data/src/members/self-profile.ts",
   "packages/portal-data/src/participation/write.ts",
   "packages/portal-data/src/queries/index.ts",
   "packages/portal-data/src/shelters/payer-requests.ts",
@@ -453,8 +450,6 @@ const CAMP_YEAR_WRITERS: readonly string[] = [
   "apps/portal/src/app/admin/bookkeeping/actions.ts",
   "apps/portal/src/app/admin/settings/years/actions.ts",
   "packages/db/src/queries/tickets.ts",
-  "packages/portal-data/src/members/self-profile.ts",
-  "packages/portal-data/src/members/update-full.ts",
   "packages/portal-data/src/queries/camp-years.ts",
   "packages/portal-data/src/settings/bookkeeping-admin.ts",
   "packages/portal-data/src/shelters/owner.ts",
