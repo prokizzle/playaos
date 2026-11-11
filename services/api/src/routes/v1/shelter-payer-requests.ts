@@ -1,5 +1,4 @@
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
-import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
 import {
   listPendingPayerRequests,
   requestPayerShelter,
@@ -8,6 +7,7 @@ import {
 
 import { ConflictError, EventReadOnlyError, ForbiddenError, NotFoundError, ValidationError } from "../../lib/errors";
 import {
+  configuredCampYear,
   type EventScopeOptions,
   eventRequiredOrConflict409,
   eventScopeBody,
@@ -156,9 +156,9 @@ shelterPayerRequestsRouter.openapi(
     if (year === undefined && !params.eventId) {
       // No scope and no active camp year has always meant nothing pending. Otherwise resolve the
       // active year once here and pass it on, so the scope resolver does not read it again.
-      const active = await getActiveYear(orgId);
-      if (!active) return c.json({ data: [] }, 200);
-      year = active.year;
+      const configured = await configuredCampYear(orgId);
+      if (configured === null) return c.json({ data: [] }, 200);
+      year = configured;
     }
     // The event path filters on the event alone, so an undated event needs no year label.
     const scope = await resolveOptionalEventIdentity(orgId, { year, eventId: params.eventId });

@@ -23,10 +23,10 @@ import {
   getEmailRecipients,
 } from "@playa-os/portal-data/email/admin-recipients";
 import { renderCampEmailCmsPreview } from "@playa-os/portal-data/email/templates-admin";
-import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
 
 import { ConflictError, EventRequiredError, ForbiddenError, NotFoundError, ValidationError } from "../../lib/errors";
 import {
+  configuredCampYear,
   type EventScopeOptions,
   eventReadOnlyOrForbidden403,
   eventRequired409,
@@ -155,9 +155,11 @@ emailsAdminRouter.openapi(
     const { q, year, eventId } = c.req.valid("query");
     const unscoped = year === undefined && !eventId;
     // Without a scope or a configured camp year, the year-dependent counts are unknown, not the clock year's.
-    const active = unscoped ? await getActiveYear(orgId) : null;
+    const configured = unscoped ? await configuredCampYear(orgId) : null;
     const scope =
-      unscoped && !active ? null : await composerScope(orgId, { year: year ?? active?.year, eventId }, unscoped);
+      unscoped && configured === null
+        ? null
+        : await composerScope(orgId, { year: year ?? configured ?? undefined, eventId }, unscoped);
     return c.json(await getEmailComposerOptions(orgId, q, scope), 200);
   },
   rejectInvalidScopeParams,

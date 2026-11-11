@@ -1,5 +1,4 @@
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
-import { getActiveCampYear } from "@playa-os/portal-data/queries/active-year";
 import { listAdminBikeInterest } from "@playa-os/portal-data/queries/bike-interest-admin";
 import { listAdminBikeInterestForEvent } from "@playa-os/portal-data/queries/bike-interest-admin-event";
 
@@ -8,6 +7,7 @@ import {
   eventRequired409,
   eventScopeQuery,
   rejectInvalidScopeParams,
+  requireConfiguredCampYear,
   resolveOptionalEventStorageYear,
 } from "../../lib/event-scope";
 import { requireApiScope } from "../../middleware/api-key-auth";
@@ -84,7 +84,7 @@ bikeInterestAdminRouter.openapi(
     const { orgId } = requireApiScope(c, "members:read");
     requireAdminMember(c);
     const scope = await resolveOptionalEventStorageYear(orgId, c.req.valid("query"));
-    const year = scope.year ?? (await getActiveCampYear(orgId));
+    const year = scope.year ?? (await requireConfiguredCampYear(orgId));
     const data = scope.eventId
       ? await listAdminBikeInterestForEvent(orgId, scope.eventId, year)
       : await listAdminBikeInterest(orgId, year);

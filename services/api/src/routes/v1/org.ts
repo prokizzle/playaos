@@ -2,9 +2,9 @@ import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
 import { getOrgConfig, listEvents } from "@playa-os/db";
 import { dbAdmin } from "@playa-os/db/client";
 import { updateOrg } from "@playa-os/portal-data/org/admin";
-import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
 
 import { ApiError, NotFoundError } from "../../lib/errors";
+import { configuredCampYear } from "../../lib/event-scope";
 import { requireApiScope } from "../../middleware/api-key-auth";
 import { requireAdminMember } from "../../middleware/require-admin-member";
 import { withApiKeyAndMember } from "../../middleware/with-api-key";
@@ -95,7 +95,7 @@ orgRouter.openapi(getRoute, async (c) => {
   if (!org) {
     return c.json({ error: "Organization not found", code: "NOT_FOUND" }, 404);
   }
-  const [activeYear, orgEvents] = await Promise.all([getActiveYear(orgId), listEvents(orgId)]);
+  const [configured, orgEvents] = await Promise.all([configuredCampYear(orgId), listEvents(orgId)]);
   return c.json(
     {
       id: org.id,
@@ -109,8 +109,8 @@ orgRouter.openapi(getRoute, async (c) => {
       logoUrl: org.logoUrl,
       tagline: org.tagline,
       description: org.description,
-      activeCampYear: activeYear?.year ?? new Date().getFullYear(),
-      configuredActiveCampYear: activeYear?.year ?? null,
+      activeCampYear: configured ?? new Date().getFullYear(),
+      configuredActiveCampYear: configured,
       events: toOrgEvents(orgEvents),
     },
     200,

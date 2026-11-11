@@ -20,9 +20,9 @@ import { dirname, join, relative, resolve, sep } from "node:path";
  *  2. ACTIVE_YEAR_READERS — files importing getActiveYear / getActiveCampYear /
  *     getPlanningYear / hasNoCampYears from portal-data `queries/active-year`,
  *     getOperationalCampYear from `@playa-os/db`, or a wrapper that reads the active year
- *     for its caller: services/api's
+ *     for its caller: services/api's configuredCampYear /
  *     requireConfiguredCampYear / resolveYearedEventScope / resolveEmbedYearedEventScope (whose no-scope default is the
- *     configured active camp year). A new wrapper over a legacy helper is itself a reader:
+ *     configured active camp year), and the MCP's configuredCampYear. A new wrapper over a legacy helper is itself a reader:
  *     add it to ACTIVE_YEAR_MODULES so its importers are counted too.
  *  3. CAMP_YEAR_WRITERS — files calling Drizzle insert / update / delete on the
  *     `memberCampYears` or `campYears` tables.
@@ -111,7 +111,17 @@ const DB_OPERATIONAL_YEAR_MODULE: LegacyModule = {
 const API_EVENT_SCOPE_MODULE: LegacyModule = {
   files: ["services/api/src/lib/event-scope"],
   specifiers: [],
-  names: ["requireConfiguredCampYear", "resolveEmbedYearedEventScope", "resolveYearedEventScope"],
+  names: ["configuredCampYear", "requireConfiguredCampYear", "resolveEmbedYearedEventScope", "resolveYearedEventScope"],
+};
+
+/**
+ * The MCP's configured-year read (playa-0i3qp.11.5.8). Its own resolvers default the same way, but
+ * every MCP tool takes them; this counts only the tools that read the configured year directly.
+ */
+const MCP_EVENT_SCOPE_MODULE: LegacyModule = {
+  files: ["packages/mcp/src/tools/event-scope"],
+  specifiers: [],
+  names: ["configuredCampYear"],
 };
 
 const CAMP_YEARS_MODULES: readonly LegacyModule[] = [CAMP_YEARS_MODULE, DB_CAMP_YEARS_MODULE];
@@ -119,6 +129,7 @@ const ACTIVE_YEAR_MODULES: readonly LegacyModule[] = [
   ACTIVE_YEAR_MODULE,
   DB_OPERATIONAL_YEAR_MODULE,
   API_EVENT_SCOPE_MODULE,
+  MCP_EVENT_SCOPE_MODULE,
 ];
 
 const LEGACY_TABLES = new Set(["memberCampYears", "campYears"]);

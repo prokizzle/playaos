@@ -1,12 +1,9 @@
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
-import {
-  getMemberPaymentsPage,
-  MemberPaymentsUnavailableError,
-  requireActivePaymentYear,
-} from "@playa-os/portal-data/payments/member-page";
+import { getMemberPaymentsPage, MemberPaymentsUnavailableError } from "@playa-os/portal-data/payments/member-page";
 
 import { ApiError } from "../../lib/errors";
 import {
+  configuredCampYear,
   eventRequired409,
   eventScopeQuery,
   rejectInvalidScopeParams,
@@ -60,6 +57,13 @@ const route = createRoute({
     },
   },
 });
+/** The configured camp year for a request with no scope; none is the 503 payments-unavailable answer. */
+async function configuredPaymentYear(orgId: string): Promise<number> {
+  const year = await configuredCampYear(orgId);
+  if (year === null) throw new MemberPaymentsUnavailableError("No active camp year is configured for payments");
+  return year;
+}
+
 export const memberPaymentsRouter = new OpenAPIHono();
 memberPaymentsRouter.use("*", ...withApiKeyAndMember());
 memberPaymentsRouter.openapi(
@@ -70,7 +74,7 @@ memberPaymentsRouter.openapi(
     c.header("Cache-Control", "private, no-store");
     try {
       const params = c.req.valid("query");
-      const year = params.year ?? (params.eventId ? undefined : await requireActivePaymentYear(orgId));
+      const year = params.year ?? (params.eventId ? undefined : await configuredPaymentYear(orgId));
       const resolved = await resolveYearedEventScope(orgId, { year, eventId: params.eventId });
       const scope =
         resolved.kind === "event" ? { year: resolved.year, eventId: resolved.event.id } : { year: resolved.year };

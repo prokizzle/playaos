@@ -1,5 +1,5 @@
 import { OpenAPIHono } from "@hono/zod-openapi";
-import { beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   year: vi.fn(),
@@ -23,7 +23,13 @@ vi.mock("@playa-os/db", () => ({
   currentBmYear: () => 2026,
   PackingContainerNotFoundError: class extends Error {},
 }));
-vi.mock("@playa-os/portal-data/queries/active-year", () => ({ getActiveCampYear: mocks.year }));
+// The configured camp year (null: none configured), read through services/api's configuredCampYear.
+vi.mock("@playa-os/portal-data/queries/active-year", () => ({
+  getActiveYear: async (orgId: string) => {
+    const year = await mocks.year(orgId);
+    return year === null ? null : { year };
+  },
+}));
 vi.mock("@playa-os/portal-data/queries/packing", () => ({ isKnownPackingSlug: mocks.known }));
 
 import { errorHandler } from "../../middleware/error-handler";
@@ -212,6 +218,22 @@ it("reports concurrent packing item deletion instead of claiming placement succe
   ).toBe(404);
 });
 
+afterEach(() => {
+  vi.useRealTimers();
+});
+it("answers 400 for unscoped containers and placements with no configured camp year (playa-0i3qp.11.5.8)", async () => {
+  // Before: the server clock's year (here 2031). Now: 400, and no container or list read.
+  vi.useFakeTimers({ now: new Date("2031-06-01T12:00:00Z"), toFake: ["Date"] });
+  scope = "members:read";
+  mocks.year.mockResolvedValue(null);
+  for (const path of ["/packing/containers", "/packing/placements"]) {
+    const res = await request(path);
+    expect(res.status).toBe(400);
+    expect(await res.json()).toMatchObject({ code: "VALIDATION" });
+  }
+  expect(mocks.list).not.toHaveBeenCalled();
+  expect(mocks.resolve).not.toHaveBeenCalled();
+});
 it("defaults container counts and placement resolution to the camp active year", async () => {
   scope = "members:read";
   mocks.resolve.mockResolvedValue([]);

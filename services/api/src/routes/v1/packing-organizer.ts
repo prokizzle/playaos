@@ -10,11 +10,11 @@ import {
   updateContainer,
 } from "@playa-os/db";
 import { statusCountsAgainstMemberCap } from "@playa-os/db/plan-limits";
-import { getActiveCampYear } from "@playa-os/portal-data/queries/active-year";
 import { isKnownPackingSlug } from "@playa-os/portal-data/queries/packing";
 import type { Context } from "hono";
 
 import { ForbiddenError, NotFoundError, ValidationError } from "../../lib/errors";
+import { requireConfiguredCampYear } from "../../lib/event-scope";
 import { requireApiScope } from "../../middleware/api-key-auth";
 import { requireMember } from "../../middleware/member-auth";
 import { rateLimit429 } from "./shared/rate-limit-response";
@@ -121,7 +121,7 @@ export function registerPackingOrganizerRoutes(router: OpenAPIHono): void {
     }),
     async (c) => {
       const { supabaseUserId, orgId } = actor(c, false);
-      const year = c.req.valid("query").year ?? (await getActiveCampYear(orgId));
+      const year = c.req.valid("query").year ?? (await requireConfiguredCampYear(orgId));
       const rows = await listContainersWithCounts(supabaseUserId, year);
       const containers = rows.map(({ notes, ...row }) => ({ ...row, description: notes }));
       return c.json({ containers, year }, 200);
@@ -244,7 +244,7 @@ export function registerPackingOrganizerRoutes(router: OpenAPIHono): void {
     async (c) => {
       const { supabaseUserId, orgId } = actor(c, false);
       const { year: requestedYear, shelter, filter, containerId } = c.req.valid("query");
-      const year = requestedYear ?? (await getActiveCampYear(orgId));
+      const year = requestedYear ?? (await requireConfiguredCampYear(orgId));
       if (containerId) await ownedContainer(supabaseUserId, containerId, year);
       const resolved = await getResolvedPackingList({
         supabaseUserId,
