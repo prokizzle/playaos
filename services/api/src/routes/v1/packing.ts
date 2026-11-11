@@ -5,6 +5,7 @@ import {
   getResolvedPackingList,
   listPersonalItems,
   PACKING_ITEM_STATUSES,
+  type PackingShelterScope,
   setPackingItemStatus,
   togglePersonalItemStatus,
   unpackAllForYear,
@@ -48,8 +49,25 @@ import { rateLimit429 } from "./shared/rate-limit-response";
  * (playa-0i3qp.11.64).
  */
 async function packingYear(orgId: string, params: { year?: number; eventId?: string }): Promise<number> {
+  return (await packingScope(orgId, params)).year;
+}
+
+/**
+ * The year from {@link packingYear}, plus the shelters the shelter filter may read
+ * (playa-0i3qp.11.5.12): the request's event, or the annual year when that year has no event. With
+ * neither param the active year names no event, so the filter reads no assignment and falls back to
+ * the explicit `shelter` or the account preference.
+ */
+async function packingScope(
+  orgId: string,
+  params: { year?: number; eventId?: string },
+): Promise<{ year: number; shelterScope: PackingShelterScope }> {
   const scope = await resolveOptionalEventStorageYear(orgId, params);
-  return scope.year ?? (await getActiveCampYear(orgId));
+  if (scope.eventId && scope.year !== undefined) {
+    return { year: scope.year, shelterScope: { kind: "event", eventId: scope.eventId } };
+  }
+  if (scope.year !== undefined) return { year: scope.year, shelterScope: { kind: "annual", year: scope.year } };
+  return { year: await getActiveCampYear(orgId), shelterScope: { kind: "none" } };
 }
 
 function mapPortalError(err: unknown): never {
@@ -551,8 +569,8 @@ packingRouter.openapi(
     const { orgId } = requireApiScope(c, "members:read");
     const { supabaseUserId } = requireMember(c);
     const { year, eventId, shelter } = c.req.valid("query");
-    const resolvedYear = await packingYear(orgId, { year, eventId });
-    const items = await getResolvedPackingList({ supabaseUserId, orgId, year: resolvedYear, shelter });
+    const { year: resolvedYear, shelterScope } = await packingScope(orgId, { year, eventId });
+    const items = await getResolvedPackingList({ supabaseUserId, orgId, year: resolvedYear, shelterScope, shelter });
     return c.json({ items, year: resolvedYear }, 200);
   },
   rejectInvalidScopeParams,
@@ -564,7 +582,7 @@ packingRouter.openapi(
     const { orgId } = requireApiScope(c, "members:write");
     const { supabaseUserId } = requireMember(c);
     const { slug, status, year, eventId, shelter } = c.req.valid("json");
-    const resolvedYear = await packingYear(orgId, { year, eventId });
+    const { year: resolvedYear, shelterScope } = await packingScope(orgId, { year, eventId });
     // `setPackingItemStatus` upserts whatever slug it is handed — it carries no FK and
     // no org check. Unvalidated, that writes orphan rows for any typo, and for a
     // synthetic `camp:<uuid>` slug it would let a member holding one camp's key set
@@ -573,7 +591,7 @@ packingRouter.openapi(
     // `shelter` has to travel with the write: the resolver filters base items by
     // shelter, so validating without the caller's override resolves their *assigned*
     // shelter instead and rejects an item they are legitimately looking at.
-    if (!(await isKnownPackingSlug({ supabaseUserId, orgId, year: resolvedYear, slug, shelter }))) {
+    if (!(await isKnownPackingSlug({ supabaseUserId, orgId, year: resolvedYear, shelterScope, slug, shelter }))) {
       throw new ValidationError("Unknown packing item");
     }
     if (!(await setPackingItemStatus(supabaseUserId, slug, resolvedYear, status))) {

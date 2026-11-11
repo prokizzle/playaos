@@ -1,4 +1,4 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 
 import { dbAdmin } from "../client";
 import { globalAccounts } from "../schema/listings";
@@ -11,8 +11,28 @@ function isShelterType(value: string | null | undefined): value is string {
 }
 
 /**
+ * Which shelters an assignment lookup may match, by the request scope rule
+ * (playa-0i3qp.11.5.12): an event scope matches `event_id = E` only, whatever its
+ * year (event-created shelters have year NULL); an annual scope matches
+ * `year = Y AND event_id IS NULL`. `none` skips the lookup, for callers that
+ * cannot name one event, such as a year shared by several events or a
+ * cross-camp personal view. Callers derive this from the request's scope,
+ * never from the clock.
+ */
+export type PackingShelterScope =
+  | { kind: "event"; eventId: string }
+  | { kind: "annual"; year: number }
+  | { kind: "none" };
+
+function shelterScopeCondition(scope: PackingShelterScope) {
+  if (scope.kind === "event") return eq(shelters.eventId, scope.eventId);
+  if (scope.kind === "annual") return and(isNull(shelters.eventId), eq(shelters.year, scope.year));
+  return undefined;
+}
+
+/**
  * Resolve the caller's shelter, in order: explicit argument, their shelter
- * assignment for the year, their account preference, otherwise unknown.
+ * assignment in the scope, their account preference, otherwise unknown.
  *
  * A caller with assignments in more than one camp resolves to null rather than
  * picking one. Filtering on a guessed shelter removes items the caller needs and
@@ -22,10 +42,12 @@ export async function resolveShelterType(opts: {
   explicit?: string | null;
   supabaseUserId?: string | null;
   orgId?: string | null;
-  year: number;
+  scope: PackingShelterScope;
 }): Promise<string | null> {
   if (opts.explicit) return isShelterType(opts.explicit) ? opts.explicit : null;
   if (!opts.supabaseUserId) return null;
+  const scopeCondition = shelterScopeCondition(opts.scope);
+  if (!scopeCondition) return accountPreference(opts.supabaseUserId);
 
   // shelterAssignments.userId points at profiles.id, not directly at a
   // supabase user id, so reaching profiles.supabaseUserId needs a join. A
@@ -46,18 +68,21 @@ export async function resolveShelterType(opts: {
     .where(
       and(
         eq(profiles.supabaseUserId, opts.supabaseUserId),
-        eq(shelters.year, opts.year),
+        scopeCondition,
         opts.orgId ? eq(shelterAssignments.orgId, opts.orgId) : undefined,
       ),
     );
 
   const distinct = [...new Set(assigned.map((row) => row.shelterType))];
   if (distinct.length === 1 && isShelterType(distinct[0])) return distinct[0];
+  return accountPreference(opts.supabaseUserId);
+}
 
+async function accountPreference(supabaseUserId: string): Promise<string | null> {
   const [account] = await dbAdmin
     .select({ preferredShelter: globalAccounts.preferredShelter })
     .from(globalAccounts)
-    .where(eq(globalAccounts.id, opts.supabaseUserId))
+    .where(eq(globalAccounts.id, supabaseUserId))
     .limit(1);
 
   return isShelterType(account?.preferredShelter) ? account.preferredShelter : null;

@@ -434,13 +434,23 @@ describe.skipIf(!hasRls)("packing template RLS — org and user scopes (integrat
 
     it("includes a community item for a user who joined 'community'", async () => {
       const { getResolvedPackingList } = await import("../queries/packing-composition");
-      const items = await getResolvedPackingList({ supabaseUserId: userAId, orgId: null, year: 2099 });
+      const items = await getResolvedPackingList({
+        supabaseUserId: userAId,
+        orgId: null,
+        year: 2099,
+        shelterScope: { kind: "none" },
+      });
       expect(items.some((item) => item.slug === communitySlug)).toBe(true);
     });
 
     it("omits the same community item for a user who has not joined 'community'", async () => {
       const { getResolvedPackingList } = await import("../queries/packing-composition");
-      const items = await getResolvedPackingList({ supabaseUserId: userBId, orgId: null, year: 2099 });
+      const items = await getResolvedPackingList({
+        supabaseUserId: userBId,
+        orgId: null,
+        year: 2099,
+        shelterScope: { kind: "none" },
+      });
       expect(items.some((item) => item.slug === communitySlug)).toBe(false);
     });
   });

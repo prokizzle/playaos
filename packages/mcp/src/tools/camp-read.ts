@@ -21,6 +21,7 @@ import {
   listContainersWithCounts,
   listProfiles,
   listShifts,
+  type PackingShelterScope,
   SHELTER_TYPES,
 } from "@playa-os/db";
 import { z } from "zod";
@@ -36,6 +37,7 @@ import {
   resolveOptionalToolEventScope,
   resolveYearKeyedToolScope,
   scopeQueryFilter,
+  type YearedToolEventScope,
   yearKeyedScopeInput,
 } from "./event-scope.js";
 import { type OrgAccount, withOrgAccount } from "./org-account.js";
@@ -56,6 +58,28 @@ const LIST_LIMIT = 100;
  */
 async function resolveCampPackingScope(account: OrgAccount, params: EventScopeParams) {
   return resolveYearKeyedToolScope(account.orgId, params, memberEventVisibility(account.role));
+}
+
+/**
+ * The shelters the packing shelter filter may read (playa-0i3qp.11.5.12). The year-keyed scope
+ * answers "annual" for any year-only call, even a year with events, so a year-only call is resolved
+ * again here: one event is that event, a year with no event is the annual year, and a year shared by
+ * several events names no one event, so the filter reads no assignment.
+ *
+ * The re-resolved event gets the caller's visibility check, as an explicit `eventId` does: a
+ * non-admin whose year's sole event is a draft reads no assignment from it.
+ */
+async function packingShelterScope(account: OrgAccount, scope: YearedToolEventScope): Promise<PackingShelterScope> {
+  if (scope.kind === "event") return { kind: "event", eventId: scope.event.id };
+  const { resolveEventScope } = await import("@playa-os/portal-data/org/event-scope");
+  const resolution = await resolveEventScope({ orgId: account.orgId, year: scope.year });
+  if (resolution.status === "event") {
+    const { isEventVisible } = memberEventVisibility(account.role);
+    if (isEventVisible && !isEventVisible(resolution.event)) return { kind: "none" };
+    return { kind: "event", eventId: resolution.event.id };
+  }
+  if (resolution.status === "annual") return { kind: "annual", year: resolution.year };
+  return { kind: "none" };
 }
 
 type ProfileRow = Awaited<ReturnType<typeof listProfiles>>[number];
@@ -180,6 +204,7 @@ export function registerCampReadTools(server: McpServer): void {
               supabaseUserId: account.supabaseUserId,
               orgId: account.orgId,
               year,
+              shelterScope: await packingShelterScope(account, scope),
               shelter: args.shelter ?? null,
             });
             return { orgSlug: account.orgSlug, scope: describeScope(scope), items, year, total: items.length };

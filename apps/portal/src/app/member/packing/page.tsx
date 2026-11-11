@@ -4,6 +4,7 @@ import { Card } from "@playaos/ui-kit";
 
 import { MemberScopeUnavailable } from "@/components/member-scope-unavailable";
 import { requireEventFeatureInScope } from "@/lib/event-features";
+import { packingShelterScope } from "@/lib/packing-shelter-scope";
 import { MEMBER_EVENT_OPTIONS } from "@/lib/request-event-context";
 import { eventScopeToken, getRequestEventScope } from "@/lib/request-event-scope";
 
@@ -36,9 +37,15 @@ export default async function MemberPackingPage() {
 
   // ADR-071/132: the camp layer is org-wide (it has no event column). Personal status and placements
   // are per year (playa-0i3qp.11.64): every event that year, and every camp, shares them. The scope's
-  // year, never the clock, binds the year-keyed reads: checklist status, placements and the shelter filter.
+  // year, never the clock, binds the year-keyed reads: checklist status and placements. The shelter
+  // filter reads the member's assignment in the scope's event, or the annual year's (playa-0i3qp.11.5.12).
   const token = eventScopeToken(scope);
-  const resolved = await getResolvedPackingList({ supabaseUserId, orgId, year: scope.year });
+  const resolved = await getResolvedPackingList({
+    supabaseUserId,
+    orgId,
+    year: scope.year,
+    shelterScope: packingShelterScope(scope),
+  });
   const { categories, items } = toPortalPackingList(resolved);
 
   // Keyed by scope: switching events remounts every form, so no draft from one event survives into another.

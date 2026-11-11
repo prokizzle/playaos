@@ -4,12 +4,14 @@ import {
   createPersonalItem,
   deletePersonalItem,
   getResolvedPackingList,
+  type PackingShelterScope,
   personalItemIdFromSlug,
   type ResolvedItemWithPlacement,
   setPackingItemStatus,
   unpackAllForYear,
 } from "@playa-os/db";
 
+export type { PackingShelterScope };
 export {
   campItemIdFromSlug,
   countPackingStatusBySlug,
@@ -35,6 +37,8 @@ export async function isKnownPackingSlug(opts: {
   supabaseUserId: string;
   orgId: string;
   year: number;
+  /** The same scope as the view that produced the write, for the same reason as `shelter`. */
+  shelterScope: PackingShelterScope;
   slug: string;
   shelter?: string | null;
 }): Promise<boolean> {
@@ -42,6 +46,7 @@ export async function isKnownPackingSlug(opts: {
     supabaseUserId: opts.supabaseUserId,
     orgId: opts.orgId,
     year: opts.year,
+    shelterScope: opts.shelterScope,
     shelter: opts.shelter ?? null,
   });
   return items.some((item) => item.slug === opts.slug);

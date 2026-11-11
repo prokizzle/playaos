@@ -94,7 +94,11 @@ describe("admin packing-list page", () => {
     mockSelect.mockImplementation(() => q1);
     await AdminPackingListPage();
     expect(q1.where).toHaveBeenCalled();
-    expect(mockGetResolvedPackingList).toHaveBeenCalledWith({ orgId: "org-1", year: 2026 });
+    expect(mockGetResolvedPackingList).toHaveBeenCalledWith({
+      orgId: "org-1",
+      year: 2026,
+      shelterScope: { kind: "none" },
+    });
     expect(mockCountPackingStatusBySlug).toHaveBeenCalledWith("org-1", 2026);
   });
 });

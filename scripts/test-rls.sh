@@ -160,6 +160,7 @@ src/__tests__/kitchen-allergy-alerts-year.integration.test.ts \
   src/__tests__/listings-grants.integration.test.ts \
   src/__tests__/packing-template-rls.integration.test.ts \
   src/__tests__/packing-per-year.integration.test.ts \
+  src/__tests__/packing-shelter-scope.integration.test.ts \
   src/__tests__/rls-select-only-writes.integration.test.ts \
   src/__tests__/rls-privilege-escalation.integration.test.ts \
   src/__tests__/camp-services-rls.integration.test.ts \

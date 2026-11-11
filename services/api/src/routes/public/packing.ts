@@ -291,6 +291,8 @@ publicPacking.get("/mine", async (c) => {
   const items = await getResolvedPackingList({
     supabaseUserId: auth.account.supabaseUserId,
     year,
+    // No camp, so no event to read a shelter assignment from: explicit shelter or the account preference.
+    shelterScope: { kind: "none" },
     shelter,
   });
   return c.json({ items, year });

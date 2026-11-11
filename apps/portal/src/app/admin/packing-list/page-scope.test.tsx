@@ -101,7 +101,8 @@ describe("admin packing list on the request scope", () => {
 
     expect(h.mockGetScope).toHaveBeenCalledWith({ orgId: "org-1", profileId: "p-1", role: "admin" }, "manage");
     expect(h.mockRequireFeature).toHaveBeenCalledWith("Packing", "org-1", "event-a");
-    expect(h.mockResolved).toHaveBeenCalledWith({ orgId: "org-1", year: 2027 });
+    // No member, so no shelter assignment to read.
+    expect(h.mockResolved).toHaveBeenCalledWith({ orgId: "org-1", year: 2027, shelterScope: { kind: "none" } });
     expect(h.mockCounts).toHaveBeenCalledWith("org-1", 2027);
     for (const year of [CLOCK_YEAR, EVENT_B_YEAR]) {
       expect(h.mockResolved).not.toHaveBeenCalledWith(expect.objectContaining({ year }));
@@ -129,7 +130,7 @@ describe("admin packing list on the request scope", () => {
     render(await AdminPackingListPage());
 
     expect(h.mockRequireFeature).toHaveBeenCalledWith("Packing", "org-1", null);
-    expect(h.mockResolved).toHaveBeenCalledWith({ orgId: "org-1", year: 2026 });
+    expect(h.mockResolved).toHaveBeenCalledWith({ orgId: "org-1", year: 2026, shelterScope: { kind: "none" } });
     expect(h.mockCounts).toHaveBeenCalledWith("org-1", 2026);
     expect(screen.getByText(/shared by every event/).textContent).toContain(
       "cover all of 2026, so every event that year shows the same totals.",

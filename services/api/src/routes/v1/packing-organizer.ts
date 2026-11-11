@@ -84,6 +84,13 @@ function actor(c: Context, write: boolean) {
   return { orgId, supabaseUserId: member.supabaseUserId };
 }
 
+/**
+ * The organizer routes take a `year` but no `eventId`, so they cannot name one event: the shelter
+ * filter reads no assignment and uses the explicit `shelter` or the account preference
+ * (playa-0i3qp.11.5.12).
+ */
+const ORGANIZER_SHELTER_SCOPE = { kind: "none" } as const;
+
 async function ownedContainer(supabaseUserId: string, id: string, year: number) {
   const containers = await listContainersWithCounts(supabaseUserId, year);
   const row = containers.find((container) => container.id === id);
@@ -239,7 +246,13 @@ export function registerPackingOrganizerRoutes(router: OpenAPIHono): void {
       const { year: requestedYear, shelter, filter, containerId } = c.req.valid("query");
       const year = requestedYear ?? (await getActiveCampYear(orgId));
       if (containerId) await ownedContainer(supabaseUserId, containerId, year);
-      const resolved = await getResolvedPackingList({ supabaseUserId, orgId, year, shelter });
+      const resolved = await getResolvedPackingList({
+        supabaseUserId,
+        orgId,
+        year,
+        shelterScope: ORGANIZER_SHELTER_SCOPE,
+        shelter,
+      });
       const items = resolved.filter((item) => {
         if (containerId !== undefined && item.containerId !== containerId) return false;
         if (filter === "packed" && item.containerId === null) return false;
@@ -269,7 +282,16 @@ export function registerPackingOrganizerRoutes(router: OpenAPIHono): void {
     async (c) => {
       const { supabaseUserId, orgId } = actor(c, true);
       const { slug, year, shelter, containerId } = c.req.valid("json");
-      if (!(await isKnownPackingSlug({ supabaseUserId, orgId, year, slug, shelter })))
+      if (
+        !(await isKnownPackingSlug({
+          supabaseUserId,
+          orgId,
+          year,
+          shelterScope: ORGANIZER_SHELTER_SCOPE,
+          slug,
+          shelter,
+        }))
+      )
         throw new ValidationError("Unknown packing item");
       await ownedContainer(supabaseUserId, containerId, year);
       try {
@@ -298,7 +320,16 @@ export function registerPackingOrganizerRoutes(router: OpenAPIHono): void {
     async (c) => {
       const { supabaseUserId, orgId } = actor(c, true);
       const { slug, year, shelter } = c.req.valid("json");
-      if (!(await isKnownPackingSlug({ supabaseUserId, orgId, year, slug, shelter })))
+      if (
+        !(await isKnownPackingSlug({
+          supabaseUserId,
+          orgId,
+          year,
+          shelterScope: ORGANIZER_SHELTER_SCOPE,
+          slug,
+          shelter,
+        }))
+      )
         throw new ValidationError("Unknown packing item");
       if (!(await unpackPackingItem(supabaseUserId, { slug, year }))) throw new NotFoundError("Packing placement");
       return c.json({ ok: true as const }, 200);

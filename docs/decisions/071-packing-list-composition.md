@@ -294,6 +294,26 @@ Re-keying status by event would have split one season's packing into copies that
 needed a backfill guess for every existing row. If per-event packing is ever needed, it belongs in a
 new event-scoped layer, not in this table.
 
+## Amendment (2026-11-10): the shelter lookup follows the request scope (playa-0i3qp.11.5.12)
+
+`resolveShelterType()` used to match the caller's assignment on `shelters.year = Y`. An event-created
+shelter stores `event_id` and no `year`, so it never matched and the member got the unfiltered list.
+The lookup now takes a required `PackingShelterScope`, and `getResolvedPackingList` and
+`isKnownPackingSlug` require one too:
+
+- `event`: `shelters.event_id = E`, whatever year the row carries. No legacy year provenance.
+- `annual`: `shelters.year = Y AND shelters.event_id IS NULL`, so an event's shelter of the same year
+  never answers.
+- `none`: no assignment lookup. The explicit `shelter` argument and `global_accounts.preferred_shelter`
+  still apply.
+
+Callers derive it from the request's event scope, never the clock. A caller that cannot name one event
+passes `none` rather than a year-keyed fallback: a year shared by several events, the `/api/v1`
+packing default (active year, no params), the `/api/v1` packing organizer routes (they take no
+`eventId`), the camp-wide admin view (no member), and the orgless personal views (public packing API,
+`playaos_my_packing_list`, placement and single-item helpers). The year that keys packing status is
+unchanged.
+
 ## Related
 
 - [ADR-128: Canonical organization events and participation](128-canonical-organization-events-and-participation.md) — personal packing keeps its non-tenant, per-year key (amendment above)

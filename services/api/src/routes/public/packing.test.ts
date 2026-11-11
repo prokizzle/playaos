@@ -273,6 +273,8 @@ describe("public packing endpoint", () => {
     expect(vi.mocked(getResolvedPackingList)).toHaveBeenCalledWith({
       supabaseUserId: USER_ID,
       year: 2026,
+      // No camp: no assignment read, the explicit shelter still filters (playa-0i3qp.11.5.12).
+      shelterScope: { kind: "none" },
       shelter: "tent",
     });
   });
