@@ -9,6 +9,7 @@
  */
 
 import { expect, getUserForWorker, test } from "../fixtures/auth-fixtures";
+import { configuredCampYearForUser, openSeedDb } from "../helpers/annual-mirror-seed";
 
 const SUPABASE_URL = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL || "http://127.0.0.1:64321";
 const SERVICE_KEY = process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY || "";
@@ -40,6 +41,16 @@ async function supabaseInsert(
     data,
   });
   return res.json();
+}
+
+/** The camp year the seed configured for the owner's org (playa-0i3qp.11.5.18), not the clock year. */
+async function seededCampYear(userId: string): Promise<number> {
+  const sql = openSeedDb();
+  try {
+    return await configuredCampYearForUser(sql, userId);
+  } finally {
+    await sql.end({ timeout: 5 });
+  }
 }
 
 /** Clean up all shelter data for a user */
@@ -103,7 +114,7 @@ test.describe("Member Shelter Workflows @member", () => {
       shelter_width_ft: 8,
       shelter_height_ft: 6,
       max_occupants: 2,
-      year: new Date().getFullYear(),
+      year: await seededCampYear(user.id),
     });
     const shelterId = Array.isArray(shelters) ? shelters[0]?.id : shelters?.id;
 
@@ -149,7 +160,7 @@ test.describe("Member Shelter Workflows @member", () => {
       name: `Admin Shelter W${testInfo.workerIndex}`,
       shelter_type: "shiftpod",
       max_occupants: 4,
-      year: new Date().getFullYear(),
+      year: await seededCampYear(owner.id),
     });
     const shelterId = Array.isArray(shelters) ? shelters[0]?.id : shelters?.id;
 
@@ -205,7 +216,7 @@ test.describe("Member Shelter Workflows @member", () => {
       name: `Decline Test W${testInfo.workerIndex}`,
       shelter_type: "hexayurt",
       max_occupants: 3,
-      year: new Date().getFullYear(),
+      year: await seededCampYear(owner.id),
     });
     const shelterId = Array.isArray(shelters) ? shelters[0]?.id : shelters?.id;
 

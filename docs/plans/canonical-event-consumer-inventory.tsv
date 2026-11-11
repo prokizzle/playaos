@@ -1809,6 +1809,7 @@ apps/wafflecamp/supabase/tests/contract_sections_rls_test.sql	apps/wafflecamp	so
 e2e/apply.spec.ts	e2e	tests	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	nightly E2E fixtures follow their routes' cutover
 e2e/fixtures/auth-fixtures.ts	e2e	tests	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	nightly E2E fixtures follow their routes' cutover
 e2e/fixtures/test-data.ts	e2e	tests	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	nightly E2E fixtures follow their routes' cutover
+e2e/helpers/annual-mirror-seed.ts	e2e	tests	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	nightly E2E fixtures follow their routes' cutover
 e2e/member.spec.ts	e2e	tests	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	nightly E2E fixtures follow their routes' cutover
 e2e/scripts/seed-supabase-users.ts	e2e	tests	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	nightly E2E fixtures follow their routes' cutover
 e2e/smoke/admin-finance.spec.ts	e2e	tests	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	nightly E2E fixtures follow their routes' cutover
@@ -1826,7 +1827,8 @@ e2e/user-flows/super-admin.spec.ts	e2e	tests	owned:playa-0i3qp.11.5	playa-0i3qp.
 e2e/workflows/critical.spec.ts	e2e	tests	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	nightly E2E fixtures follow their routes' cutover
 e2e/workflows/high-value.spec.ts	e2e	tests	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	nightly E2E fixtures follow their routes' cutover
 e2e/workflows/medium-value.spec.ts	e2e	tests	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	nightly E2E fixtures follow their routes' cutover
-e2e/workflows/member-shelter.spec.ts	e2e	tests	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	nightly E2E fixtures follow their routes' cutover
+e2e/workflows/member-shelter.member.spec.ts	e2e	tests	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	nightly E2E fixtures follow their routes' cutover
+e2e/workflows/member-shelter.spec.ts	e2e	tests	removed	-	file deleted or no longer matches a discovery signal
 e2e/workflows/member-shifts.spec.ts	e2e	tests	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	nightly E2E fixtures follow their routes' cutover
 e2e/workflows/webhooks.spec.ts	e2e	tests	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	nightly E2E fixtures follow their routes' cutover
 packages/api-client/src/admin-member-scope.test.ts	packages/api-client	tests	owned:playa-0i3qp.11.3.14	playa-0i3qp.11.3.14	typed client releases event-aware contracts
