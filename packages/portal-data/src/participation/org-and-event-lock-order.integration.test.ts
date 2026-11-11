@@ -23,8 +23,9 @@ vi.mock("../email/client", () => ({
  * - A writer inserts annual and participation rows whose org_id foreign key takes FOR KEY SHARE on
  *   the org. Organizer decisions and admin member edits hold the org FOR UPDATE and then wait for
  *   the event or the member's profile. So a writer takes the org KEY SHARE before anything else.
- * - A history save mirrors several years, each onto its own main event. Editing an event's source
- *   locks two events FOR UPDATE in id order. So the save locks its events in id order, up front.
+ * - A history save (yearsAttended) writes annual rows only, and only for years no event owns (ADR-132,
+ *   playa-0i3qp.11.5.4): it takes no event lock, so an event source edit holding two events FOR
+ *   UPDATE never blocks it.
  *
  * Each deterministic case holds the other side's first lock, waits until the writer is blocked,
  * then takes the other side's next lock under a 3s lock_timeout. With the old order that next lock
@@ -61,6 +62,8 @@ const [eventA, eventB] = [randomUUID(), randomUUID()].sort();
 /** The history save mirrors the removed year before the added one: B (YEAR_B) before A (YEAR_A). */
 const YEAR_A = 2024;
 const YEAR_B = 2023;
+/** A year no event owns: the only year the history save writes. */
+const YEAR_ANNUAL = 2021;
 const ids = {
   org: randomUUID(),
   admin: randomUUID(),
@@ -112,9 +115,12 @@ function writeAttending() {
   });
 }
 
-/** The historian un-ticks YEAR_B and ticks YEAR_A: mirrors B, then A. */
+/**
+ * The historian un-ticks YEAR_B and ticks YEAR_A and YEAR_ANNUAL. A and B are event-owned, so only
+ * YEAR_ANNUAL is written; no main event is touched.
+ */
 function saveHistory() {
-  return updateMemberSelfProfile(ids.org, ids.historian, { yearsAttended: [YEAR_A] });
+  return updateMemberSelfProfile(ids.org, ids.historian, { yearsAttended: [YEAR_A, YEAR_ANNUAL] });
 }
 
 async function annualYears(profileId: string): Promise<number[]> {
@@ -182,7 +188,7 @@ describe.skipIf(!enabled)(
         await tx`UPDATE public.event_participations SET status = 'pending', decided_at = NULL
         WHERE org_id = ${ids.org} AND profile_id = ${ids.volunteer}`;
         await tx`UPDATE public.events SET source_event_id = NULL WHERE org_id = ${ids.org}`;
-        // The historian attended YEAR_B; the save un-ticks it and ticks YEAR_A.
+        // The historian attended YEAR_B; the save un-ticks it and ticks YEAR_A and YEAR_ANNUAL.
         await tx`INSERT INTO public.member_camp_years (org_id, user_id, year, attendance_response)
         VALUES (${ids.org}, ${ids.historian}, ${YEAR_B}, 'attending')`;
       });
@@ -243,22 +249,17 @@ describe.skipIf(!enabled)(
       expect(await annualYears(ids.writer)).toEqual([YEAR_A]);
     });
 
-    /** A source edit on A locks A then B FOR UPDATE; the save mirrors B then A. */
-    it("locks a history save's events in id order, so a source edit is never deadlocked", async () => {
-      let save: Promise<unknown> | undefined;
+    /** A source edit on A holds A then B FOR UPDATE; the history save needs neither. */
+    it("commits a history save while a source edit holds both events, taking no event lock", async () => {
       await sql().begin(async (tx) => {
-        const [{ pid }] = await tx<{ pid: number }[]>`SELECT pg_backend_pid() AS pid`;
-        await tx`SET LOCAL lock_timeout = '3s'`;
         await tx`SELECT id FROM public.events WHERE org_id = ${ids.org} AND id = ${ids.eventA} FOR UPDATE`;
-        save = saveHistory();
-        save.catch(() => undefined);
-        await waitForBlockedBy(pid);
-        // The save is queued on A and holds no lock on B, so this is granted at once.
         await tx`SELECT id FROM public.events WHERE org_id = ${ids.org} AND id = ${ids.eventB} FOR UPDATE`;
+        // Inside the open edit: a save that waited on either event would never resolve here.
+        await expect(saveHistory()).resolves.toMatchObject({ ok: true });
       });
 
-      await expect(save).resolves.toMatchObject({ ok: true });
-      expect(await annualYears(ids.historian)).toEqual([YEAR_B, YEAR_A]);
+      // YEAR_B's annual row is left as it was; YEAR_A, event-owned, gets none.
+      expect(await annualYears(ids.historian)).toEqual([YEAR_ANNUAL, YEAR_B]);
     });
 
     it("runs real decisions alongside writes that insert the annual row without a deadlock (5 rounds)", async () => {

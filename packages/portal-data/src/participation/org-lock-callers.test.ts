@@ -63,8 +63,7 @@ const ORG_FIRST: Record<string, string> = {
   "packages/portal-data/src/participation/write.ts:writeYearScope": "writeYearScope",
   "packages/portal-data/src/participation/write.ts:writeEventScope": "writeEventScope",
   "packages/portal-data/src/members/self-profile.ts:updateMemberSelfProfile": "updateMemberSelfProfile",
-  "packages/portal-data/src/members/update-full.ts:updateCampYear": "updateMemberFull",
-  "packages/portal-data/src/members/onboarding-update.ts:writeCampYear": "updateMemberOnboarding",
+  "packages/portal-data/src/members/onboarding-update.ts:updateMemberOnboarding": "updateMemberOnboarding",
   "packages/portal-data/src/queries/member-groups-edit.ts:writeTravelDates": "updateGroupMemberProfile",
   "packages/portal-data/src/members/admin-full-profile-write.ts:writeAdminFullProfile": "writeAdminFullProfile",
   "packages/portal-data/src/shelters/payer-requests.ts:requestPayerShelter": "requestPayerShelter",
@@ -106,6 +105,10 @@ const EXCLUDED: Record<string, string> = {
   // Internal: the helpers themselves, called only from the writers above.
   "packages/portal-data/src/members/main-event-sync.ts:syncMainEventParticipation":
     "internal: the annual mirror, called only from the ORG_FIRST writers",
+  // The annual history writer, called only from updateMemberSelfProfile (ORG_FIRST), which takes the
+  // org before lockEditProfiles. Annual-only: it reaches no event (playa-0i3qp.11.5.4).
+  "packages/portal-data/src/queries/camp-years.ts:setAttendedYears":
+    "internal: called only from updateMemberSelfProfile, which locks the org before the profiles",
   // Called only from transitionApplicationForOrg (transition.ts), which takes the org FOR UPDATE
   // (approval) before lockApplicationProfiles; the entry is in another file, so it is listed here.
   "packages/portal-data/src/applications/approval-participation.ts:writeApprovalParticipation":
