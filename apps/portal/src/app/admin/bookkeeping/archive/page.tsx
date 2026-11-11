@@ -5,10 +5,12 @@ import { dbAdmin } from "@playa-os/db/client";
 import { campYears } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { hasAdminRole } from "@playa-os/portal-auth/roles";
-import { getYearFinancialSummaries } from "@playa-os/portal-data/queries/year-financial-summary";
+import { getCampYearFinanceSummaries } from "@playa-os/portal-data/queries/year-financial-summary";
 import { Button } from "@playaos/ui-kit";
 import { and, desc, eq } from "drizzle-orm";
 import type { Metadata } from "next";
+
+import { UnplacedEventsNote } from "../components/year-summary-cards";
 export const metadata: Metadata = {
   title: "Year Archive | Bookkeeping",
 };
@@ -27,8 +29,8 @@ export default async function YearArchivePage() {
     orderBy: [desc(campYears.year)],
   });
 
-  // Batch fetch summaries (4 queries total, not 3N)
-  const summaries = await getYearFinancialSummaries(
+  // Whole camp years: annual rows plus every event of each year, in a fixed set of queries.
+  const summaries = await getCampYearFinanceSummaries(
     orgId,
     finalizedYears.map((cy) => cy.year),
   );
@@ -45,6 +47,7 @@ export default async function YearArchivePage() {
       <div>
         <h1 className="font-bold text-2xl">Year Archive</h1>
         <p className="text-base-content/70">Finalized camp years with financial summaries.</p>
+        <UnplacedEventsNote count={summaries[0]?.eventsWithoutYear.length ?? 0} />
       </div>
 
       {yearSummaries.length === 0 ? (

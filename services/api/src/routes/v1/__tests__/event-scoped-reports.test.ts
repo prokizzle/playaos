@@ -25,7 +25,7 @@ const db = vi.hoisted(() => ({
   getEventDashboardMetrics: vi.fn(),
   getBuildStrikeReport: vi.fn(),
   getEventBuildStrikeReport: vi.fn(),
-  getYearFinanceSummary: vi.fn(),
+  getAnnualYearFinanceSummary: vi.fn(),
   getEventFinanceSummary: vi.fn(),
   getExportPreviewCounts: vi.fn(),
   getEventExportPreviewCounts: vi.fn(),
@@ -123,7 +123,7 @@ const OPERATIONS = [
   { path: "/logistics/unsure-dates", event: db.listEventUnsureDateMembers, annual: db.listUnsureDateMembers },
   { path: "/reports/dashboard?asOf=2027-06-01", event: db.getEventDashboardMetrics, annual: db.getDashboardMetrics },
   { path: "/reports/build-strike", event: db.getEventBuildStrikeReport, annual: db.getBuildStrikeReport },
-  { path: "/bookkeeping/summary", event: db.getEventFinanceSummary, annual: db.getYearFinanceSummary },
+  { path: "/bookkeeping/summary", event: db.getEventFinanceSummary, annual: db.getAnnualYearFinanceSummary },
   {
     path: "/bookkeeping/export-preview",
     event: db.getEventExportPreviewCounts,
@@ -158,7 +158,7 @@ beforeEach(() => {
   db.listUnsureDateMembers.mockResolvedValue([]);
   db.getDashboardMetrics.mockResolvedValue({ year: 2026 });
   db.getBuildStrikeReport.mockResolvedValue([]);
-  db.getYearFinanceSummary.mockResolvedValue({
+  db.getAnnualYearFinanceSummary.mockResolvedValue({
     year: 2026,
     revenue: 1,
     paymentCount: 1,

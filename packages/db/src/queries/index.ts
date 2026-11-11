@@ -13,6 +13,7 @@ export * from "./bikes";
 export * from "./bm";
 export * from "./budget";
 export * from "./camp-marketplace";
+export * from "./camp-year-finance-summary";
 export * from "./camp-years";
 export * from "./checkins";
 export * from "./contacts";

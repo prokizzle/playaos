@@ -7,6 +7,7 @@ import {
   eventParticipationSummary,
   eventVendorPaymentSummary,
 } from "../schema/views";
+import { eventDuesPaymentIds } from "./finance-summary";
 
 export interface EventFinanceSummary {
   orgId: string;
@@ -29,14 +30,12 @@ export interface EventFinanceSummary {
  * and pass the selected organization and event IDs.
  */
 export async function getEventFinanceSummary(orgId: string, eventId: string): Promise<EventFinanceSummary | undefined> {
-  const [duesRows, budgetRows, vendorRows, participationRows] = await Promise.all([
+  const [duesRows, paymentRows, budgetRows, vendorRows, participationRows] = await Promise.all([
     dbAdmin
-      .select({
-        duesCollected: sql<string>`coalesce(sum(${eventDuesSummary.totalCollected}), 0)::text`,
-        duesPaymentCount: sql<number>`coalesce(sum(${eventDuesSummary.paymentCount}), 0)::int`,
-      })
+      .select({ duesCollected: sql<string>`coalesce(sum(${eventDuesSummary.totalCollected}), 0)::text` })
       .from(eventDuesSummary)
       .where(and(eq(eventDuesSummary.orgId, orgId), eq(eventDuesSummary.eventId, eventId))),
+    eventDuesPaymentIds(orgId, [eventId]),
     dbAdmin
       .select({
         budgeted: eventBudgetTotals.totalBudget,
@@ -70,6 +69,7 @@ export async function getEventFinanceSummary(orgId: string, eventId: string): Pr
     orgId,
     eventId,
     ...duesRows[0],
+    duesPaymentCount: paymentRows[0]?.paymentIds.length ?? 0,
     ...budget,
     ...vendorRows[0],
     ...participation,
