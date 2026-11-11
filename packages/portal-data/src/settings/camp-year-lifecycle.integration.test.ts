@@ -56,6 +56,8 @@ const orgs = {
   predecessorRace: randomUUID(),
   finalizeRace: randomUUID(),
   archivedMapped: randomUUID(),
+  activateArchivedMapped: randomUUID(),
+  activateArchivedOnly: randomUUID(),
   foreignProvenance: randomUUID(),
   provenanceAdopt: randomUUID(),
   publishTarget: randomUUID(),
@@ -485,6 +487,34 @@ describe.skipIf(!client)("camp-year lifecycle mints and mirrors the main event (
       status: "unresolved",
       blocking_reason: "camp_year_event_archived",
     });
+  });
+
+  // Copilot 4539391675: activation must not flip a planning year to active when its target is archived.
+  it("activating a planning year whose mapped event is archived refuses and leaves the year planning", async () => {
+    const orgId = orgs.activateArchivedMapped;
+    await insertYear(orgId, YEAR, "planning");
+    const eventId = await insertEvent(orgId, "burn", burnOf(YEAR));
+    await lifecycle.resyncCampYear(orgId, YEAR);
+    expect(await mappingOf(orgId, YEAR)).toMatchObject({ target_event_id: eventId });
+    await sql()`UPDATE public.events SET status = 'archived', archived_at = now() WHERE id = ${eventId}`;
+
+    await expect(lifecycle.activateCampYear(orgId, YEAR)).rejects.toMatchObject({ code: "conflict" });
+    const [row] = await sql()<{ status: string }[]>`
+      SELECT status FROM public.camp_years WHERE org_id = ${orgId} AND year = ${YEAR}`;
+    expect(row?.status).toBe("planning");
+    expect((await eventsOf(orgId)).map((e) => e.status)).toEqual(["archived"]);
+  });
+
+  it("activating a planning year whose only event is archived refuses and leaves the year planning", async () => {
+    const orgId = orgs.activateArchivedOnly;
+    await insertYear(orgId, YEAR, "planning");
+    const eventId = await insertEvent(orgId, "burn", burnOf(YEAR));
+    await sql()`UPDATE public.events SET status = 'archived', archived_at = now() WHERE id = ${eventId}`;
+
+    await expect(lifecycle.activateCampYear(orgId, YEAR)).rejects.toMatchObject({ code: "conflict" });
+    const [row] = await sql()<{ status: string }[]>`
+      SELECT status FROM public.camp_years WHERE org_id = ${orgId} AND year = ${YEAR}`;
+    expect(row?.status).toBe("planning");
   });
 
   // Copilot 4533998929: an event write on a lifecycle-owned target refreshes the year's mapping.

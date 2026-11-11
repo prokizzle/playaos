@@ -1,8 +1,14 @@
 import { NextResponse } from "next/server";
 
+import { dbAdmin } from "@playa-os/db/client";
 import { type EventAccessActor, type EventAccessOperation, resolveEventContextSelection } from "@playa-os/portal-auth";
 import { loadEventComparisonYear } from "@playa-os/portal-data/members/event-requirement-status";
 import { MAX_EVENT_SCOPE_YEAR, MIN_EVENT_SCOPE_YEAR, resolveEventScope } from "@playa-os/portal-data/org/event-scope";
+import {
+  planYearEvent,
+  YEAR_EVENT_ARCHIVED,
+  YEAR_EVENT_OTHER_YEAR,
+} from "@playa-os/portal-data/settings/camp-year-event-sync";
 import { getActiveYear } from "@playa-os/portal-data/settings/camp-year-lifecycle-reads";
 import { EventReadOnlyError, ForbiddenError } from "@playa-os/portal-infra/errors";
 
@@ -120,7 +126,52 @@ export async function getRequestEventScope(
 
   const year = await configuredCampYear(actor.orgId);
   if (year === null) return { kind: "year_required", reason: "no_active_year" };
+  return resolveYearScope(actor, year, operation, options);
+}
 
+/**
+ * The scope of a named camp year that a lifecycle transition targets, such as the planning year
+ * (playa-0i3qp.11.2.65). It follows {@link planYearEvent}, the read-only form of the rule
+ * activation links by, so readiness is checked on the event activation will use. The navigation's
+ * selected event plays no part.
+ *
+ * - The year has no event yet: `annual` (activation mints the event; its tiers are annual rows).
+ * - The lifecycle cannot pick one (several events, archived, another year's provenance):
+ *   `year_event_unresolved` with the lifecycle's blocker. Nothing is substituted.
+ * - The target event's comparison year is not `year`: `year_event_unresolved` too, never an event
+ *   from another year.
+ * - An event the actor cannot use: `event_required` with no candidates, as for the active year.
+ */
+export type YearEventScope =
+  | Exclude<RequestEventScope, { kind: "event_not_found" }>
+  | { kind: "year_event_unresolved"; year: number; blocker: string };
+
+export async function getYearEventScope(
+  actor: EventAccessActor,
+  operation: EventAccessOperation,
+  year: number,
+): Promise<YearEventScope> {
+  const plan = await planYearEvent(dbAdmin, actor.orgId, year);
+  if (plan.link === "mint") return { kind: "annual", year };
+  if (plan.eventId === null) return { kind: "year_event_unresolved", year, blocker: plan.blocker };
+  const event = await accessibleEvent(actor, plan.eventId, operation, {});
+  if (!event) return { kind: "event_required", year, candidates: [] };
+  // An archived target is read-only and activation refuses it, so the year has no usable event.
+  if (event.status === "archived") return { kind: "year_event_unresolved", year, blocker: YEAR_EVENT_ARCHIVED };
+  const scope = await eventScope(actor.orgId, event);
+  if (scope.kind === "event" && scope.year !== year) {
+    return { kind: "year_event_unresolved", year, blocker: YEAR_EVENT_OTHER_YEAR };
+  }
+  return scope as YearEventScope;
+}
+
+/** The ADR-132 year rule for a year with no usable selected event. */
+async function resolveYearScope(
+  actor: EventAccessActor,
+  year: number,
+  operation: EventAccessOperation,
+  options: RequestEventScopeOptions,
+): Promise<RequestEventScope> {
   const resolution = await resolveEventScope({ orgId: actor.orgId, year });
   switch (resolution.status) {
     case "annual":

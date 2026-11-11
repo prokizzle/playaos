@@ -1,4 +1,4 @@
-import { feeTiers } from "@playa-os/db/schema";
+import { feeTiers, pricingWindows } from "@playa-os/db/schema";
 import { and, eq, isNull, type SQL } from "drizzle-orm";
 
 import type { RenderableEventScope } from "@/lib/request-event-scope";
@@ -11,6 +11,13 @@ export function feeTierScope(scope: RenderableEventScope): SQL | undefined {
   return scope.kind === "event"
     ? eq(feeTiers.eventId, scope.event.id)
     : and(eq(feeTiers.year, scope.year), isNull(feeTiers.eventId));
+}
+
+/** Which pricing windows a rendered scope owns: the same rule as feeTierScope. */
+export function pricingWindowScope(scope: RenderableEventScope): SQL | undefined {
+  return scope.kind === "event"
+    ? eq(pricingWindows.eventId, scope.event.id)
+    : and(eq(pricingWindows.year, scope.year), isNull(pricingWindows.eventId));
 }
 
 /**
