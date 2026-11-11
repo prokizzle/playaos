@@ -44,7 +44,7 @@ export async function lockOrgShare(tx: Pick<Tx, "select">, orgId: string): Promi
 /**
  * The org row FOR NO KEY UPDATE, the first lock of every writer that decides which event owns a
  * year's important dates (playa-0i3qp.11.81): createOrgEvent, updateOrgEvent with a start date,
- * an annual insertImportantDate, and rollover_year (20261110240000). Each reads the year's events
+ * an annual insertImportantDate, and rollover_year_into_event (20261110250000). Each reads the year's events
  * and then writes dates on that reading, so two of them running together each miss the other's
  * uncommitted row and leave the year's dates unlinked. This lock serializes them per org.
  *

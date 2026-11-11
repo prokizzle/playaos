@@ -3,8 +3,9 @@
 /**
  * Writers that decide which event owns a year's important dates serialize on the org row
  * (playa-0i3qp.11.81): createOrgEvent, updateOrgEvent with a start date, an annual insertImportantDate
- * and rollover_year each take organizations FOR NO KEY UPDATE first. Without it, each read the other's
- * pre-commit state and left the year's dates event_id NULL in a year that has a single owner.
+ * and the camp-year lifecycle's rollover (rolloverCampYear, and rollover_year_into_event inside it)
+ * each take organizations FOR NO KEY UPDATE first. Without it, each read the other's pre-commit state
+ * and left the year's dates event_id NULL in a year that has a single owner.
  *
  * Each case holds one side open mid-transaction, starts the other through the real writer, waits
  * until it is blocked by the open side, then commits and checks the result. The re-date cases also
@@ -38,6 +39,7 @@ const { createOrgEvent, updateOrgEvent } = await import("../org/event-writes");
 const { linkYearDates } = await import("./link-year-dates");
 const { lockOrgYearOwnership } = await import("../participation/org-lock");
 const { insertImportantDate, lockWritableImportantDate } = await import("../settings/important-dates-admin");
+const { rolloverCampYear } = await import("../settings/camp-year-lifecycle");
 const { assertEventsWritable } = await import("../org/event-writable");
 const { dbAdmin } = await import("@playa-os/db/client");
 const { events, importantDates } = await import("@playa-os/db/schema");
@@ -149,7 +151,12 @@ describe.skipIf(!client)("year-ownership writers serialize on the org row (playa
     const ids = Object.values(orgs);
     await withLegacyAnnualSeed(client, async (tx) => {
       await tx`DELETE FROM public.important_dates WHERE org_id = ANY(${ids})`;
+      // The lifecycle rollover maps the year it starts and records its provenance.
+      await tx`DELETE FROM public.event_migration_mappings WHERE org_id = ANY(${ids})`;
+      await tx`DELETE FROM public.legacy_camp_year_details WHERE org_id = ANY(${ids})`;
+      await tx`UPDATE public.events SET source_event_id = NULL WHERE org_id = ANY(${ids})`;
       await tx`DELETE FROM public.events WHERE org_id = ANY(${ids})`;
+      await tx`UPDATE public.camp_years SET rolled_from_year = NULL WHERE org_id = ANY(${ids})`;
       await tx`DELETE FROM public.camp_years WHERE org_id = ANY(${ids})`;
       await tx`DELETE FROM public.organizations WHERE id = ANY(${ids})`;
     });
@@ -162,7 +169,7 @@ describe.skipIf(!client)("year-ownership writers serialize on the org row (playa
     const eventId = await dbAdmin.transaction(async (tx) => {
       const pid = await backendPid(tx);
       const id = await openCreate(tx, orgId);
-      rollover = (client as postgres.Sql)`SELECT public.rollover_year(${orgId}::uuid, ${YEAR - 1}, ${YEAR})`;
+      rollover = rolloverCampYear(orgId, YEAR - 1);
       rollover.catch(() => undefined);
       await waitForBlockedBy(pid);
       return id;
@@ -175,9 +182,14 @@ describe.skipIf(!client)("year-ownership writers serialize on the org row (playa
   it("an event create racing a rollover waits for it and takes the clones", async () => {
     const orgId = orgs.rolloverThenCreate;
     let create: ReturnType<typeof createOrgEvent> | undefined;
+    // The clone step held open, with no event for the year yet, flagged as the lifecycle flags it.
+    // The function takes the org row first, so the create queues behind it.
     await (client as postgres.Sql).begin(async (tx) => {
       const [{ pid }] = await tx<{ pid: number }[]>`SELECT pg_backend_pid() AS pid`;
-      await tx`SELECT public.rollover_year(${orgId}::uuid, ${YEAR - 1}, ${YEAR})`;
+      await withLegacyAnnualSeed(
+        tx,
+        (s) => s`SELECT public.rollover_year_into_event(${orgId}::uuid, ${YEAR - 1}, ${YEAR}, NULL)`,
+      );
       create = createOrgEvent({ orgId, actorProfileId: ACTOR }, { slug: "burn", name: "Burn", ...inYear(YEAR) });
       create.catch(() => undefined);
       await waitForBlockedBy(pid);

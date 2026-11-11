@@ -18398,7 +18398,6 @@ export type Database = {
       rebuild_bm_occurrences: { Args: { p_year: number }; Returns: number };
       revalidate_event_bike_rentals: { Args: { p_event_id: string; p_org_id: string }; Returns: undefined };
       revoke_apple_user_sessions: { Args: { p_supabase_user_id: string }; Returns: undefined };
-      rollover_year: { Args: { p_from_year: number; p_org_id: string; p_to_year: number }; Returns: undefined };
       search_bm_hybrid: {
         Args: {
           p_embedding_model: string;
