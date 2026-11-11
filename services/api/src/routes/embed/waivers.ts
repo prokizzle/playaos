@@ -7,12 +7,13 @@ import { assertEventWritable } from "@playa-os/portal-data/org/event-writable";
 import { authenticateEmbedSubmissionRequest } from "@playa-os/portal-infra/embed/auth";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import { getSignedDownloadUrl, uploadFile } from "@playa-os/portal-infra/storage/client";
-import { and, eq, isNull } from "drizzle-orm";
+import { and, desc, eq, isNull, or, type SQL, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 
 import { verifyWaiverSigningToken } from "../../lib/waiver-signing-token";
 import { isEventReadOnlyError } from "../../middleware/event-read-only";
+import { type ApplicantReadScope, resolveApplicantReadScope } from "./applicant-scope";
 import { parseEmbedJsonBody } from "./parse-body";
 
 /**
@@ -83,6 +84,19 @@ function isUniqueViolation(e: unknown): boolean {
   return typeof e === "object" && e !== null && "code" in e && (e as { code?: string }).code === "23505";
 }
 
+/**
+ * The active waiver for the scope the application form submits to (ADR-132, playa-0i3qp.11.3.20):
+ * the event's own waiver, else one with no event for the same year; on the annual path, the year's
+ * event-less waiver. Never the server clock.
+ */
+function waiverScope(scope: ApplicantReadScope): SQL | undefined {
+  const annual = and(isNull(documents.eventId), eq(documents.year, scope.year));
+  return scope.eventId ? or(eq(documents.eventId, scope.eventId), annual) : annual;
+}
+
+/** An event-owned waiver wins over an event-less one. */
+const eventOwnedFirst = sql`${documents.eventId} IS NULL`;
+
 const embedWaivers = new Hono();
 
 embedWaivers.get("/:orgId/active", async (c) => {
@@ -94,14 +108,16 @@ embedWaivers.get("/:orgId/active", async (c) => {
     return c.json({ error: "Camp key does not match requested org", code: "org_mismatch" }, 401);
   }
 
-  const year = new Date().getFullYear();
+  const resolved = await resolveApplicantReadScope(c, authResult.orgId);
+  if ("response" in resolved) return resolved.response;
   const waiver = await dbAdmin.query.documents.findFirst({
     where: and(
       eq(documents.orgId, authResult.orgId),
       eq(documents.documentType, "waiver"),
       eq(documents.isActive, true),
-      eq(documents.year, year),
+      waiverScope(resolved.scope),
     ),
+    orderBy: [eventOwnedFirst, desc(documents.version)],
     columns: { id: true, version: true, name: true, year: true, content: true },
   });
 
@@ -259,14 +275,16 @@ embedWaivers.get("/:orgId/status", async (c) => {
         : null;
   if (denied) return c.json({ error: denied.error, code: denied.code }, denied.status);
 
-  const year = new Date().getFullYear();
+  const resolved = await resolveApplicantReadScope(c, authResult.orgId);
+  if ("response" in resolved) return resolved.response;
   const waiver = await dbAdmin.query.documents.findFirst({
     where: and(
       eq(documents.orgId, authResult.orgId),
       eq(documents.documentType, "waiver"),
       eq(documents.isActive, true),
-      eq(documents.year, year),
+      waiverScope(resolved.scope),
     ),
+    orderBy: [eventOwnedFirst, desc(documents.version)],
     columns: { id: true, version: true },
   });
   if (!waiver) {
@@ -283,8 +301,17 @@ embedWaivers.get("/:orgId/status", async (c) => {
         ? eq(documentSignatures.applicationId, applicationId)
         : eq(documentSignatures.userId, authResult.profileId);
 
+  // On the event path the signature must be the event's own. Two events of a year can fall back to
+  // the same event-less waiver, and a signature takes the document's event, else its application's
+  // (sync_document_signature_event_id), so one signed for event A must not answer for event B.
+  const eventId = resolved.scope.eventId;
   const signature = await dbAdmin.query.documentSignatures.findFirst({
-    where: and(eq(documentSignatures.orgId, authResult.orgId), eq(documentSignatures.documentId, waiver.id), anchor),
+    where: and(
+      eq(documentSignatures.orgId, authResult.orgId),
+      eq(documentSignatures.documentId, waiver.id),
+      anchor,
+      eventId ? eq(documentSignatures.eventId, eventId) : undefined,
+    ),
     columns: { id: true, signedAt: true },
   });
 

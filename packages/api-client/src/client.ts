@@ -274,6 +274,17 @@ function buildEmbedUrl(base: string, path: string): string {
   return `${base}/api/embed/v1${path}`;
 }
 
+/**
+ * Set the embed's event selection (`event_id`) and any other query params on an embed URL, keeping
+ * any query it already has. A camp with several events in the configured year must name one;
+ * without it the read answers 409 EVENT_REQUIRED (ADR-132).
+ */
+function withEmbedQuery(url: string, params: Record<string, string | undefined>): string {
+  const embedUrl = new URL(url);
+  for (const [key, value] of Object.entries(params)) if (value) embedUrl.searchParams.set(key, value);
+  return embedUrl.toString();
+}
+
 function withCampKey(url: string, campKey: string): string {
   const embedUrl = new URL(url);
   embedUrl.searchParams.set("camp_key", campKey);
@@ -982,9 +993,16 @@ export class PlayaOSClient {
   };
 
   readonly waivers = {
-    /** Get the active waiver for an org for the current year. */
-    active: (orgId: string, opts?: { signal?: AbortSignal }): Promise<Waiver> =>
-      getEmbed(buildEmbedUrl(this.embedBaseUrl, `/waivers/${orgId}/active`), this.apiKey, opts?.signal),
+    /**
+     * Get the active waiver for the scope the application form submits to: the configured camp
+     * year, or the event named by `eventId` (required when the year has several events).
+     */
+    active: (orgId: string, opts?: { eventId?: string; signal?: AbortSignal }): Promise<Waiver> =>
+      getEmbed(
+        withEmbedQuery(buildEmbedUrl(this.embedBaseUrl, `/waivers/${orgId}/active`), { event_id: opts?.eventId }),
+        this.apiKey,
+        opts?.signal,
+      ),
 
     /**
      * Sign a waiver. Requires X-Camp-Key plus proof of the application: an `accessToken` (Bearer) for
@@ -1004,15 +1022,28 @@ export class PlayaOSClient {
     /**
      * Has this applicant/member signed the active waiver? A Bearer `accessToken` reads the member's
      * own signature, or `applicationId` when they own it. Without one, pass `applicationId` and the
-     * `signingToken` returned by `applications.create`.
+     * `signingToken` returned by `applications.create`. `eventId` names the event, as in `active`.
      */
     status: (
       orgId: string,
-      opts?: { applicationId?: string; accessToken?: string; signingToken?: string; signal?: AbortSignal },
-    ): Promise<WaiverStatus> => {
-      const query = opts?.applicationId ? `?applicationId=${encodeURIComponent(opts.applicationId)}` : "";
-      return getEmbedAuthed(buildEmbedUrl(this.embedBaseUrl, `/waivers/${orgId}/status${query}`), this.apiKey, opts);
-    },
+      opts?: {
+        applicationId?: string;
+        eventId?: string;
+        accessToken?: string;
+        signingToken?: string;
+        signal?: AbortSignal;
+      },
+    ): Promise<WaiverStatus> =>
+      // The URL is built inside the helper call: the embed wiring guard reads the verb from the
+      // helper that precedes buildEmbedUrl (services/api/src/routes/embed/__tests__/wiring.test.ts).
+      getEmbedAuthed(
+        withEmbedQuery(buildEmbedUrl(this.embedBaseUrl, `/waivers/${orgId}/status`), {
+          applicationId: opts?.applicationId,
+          event_id: opts?.eventId,
+        }),
+        this.apiKey,
+        opts,
+      ),
 
     /**
      * Get a short-lived download URL for a completed signature's PDF. Same proof as `status`: a
@@ -1099,8 +1130,13 @@ export class PlayaOSClient {
   // year, so the <ApplicationForm> can render + validate them (PLA-682). Uses
   // the X-Camp-Key (the apiKey doubles as the camp key), same as applications.create.
   readonly commitments = {
-    list: (opts?: { signal?: AbortSignal }): Promise<CommitmentsListResponse> =>
-      getEmbed(buildEmbedUrl(this.embedBaseUrl, "/commitments"), this.apiKey, opts?.signal),
+    /** `eventId` names the event the form submits to (required when the year has several events). */
+    list: (opts?: { eventId?: string; signal?: AbortSignal }): Promise<CommitmentsListResponse> =>
+      getEmbed(
+        withEmbedQuery(buildEmbedUrl(this.embedBaseUrl, "/commitments"), { event_id: opts?.eventId }),
+        this.apiKey,
+        opts?.signal,
+      ),
   };
 
   readonly payments = {

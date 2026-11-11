@@ -13,6 +13,8 @@ export interface ApplicationInput {
   hometown?: string;
   about_yourself?: string;
   referral_code?: string;
+  /** The event applied to; required when the camp has several events in its configured year. */
+  event_id?: string;
   /**
    * Unpredictable per-form UUID, reused when the same form retries (playa-0i3qp.11.76). The server
    * replays an accepted submit only for this key, so a double-click or network retry never creates

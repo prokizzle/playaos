@@ -863,6 +863,20 @@ describe("<playaos-apply>", () => {
     });
   });
 
+  it("sends the event-id attribute as event_id", async () => {
+    vi.mocked(submitApplication).mockResolvedValueOnce({ applicationId: "app-3", status: "pending" });
+    const el = document.createElement("playaos-apply") as HTMLElement & { render: (c: OrgConfig) => void };
+    el.setAttribute("camp-key", "camp-1");
+    el.setAttribute("event-id", " ev-1 ");
+    el.render(baseConfig());
+    fillCoreFields(el);
+    el.shadowRoot?.querySelector<HTMLButtonElement>("[data-testid='apply-submit']")?.click();
+    await vi.waitFor(() => {
+      expect(submitApplication).toHaveBeenCalledTimes(1);
+    });
+    expect(submitApplication).toHaveBeenCalledWith("camp-1", expect.objectContaining({ event_id: "ev-1" }));
+  });
+
   it("includes optional fields and referral-code when provided", async () => {
     vi.mocked(submitApplication).mockResolvedValueOnce({ applicationId: "app-2", status: "pending" });
     const el = document.createElement("playaos-apply") as HTMLElement & { render: (c: OrgConfig) => void };
