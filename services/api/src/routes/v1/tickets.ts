@@ -1,13 +1,6 @@
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
-import {
-  getTicketById,
-  InvalidMemberError,
-  listAdminTicketRows,
-  listEventTicketRows,
-  listTickets,
-  upsertMemberTicketFields,
-} from "@playa-os/db";
-import { upsertCampYear } from "@playa-os/portal-data/queries/camp-years";
+import { getTicketById, InvalidMemberError, listAdminTicketRows, listEventTicketRows, listTickets } from "@playa-os/db";
+import { writeYearTicketFields, type YearTicketFields } from "@playa-os/portal-data/participation/year-ticket-fields";
 
 import { decodeCursor, paginate, paginatedResponse, paginationQuery } from "../../lib/cursor";
 import { NotFoundError, ValidationError } from "../../lib/errors";
@@ -357,11 +350,11 @@ ticketsRouter.openapi(updateTicketRoute, async (c) => {
   const body = c.req.valid("json");
   const row = await getTicketById(id, orgId);
   if (!row) throw new NotFoundError("Ticket", id);
-  const fields: Record<string, unknown> = {};
+  const fields: YearTicketFields = {};
   if (body.ticketStatus !== undefined) fields.ticketStatus = body.ticketStatus;
   if (body.ticketConfirmationNumber !== undefined) fields.ticketConfirmationNumber = body.ticketConfirmationNumber;
   if (Object.keys(fields).length === 0) throw new ValidationError("No ticket fields to update");
-  await upsertCampYear(row.userId, row.year, orgId, fields);
+  await writeYearTicketFields(orgId, row.userId, row.year, fields);
   const updated = await getTicketById(id, orgId);
   if (!updated) throw new NotFoundError("Ticket", id);
   return c.json(serializeTicket(updated), 200);
@@ -375,7 +368,7 @@ ticketsRouter.openapi(upsertTicketRoute, async (c) => {
   const scope = await resolveRequestEventScope(orgId, { year }, { access: "write" });
   if (scope.kind === "event") return c.json(await writeEventTicket(orgId, memberId, scope.event, year, fields), 200);
   try {
-    const row = await upsertMemberTicketFields(memberId, year, orgId, fields);
+    const row = await writeYearTicketFields(orgId, memberId, year, fields);
     return c.json(serializeTicket(row), 200);
   } catch (error) {
     if (error instanceof InvalidMemberError) throw new NotFoundError("Member", memberId);

@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const validateApiKeyMock = vi.fn();
-const upsertMemberTicketFieldsMock = vi.fn();
+const writeYearTicketFieldsMock = vi.fn();
 const listVehiclePassesMock = vi.fn();
 const getVehiclePassByIdMock = vi.fn();
 
@@ -23,7 +23,6 @@ vi.mock("@playa-os/db", async () => {
   const actual = await vi.importActual<typeof import("@playa-os/db")>("@playa-os/db");
   return {
     ...actual,
-    upsertMemberTicketFields: upsertMemberTicketFieldsMock,
     listEventTicketRows: listEventTicketRowsMock,
     validateApiKey: validateApiKeyMock,
     checkRateLimit: vi.fn().mockResolvedValue({ allowed: true, count: 1, limit: 100, retryAfter: null }),
@@ -40,9 +39,8 @@ vi.mock("@playa-os/auth", async () => ({
   verifySupabaseJwt: (await import("./member-token-helpers")).verifySupabaseJwtMock,
 }));
 
-const upsertCampYearMock = vi.fn();
-vi.mock("@playa-os/portal-data/queries/camp-years", () => ({
-  upsertCampYear: (...args: unknown[]) => upsertCampYearMock(...args),
+vi.mock("@playa-os/portal-data/participation/year-ticket-fields", () => ({
+  writeYearTicketFields: (...args: unknown[]) => writeYearTicketFieldsMock(...args),
 }));
 
 const { vehiclePassesRouter } = await import("../vehicle-passes");
@@ -73,7 +71,7 @@ function passRow(overrides: Record<string, unknown> = {}) {
 beforeEach(() => {
   vi.clearAllMocks();
   resolveEventScopeMock.mockImplementation(async ({ year }: { year?: number }) => ({ status: "annual", year }));
-  upsertMemberTicketFieldsMock.mockReset();
+  writeYearTicketFieldsMock.mockReset();
   asAdmin();
   validateApiKeyMock.mockResolvedValue({
     orgId: ORG,
@@ -167,7 +165,7 @@ describe("PATCH /vehicle-passes/{id} (PLA-1266)", () => {
       scopes: ["vehicle-passes:read", "vehicle-passes:write"],
       plan: "free",
     });
-    upsertCampYearMock.mockResolvedValue(undefined);
+    writeYearTicketFieldsMock.mockResolvedValue(undefined);
   });
 
   it("updates the vehicle-pass status", async () => {
@@ -178,7 +176,7 @@ describe("PATCH /vehicle-passes/{id} (PLA-1266)", () => {
       body: JSON.stringify({ vehiclePassStatus: "have_pass" }),
     });
     expect(res.status).toBe(200);
-    expect(upsertCampYearMock).toHaveBeenCalledWith("44444444-4444-4444-8444-444444444444", 2026, ORG, {
+    expect(writeYearTicketFieldsMock).toHaveBeenCalledWith(ORG, "44444444-4444-4444-8444-444444444444", 2026, {
       vehiclePassStatus: "have_pass",
     });
   });
@@ -191,7 +189,7 @@ describe("PATCH /vehicle-passes/{id} (PLA-1266)", () => {
       body: JSON.stringify({ vehiclePassStatus: "not_needed", vehiclePassConfirmation: "VP-123" }),
     });
     expect(res.status).toBe(200);
-    expect(upsertCampYearMock).toHaveBeenCalledWith("44444444-4444-4444-8444-444444444444", 2026, ORG, {
+    expect(writeYearTicketFieldsMock).toHaveBeenCalledWith(ORG, "44444444-4444-4444-8444-444444444444", 2026, {
       vehiclePassStatus: "not_needed",
       vehiclePassConfirmation: "VP-123",
     });
@@ -222,14 +220,14 @@ describe("PUT member/year vehicle-passes", () => {
     validateApiKeyMock.mockResolvedValue({ orgId: ORG, keyId: "key", scopes: ["vehicle-passes:write"], plan: "free" });
   });
   it("upserts by member and year, preserving omitted fields and accepting null", async () => {
-    upsertMemberTicketFieldsMock.mockResolvedValue(passRow());
+    writeYearTicketFieldsMock.mockResolvedValue(passRow());
     const res = await vehiclePassesRouter.request(`/members/${SELF_PROFILE_ID}/vehicle-passes/2027`, {
       method: "PUT",
       headers: { ...AUTH_HEADER, "Content-Type": "application/json" },
       body: JSON.stringify({ vehiclePassConfirmation: null }),
     });
     expect(res.status).toBe(200);
-    expect(upsertMemberTicketFieldsMock).toHaveBeenCalledWith(SELF_PROFILE_ID, 2027, ORG, {
+    expect(writeYearTicketFieldsMock).toHaveBeenCalledWith(ORG, SELF_PROFILE_ID, 2027, {
       vehiclePassConfirmation: null,
     });
   });
@@ -240,7 +238,7 @@ describe("PUT member/year vehicle-passes", () => {
       body: JSON.stringify({ vehiclePassConfirmation: null }),
     });
     expect(res.status).toBe(403);
-    expect(upsertMemberTicketFieldsMock).not.toHaveBeenCalled();
+    expect(writeYearTicketFieldsMock).not.toHaveBeenCalled();
   });
   it("rejects org-key-only callers", async () => {
     const res = await vehiclePassesRouter.request(`/members/${SELF_PROFILE_ID}/vehicle-passes/2027`, {
@@ -249,11 +247,11 @@ describe("PUT member/year vehicle-passes", () => {
       body: JSON.stringify({ vehiclePassConfirmation: null }),
     });
     expect(res.status).toBe(401);
-    expect(upsertMemberTicketFieldsMock).not.toHaveBeenCalled();
+    expect(writeYearTicketFieldsMock).not.toHaveBeenCalled();
   });
   it("returns 404 for a member from another camp", async () => {
     const { InvalidMemberError } = await import("@playa-os/db");
-    upsertMemberTicketFieldsMock.mockRejectedValue(new InvalidMemberError());
+    writeYearTicketFieldsMock.mockRejectedValue(new InvalidMemberError());
     const res = await vehiclePassesRouter.request(`/members/${OTHER_PROFILE_ID}/vehicle-passes/2027`, {
       method: "PUT",
       headers: { ...AUTH_HEADER, "Content-Type": "application/json" },
@@ -366,7 +364,7 @@ describe("event scope (ADR-132)", () => {
       { vehiclePassStatus: "have_pass" },
       { create: false },
     );
-    expect(upsertMemberTicketFieldsMock).not.toHaveBeenCalled();
+    expect(writeYearTicketFieldsMock).not.toHaveBeenCalled();
   });
 
   it("returns 404 PARTICIPATION_NOT_FOUND when the member is not in the event", async () => {
@@ -389,7 +387,7 @@ describe("event scope (ADR-132)", () => {
       expect.anything(),
       { create: false },
     );
-    expect(upsertMemberTicketFieldsMock).not.toHaveBeenCalled();
+    expect(writeYearTicketFieldsMock).not.toHaveBeenCalled();
 
     resolveEventScopeMock.mockResolvedValue({ status: "event_required", year: 2027, candidates: [eventA, eventB] });
     expect((await put(`/members/${SELF_PROFILE_ID}/vehicle-passes/2027`)).status).toBe(409);
@@ -422,7 +420,7 @@ describe("event scope (ADR-132)", () => {
       expect(res.status).toBe(403);
       expect(await res.json()).toMatchObject({ code: "EVENT_READ_ONLY", details: { eventId: EVENT_A } });
       expect(writeParticipationMock).not.toHaveBeenCalled();
-      expect(upsertMemberTicketFieldsMock).not.toHaveBeenCalled();
+      expect(writeYearTicketFieldsMock).not.toHaveBeenCalled();
     });
 
     it("still writes a published event's participation", async () => {
