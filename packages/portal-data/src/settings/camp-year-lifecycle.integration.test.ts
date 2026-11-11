@@ -5,6 +5,7 @@
  * (playa-0i3qp.11.5.6, ADR-132 amendment). Each case uses its own org, on an isolated local
  * Supabase database. Runs only under `pnpm test:rls` (REQUIRE_RLS_TESTS plus a local DATABASE_URL).
  */
+import { withLegacyAnnualSeed } from "@playa-os/db/testing/legacy-annual-seed";
 import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
@@ -93,7 +94,10 @@ async function campYearFingerprint(orgId: string, year: number) {
 }
 
 async function insertYear(orgId: string, year: number, status: string) {
-  await sql()`INSERT INTO public.camp_years (org_id, year, status) VALUES (${orgId}, ${year}, ${status})`;
+  await withLegacyAnnualSeed(
+    sql(),
+    (tx) => tx`INSERT INTO public.camp_years (org_id, year, status) VALUES (${orgId}, ${year}, ${status})`,
+  );
 }
 
 async function insertEvent(
@@ -120,7 +124,7 @@ describe.skipIf(!client)("camp-year lifecycle mints and mirrors the main event (
   afterAll(async () => {
     if (!client) return;
     const ids = Object.values(orgs);
-    await client.begin(async (tx) => {
+    await withLegacyAnnualSeed(client, async (tx) => {
       await tx`DELETE FROM public.important_dates WHERE org_id = ANY(${ids})`;
       await tx`DELETE FROM public.event_migration_mappings WHERE org_id = ANY(${ids})`;
       await tx`DELETE FROM public.legacy_camp_year_details WHERE org_id = ANY(${ids})`;

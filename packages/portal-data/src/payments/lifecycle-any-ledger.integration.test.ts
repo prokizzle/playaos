@@ -21,6 +21,7 @@
 
 import { dbAdmin } from "@playa-os/db/client";
 import { duesPayments, payments } from "@playa-os/db/schema";
+import { withLegacyAnnualSeed } from "@playa-os/db/testing/legacy-annual-seed";
 import postgres from "postgres";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
@@ -202,7 +203,7 @@ async function assignTier(tierId: string) {
 
 describe.skipIf(!client)("profile lifecycle follows any paid active-year ledger (playa-0i3qp.11.28)", () => {
   beforeAll(async () => {
-    await sql().begin(async (tx) => {
+    await withLegacyAnnualSeed(sql(), async (tx) => {
       await tx`INSERT INTO public.organizations (id, name, slug)
         VALUES (${ids.org}, 'Any ledger', ${`any-ledger-${ids.org}`})`;
       await tx`INSERT INTO public.profiles (id, org_id, referral_code, role, status) VALUES
@@ -236,7 +237,7 @@ describe.skipIf(!client)("profile lifecycle follows any paid active-year ledger 
 
   afterAll(async () => {
     if (!client) return;
-    await client.begin(async (tx) => {
+    await withLegacyAnnualSeed(client, async (tx) => {
       await tx`DELETE FROM public.dues_payments WHERE org_id = ${ids.org}`;
       await tx`DELETE FROM public.payments WHERE org_id = ${ids.org}`;
       await tx`DELETE FROM public.fee_assignments WHERE org_id = ${ids.org}`;

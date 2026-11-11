@@ -18,6 +18,8 @@
 import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
+import { withLegacyAnnualSeed } from "../testing/legacy-annual-seed";
+
 const databaseUrl = process.env.DATABASE_URL;
 const hasDb = !!databaseUrl;
 const requireRlsTests = !!process.env.REQUIRE_RLS_TESTS;
@@ -36,7 +38,10 @@ const LOC_A = "12951295-0003-4000-8000-00000000000a";
 const FROM_YEAR = 2024; // leap year, so a Feb-29 source date exists
 const TO_YEAR = 2025; // non-leap, so the clamp must fire
 
-const SEED_SQL = `
+// Seeds in a flagged savepoint, so the rollover_year calls under test stay unflagged.
+const seed = (tx: postgres.TransactionSql) =>
+  withLegacyAnnualSeed(tx, (s) =>
+    s.unsafe(`
   INSERT INTO public.organizations (id, name, slug) VALUES
     ('${ORG_A}', 'PLA-1295 Camp A', 'pla1295-it-a'),
     ('${ORG_B}', 'PLA-1295 Camp B', 'pla1295-it-b');
@@ -61,7 +66,8 @@ const SEED_SQL = `
     ('12951295-0002-4000-8000-00000000000a', '${ORG_A}', 'Leap date', '${FROM_YEAR}-02-29', NULL, ${FROM_YEAR}, 'other'),
     ('12951295-0002-4000-8000-00000000000c', '${ORG_A}', 'Cross-year', '${FROM_YEAR}-12-28', '${FROM_YEAR + 1}-01-03', ${FROM_YEAR}, 'other'),
     ('12951295-0002-4000-8000-00000000000b', '${ORG_B}', 'Date B', '${FROM_YEAR}-08-25', NULL, ${FROM_YEAR}, 'other');
-`;
+`),
+  );
 
 interface Captured {
   aYears: number[];
@@ -98,7 +104,7 @@ describe.skipIf(!hasDb || !requireRlsTests)("PLA-1295 rollover_year is org-scope
           (await query).map((r) => r[key] as string | number);
         const count = async (query: Promise<{ n: string }[]>) => Number((await query)[0]?.n ?? 0);
 
-        await tx.unsafe(SEED_SQL);
+        await seed(tx);
         // Roll only Camp A over; Camp B must be untouched.
         await tx`SELECT public.rollover_year(${ORG_A}::uuid, ${FROM_YEAR}, ${TO_YEAR})`;
 

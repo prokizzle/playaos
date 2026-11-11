@@ -7,6 +7,7 @@
  * it and is refused. One archived event refuses the whole batch, and nothing is written.
  */
 
+import { withLegacyAnnualSeed } from "@playa-os/db/testing/legacy-annual-seed";
 import postgres from "postgres";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -71,7 +72,7 @@ async function expectNothingWritten() {
 
 describe.skipIf(!client)("promote-to-active on an archived event (playa-0i3qp.11.2.39)", () => {
   beforeAll(async () => {
-    await sql().begin(async (tx) => {
+    await withLegacyAnnualSeed(sql(), async (tx) => {
       await tx`INSERT INTO public.organizations (id, name, slug)
         VALUES (${ids.org}, 'Archived promote', ${`archived-promote-${ids.org}`})`;
       await tx`INSERT INTO public.camp_years (org_id, year, status) VALUES (${ids.org}, ${YEAR}, 'active')`;
@@ -97,7 +98,7 @@ describe.skipIf(!client)("promote-to-active on an archived event (playa-0i3qp.11
   });
 
   beforeEach(async () => {
-    await sql().begin(async (tx) => {
+    await withLegacyAnnualSeed(sql(), async (tx) => {
       await tx`DELETE FROM public.camp_participation_details WHERE org_id = ${ids.org}`;
       await tx`DELETE FROM public.event_participations WHERE org_id = ${ids.org}`;
       await tx`DELETE FROM public.member_camp_years WHERE org_id = ${ids.org}`;
@@ -109,7 +110,7 @@ describe.skipIf(!client)("promote-to-active on an archived event (playa-0i3qp.11
 
   afterAll(async () => {
     if (!client) return;
-    await client.begin(async (tx) => {
+    await withLegacyAnnualSeed(client, async (tx) => {
       await tx`DELETE FROM public.camp_participation_details WHERE org_id = ${ids.org}`;
       await tx`DELETE FROM public.event_participations WHERE org_id = ${ids.org}`;
       await tx`DELETE FROM public.member_camp_years WHERE org_id = ${ids.org}`;

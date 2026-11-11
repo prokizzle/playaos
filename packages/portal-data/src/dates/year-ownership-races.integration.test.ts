@@ -11,6 +11,7 @@
  * check that queueing behind another event (E2) closes no lock cycle (40P01).
  * Runs only under `pnpm test:rls` (REQUIRE_RLS_TESTS plus a local DATABASE_URL).
  */
+import { withLegacyAnnualSeed } from "@playa-os/db/testing/legacy-annual-seed";
 import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
@@ -119,7 +120,7 @@ async function openCreate(tx: Parameters<Parameters<typeof dbAdmin.transaction>[
 describe.skipIf(!client)("year-ownership writers serialize on the org row (playa-0i3qp.11.81)", () => {
   beforeAll(async () => {
     if (!client) return;
-    await client.begin(async (tx) => {
+    await withLegacyAnnualSeed(client, async (tx) => {
       for (const [key, id] of Object.entries(orgs)) {
         await tx`INSERT INTO public.organizations (id, name, slug) VALUES (${id}, ${`Owner ${key}`}, ${`owner-${id}`})`;
       }
@@ -146,7 +147,7 @@ describe.skipIf(!client)("year-ownership writers serialize on the org row (playa
   afterAll(async () => {
     if (!client) return;
     const ids = Object.values(orgs);
-    await client.begin(async (tx) => {
+    await withLegacyAnnualSeed(client, async (tx) => {
       await tx`DELETE FROM public.important_dates WHERE org_id = ANY(${ids})`;
       await tx`DELETE FROM public.events WHERE org_id = ANY(${ids})`;
       await tx`DELETE FROM public.camp_years WHERE org_id = ANY(${ids})`;

@@ -5,6 +5,7 @@
  * the active year's single event gets event_id, a year with no event stays annual. Runs only
  * against an isolated local Supabase database: set REQUIRE_APPLICATION_EVENT_TESTS=1.
  */
+import { withLegacyAnnualSeed } from "@playa-os/db/testing/legacy-annual-seed";
 import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
@@ -64,7 +65,7 @@ async function waitForBlockedBy(blockerPid: number, timeoutMs = 2_000) {
 describe.skipIf(!client)("embed application submit then list — isolated local Supabase", () => {
   beforeAll(async () => {
     if (!client) return;
-    await client.begin(async (tx) => {
+    await withLegacyAnnualSeed(client, async (tx) => {
       for (const [id, year] of [
         [ids.eventOrg, 2043],
         [ids.annualOrg, 2044],
@@ -83,7 +84,7 @@ describe.skipIf(!client)("embed application submit then list — isolated local 
   afterAll(async () => {
     if (!client) return;
     const orgs = [ids.eventOrg, ids.annualOrg];
-    await client.begin(async (tx) => {
+    await withLegacyAnnualSeed(client, async (tx) => {
       await tx`DELETE FROM public.public_application_submission_receipts WHERE org_id IN ${tx(orgs)}`;
       await tx`DELETE FROM public.applications WHERE org_id IN ${tx(orgs)}`;
       await tx`DELETE FROM public.profiles WHERE org_id IN ${tx(orgs)}`;

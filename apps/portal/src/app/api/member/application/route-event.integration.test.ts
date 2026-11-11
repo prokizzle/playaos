@@ -8,6 +8,7 @@
  */
 import type { NextRequest } from "next/server";
 
+import { withLegacyAnnualSeed } from "@playa-os/db/testing/legacy-annual-seed";
 import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
@@ -79,7 +80,7 @@ async function submit(orgId: string, userId: string) {
 describe.skipIf(!client)("portal application submit then list — isolated local Supabase", () => {
   beforeAll(async () => {
     if (!client) return;
-    await client.begin(async (tx) => {
+    await withLegacyAnnualSeed(client, async (tx) => {
       for (const [orgId, year, member] of [
         [ids.eventOrg, 2045, ids.eventMember],
         [ids.annualOrg, 2046, ids.annualMember],
@@ -100,7 +101,7 @@ describe.skipIf(!client)("portal application submit then list — isolated local
   afterAll(async () => {
     if (!client) return;
     const orgs = [ids.eventOrg, ids.annualOrg];
-    await client.begin(async (tx) => {
+    await withLegacyAnnualSeed(client, async (tx) => {
       await tx`DELETE FROM public.applications WHERE org_id IN ${tx(orgs)}`;
       await tx`DELETE FROM public.profiles WHERE org_id IN ${tx(orgs)}`;
       await tx`DELETE FROM public.events WHERE org_id IN ${tx(orgs)}`;

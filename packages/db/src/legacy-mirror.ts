@@ -9,8 +9,9 @@ import type { Tx } from "./plan-limits";
  * `public.legacy_annual_write_audit`; a later migration turns the log into a reject.
  *
  * Sanctioned writers: `writeAnnualMirror`, the camp-year lifecycle, the platform migration
- * importer, accounts merge and account deletion. Test fixtures that seed the tables directly set
- * the same name for their session: `SET playaos.legacy_mirror = 'on'`.
+ * importer, accounts merge and account deletion. Integration-test fixtures that write the tables
+ * directly go through `withLegacyAnnualSeed` (`@playa-os/db/testing/legacy-annual-seed`), never a
+ * session-level `SET`.
  */
 export const LEGACY_MIRROR_SETTING = "playaos.legacy_mirror";
 

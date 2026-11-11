@@ -5,6 +5,7 @@ import { afterAll, describe, expect, it } from "vitest";
 
 import { backfillCanonicalEvents } from "../../../../scripts/backfill-canonical-events";
 import { backfillEventLogistics } from "../../../../scripts/backfill-event-logistics";
+import { withLegacyAnnualSeed } from "../testing/legacy-annual-seed";
 import { fixtureOrgReport } from "./backfill-org-report";
 import { randomUUID } from "node:crypto";
 
@@ -85,7 +86,7 @@ const completedAt = "2037-08-01T12:30:00.000Z";
 describe.skipIf(!client)("event logistics backfill", () => {
   afterAll(async () => {
     if (!client) return;
-    await client.begin(async (tx) => {
+    await withLegacyAnnualSeed(client, async (tx) => {
       await tx`DELETE FROM public.event_migration_mappings WHERE org_id = ${ids.org}`;
       await tx`DELETE FROM public.event_requirement_completions WHERE org_id = ${ids.org}`;
       await tx`DELETE FROM public.event_requirements WHERE org_id = ${ids.org}`;
@@ -137,7 +138,7 @@ describe.skipIf(!client)("event logistics backfill", () => {
 
   it("maps event operations, snapshots reusable checklist content, preserves completions and blocks ambiguous rows", async () => {
     if (!client) throw new Error("DATABASE_URL must point at an isolated migration test database");
-    await client.begin(async (tx) => {
+    await withLegacyAnnualSeed(client, async (tx) => {
       await tx`INSERT INTO public.organizations (id, name, slug)
         VALUES (${ids.org}, 'Synthetic Logistics Camp', ${`event-logistics-${ids.org}`})`;
       await tx`INSERT INTO public.organizations (id, name, slug)
@@ -433,8 +434,11 @@ describe.skipIf(!client)("event logistics backfill", () => {
         AND source_key = ${ids.missingTimestampProgress}`,
     ).toEqual([{ status: "unresolved", blocking_reason: "completion_timestamp_missing" }]);
 
-    await client`INSERT INTO public.member_camp_years (id, org_id, user_id, year, attendance_response)
-      VALUES (${ids.unparticipatingParticipation}, ${ids.org}, ${ids.unparticipatingUser}, ${year}, 'attending')`;
+    await withLegacyAnnualSeed(
+      client,
+      (tx) => tx`INSERT INTO public.member_camp_years (id, org_id, user_id, year, attendance_response)
+      VALUES (${ids.unparticipatingParticipation}, ${ids.org}, ${ids.unparticipatingUser}, ${year}, 'attending')`,
+    );
     await client`UPDATE public.shift_signups SET signed_up_by_user_id = ${ids.unparticipatingUser}
       WHERE id = ${ids.invalidActorSignup}`;
     await backfillCanonicalEvents(client, true);
@@ -492,8 +496,11 @@ describe.skipIf(!client)("event logistics backfill", () => {
       WHERE org_id = ${ids.org} AND event_id = ${eventId[0]?.id} AND template_item_id = ${ids.item}`,
     ).toEqual([{ count: 1 }]);
 
-    await client`INSERT INTO public.camp_years (org_id, year, status)
-      VALUES (${ids.org}, ${year + 2}, 'finalized')`;
+    await withLegacyAnnualSeed(
+      client,
+      (tx) => tx`INSERT INTO public.camp_years (org_id, year, status)
+      VALUES (${ids.org}, ${year + 2}, 'finalized')`,
+    );
     await client`INSERT INTO public.event_migration_mappings (
       source_table, source_key, org_id, target_table, target_event_id, status, blocking_reason, source_fingerprint
     ) VALUES ('camp_years', ${String(year + 2)}, ${ids.org}, 'events', ${eventId[0]?.id},

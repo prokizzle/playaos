@@ -12,6 +12,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { dbAdmin } from "../client";
 import { eventKitchenAllergyAlerts, kitchenAllergyAlerts } from "../schema/views";
+import { withLegacyAnnualSeed } from "../testing/legacy-annual-seed";
 import { randomUUID } from "node:crypto";
 
 const databaseUrl = process.env.DATABASE_URL;
@@ -65,7 +66,7 @@ function sql() {
 
 describe.skipIf(!client)("kitchen allergy views ignore 'none' and blanks — isolated local Supabase", () => {
   beforeAll(async () => {
-    await sql().begin(async (tx) => {
+    await withLegacyAnnualSeed(sql(), async (tx) => {
       await tx`INSERT INTO public.organizations (id, name, slug) VALUES (${org}, 'None Camp', ${`none-${org}`})`;
       await tx`INSERT INTO public.events (id, org_id, slug, name, status, start_date, end_date, timezone)
         VALUES (${event}, ${org}, 'none-event', 'None Event', 'published', ${DATE}, '2051-08-30', 'UTC')`;
@@ -86,7 +87,7 @@ describe.skipIf(!client)("kitchen allergy views ignore 'none' and blanks — iso
 
   afterAll(async () => {
     if (!client) return;
-    await client.begin(async (tx) => {
+    await withLegacyAnnualSeed(client, async (tx) => {
       await tx`DELETE FROM public.event_participations WHERE org_id = ${org}`;
       await tx`DELETE FROM public.member_camp_years WHERE org_id = ${org}`;
       await tx`DELETE FROM public.profiles WHERE org_id = ${org}`;

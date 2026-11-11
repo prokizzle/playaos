@@ -5,6 +5,7 @@
  *
  * Runs only against an isolated local Supabase database (`pnpm test:rls`).
  */
+import { withLegacyAnnualSeed } from "@playa-os/db/testing/legacy-annual-seed";
 import postgres from "postgres";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
@@ -63,7 +64,7 @@ async function rentals(year: number) {
 
 describe.skipIf(!client)("annual bike reservations for a year migrated to an event (playa-0i3qp.11.39)", () => {
   beforeAll(async () => {
-    await sql().begin(async (tx) => {
+    await withLegacyAnnualSeed(sql(), async (tx) => {
       await tx`INSERT INTO public.organizations (id, name, slug)
         VALUES (${ids.org}, 'Annual bikes', ${`annual-bikes-${ids.org}`})`;
       await tx`INSERT INTO public.profiles (id, org_id, referral_code, role, status)
@@ -89,7 +90,7 @@ describe.skipIf(!client)("annual bike reservations for a year migrated to an eve
 
   afterAll(async () => {
     if (!client) return;
-    await client.begin(async (tx) => {
+    await withLegacyAnnualSeed(client, async (tx) => {
       await tx`DELETE FROM public.bike_rentals WHERE org_id = ${ids.org}`;
       await tx`DELETE FROM public.bike_types WHERE org_id = ${ids.org}`;
       await tx`DELETE FROM public.legacy_camp_year_details WHERE org_id = ${ids.org}`;
