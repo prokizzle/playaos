@@ -141,11 +141,23 @@ export async function resolveRequestEventScope(
   options: EventScopeOptions = {},
 ): Promise<RequestEventScope> {
   const resolution = await resolveEventScope({ orgId, year: params.year, eventId: params.eventId });
-  if (options.access !== "write") return scopeFromResolution(resolution);
-  const writable = assertEventScopeWritable(resolution);
-  // When archived candidates were dropped, "matches more than one event" may no longer be true.
+  return scopeForAccess(resolution, options);
+}
+
+/**
+ * Map a resolution to a request scope under `options.access`: a write refuses an archived event and
+ * drops archived candidates (all archived is 403 EVENT_READ_ONLY). `filtered` says candidates were
+ * already dropped upstream, so the 409 must not claim the year matches more than one event.
+ */
+function scopeForAccess(
+  resolution: Awaited<ReturnType<typeof resolveEventScope>>,
+  options: EventScopeOptions,
+  filtered = false,
+): RequestEventScope {
+  const writable = options.access === "write" ? assertEventScopeWritable(resolution) : resolution;
+  // When candidates were dropped, "matches more than one event" may no longer be true.
   const message =
-    writable !== resolution && writable.status === "event_required"
+    (filtered || writable !== resolution) && writable.status === "event_required"
       ? FILTERED_EVENT_REQUIRED(writable.year)
       : undefined;
   return scopeFromResolution(writable, message);
@@ -267,7 +279,20 @@ export async function resolveEmbedYearedEventScope(
   options: EventScopeOptions = {},
 ): Promise<YearedEventScope> {
   const year = params.year ?? (params.eventId ? undefined : await requireConfiguredCampYear(orgId));
-  const resolution = await resolveEventScope({ orgId, year, eventId: params.eventId });
+  return withScopeYear(await resolveMemberVisibleEventScope(orgId, { year, eventId: params.eventId }, options), year);
+}
+
+/**
+ * `resolveRequestEventScope` under the member visibility rule (ADR-128: drafts are admin-only), the
+ * rule {@link resolveEmbedYearedEventScope} documents: a draft is answered like a foreign event, and
+ * a 409 EVENT_REQUIRED lists only published candidates.
+ */
+async function resolveMemberVisibleEventScope(
+  orgId: string,
+  params: { year?: number; eventId?: string },
+  options: EventScopeOptions,
+): Promise<RequestEventScope> {
+  const resolution = await resolveEventScope({ orgId, year: params.year, eventId: params.eventId });
   const notFound = () => new NotFoundError("Event", params.eventId);
   if (resolution.status === "event" && !EMBED_READABLE_EVENT_STATUSES.has(resolution.event.status)) throw notFound();
   if (resolution.status === "year_mismatch") throw notFound();
@@ -284,10 +309,7 @@ export async function resolveEmbedYearedEventScope(
   }
   // Visibility first: a hidden draft stays 404 and is never reported as read-only. Candidates above
   // are published only, so write access changes only an archived event match.
-  return withScopeYear(
-    scopeFromResolution(options.access === "write" ? assertEventScopeWritable(resolution) : resolution),
-    year,
-  );
+  return scopeFromResolution(options.access === "write" ? assertEventScopeWritable(resolution) : resolution);
 }
 
 /**
@@ -333,6 +355,46 @@ export async function resolveOptionalEventScope(
   return scope.kind === "event" ? { eventId: scope.event.id, year: scope.year } : { year: scope.year };
 }
 
+/** See {@link EventStorageScopeOptions.hideDraftCandidates}. */
+async function resolveHidingDraftCandidates(
+  orgId: string,
+  params: { year?: number; eventId?: string },
+  options: EventScopeOptions,
+): Promise<RequestEventScope> {
+  const resolution = await resolveEventScope({ orgId, year: params.year, eventId: params.eventId });
+  // A year whose only event is a draft reads as a year with no event, so nothing reads that event.
+  if (
+    resolution.status === "event" &&
+    resolution.event.status === "draft" &&
+    params.eventId === undefined &&
+    params.year !== undefined
+  ) {
+    return { kind: "annual", year: params.year };
+  }
+  if (resolution.status !== "event_required") return scopeForAccess(resolution, options);
+  // Drafts only: an archived candidate stays, so the write guard below still refuses it (403).
+  const visible = resolution.candidates.filter((candidate) => candidate.status !== "draft");
+  if (visible.length === 0) return { kind: "annual", year: resolution.year };
+  const [only] = visible;
+  if (only && visible.length === 1) return scopeForAccess({ status: "event", event: only }, options);
+  return scopeForAccess({ ...resolution, candidates: visible }, options, visible.length < resolution.candidates.length);
+}
+
+export interface EventStorageScopeOptions extends EventScopeOptions {
+  /**
+   * `false` applies the member visibility rule of {@link resolveCallerYearedEventScope}: a draft is
+   * 404 and a 409 EVENT_REQUIRED lists published events only. The default resolves every event.
+   */
+  seesDrafts?: boolean;
+  /**
+   * For a non-admin's year-only request: drafts are left out of the year's events, and nothing
+   * else is. A year whose only events are drafts resolves to the annual year. One non-draft event
+   * left resolves to it, as a single-event year does; several are still 409, listing no draft.
+   * Archived events stay candidates, so a write still refuses them with 403 EVENT_READ_ONLY.
+   */
+  hideDraftCandidates?: boolean;
+}
+
 /**
  * Like `resolveOptionalEventScope`, for data stored under a camp year (playa-0i3qp.11.3.10): an
  * event's year is its storage camp year, by the provenance-first rule of `getEventCampYear`, not
@@ -343,10 +405,15 @@ export async function resolveOptionalEventScope(
 export async function resolveOptionalEventStorageYear(
   orgId: string,
   params: { year?: number; eventId?: string },
-  options: EventScopeOptions = {},
+  options: EventStorageScopeOptions = {},
 ): Promise<{ eventId?: string; year?: number }> {
   if (params.year === undefined && !params.eventId) return {};
-  const scope = await resolveRequestEventScope(orgId, params, options);
+  const scope =
+    options.seesDrafts === false
+      ? await resolveMemberVisibleEventScope(orgId, params, options)
+      : options.hideDraftCandidates
+        ? await resolveHidingDraftCandidates(orgId, params, options)
+        : await resolveRequestEventScope(orgId, params, options);
   if (scope.kind === "annual") return { year: scope.year };
   const year = (await getEventCampYear(orgId, scope.event)) ?? params.year;
   if (year === undefined) {

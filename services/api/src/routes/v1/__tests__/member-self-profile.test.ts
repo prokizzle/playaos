@@ -145,7 +145,14 @@ describe("member self profile event scope (ADR-132, playa-0i3qp.11.3.6)", () => 
   const url = "/members/me/profile";
   const headers = { ...ORG_KEY_ONLY, ...MEMBER_HEADER, "Content-Type": "application/json" };
   const EVENT_A = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
-  const eventA = { id: EVENT_A, name: "Burn A", slug: "burn-a", startDate: "2026-08-25", endDate: "2026-09-02" };
+  const eventA = {
+    id: EVENT_A,
+    name: "Burn A",
+    slug: "burn-a",
+    status: "published",
+    startDate: "2026-08-25",
+    endDate: "2026-09-02",
+  };
   // Every profile field nullable except the two below; build a schema-valid row from the shape.
   const fields = Object.fromEntries(Object.keys(memberSelfProfileFieldsSchema.shape).map((key) => [key, null]));
   const profile = {
@@ -318,5 +325,110 @@ describe("member self profile event scope (ADR-132, playa-0i3qp.11.3.6)", () => 
     expect(response.status).toBe(200);
     expect(eventUpdateMock).not.toHaveBeenCalled();
     expect((await response.json()).eventId).toBeNull();
+  });
+
+  describe("a draft event is admin-only (ADR-128, playa-0i3qp.11.3.18)", () => {
+    const draft = { ...eventA, status: "draft" };
+
+    it("answers a member's draft eventId with 404 on GET and PATCH, reading and writing nothing", async () => {
+      resolveScope.mockResolvedValue({ status: "event", event: draft });
+      expect((await router.request(`${url}?eventId=${EVENT_A}`, { headers })).status).toBe(404);
+      expect((await patch({ eventId: EVENT_A, campYear: { arrivalDate: "2026-08-20" } })).status).toBe(404);
+      expect(readMock).not.toHaveBeenCalled();
+      expect(eventUpdateMock).not.toHaveBeenCalled();
+    });
+
+    it("answers a member eventId that disagrees with year as 404, not 400", async () => {
+      resolveScope.mockResolvedValue({ status: "year_mismatch", eventId: EVENT_A, year: 2025 });
+      expect((await router.request(`${url}?eventId=${EVENT_A}&year=2025`, { headers })).status).toBe(404);
+    });
+
+    it("lets an active admin read and write their own profile on a draft event", async () => {
+      asAdmin();
+      resolveScope.mockResolvedValue({ status: "event", event: draft });
+      readMock.mockResolvedValue(profile);
+      expect((await router.request(`${url}?eventId=${EVENT_A}`, { headers })).status).toBe(200);
+      expect(readMock).toHaveBeenCalledWith(ORG, SELF_PROFILE_ID, { year: 2026, eventId: EVENT_A });
+      eventUpdateMock.mockResolvedValue({
+        ok: true,
+        value: { profileId: SELF_PROFILE_ID, year: 2026, eventId: EVENT_A },
+      });
+      expect((await patch({ eventId: EVENT_A, campYear: { arrivalDate: "2026-08-20" } })).status).toBe(200);
+    });
+
+    const EVENT_B = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+    const EVENT_C = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
+    const publishedB = { ...eventA, id: EVENT_B, slug: "burn-b" };
+    const draftC = { ...eventA, id: EVENT_C, slug: "burn-c", status: "draft" };
+
+    it("never lists a draft in a member's year-only 409", async () => {
+      resolveScope.mockResolvedValue({
+        status: "event_required",
+        year: 2026,
+        candidates: [eventA, publishedB, draftC],
+      });
+      const response = await router.request(`${url}?year=2026`, { headers });
+      expect(response.status).toBe(409);
+      const body = JSON.stringify(await response.json());
+      expect(body).toContain(EVENT_A);
+      expect(body).toContain(EVENT_B);
+      expect(body).not.toContain(EVENT_C);
+      expect(readMock).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ["one published event and a draft", [eventA, draftC]],
+      ["only drafts", [draft, draftC]],
+    ])("resolves a member's year-only request with %s to the annual row", async (_label, candidates) => {
+      resolveScope.mockResolvedValue({ status: "event_required", year: 2026, candidates });
+      readMock.mockResolvedValue(profile);
+      expect((await router.request(`${url}?year=2026`, { headers })).status).toBe(200);
+      expect(readMock).toHaveBeenCalledWith(ORG, SELF_PROFILE_ID, { year: 2026 });
+      updateMock.mockResolvedValue({ ok: true, value: { profileId: SELF_PROFILE_ID, year: 2026 } });
+      expect((await patch({ year: 2026, campYear: { arrivalDate: "2026-08-20" } })).status).toBe(200);
+      expect(updateMock).toHaveBeenCalled();
+      expect(eventUpdateMock).not.toHaveBeenCalled();
+    });
+
+    it("still lists a draft in an active admin's year-only 409", async () => {
+      asAdmin();
+      resolveScope.mockResolvedValue({ status: "event_required", year: 2026, candidates: [eventA, draftC] });
+      const response = await router.request(`${url}?year=2026`, { headers });
+      expect(response.status).toBe(409);
+      expect(JSON.stringify(await response.json())).toContain(EVENT_C);
+    });
+
+    const archivedA = { ...eventA, status: "archived" };
+    const archivedB = { ...publishedB, status: "archived" };
+
+    it("refuses a member's year-only PATCH on an all-archived year with 403 and still answers GET with 409", async () => {
+      resolveScope.mockResolvedValue({ status: "event_required", year: 2026, candidates: [archivedA, archivedB] });
+      const write = await patch({ year: 2026, campYear: { arrivalDate: "2026-08-20" } });
+      expect(write.status).toBe(403);
+      expect(await write.json()).toMatchObject({ code: "EVENT_READ_ONLY" });
+      expect(updateMock).not.toHaveBeenCalled();
+      expect(eventUpdateMock).not.toHaveBeenCalled();
+      const read = await router.request(`${url}?year=2026`, { headers });
+      expect(read.status).toBe(409);
+      expect(readMock).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ["one archived event", { status: "event", event: archivedA }],
+      ["one archived event and a draft", { status: "event_required", year: 2026, candidates: [archivedA, draftC] }],
+    ])("refuses a member's year-only PATCH on a year with %s with 403", async (_label, resolution) => {
+      resolveScope.mockResolvedValue(resolution);
+      const write = await patch({ year: 2026, campYear: { arrivalDate: "2026-08-20" } });
+      expect(write.status).toBe(403);
+      expect(updateMock).not.toHaveBeenCalled();
+      expect(eventUpdateMock).not.toHaveBeenCalled();
+    });
+
+    it("keeps a member's year-only request on the annual row when the year's event is a draft", async () => {
+      resolveScope.mockResolvedValue({ status: "event", event: draft });
+      readMock.mockResolvedValue(profile);
+      expect((await router.request(`${url}?year=2026`, { headers })).status).toBe(200);
+      expect(readMock).toHaveBeenCalledWith(ORG, SELF_PROFILE_ID, { year: 2026 });
+    });
   });
 });
