@@ -1,12 +1,17 @@
 import { dbAdmin } from "@playa-os/db/client";
-import { budgetTotals, inventoryShoppingList } from "@playa-os/db/schema";
+import { inventoryShoppingList } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { Card } from "@playaos/ui-kit";
-import { and, eq } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { ShoppingCart, Sparkles } from "lucide-react";
 import type { Metadata } from "next";
 
-import { requireEventFeature } from "@/lib/event-features";
+import { AdminScopeUnavailable } from "@/components/admin-scope-unavailable";
+import { delegatedScopeActor } from "@/lib/delegated-event-scope";
+import { requireEventFeatureInScope } from "@/lib/event-features";
+import { getRequestEventScope } from "@/lib/request-event-scope";
+
+import { loadBudgetRemaining } from "./budget-remaining";
 
 export const metadata: Metadata = {
   title: "Smart Shopping List | Admin",
@@ -14,9 +19,17 @@ export const metadata: Metadata = {
 };
 
 export default async function SmartShoppingListPage() {
-  const { orgId } = await requireAdminContext();
-  await requireEventFeature("InventoryManagement", "admin");
-  const year = new Date().getFullYear();
+  const { orgId, profileId, role } = await requireAdminContext();
+  // requireAdminContext() admitted the caller, delegates included: that is the gate result.
+  const scope = await getRequestEventScope(delegatedScopeActor({ orgId, profileId, role }, true), "manage");
+  // The scope may be the active year's single event, not only an explicit selection: gate on the
+  // event this page reads, or the org's own features on the annual path (#2443 review).
+  await requireEventFeatureInScope("InventoryManagement", orgId, scope.kind === "event" ? scope.event.id : null);
+  if (scope.kind !== "event" && scope.kind !== "annual") {
+    return (
+      <AdminScopeUnavailable scope={scope} action="/admin/inventory/smart-list" feature="the smart shopping list" />
+    );
+  }
 
   // Get shopping list items (scoped to this org)
   const shoppingItems = await dbAdmin
@@ -24,14 +37,7 @@ export default async function SmartShoppingListPage() {
     .from(inventoryShoppingList)
     .where(eq(inventoryShoppingList.orgId, orgId));
 
-  // Get budget totals (scoped to this org)
-  const budgetRows = await dbAdmin
-    .select()
-    .from(budgetTotals)
-    .where(and(eq(budgetTotals.year, year), eq(budgetTotals.orgId, orgId)));
-  const budgetRow = budgetRows[0] ?? null;
-
-  const budgetRemaining = Number(budgetRow?.remaining ?? 0);
+  const budgetRemaining = await loadBudgetRemaining(orgId, scope);
   const totalEstimatedCost = shoppingItems.reduce((sum, item) => sum + Number(item.estimatedCost ?? 0), 0);
 
   return (
