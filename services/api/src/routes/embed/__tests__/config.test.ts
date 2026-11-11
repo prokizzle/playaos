@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const dbMock = vi.hoisted(() => {
-  // Rows returned by the widgets `dbAdmin.select(...).from(...).where(...)` chain.
+  // Rows returned by the widgets `dbAdmin.select(...).from(...).where(...).orderBy(...)` chain: already
+  // filtered to the scope's active rows and sorted by tier, as Postgres returns them.
   const widgetRows: { value: unknown[] } = { value: [] };
   return {
     query: {
@@ -12,7 +13,9 @@ const dbMock = vi.hoisted(() => {
       givebutterIntegrations: { findFirst: vi.fn() },
       legacyCampYearDetails: { findFirst: vi.fn() },
     },
-    select: vi.fn(() => ({ from: () => ({ where: () => Promise.resolve(widgetRows.value) }) })),
+    select: vi.fn(() => ({
+      from: () => ({ where: () => ({ orderBy: () => Promise.resolve(widgetRows.value) }) }),
+    })),
     __widgetRows: widgetRows,
   };
 });
@@ -115,8 +118,8 @@ describe("GET /api/embed/v1/config", () => {
     dbMock.query.givebutterIntegrations.findFirst.mockResolvedValue({ widgetAccountId: "acct-camp" });
     dbMock.query.campYears.findFirst.mockResolvedValue({ year: 2026 });
     dbMock.__widgetRows.value = [
-      { tierKey: "supporter", widgetId: "sup02", label: "Supporter", eventId: null, isActive: true },
-      { tierKey: "base", widgetId: "base01", label: "Base", eventId: null, isActive: true },
+      { tierKey: "base", widgetId: "base01", label: "Base" },
+      { tierKey: "supporter", widgetId: "sup02", label: "Supporter" },
     ];
 
     const res = await req("/?camp_key=pk_live_00000000000000000000000000000001");
@@ -130,41 +133,24 @@ describe("GET /api/embed/v1/config", () => {
     expect(body.dues.accountId).toBe("acct-camp");
   });
 
-  it("returns the year's sole event widgets, its own row winning over a legacy one", async () => {
+  it("returns the year's sole event widgets without a legacy camp-year lookup (playa-0i3qp.11.95)", async () => {
     dbMock.query.campKeys.findFirst.mockResolvedValue({ orgId: "org-1" });
     dbMock.query.organizations.findFirst.mockResolvedValue({ name: "Test Camp", slug: "test-camp" });
     dbMock.query.orgConfigs.findFirst.mockResolvedValue({ featureFlags: { dues: true } });
     dbMock.query.campYears.findFirst.mockResolvedValue({ year: 2026 });
     resolveEventScope.mockResolvedValue({ status: "event", event: { id: "event-a", status: "published" } });
-    dbMock.query.legacyCampYearDetails.findFirst.mockResolvedValue({ sourceYear: 2026 });
     dbMock.__widgetRows.value = [
-      { tierKey: "base", widgetId: "legacy-base", label: "Base", eventId: null, isActive: true },
-      { tierKey: "base", widgetId: "event-base", label: "Base", eventId: "event-a", isActive: true },
-      { tierKey: "supporter", widgetId: "legacy-sup", label: null, eventId: null, isActive: true },
+      { tierKey: "base", widgetId: "event-base", label: "Base" },
+      { tierKey: "supporter", widgetId: "event-sup", label: null },
     ];
 
     const res = await req("/?camp_key=pk_live_00000000000000000000000000000001");
     const body = await res.json();
+    expect(dbMock.query.legacyCampYearDetails.findFirst).not.toHaveBeenCalled();
     expect(body.dues.widgets).toEqual([
       { tierKey: "base", widgetId: "event-base", label: "Base" },
-      { tierKey: "supporter", widgetId: "legacy-sup", label: null },
+      { tierKey: "supporter", widgetId: "event-sup", label: null },
     ]);
-  });
-
-  it("does not bring back a legacy widget when the event's own widget for the tier is disabled", async () => {
-    dbMock.query.campKeys.findFirst.mockResolvedValue({ orgId: "org-1" });
-    dbMock.query.organizations.findFirst.mockResolvedValue({ name: "Test Camp", slug: "test-camp" });
-    dbMock.query.orgConfigs.findFirst.mockResolvedValue({ featureFlags: { dues: true } });
-    dbMock.query.campYears.findFirst.mockResolvedValue({ year: 2026 });
-    resolveEventScope.mockResolvedValue({ status: "event", event: { id: "event-a", status: "published" } });
-    dbMock.query.legacyCampYearDetails.findFirst.mockResolvedValue({ sourceYear: 2026 });
-    dbMock.__widgetRows.value = [
-      { tierKey: "base", widgetId: "legacy-base", label: "Base", eventId: null, isActive: true },
-      { tierKey: "base", widgetId: "event-base", label: "Base", eventId: "event-a", isActive: false },
-    ];
-
-    const res = await req("/?camp_key=pk_live_00000000000000000000000000000001");
-    expect((await res.json()).dues.widgets).toEqual([]);
   });
 
   it.each(["draft", "archived"])("reads no dues widgets when the year's only event is %s", async (status) => {
