@@ -90,7 +90,7 @@ describe("member self profile", () => {
     };
     const response = await router.request(url, { method: "PATCH", headers, body: JSON.stringify(body) });
     expect(response.status).toBe(200);
-    expect(updateMock).toHaveBeenCalledWith(ORG, SELF_PROFILE_ID, body);
+    expect(updateMock).toHaveBeenCalledWith(ORG, SELF_PROFILE_ID, body, 2026);
   });
   it("binds attendance-history-only writes to the verified member", async () => {
     asMember();
@@ -98,7 +98,7 @@ describe("member self profile", () => {
     expect(
       (await router.request(url, { method: "PATCH", headers, body: JSON.stringify({ yearsAttended: [2025] }) })).status,
     ).toBe(200);
-    expect(updateMock).toHaveBeenCalledWith(ORG, SELF_PROFILE_ID, { yearsAttended: [2025] });
+    expect(updateMock).toHaveBeenCalledWith(ORG, SELF_PROFILE_ID, { yearsAttended: [2025] }, 2026);
   });
   it.each([
     {},
@@ -130,7 +130,7 @@ describe("member self profile", () => {
   it("returns a missing member as 404", async () => {
     readMock.mockResolvedValue(null);
     expect((await router.request(url, { headers })).status).toBe(404);
-    expect(readMock).toHaveBeenCalledWith(ORG, SELF_PROFILE_ID, {});
+    expect(readMock).toHaveBeenCalledWith(ORG, SELF_PROFILE_ID, { year: 2026 });
   });
   it("returns a missing camp year as validation failure", async () => {
     updateMock.mockResolvedValue({ ok: false, code: "validation", error: "Camp year not found" });
@@ -164,12 +164,20 @@ describe("member self profile event scope (ADR-132, playa-0i3qp.11.3.6)", () => 
 
   beforeEach(() => asMember());
 
-  it("keeps the active-year default when no scope param is sent", async () => {
+  it("reads the profile without travel state when no scope is sent and no year is configured", async () => {
+    activeYear.mockResolvedValue(null);
+    readMock.mockResolvedValue(profile);
+    const response = await router.request(url, { headers });
+    expect(response.status).toBe(200);
+    expect(readMock).toHaveBeenCalledWith(ORG, SELF_PROFILE_ID, { year: null });
+  });
+
+  it("reads the configured camp year when no scope param is sent", async () => {
     readMock.mockResolvedValue(profile);
     const response = await router.request(url, { headers });
     expect(response.status).toBe(200);
     expect(resolveScope).not.toHaveBeenCalled();
-    expect(readMock).toHaveBeenCalledWith(ORG, SELF_PROFILE_ID, {});
+    expect(readMock).toHaveBeenCalledWith(ORG, SELF_PROFILE_ID, { year: 2026 });
     expect((await response.json()).eventId).toBeNull();
   });
 
@@ -293,7 +301,7 @@ describe("member self profile event scope (ADR-132, playa-0i3qp.11.3.6)", () => 
     const body = { year: 2026, yearsAttended: [2024, 2025], campYear: { arrivalDate: "2026-08-20" } };
     const response = await patch(body);
     expect(response.status).toBe(200);
-    expect(updateMock).toHaveBeenCalledWith(ORG, SELF_PROFILE_ID, body);
+    expect(updateMock).toHaveBeenCalledWith(ORG, SELF_PROFILE_ID, body, 2026);
     expect(eventUpdateMock).not.toHaveBeenCalled();
     expect((await response.json()).eventId).toBeNull();
   });

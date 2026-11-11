@@ -129,7 +129,7 @@ emailsAdminRouter.openapi(
     const { year, eventId, ...criteria } = c.req.valid("json");
     // Like a send: a year-only filter that depends on no year is camp-wide, so the preview matches.
     const campWide = !eventId && !filterNeedsAudienceScope(criteria);
-    const scope = campWide ? undefined : await requiredAudienceScope(orgId, { year, eventId });
+    const scope = campWide ? null : await requiredAudienceScope(orgId, { year, eventId });
     return c.json(await getEmailRecipients(orgId, criteria, undefined, scope), 200);
   },
   rejectInvalidScopeParams,

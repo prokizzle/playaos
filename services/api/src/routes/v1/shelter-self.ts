@@ -1,5 +1,5 @@
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
-import { getMemberShelterPage } from "@playa-os/portal-data/shelters/member-page";
+import { getMemberShelterPage, type MemberShelterScope } from "@playa-os/portal-data/shelters/member-page";
 import {
   createOwnedShelter,
   deleteOwnedShelter,
@@ -15,6 +15,7 @@ import {
   eventScopeQuery,
   rejectInvalidScopeParams,
   resolveOptionalEventIdentity,
+  resolveRequestEventScope,
   resolveYearedEventScope,
 } from "../../lib/event-scope";
 import { requireApiScope } from "../../middleware/api-key-auth";
@@ -211,17 +212,23 @@ async function memberShelterScope(
   const scope = await resolveYearedEventScope(orgId, params, options);
   return scope.kind === "event" ? { year: scope.year, eventId: scope.event.id } : { year: scope.year };
 }
+/** The page scope: the event alone when `eventId` is sent (an undated event needs no year label), else the year. */
+async function shelterPageScope(
+  orgId: string,
+  params: { year?: number; eventId?: string },
+): Promise<MemberShelterScope> {
+  const scope = params.eventId
+    ? await resolveRequestEventScope(orgId, params)
+    : await resolveYearedEventScope(orgId, params);
+  return scope.kind === "event" ? { eventId: scope.event.id } : { year: scope.year };
+}
 shelterSelfRouter.openapi(
   listRoute,
   async (c) => {
     const { orgId } = requireApiScope(c, "members:read");
     const { profileId: userId } = requireMember(c);
     const params = c.req.valid("query");
-    // The event path filters on the event alone, so an undated event needs no year label.
-    const scope = params.eventId
-      ? await resolveOptionalEventIdentity(orgId, params)
-      : await memberShelterScope(orgId, params);
-    return c.json(await getMemberShelterPage({ orgId, userId, ...scope }), 200);
+    return c.json(await getMemberShelterPage({ orgId, userId, scope: await shelterPageScope(orgId, params) }), 200);
   },
   rejectInvalidScopeParams,
 );

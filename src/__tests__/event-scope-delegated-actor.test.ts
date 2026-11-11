@@ -110,6 +110,13 @@ const RENDERED_SCOPE = "resolveRenderedEventScope";
  */
 const READ_ACCESS_ALLOWED: readonly ReadAllowEntry[] = [
   {
+    file: "apps/portal/src/app/admin/applications/query-actions.ts",
+    callee: RENDERED_SCOPE,
+    action: "renderedApplicationScope",
+    reason:
+      "re-authorizes the page's scope token for checkCapacity and getApplications, which count and list applications and write nothing; application writes (transition, approve, schedule) re-authorize with write access (playa-0i3qp.11.5.8)",
+  },
+  {
     file: "apps/portal/src/app/admin/kitchen/briefing/actions.ts",
     callee: RENDERED_SCOPE,
     action: "generateBriefingAction",

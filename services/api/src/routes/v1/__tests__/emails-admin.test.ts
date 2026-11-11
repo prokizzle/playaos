@@ -220,7 +220,7 @@ describe("admin communications with an event scope (ADR-132)", () => {
     mocks.recipients.mockResolvedValue([]);
     await post("/email/recipients", { memberIds: [ID] });
     expect(mocks.resolveEventScope).not.toHaveBeenCalled();
-    expect(mocks.recipients).toHaveBeenCalledWith(ORG, { memberIds: [ID] }, undefined, undefined);
+    expect(mocks.recipients).toHaveBeenCalledWith(ORG, { memberIds: [ID] }, undefined, null);
   });
 
   it("bounds an explicit event's role-only audience to the event, but keeps a year-only one camp-wide", async () => {
@@ -232,7 +232,7 @@ describe("admin communications with an event scope (ADR-132)", () => {
     // Matches a send: a year-only filter that depends on no year never selects an event.
     await post("/email/recipients", { roles: ["admin"], year: 2027 });
     expect(mocks.resolveEventScope).not.toHaveBeenCalled();
-    expect(mocks.recipients).toHaveBeenLastCalledWith(ORG, { roles: ["admin"] }, undefined, undefined);
+    expect(mocks.recipients).toHaveBeenLastCalledWith(ORG, { roles: ["admin"] }, undefined, null);
   });
 
   it("sets up and syncs an explicit event's contacts with the event's year", async () => {

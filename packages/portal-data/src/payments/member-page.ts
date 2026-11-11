@@ -5,7 +5,6 @@ import { eventMemberDuesStatus } from "@playa-os/db/schema/views";
 import { givebutterWidgets } from "@playa-os/db/schema/webhooks-integrations";
 import { and, desc, eq, isNull, type SQL, sql } from "drizzle-orm";
 
-import { getActiveYear } from "../queries/active-year";
 import type { PaymentReadScope } from "./read-scope";
 
 /** Missing canonical payment context must never be presented as a paid/zero snapshot. */
@@ -14,13 +13,6 @@ export class MemberPaymentsUnavailableError extends Error {
     super(message);
     this.name = "MemberPaymentsUnavailableError";
   }
-}
-
-/** The configured active camp year for a request with no scope. Never the server clock (ADR-132). */
-export async function requireActivePaymentYear(orgId: string): Promise<number> {
-  const active = await getActiveYear(orgId);
-  if (!active) throw new MemberPaymentsUnavailableError("No active camp year is configured for payments");
-  return active.year;
 }
 
 /**

@@ -1,3 +1,4 @@
+import { ForbiddenError } from "@playa-os/portal-infra/errors";
 import { PgDialect } from "drizzle-orm/pg-core";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -6,9 +7,10 @@ import "./actions.test-harness";
 
 import { getAdminUsers, getApplications, getInterviewerWorkload } from "./actions";
 import {
+  ANNUAL_TOKEN,
   drizzleFindManyQueue,
   drizzleSelectQueue,
-  mockApplicationScope,
+  mockRenderedScope,
   resetDrizzleMock,
 } from "./actions.test-harness";
 
@@ -18,9 +20,9 @@ describe("getApplications", () => {
     resetDrizzleMock();
   });
 
-  it("lists nothing without querying when the active year has several events", async () => {
-    mockApplicationScope.mockResolvedValueOnce({ status: "event_required", year: 2026, candidates: [] });
-    expect(await getApplications("all")).toEqual([]);
+  it("lists nothing without querying when the rendered scope is refused", async () => {
+    mockRenderedScope.mockRejectedValueOnce(new ForbiddenError("Choose an event for this year"));
+    expect(await getApplications(ANNUAL_TOKEN, "all")).toEqual([]);
     expect(drizzleSelectQueue).toHaveLength(0);
   });
 
@@ -32,7 +34,7 @@ describe("getApplications", () => {
     };
     drizzleSelectQueue.push([mockApp]);
 
-    const result = await getApplications("all");
+    const result = await getApplications(ANNUAL_TOKEN, "all");
 
     expect(result).toHaveLength(1);
     expect(result[0].id).toBe("app-1");
@@ -46,7 +48,7 @@ describe("getApplications", () => {
     };
     drizzleSelectQueue.push([mockApp]);
 
-    const result = await getApplications("pending");
+    const result = await getApplications(ANNUAL_TOKEN, "pending");
 
     expect(result).toHaveLength(1);
   });
@@ -54,7 +56,7 @@ describe("getApplications", () => {
   it("returns empty array when no applications found", async () => {
     drizzleSelectQueue.push([]);
 
-    const result = await getApplications();
+    const result = await getApplications(ANNUAL_TOKEN);
 
     expect(result).toEqual([]);
   });
@@ -74,7 +76,7 @@ describe("getApplications - additional filters", () => {
     };
     drizzleSelectQueue.push([mockApp]);
 
-    const result = await getApplications({ status: "pending" });
+    const result = await getApplications(ANNUAL_TOKEN, { status: "pending" });
 
     expect(result).toHaveLength(1);
     expect(result[0].id).toBe("app-1");
@@ -83,7 +85,7 @@ describe("getApplications - additional filters", () => {
   it("filters by virginBurner true", async () => {
     drizzleSelectQueue.push([]);
 
-    const result = await getApplications({ virginBurner: true });
+    const result = await getApplications(ANNUAL_TOKEN, { virginBurner: true });
 
     expect(result).toEqual([]);
   });
@@ -91,7 +93,7 @@ describe("getApplications - additional filters", () => {
   it("filters by virginBurner false", async () => {
     drizzleSelectQueue.push([]);
 
-    const result = await getApplications({ virginBurner: false });
+    const result = await getApplications(ANNUAL_TOKEN, { virginBurner: false });
 
     expect(result).toEqual([]);
   });
@@ -99,7 +101,7 @@ describe("getApplications - additional filters", () => {
   it("filters by hasReferral true (isNotNull)", async () => {
     drizzleSelectQueue.push([]);
 
-    const result = await getApplications({ hasReferral: true });
+    const result = await getApplications(ANNUAL_TOKEN, { hasReferral: true });
 
     expect(result).toEqual([]);
   });
@@ -107,7 +109,7 @@ describe("getApplications - additional filters", () => {
   it("filters by hasReferral false (isNull)", async () => {
     drizzleSelectQueue.push([]);
 
-    const result = await getApplications({ hasReferral: false });
+    const result = await getApplications(ANNUAL_TOKEN, { hasReferral: false });
 
     expect(result).toEqual([]);
   });
@@ -115,7 +117,7 @@ describe("getApplications - additional filters", () => {
   it("returns all when called with no arguments", async () => {
     drizzleSelectQueue.push([]);
 
-    const result = await getApplications();
+    const result = await getApplications(ANNUAL_TOKEN);
 
     expect(result).toEqual([]);
   });
@@ -123,7 +125,7 @@ describe("getApplications - additional filters", () => {
   it("returns all when called with undefined", async () => {
     drizzleSelectQueue.push([]);
 
-    const result = await getApplications(undefined);
+    const result = await getApplications(ANNUAL_TOKEN, undefined);
 
     expect(result).toEqual([]);
   });
@@ -191,7 +193,7 @@ it("applies name/email search before fetching while retaining tenant/year/referr
     referred_by: null,
   };
   drizzleSelectQueue.push([row]);
-  const result = await getApplications({
+  const result = await getApplications(ANNUAL_TOKEN, {
     search: "  Jo%_  ",
     status: "pending",
     virginBurner: true,

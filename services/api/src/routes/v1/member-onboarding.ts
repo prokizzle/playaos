@@ -2,6 +2,7 @@ import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
 import { memberOnboardingUpdateSchema, updateMemberOnboarding } from "@playa-os/portal-data/members/onboarding-update";
 
 import { NotFoundError, ValidationError } from "../../lib/errors";
+import { configuredCampYear } from "../../lib/event-scope";
 import { requireApiScope } from "../../middleware/api-key-auth";
 import { requireMember } from "../../middleware/member-auth";
 import { withApiKeyAndMember } from "../../middleware/with-api-key";
@@ -37,7 +38,10 @@ memberOnboardingRouter.use("*", ...withApiKeyAndMember());
 memberOnboardingRouter.openapi(updateRoute, async (c) => {
   const { orgId } = requireApiScope(c, "members:write");
   const member = requireMember(c);
-  const result = await updateMemberOnboarding({ orgId, profileId: member.profileId, payload: c.req.valid("json") });
+  const payload = c.req.valid("json");
+  // The configured camp year is the default (ADR-132); portal-data never reads one itself.
+  const year = payload.year ?? (await configuredCampYear(orgId));
+  const result = await updateMemberOnboarding({ orgId, profileId: member.profileId, payload, year });
   if (!result.ok) {
     if (result.code === "not_found") throw new NotFoundError("Member");
     throw new ValidationError(result.error);

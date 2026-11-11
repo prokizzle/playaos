@@ -390,7 +390,7 @@ describe("sendCampBroadcast", () => {
   it("refuses to create broadcasts in demo mode", async () => {
     process.env.PLAYAOS_DEMO_MODE = "1";
 
-    await expect(sendCampBroadcast("org-1", "actor", input)).rejects.toMatchObject({ code: "validation" });
+    await expect(sendCampBroadcast("org-1", "actor", input, ANNUAL)).rejects.toMatchObject({ code: "validation" });
     delete process.env.PLAYAOS_DEMO_MODE;
     expect(m.integration).not.toHaveBeenCalled();
     expect(m.transaction).not.toHaveBeenCalled();
@@ -400,15 +400,15 @@ describe("sendCampBroadcast", () => {
   it("refuses a missing or header-injecting from address", async () => {
     for (const fromAddress of [undefined, "a@example.com\r\nBcc: x@example.com"]) {
       m.integration.mockResolvedValueOnce({ ...integration, metadata: { ...integration.metadata, fromAddress } });
-      await expect(sendCampBroadcast("org-1", "actor", input)).rejects.toMatchObject({ code: "validation" });
+      await expect(sendCampBroadcast("org-1", "actor", input, ANNUAL)).rejects.toMatchObject({ code: "validation" });
     }
     expect(m.transaction).not.toHaveBeenCalled();
   });
 
   it("refuses an empty audience and an unconfigured segment before recording anything", async () => {
     m.recipients.mockResolvedValueOnce([]);
-    await expect(sendCampBroadcast("org-1", "actor", input)).rejects.toThrow("No recipients");
-    await expect(sendCampBroadcast("org-1", "actor", { ...input, segmentKey: "admins" })).rejects.toThrow(
+    await expect(sendCampBroadcast("org-1", "actor", input, ANNUAL)).rejects.toThrow("No recipients");
+    await expect(sendCampBroadcast("org-1", "actor", { ...input, segmentKey: "admins" }, ANNUAL)).rejects.toThrow(
       "Segment admins is not configured",
     );
     expect(m.transaction).not.toHaveBeenCalled();
@@ -416,7 +416,7 @@ describe("sendCampBroadcast", () => {
   });
 
   it("sends to a configured segment without preparing individual contacts", async () => {
-    await expect(sendCampBroadcast("org-1", "actor", { ...input, segmentKey: "allMembers" })).resolves.toEqual({
+    await expect(sendCampBroadcast("org-1", "actor", { ...input, segmentKey: "allMembers" }, ANNUAL)).resolves.toEqual({
       success: true,
       status: "sent",
       broadcastId: expect.any(String),
@@ -437,7 +437,7 @@ describe("sendCampBroadcast", () => {
       { id: "p1", name: "Ada", email: "ada@example.com" },
       { id: "p2", name: "Grace", email: "grace@example.com" },
     ]);
-    const result = await sendCampBroadcast(orgId, "actor", { ...input, filter: { status: ["active"] } });
+    const result = await sendCampBroadcast(orgId, "actor", { ...input, filter: { status: ["active"] } }, ANNUAL);
     expect(result).toEqual({
       success: true,
       status: "queued",
@@ -446,7 +446,7 @@ describe("sendCampBroadcast", () => {
       failed: 0,
       total: 2,
     });
-    expect(m.recipients).toHaveBeenCalledWith(orgId, { status: ["active"] }, 5_001, undefined);
+    expect(m.recipients).toHaveBeenCalledWith(orgId, { status: ["active"] }, 5_001, ANNUAL);
     expect(m.transaction).toHaveBeenCalledTimes(1);
     expect(m.txValues.mock.calls[0][0]).toMatchObject({
       id: result.broadcastId,
@@ -478,17 +478,21 @@ describe("sendCampBroadcast", () => {
     m.recipients.mockResolvedValue(
       Array.from({ length: 5_001 }, (_, index) => ({ id: `p${index}`, name: "Member", email: `${index}@example.com` })),
     );
-    await expect(sendCampBroadcast("11111111-1111-4111-8111-111111111111", "actor", input)).rejects.toMatchObject({
+    await expect(
+      sendCampBroadcast("11111111-1111-4111-8111-111111111111", "actor", input, ANNUAL),
+    ).rejects.toMatchObject({
       code: "validation",
     });
-    expect(m.recipients).toHaveBeenCalledWith(expect.any(String), {}, 5_001, undefined);
+    expect(m.recipients).toHaveBeenCalledWith(expect.any(String), {}, 5_001, ANNUAL);
     expect(m.transaction).not.toHaveBeenCalled();
     expect(m.broadcastsCreate).not.toHaveBeenCalled();
   });
 
   it("rejects custom broadcasts before writing when background sending is disabled", async () => {
     m.txExecute.mockResolvedValueOnce([{ enabled: false }]);
-    await expect(sendCampBroadcast("11111111-1111-4111-8111-111111111111", "actor", input)).rejects.toMatchObject({
+    await expect(
+      sendCampBroadcast("11111111-1111-4111-8111-111111111111", "actor", input, ANNUAL),
+    ).rejects.toMatchObject({
       code: "validation",
       message: "Background broadcast sending is not enabled yet",
     });
@@ -498,7 +502,7 @@ describe("sendCampBroadcast", () => {
 
   it("does not report success if the atomic queue write fails", async () => {
     m.txExecute.mockResolvedValueOnce([{ enabled: true }]).mockRejectedValueOnce(new Error("queue unavailable"));
-    await expect(sendCampBroadcast("11111111-1111-4111-8111-111111111111", "actor", input)).rejects.toThrow(
+    await expect(sendCampBroadcast("11111111-1111-4111-8111-111111111111", "actor", input, ANNUAL)).rejects.toThrow(
       "queue unavailable",
     );
     expect(m.broadcastsCreate).not.toHaveBeenCalled();
@@ -506,7 +510,7 @@ describe("sendCampBroadcast", () => {
 
   it("throws when Resend rejects the broadcast and only logs a failed post-send audit", async () => {
     m.broadcastsCreate.mockResolvedValueOnce({ data: null, error: { message: "unverified domain" } });
-    await expect(sendCampBroadcast("org-1", "actor", { ...input, segmentKey: "allMembers" })).rejects.toThrow(
+    await expect(sendCampBroadcast("org-1", "actor", { ...input, segmentKey: "allMembers" }, ANNUAL)).rejects.toThrow(
       "unverified domain",
     );
 
@@ -516,7 +520,9 @@ describe("sendCampBroadcast", () => {
       if (call === 2) throw new Error("audit write failed");
       return fn({ insert: m.txInsert, update: m.txUpdate, execute: m.txExecute });
     });
-    await expect(sendCampBroadcast("org-1", "actor", { ...input, segmentKey: "allMembers" })).resolves.toMatchObject({
+    await expect(
+      sendCampBroadcast("org-1", "actor", { ...input, segmentKey: "allMembers" }, ANNUAL),
+    ).resolves.toMatchObject({
       success: true,
     });
     expect(m.log).toHaveBeenCalledWith(

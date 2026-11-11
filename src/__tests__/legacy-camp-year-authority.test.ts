@@ -355,7 +355,6 @@ const ACTIVE_YEAR_READERS: readonly string[] = [
   "apps/portal/src/app/admin/vehicle-passes/page.tsx",
   "apps/portal/src/app/admin/vendors/page.tsx",
   "apps/portal/src/app/api/admin/members/[id]/route.ts",
-  "apps/portal/src/app/api/member/bikes/route.ts",
   "apps/portal/src/app/api/member/directory/route.ts",
   "apps/portal/src/app/api/member/documents/route.ts",
   "apps/portal/src/app/api/member/shifts/route.ts",
@@ -396,6 +395,9 @@ const ACTIVE_YEAR_READERS: readonly string[] = [
   "packages/portal-data/src/shifts/signup-guards.ts",
   "services/api/src/lib/event-scope.ts",
   "services/api/src/routes/embed/applications.ts",
+  // New (playa-0i3qp.11.5.8): embed config has no event or year param; its dues widgets read the
+  // configured camp year (null-safe), the sanctioned services/api default, instead of portal-data's.
+  "services/api/src/routes/embed/config.ts",
   // New (playa-0i3qp.11.73): the member directory now takes eventId/year and keeps the configured
   // camp year only as its no-param default, like dues.ts below. It replaced three direct active-year
   // reads with server-clock fallbacks in packages/db queries/profiles.ts that this ratchet did not see.
@@ -404,6 +406,9 @@ const ACTIVE_YEAR_READERS: readonly string[] = [
   // New, net −4 +1 (playa-0i3qp.11.5.3): the promote op moved off the active year in portal-data but
   // keeps its no-scope default here for the unscoped wafflecamp caller. Drop once that caller sends a scope.
   "services/api/src/routes/v1/accounts-admin.ts",
+  // New (playa-0i3qp.11.5.8): nudge_interest takes no scope, so nudgeBikeInterest gets the configured
+  // camp year (400 when none) instead of portal-data's active-year default.
+  "services/api/src/routes/v1/admin-bikes.ts",
   "services/api/src/routes/v1/applications-admin.ts",
   "services/api/src/routes/v1/bike-interest-admin.ts",
   "services/api/src/routes/v1/bike-rentals.ts",
@@ -416,8 +421,17 @@ const ACTIVE_YEAR_READERS: readonly string[] = [
   "services/api/src/routes/v1/important-dates-admin.ts",
   "services/api/src/routes/v1/logistics.ts",
   "services/api/src/routes/v1/meetings.ts",
+  // New (playa-0i3qp.11.5.8): an unscoped member fleet read or reserve defaults to the configured camp
+  // year (400 when none); the request's year wins. portal-data no longer defaults it.
+  "services/api/src/routes/v1/member-bikes.ts",
   "services/api/src/routes/v1/member-directory-options.ts",
+  // New (playa-0i3qp.11.5.8): an onboarding PATCH without a year writes the configured camp year; with
+  // none, yearly fields fail validation in portal-data. The request's year wins.
+  "services/api/src/routes/v1/member-onboarding.ts",
   "services/api/src/routes/v1/member-payments.ts",
+  // New (playa-0i3qp.11.5.8): an unscoped self-profile GET/PATCH defaults to the configured camp year;
+  // null keeps the profile-only read and a 400 for camp fields. The request's year wins.
+  "services/api/src/routes/v1/member-self-profile.ts",
   "services/api/src/routes/v1/members-admin-operations.ts",
   "services/api/src/routes/v1/members.ts",
   "services/api/src/routes/v1/onboarding.ts",

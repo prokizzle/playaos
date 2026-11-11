@@ -27,7 +27,11 @@ vi.mock("@sentry/nextjs", () => ({
   addBreadcrumb: vi.fn(),
 }));
 
-vi.mock("@playa-os/portal-data/queries/active-year", () => ({ getActiveCampYear: vi.fn().mockResolvedValue(2026) }));
+// The portal's configured camp year (ADR-132); the route never falls back to the clock.
+const mockConfiguredCampYear = vi.fn();
+vi.mock("@/lib/request-event-scope", () => ({
+  configuredCampYear: (...args: unknown[]) => mockConfiguredCampYear(...args),
+}));
 
 const mockAssertAnnualBikeYearOpen = vi.fn();
 vi.mock("@playa-os/portal-data/members/bikes", async (importOriginal) => {
@@ -131,6 +135,25 @@ const bikeTypes = [
     isActive: true,
   },
 ];
+
+beforeEach(() => {
+  mockConfiguredCampYear.mockReset().mockResolvedValue(2026);
+});
+
+describe("without a configured camp year", () => {
+  it("refuses GET and POST with 400 instead of using the clock year", async () => {
+    vi.mocked(getAuthenticatedUser).mockResolvedValue({
+      user: { id: "user-1", orgId: "org-1", role: "member" } as never,
+      error: null,
+    });
+    mockConfiguredCampYear.mockResolvedValue(null);
+    for (const res of [await GET(makeGetRequest()), await POST(makePostRequest({ bikeTypeId: crypto.randomUUID() }))]) {
+      expect(res.status).toBe(400);
+      expect(await res.json()).toMatchObject({ error: "Bike rentals are unavailable until a camp year is configured" });
+    }
+    expect(mockAssertAnnualBikeYearOpen).not.toHaveBeenCalled();
+  });
+});
 
 describe("GET /api/member/bikes", () => {
   beforeEach(() => {

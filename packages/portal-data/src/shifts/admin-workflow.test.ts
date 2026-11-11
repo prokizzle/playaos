@@ -12,7 +12,6 @@ const m = vi.hoisted(() => ({
   returning: vi.fn(),
   email: vi.fn(),
   push: vi.fn(),
-  active: vi.fn(),
   props: vi.fn(),
   update: vi.fn(),
   event: vi.fn(),
@@ -44,7 +43,6 @@ vi.mock("../email/client", () => ({ sendBulkEmails: m.email }));
 vi.mock("../email/email-content", () => ({ getEmailSendProps: m.props }));
 vi.mock("../email/templates/shift-assignment-notification", () => ({ ShiftAssignmentNotificationEmail: () => null }));
 vi.mock("../notifications/push", () => ({ sendPush: m.push }));
-vi.mock("../queries/active-year", () => ({ getActiveYear: m.active }));
 vi.mock("@playa-os/portal-infra/errors/logger", () => ({ logError: vi.fn() }));
 const { runShiftAdminWorkflow } = await import("./admin-workflow");
 beforeEach(() => {
@@ -124,15 +122,7 @@ it("duplicate does not send again", async () => {
   ).rejects.toMatchObject({ code: "conflict" });
   expect(m.email).not.toHaveBeenCalled();
 });
-it("requires active data year for publish", async () => {
-  m.active.mockResolvedValue(null);
-  await expect(runShiftAdminWorkflow("org", "actor", { action: "publish" })).rejects.toMatchObject({
-    code: "conflict",
-  });
-  expect(m.update).not.toHaveBeenCalled();
-});
 it("publishes ICS and reports delivery failure", async () => {
-  m.active.mockResolvedValue({ year: 2030 });
   m.org.mockResolvedValue({ id: "org", slug: "waffles", name: "Waffles" });
   m.where.mockResolvedValue([
     {
@@ -149,7 +139,7 @@ it("publishes ICS and reports delivery failure", async () => {
   ]);
   m.props.mockResolvedValue({ subject: "Assignments", baseContent: {}, templateContent: {} });
   m.email.mockRejectedValue(new Error("provider unavailable"));
-  await expect(runShiftAdminWorkflow("org", "actor", { action: "publish" })).resolves.toEqual({
+  await expect(runShiftAdminWorkflow("org", "actor", { action: "publish", scope: { year: 2030 } })).resolves.toEqual({
     notificationsSent: 0,
     notificationsFailed: 1,
     totalMembers: 1,
@@ -186,9 +176,8 @@ describe("event scope (ADR-132)", () => {
     m.event.mockResolvedValue({ name: "Burn 2030" });
     m.where.mockResolvedValue([assignment]);
     await expect(
-      runShiftAdminWorkflow("org", "actor", { action: "publish" }, { year: 2030, eventId: EVENT_A }),
+      runShiftAdminWorkflow("org", "actor", { action: "publish", scope: { year: 2030, eventId: EVENT_A } }),
     ).resolves.toEqual({ notificationsSent: 1, notificationsFailed: 0, totalMembers: 1 });
-    expect(m.active).not.toHaveBeenCalled();
     const read = query(m.where.mock.calls[0][0]);
     expect(read.params).toContain(EVENT_A);
     expect(read.params).not.toContain(EVENT_B);
@@ -202,7 +191,7 @@ describe("event scope (ADR-132)", () => {
   });
   it("publishes the annual path as the year's untagged shifts only", async () => {
     m.where.mockResolvedValue([assignment]);
-    await runShiftAdminWorkflow("org", "actor", { action: "publish" }, { year: 2030 });
+    await runShiftAdminWorkflow("org", "actor", { action: "publish", scope: { year: 2030 } });
     const published = query(m.publishWhere.mock.calls[0][0]);
     expect(published.params).toEqual(["org", 2030]);
     expect(published.sql).toContain('"event_id" is null');

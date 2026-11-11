@@ -8,7 +8,6 @@ import { importantDatesScopeCondition } from "../dates/important-dates-scope";
 import { linkYearDates } from "../dates/link-year-dates";
 import { assertEventWritable } from "../org/event-writable";
 import { lockOrgKeyShare, lockOrgYearOwnership } from "../participation/org-lock";
-import { getActiveYear } from "../queries/active-year";
 import { SettingsError } from "./admin";
 
 /**
@@ -82,10 +81,8 @@ export const dateOperationSchema = z.discriminatedUnion("action", [
  * event's camp-year provenance, never another event's; else the scope's year's dates no event has
  * claimed, defaulting to the active camp year. Never the server clock.
  */
-export async function listAdminImportantDates(orgId: string, scope?: { year: number; eventId?: string }) {
-  const active = scope ?? (await getActiveYear(orgId));
-  if (!active) throw new SettingsError("conflict", "No active camp year");
-  const eventId = scope?.eventId;
+export async function listAdminImportantDates(orgId: string, scope: { year: number; eventId?: string }) {
+  const { eventId } = scope;
   return dbAdmin
     .select({
       id: importantDates.id,
@@ -105,7 +102,7 @@ export async function listAdminImportantDates(orgId: string, scope?: { year: num
         eq(importantDates.orgId, orgId),
         importantDatesScopeCondition(
           orgId,
-          eventId ? { kind: "event", eventId } : { kind: "annual", year: active.year },
+          eventId ? { kind: "event", eventId } : { kind: "annual", year: scope.year },
         ),
       ),
     )

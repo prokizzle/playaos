@@ -54,6 +54,18 @@ it("annual readiness reads the year it is given, never the active camp year (pla
   expect(params).not.toContain(2026);
 });
 
+it("annual readiness reads dues paid flags for the given year, not the active-year view (playa-0i3qp.11.5.8)", async () => {
+  await fetchAllMemberReadiness("org-1", 2025);
+  const { sql, params } = new PgDialect().sqlToQuery(execute.mock.calls[0][0]);
+  // member_dues_status only exposes the active camp year: joined for 2025 it matched no one.
+  expect(sql).not.toMatch(/JOIN member_dues_status/);
+  const dues = sql.slice(sql.indexOf("FROM public.dues_payments dp"), sql.indexOf(") ds ON true"));
+  expect(dues).toContain("pay.payment_status = 'succeeded'");
+  expect(dues).toContain("dp.refunded = false");
+  expect(dues).toMatch(/dp\.year = \$\d+::int/);
+  expect(params).toContain(2025);
+});
+
 it("event readiness scopes every source to the org and event, with no year selection", async () => {
   await fetchEventMemberReadiness("org-1", "event-1");
   expect(getActiveYear).not.toHaveBeenCalled();

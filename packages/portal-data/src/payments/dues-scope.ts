@@ -118,17 +118,6 @@ export async function getMemberDuesBalance(
   return { year: scope.year, eventId: null, ...row };
 }
 
-/**
- * The member's balance for the org's configured active camp year, never the clock. Undefined when
- * no active year is configured or the member has no balance there; throws DuesEventRequiredError
- * when the active year matches several events.
- */
-export async function getActiveYearDuesBalance(orgId: string, userId: string) {
-  const active = await getActiveYear(orgId);
-  if (!active) return undefined;
-  return getMemberDuesBalance(orgId, userId, await resolveDuesScope(orgId, active.year));
-}
-
 /** True when the member is fully paid in `scope`. Used after a payment or refund write. */
 export async function isDuesPaid(tx: Reader, orgId: string, userId: string, scope: PaymentReadScope) {
   const balance = await getMemberDuesBalance(orgId, userId, scope, tx);

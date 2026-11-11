@@ -11,6 +11,7 @@ import { updateMemberSelfProfileForEvent } from "@playa-os/portal-data/members/s
 
 import { NotFoundError, ValidationError } from "../../lib/errors";
 import {
+  configuredCampYear,
   type EventStorageScopeOptions,
   eventIdField,
   eventRequired409,
@@ -132,8 +133,8 @@ memberSelfProfileRouter.openapi(
   async (c) => {
     const { orgId } = requireApiScope(c, "members:read");
     const member = requireMember(c);
-    // No `year` and no `eventId` is `{}`: the reader keeps its active-year default, so an org with
-    // no configured year still reads its profile. A sent param resolves (foreign event 404,
+    // No `year` and no `eventId` reads the configured camp year's annual row; with none configured
+    // the profile still reads, without travel state (ADR-132). A sent param resolves (foreign event 404,
     // ambiguous year 409, mismatch 400). An event's year is its storage camp year, the year the
     // writer carries annual values from, not its start year (#2366 review).
     const query = c.req.valid("query");
@@ -141,7 +142,10 @@ memberSelfProfileRouter.openapi(
     // Only an explicit `eventId` reads event participation. A year alone reads the annual row, the
     // row a year-only PATCH writes, even when the year resolves to one event; otherwise a year-only
     // save to an unmapped event would never read back (ADR-132, #2366 review).
-    const scope = query.eventId !== undefined ? resolved : query.year !== undefined ? { year: query.year } : {};
+    const scope =
+      query.eventId !== undefined
+        ? { year: resolved.year ?? null, eventId: resolved.eventId }
+        : { year: query.year ?? (await configuredCampYear(orgId)) };
     const result = await getMemberSelfProfile(orgId, member.profileId, scope);
     if (!result) throw new NotFoundError("Member");
     return c.json(profileResponseSchema.parse({ ...result, eventId: scope.eventId ?? null }), 200);
@@ -152,7 +156,7 @@ memberSelfProfileRouter.openapi(patchRoute, async (c) => {
   const { orgId } = requireApiScope(c, "members:write");
   const member = requireMember(c);
   const body = c.req.valid("json");
-  // `{}` without scope params: the annual writer defaults to the active camp year itself. An event
+  // Without scope params the annual writer gets the configured camp year (ADR-132). An event
   // answers with its storage camp year, as the read does.
   const scope = await resolveOptionalEventStorageYear(
     orgId,
@@ -171,7 +175,7 @@ memberSelfProfileRouter.openapi(patchRoute, async (c) => {
           { eventId: scope.eventId, year: scope.year },
           body,
         )
-      : await updateMemberSelfProfile(orgId, member.profileId, body);
+      : await updateMemberSelfProfile(orgId, member.profileId, body, body.year ?? (await configuredCampYear(orgId)));
   if (!result.ok) {
     if (result.code === "not_found") throw new NotFoundError("Member");
     throw new ValidationError(result.error);

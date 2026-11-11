@@ -132,16 +132,16 @@ vi.mock("@playa-os/portal-data/crowded/sync", () => ({
 }));
 
 export const mockCapacity = {
-  getApprovedApplicationCount: vi.fn().mockResolvedValue(0),
   getApplicationCapacityForOrg: vi.fn().mockResolvedValue({ atCapacity: false, current: 0, limit: 0 }),
   getCampCapacity: vi.fn().mockReturnValue(0),
 };
 vi.mock("@playa-os/portal-data/applications/capacity", () => mockCapacity);
 
-export const mockApplicationScope = vi.fn().mockResolvedValue({ status: "resolved", year: 2026, eventId: null });
-vi.mock("@playa-os/portal-data/applications/application-scope", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@playa-os/portal-data/applications/application-scope")>()),
-  resolveApplicationScope: (...args: unknown[]) => mockApplicationScope(...args),
+// The list and capacity reads re-authorize the scope token the page rendered (ADR-132).
+export const ANNUAL_TOKEN = "annual:2026";
+export const mockRenderedScope = vi.fn().mockResolvedValue({ kind: "annual", year: 2026 });
+vi.mock("@/lib/request-event-scope", () => ({
+  resolveRenderedEventScope: (...args: unknown[]) => mockRenderedScope(...args),
 }));
 
 vi.mock("@playa-os/portal-data/contracts", () => ({

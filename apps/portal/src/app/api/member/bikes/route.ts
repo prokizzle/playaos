@@ -4,11 +4,15 @@ import { dbAdmin } from "@playa-os/db/client";
 import { bikeInventory, bikeRentals, bikeTypes, documentSignatures, documents, profiles } from "@playa-os/db/schema";
 import { assertAnnualBikeYearOpen, MemberBikeError } from "@playa-os/portal-data/members/bikes";
 import { lockOrgShare } from "@playa-os/portal-data/participation/org-lock";
-import { getActiveCampYear } from "@playa-os/portal-data/queries/active-year";
 import { apiError, apiSuccess, getAuthenticatedUser } from "@playa-os/portal-infra/api/auth";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import { and, eq, notInArray } from "drizzle-orm";
 import { z } from "zod";
+
+import { configuredCampYear } from "@/lib/request-event-scope";
+
+/** Bikes are annual here: the configured camp year, never the server clock (ADR-132). */
+const NO_CAMP_YEAR = "Bike rentals are unavailable until a camp year is configured";
 
 const reserveBikeSchema = z.object({
   bikeTypeId: z.string().uuid("Invalid bike type ID"),
@@ -27,7 +31,8 @@ export async function GET(request: NextRequest) {
 
   try {
     const orgId = user.orgId;
-    const year = await getActiveCampYear(orgId);
+    const year = await configuredCampYear(orgId);
+    if (year === null) return apiError(NO_CAMP_YEAR, 400);
 
     // Fetch bike types and waiver doc in parallel, rental with explicit join
     const [types, waiverDoc] = await Promise.all([
@@ -123,7 +128,8 @@ export async function POST(request: NextRequest) {
 
     const { bikeTypeId } = validated.data;
     const orgId = user.orgId;
-    const year = await getActiveCampYear(orgId);
+    const year = await configuredCampYear(orgId);
+    if (year === null) return apiError(NO_CAMP_YEAR, 400);
 
     // One transaction, in the shared writer's order (reserveMemberFleetBike): the org FOR SHARE,
     // the member's profile FOR UPDATE, then the migrated-year refusal, the duplicate check and the

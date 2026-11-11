@@ -14,7 +14,8 @@ import { eventMemberDuesStatus, eventUserPaymentStatus, memberDuesStatus } from 
 import { and, asc, eq, ilike, inArray, type SQL, sql } from "drizzle-orm";
 
 import type { SegmentCounts } from "../contracts/segments";
-import { getActiveCampYear, getActiveYear } from "../queries/active-year";
+import { getActiveYear } from "../queries/active-year";
+import { EmailAdminError } from "./admin-delivery";
 
 export interface EmailRecipientFilter {
   status?: string[];
@@ -81,8 +82,8 @@ function eventAudienceConditions(orgId: string, eventId: string, filter: EmailRe
 export async function getEmailRecipients(
   orgId: string,
   filter: EmailRecipientFilter,
-  limit?: number,
-  scope?: EmailAudienceScope,
+  limit: number | undefined,
+  scope: EmailAudienceScope | null,
 ) {
   const conditions: SQL[] = [eq(profiles.orgId, orgId)];
   if (filter.memberIds?.length) {
@@ -98,7 +99,9 @@ export async function getEmailRecipients(
     if (scope?.eventId) {
       conditions.push(...eventAudienceConditions(orgId, scope.eventId, filter));
     } else if (filterNeedsAudienceScope(filter)) {
-      const year = scope?.year ?? (await getActiveCampYear(orgId));
+      // A camp-wide (null) scope cannot answer a year-dependent filter; never guess the active year.
+      if (!scope) throw new EmailAdminError("validation", "Choose an event or camp year for this filter");
+      const { year } = scope;
       const yearIdentity = and(
         eq(memberCampYears.orgId, orgId),
         eq(memberCampYears.year, year),
@@ -129,14 +132,14 @@ export async function getEmailRecipients(
 /**
  * Composer tags, member search and segment counts. Year-dependent counts read `scope` (ADR-132):
  * an event reads its participants' dues and camp details; `null` means no camp year is configured,
- * so those counts are unknown. Annual dues counts exist only for the active camp year. Without a scope, the active camp year. Summer camp stays keyed by
+ * so those counts are unknown. Annual dues counts exist only for the active camp year. The caller resolves the scope (playa-0i3qp.11.5.8). Summer camp stays keyed by
  * year: it is a camp activity of its own, not part of an event.
  */
-export async function getEmailComposerOptions(orgId: string, q?: string, scope?: EmailAudienceScope | null) {
-  const year = scope === null ? null : (scope?.year ?? (await getActiveCampYear(orgId)));
+export async function getEmailComposerOptions(orgId: string, q: string | undefined, scope: EmailAudienceScope | null) {
+  const year = scope?.year ?? null;
   const eventId = scope?.eventId;
   // `member_dues_status` only covers the active camp year, so another annual year's dues are unknown.
-  const duesKnown = year !== null && (eventId !== undefined || !scope || (await getActiveYear(orgId))?.year === year);
+  const duesKnown = year !== null && (eventId !== undefined || (await getActiveYear(orgId))?.year === year);
   const [tags, members, dues, totals, years, summer] = await Promise.all([
     dbAdmin
       .select({

@@ -1,8 +1,9 @@
 import { dbAdmin } from "@playa-os/db/client";
-import { campKeys, campYears, givebutterIntegrations, organizations, orgConfigs } from "@playa-os/db/schema";
+import { campKeys, givebutterIntegrations, organizations, orgConfigs } from "@playa-os/db/schema";
 import { and, eq, isNull } from "drizzle-orm";
 import { Hono } from "hono";
 
+import { configuredCampYear } from "../../lib/event-scope";
 import { loadEmbedDuesWidgets } from "./dues-widgets";
 
 /**
@@ -32,7 +33,7 @@ embedConfig.get("/", async (c) => {
     return c.json({ error: "Unknown camp key", code: "not_found" }, 404);
   }
 
-  const [org, config, activeYear, givebutterIntegration] = await Promise.all([
+  const [org, config, campYear, givebutterIntegration] = await Promise.all([
     dbAdmin.query.organizations.findFirst({
       where: eq(organizations.id, keyRow.orgId),
       columns: { name: true, slug: true },
@@ -41,10 +42,7 @@ embedConfig.get("/", async (c) => {
       where: eq(orgConfigs.orgId, keyRow.orgId),
       columns: { featureFlags: true },
     }),
-    dbAdmin.query.campYears.findFirst({
-      where: and(eq(campYears.orgId, keyRow.orgId), eq(campYears.status, "active")),
-      columns: { year: true },
-    }),
+    configuredCampYear(keyRow.orgId),
     dbAdmin.query.givebutterIntegrations.findFirst({
       where: and(eq(givebutterIntegrations.orgId, keyRow.orgId), eq(givebutterIntegrations.isActive, true)),
       columns: { widgetAccountId: true },
@@ -59,9 +57,9 @@ embedConfig.get("/", async (c) => {
   // Active dues Givebutter widgets (per tier) so the <playaos-dues> widget can
   // render tier selection + the right hosted widget. Widget ids are public
   // (already rendered client-side in the portal), so camp-key auth suffices.
-  // The scope is the active camp year's sole event, else its annual widgets
-  // (ADR-132); with no active camp year there are none. Never the clock year.
-  const duesWidgets = duesEnabled ? await loadEmbedDuesWidgets(keyRow.orgId, activeYear?.year ?? null) : [];
+  // The scope is the configured camp year's sole event, else its annual widgets
+  // (ADR-132); with no configured camp year there are none. Never the clock year.
+  const duesWidgets = duesEnabled ? await loadEmbedDuesWidgets(keyRow.orgId, campYear) : [];
 
   c.header("Cache-Control", "public, max-age=60, s-maxage=60, stale-while-revalidate=300");
 

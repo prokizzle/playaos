@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const mocks = vi.hoisted(() => ({ key: vi.fn(), run: vi.fn() }));
+const mocks = vi.hoisted(() => ({ key: vi.fn(), run: vi.fn(), activeYear: vi.fn() }));
+vi.mock("@playa-os/portal-data/queries/active-year", () => ({ getActiveYear: mocks.activeYear }));
 vi.mock("@playa-os/db", async () => ({
   validateApiKey: mocks.key,
   checkRateLimit: vi.fn().mockResolvedValue({ allowed: true, count: 1, limit: 100, retryAfter: null }),
@@ -79,6 +80,28 @@ describe("admin bike operations", () => {
       body: JSON.stringify({ action: "nudge_interest" }),
     });
     expect(response.status).toBe(403);
+    expect(mocks.run).not.toHaveBeenCalled();
+  });
+  it("nudges for the configured camp year, and 400s without one (ADR-132)", async () => {
+    mocks.key.mockResolvedValue({
+      orgId: "org-a",
+      keyId: "key-a",
+      scopes: ["members:write", "emails:write"],
+      plan: "free",
+    });
+    mocks.run.mockResolvedValue({ success: true, sent: 0, failed: 0 });
+    const nudge = () =>
+      adminBikesRouter.request("/admin/bikes/operations", {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ action: "nudge_interest" }),
+      });
+    mocks.activeYear.mockResolvedValueOnce({ year: 2031 });
+    expect((await nudge()).status).toBe(200);
+    expect(mocks.run).toHaveBeenCalledWith("org-a", expect.any(String), { action: "nudge_interest", year: 2031 });
+    mocks.run.mockClear();
+    mocks.activeYear.mockResolvedValueOnce(null);
+    expect((await nudge()).status).toBe(400);
     expect(mocks.run).not.toHaveBeenCalled();
   });
   it.each([

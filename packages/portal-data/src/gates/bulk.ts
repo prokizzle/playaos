@@ -1,4 +1,5 @@
 import { dbAdmin } from "@playa-os/db/client";
+import { annualDuesLinesFor, duesPaidFlagColumns } from "@playa-os/db/queries";
 import { MEMBER_VISIBLE_PARTICIPATION_STATUSES } from "@playa-os/db/schema/event-participation";
 import { sql } from "drizzle-orm";
 
@@ -159,7 +160,13 @@ export async function fetchAllMemberReadiness(orgId: string, year: number): Prom
       (gt.user_id IS NOT NULL) AS has_google_token
     FROM profiles p
     LEFT JOIN member_camp_years mcy ON mcy.user_id = p.id AND mcy.year = ${year} AND mcy.org_id = ${orgId}
-    LEFT JOIN member_dues_status ds ON ds.user_id = p.id AND ds.year = ${year} AND ds.org_id = ${orgId}
+    LEFT JOIN LATERAL (
+      -- The requested year's paid flags (playa-0i3qp.11.5.8). member_dues_status only exposes the
+      -- active camp year, so joining it for another year matched no one and showed paid members as
+      -- owing. The lines are shared with getAnnualMemberDuesStatus.
+      SELECT ${duesPaidFlagColumns}
+      ${annualDuesLinesFor(year)}
+    ) ds ON true
     LEFT JOIN LATERAL (
       -- Comma-joined admin_teams names for this profile in the active year (PLA-1127
       -- — replaces the old free-text profiles.admin_title).

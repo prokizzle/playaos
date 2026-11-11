@@ -92,6 +92,16 @@ async function eventScope(orgId: string, event: ResolvedEvent): Promise<RequestE
 }
 
 /**
+ * The org's configured camp year, or null when none is configured. The portal's one default-year
+ * source (ADR-132): getRequestEventScope uses it, and so do routes that need the year before an
+ * explicit event is checked against it. Never the server clock.
+ */
+export async function configuredCampYear(orgId: string): Promise<number | null> {
+  const active = await getActiveYear(orgId);
+  return active?.year ?? null;
+}
+
+/**
  * Resolve the request's event scope. A selected event (URL or revalidated preference) wins; an
  * explicit URL event the actor cannot use is `event_not_found`, never a fallback. Without one, the org's configured active camp year goes through
  * the shared ADR-132 rule: one candidate is that event, none is the annual path, several require a
@@ -108,17 +118,17 @@ export async function getRequestEventScope(
     if (selection.status === "selected") return eventScope(actor.orgId, selection.event);
   }
 
-  const active = await getActiveYear(actor.orgId);
-  if (!active) return { kind: "year_required", reason: "no_active_year" };
+  const year = await configuredCampYear(actor.orgId);
+  if (year === null) return { kind: "year_required", reason: "no_active_year" };
 
-  const resolution = await resolveEventScope({ orgId: actor.orgId, year: active.year });
+  const resolution = await resolveEventScope({ orgId: actor.orgId, year });
   switch (resolution.status) {
     case "annual":
       return { kind: "annual", year: resolution.year };
     case "event": {
       const event = await accessibleEvent(actor, resolution.event.id, operation, options);
       // The year belongs to an event this actor cannot use: do not fall back to annual rows.
-      if (!event) return { kind: "event_required", year: active.year, candidates: [] };
+      if (!event) return { kind: "event_required", year, candidates: [] };
       return eventScope(actor.orgId, event);
     }
     case "event_required": {
@@ -175,8 +185,7 @@ export async function resolveRenderedEventScope(
   if (token.startsWith(ANNUAL_TOKEN_PREFIX)) {
     const year = parseAnnualYear(token);
     if (year === undefined) throw new ForbiddenError("Invalid event scope");
-    const active = await getActiveYear(actor.orgId);
-    if (active?.year !== year) throw new ForbiddenError("Event scope is no longer current");
+    if ((await configuredCampYear(actor.orgId)) !== year) throw new ForbiddenError("Event scope is no longer current");
     const resolution = await resolveEventScope({ orgId: actor.orgId, year });
     if (resolution.status !== "annual") throw new ForbiddenError("Choose an event for this year");
     return { kind: "annual", year };

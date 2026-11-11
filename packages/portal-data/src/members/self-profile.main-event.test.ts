@@ -129,9 +129,14 @@ beforeEach(() => {
 
 describe("self-profile edit after an earlier main-event answer (playa-0i3qp.25)", () => {
   it("replaces the event's older attendance and bike answer with the member's newer one", async () => {
-    const result = await updateMemberSelfProfile(ORG, MEMBER, {
-      campYear: { attendanceResponse: "not_attending", wantsBikeRental: false, bikeTypePreference: null },
-    });
+    const result = await updateMemberSelfProfile(
+      ORG,
+      MEMBER,
+      {
+        campYear: { attendanceResponse: "not_attending", wantsBikeRental: false, bikeTypePreference: null },
+      },
+      2027,
+    );
     expect(result.ok).toBe(true);
     expect(state.participation.attendanceResponse).toBe("not_attending");
     expect(state.details).toMatchObject({ wantsBikeRental: false, bikeTypePreference: null });
@@ -142,7 +147,7 @@ describe("self-profile edit after an earlier main-event answer (playa-0i3qp.25)"
   it("leaves the main event untouched when a past year is removed from attendance history", async () => {
     state.annual = [{ ...state.annual[0], year: 2025 }];
     const before = { ...state.participation };
-    const result = await updateMemberSelfProfile(ORG, MEMBER, { yearsAttended: [] });
+    const result = await updateMemberSelfProfile(ORG, MEMBER, { yearsAttended: [] }, 2027);
     expect(result.ok).toBe(true);
     expect(state.participation).toEqual(before);
     expect(state.details).toMatchObject({ wantsBikeRental: true, bikeTypePreference: "ebike", updatedAt: NEWER });
@@ -154,7 +159,7 @@ describe("self-profile edit after an earlier main-event answer (playa-0i3qp.25)"
     state.participation = { ...state.participation, attendanceResponse: "not_attending" };
     state.annual = [];
     const before = { ...state.participation };
-    const result = await updateMemberSelfProfile(ORG, MEMBER, { yearsAttended: [2025] });
+    const result = await updateMemberSelfProfile(ORG, MEMBER, { yearsAttended: [2025] }, 2027);
     expect(result.ok).toBe(true);
     expect(state.participation).toEqual(before);
     expect(state.annualWrites).toEqual([
@@ -164,7 +169,7 @@ describe("self-profile edit after an earlier main-event answer (playa-0i3qp.25)"
 
   it("does not rewrite an unticked year the member never marked as attended", async () => {
     state.annual = [{ ...state.annual[0], year: 2025, attendanceResponse: "undecided" }];
-    const result = await updateMemberSelfProfile(ORG, MEMBER, { yearsAttended: [] });
+    const result = await updateMemberSelfProfile(ORG, MEMBER, { yearsAttended: [] }, 2027);
     expect(result.ok).toBe(true);
     expect(state.participation).toMatchObject({ attendanceResponse: "attending", fieldsUpdatedAt: NEWER });
     expect(state.annualWrites).toEqual([]);
@@ -174,9 +179,14 @@ describe("self-profile edit after an earlier main-event answer (playa-0i3qp.25)"
   // event subset, so an older event transport answer never overwrites the one just saved.
   it("stores the submitted transport mode with a mixed travel edit", async () => {
     state.details = { ...state.details, transportMode: "car" } as EventState["details"];
-    const result = await updateMemberSelfProfile(ORG, MEMBER, {
-      campYear: { arrivalDate: "2027-08-22", transportMode: "burner_bus" },
-    });
+    const result = await updateMemberSelfProfile(
+      ORG,
+      MEMBER,
+      {
+        campYear: { arrivalDate: "2027-08-22", transportMode: "burner_bus" },
+      },
+      2027,
+    );
     expect(result.ok).toBe(true);
     expect(state.participation.arrivalDate).toBe("2027-08-22");
     const stored = mocks.upsert.mock.calls.at(-1)?.[3];
@@ -186,7 +196,7 @@ describe("self-profile edit after an earlier main-event answer (playa-0i3qp.25)"
   it("does not rewrite an unchanged attended year", async () => {
     state.participation = { ...state.participation, attendanceResponse: "not_attending" };
     state.annual = [{ ...state.annual[0], year: 2025 }];
-    const result = await updateMemberSelfProfile(ORG, MEMBER, { yearsAttended: [2025] });
+    const result = await updateMemberSelfProfile(ORG, MEMBER, { yearsAttended: [2025] }, 2027);
     expect(result.ok).toBe(true);
     expect(state.participation).toMatchObject({ attendanceResponse: "not_attending", fieldsUpdatedAt: NEWER });
     expect(state.annualWrites).toEqual([]);

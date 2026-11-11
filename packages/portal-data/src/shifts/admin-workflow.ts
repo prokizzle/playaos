@@ -22,7 +22,6 @@ import { sendBulkEmails } from "../email/client";
 import { getEmailSendProps } from "../email/email-content";
 import { ShiftAssignmentNotificationEmail } from "../email/templates/shift-assignment-notification";
 import { sendPush } from "../notifications/push";
-import { getActiveYear } from "../queries/active-year";
 import { ShiftAdminOperationError } from "./admin-operations";
 import { logShiftOverAssign } from "./over-assign";
 import { type ShiftScope, shiftScopeWhere } from "./scope";
@@ -32,7 +31,8 @@ import { validateShiftAssignment } from "./utils";
 export type ShiftAdminWorkflow =
   | { action: "assign_member"; shiftId: string; memberId: string; forceAssign?: boolean }
   | { action: "assign_shelter"; shiftId: string; shelterId: string; forceAssign?: boolean }
-  | { action: "publish" };
+  /** Publish notifies one resolved scope (ADR-132); the caller resolves it. */
+  | { action: "publish"; scope: ShiftScope };
 export interface ShiftAdminWorkflowResult {
   assignedCount?: number;
   skippedCount?: number;
@@ -173,13 +173,6 @@ async function notifyAssignments(
 interface TravelWindow {
   arrivalDate: string | null;
   departureDate: string | null;
-}
-
-/** The legacy publish scope for a caller that sends none: the configured camp year, never the clock. */
-async function activeYearScope(orgId: string): Promise<ShiftScope> {
-  const active = await getActiveYear(orgId);
-  if (!active) throw new ShiftAdminOperationError("conflict", "No active camp year");
-  return { year: active.year };
 }
 
 /**
@@ -358,18 +351,15 @@ async function assignWithinTransaction(
 /**
  * Administrative assignment intentionally permits over-capacity; self-signup retains its waitlist contract.
  *
- * `publish` notifies and publishes one scope (ADR-132): pass the resolved `scope`. Without one the
- * configured active camp year's annual calendar is used, for callers that predate event scope.
+ * `publish` notifies and publishes the operation's resolved `scope` (ADR-132, playa-0i3qp.11.5.8).
  * Assignment takes its scope from the shift's own `event_id`.
  */
 export async function runShiftAdminWorkflow(
   orgId: string,
   actorProfileId: string,
   operation: ShiftAdminWorkflow,
-  scope?: ShiftScope,
 ): Promise<ShiftAdminWorkflowResult> {
-  if (operation.action === "publish")
-    return notifyAssignments(orgId, scope ?? (await activeYearScope(orgId)), undefined, undefined, true);
+  if (operation.action === "publish") return notifyAssignments(orgId, operation.scope, undefined, undefined, true);
   let committed: Awaited<ReturnType<typeof assignWithinTransaction>>;
   try {
     committed = await dbAdmin.transaction((tx) => assignWithinTransaction(tx, orgId, actorProfileId, operation));

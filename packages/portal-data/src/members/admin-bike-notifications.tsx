@@ -60,12 +60,15 @@ export async function sendBikeBookingLink(orgId: string, memberId: string) {
   if (!result.success) throw new AdminBikeError("delivery", "Couldn't send the booking link. Try again.");
 }
 
-/** Keep the same attendance, profile, shelter and document gates as the survey. */
-export async function nudgeBikeInterest(orgId: string) {
+/**
+ * Keep the same attendance, profile, shelter and document gates as the survey. The caller supplies
+ * the year (ADR-132); it must already exist in `camp_years`.
+ */
+export async function nudgeBikeInterest(orgId: string, campYear: number) {
   const camp = await dbAdmin.query.campYears.findFirst({
-    where: and(eq(campYears.orgId, orgId), eq(campYears.status, "active")),
+    where: and(eq(campYears.orgId, orgId), eq(campYears.year, campYear)),
   });
-  if (!camp) throw new AdminBikeError("validation", "Active camp year not found");
+  if (!camp) throw new AdminBikeError("validation", `Camp year ${campYear} not found`);
   const year = camp.year;
   const [origin, candidates, confirmed, required] = await Promise.all([
     campOrigin(orgId),

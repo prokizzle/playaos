@@ -368,7 +368,10 @@ applicationsAdminRouter.openapi(workflowOptionsRoute, async (c) => {
   const { orgId } = requireApiScope(c, "applications:read");
   requireApiScope(c, "members:read");
   requireAdminMember(c);
-  return c.json(await getApplicationWorkflowOptions(orgId, c.req.valid("query")), 200);
+  // Workload counts the configured camp year; with none configured the request is 400, as for the
+  // other unscoped admin reads (playa-0i3qp.11.5.8).
+  const scope = { year: await requireConfiguredCampYear(orgId) };
+  return c.json(await getApplicationWorkflowOptions(orgId, scope, c.req.valid("query")), 200);
 });
 
 applicationsAdminRouter.openapi(getDetailRoute, async (c) => {

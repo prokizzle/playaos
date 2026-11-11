@@ -92,7 +92,7 @@ beforeEach(() => {
 describe("pre-shelter payer requests", () => {
   it("validates both members in the tenant before creating request", async () => {
     selections = [[{ id: actor.userId, name: "Owner" }]];
-    expect(await requestPayerShelter({ ...actor, payerUserId: "foreign" })).toMatchObject({
+    expect(await requestPayerShelter({ ...actor, year: 2026, payerUserId: "foreign" })).toMatchObject({
       ok: false,
       code: "not_found",
     });
@@ -101,7 +101,7 @@ describe("pre-shelter payer requests", () => {
   it("preserves existing shelter redirect without completing wizard", async () => {
     selections = [[{ id: actor.userId }, { id: "payer" }]];
     mocks.shelter.mockResolvedValue({ id: "shelter-1" });
-    expect(await requestPayerShelter({ ...actor, payerUserId: "payer" })).toEqual({
+    expect(await requestPayerShelter({ ...actor, year: 2026, payerUserId: "payer" })).toEqual({
       ok: true,
       value: { existingShelterId: "shelter-1" },
     });
@@ -114,7 +114,7 @@ describe("pre-shelter payer requests", () => {
         { id: "payer", email: "payer@example.com", name: "Payer" },
       ],
     ];
-    expect(await requestPayerShelter({ ...actor, payerUserId: "payer" })).toEqual({
+    expect(await requestPayerShelter({ ...actor, year: 2026, payerUserId: "payer" })).toEqual({
       ok: true,
       value: { existingShelterId: null },
     });
@@ -131,7 +131,7 @@ describe("pre-shelter payer requests", () => {
     expect(mocks.email).toHaveBeenCalledWith(expect.objectContaining({ orgId: actor.orgId, memberId: "payer" }));
   });
   it("rejects self requests", async () => {
-    expect(await requestPayerShelter({ ...actor, payerUserId: actor.userId })).toMatchObject({
+    expect(await requestPayerShelter({ ...actor, year: 2026, payerUserId: actor.userId })).toMatchObject({
       ok: false,
       code: "validation",
     });
@@ -275,7 +275,7 @@ describe("payer request decisions on an archived event (playa-0i3qp.11.2.33)", (
 });
 
 describe("event payer requests: event lock before eligibility (playa-0i3qp.11.2.33)", () => {
-  const request = () => requestPayerShelter({ ...actor, payerUserId: "payer", eventId: "event-a" });
+  const request = () => requestPayerShelter({ ...actor, year: 2026, payerUserId: "payer", eventId: "event-a" });
   beforeEach(() => {
     selections = [
       [

@@ -5,15 +5,16 @@ import { escapeLikePattern, memberNameSearch } from "@playa-os/db/queries";
 import { applications, interviewers, interviewerWorkload, profiles } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
 import {
-  type ApplicationScopeResolution,
   applicationScopeCondition,
   type ResolvedApplicationScope,
-  resolveApplicationScope,
 } from "@playa-os/portal-data/applications/application-scope";
-import { getApplicationCapacityForOrg, getApprovedApplicationCount } from "@playa-os/portal-data/applications/capacity";
+import { getApplicationCapacityForOrg } from "@playa-os/portal-data/applications/capacity";
 import { adminReadOrFallback } from "@playa-os/portal-infra/errors";
 import { and, desc, eq, ilike, isNotNull, isNull, or, type SQL, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
+
+import { delegatedScopeActor } from "@/lib/delegated-event-scope";
+import { resolveRenderedEventScope } from "@/lib/request-event-scope";
 
 interface ApplicationFilters {
   status?: string;
@@ -28,52 +29,41 @@ function capacityScope(scope: ResolvedApplicationScope) {
 }
 
 /**
- * The scope the admin applications page shows (ADR-132): the active camp year's event, or its
- * annual path. Never the server clock. The page renders a notice for any other outcome.
+ * The application scope the page rendered (ADR-132), re-authorized from its token: the event's
+ * applications, or the configured year's event-less rows. These exports are client-callable, so
+ * the token is checked like any form's; a read never rereads the event preference cookie.
  */
-export async function getApplicationListScope(): Promise<ApplicationScopeResolution["status"]> {
-  return adminReadOrFallback(async () => {
-    const { orgId } = await requireAdminContext();
-    return (await resolveApplicationScope(orgId)).status;
-  }, "no_active_year" as const);
+async function renderedApplicationScope(
+  scopeToken: unknown,
+): Promise<{ orgId: string; scope: ResolvedApplicationScope }> {
+  const { orgId, profileId, role } = await requireAdminContext();
+  // gate: requireAdminContext() above admitted the caller, delegates included: that is the gate result.
+  const actor = delegatedScopeActor({ orgId, profileId, role }, true);
+  const rendered = await resolveRenderedEventScope(actor, scopeToken, "manage", { access: "read" });
+  const eventId = rendered.kind === "event" ? rendered.event.id : null;
+  return { orgId, scope: { year: rendered.year, eventId } };
 }
 
-async function resolvedScope(orgId: string): Promise<ResolvedApplicationScope | null> {
-  const resolution = await resolveApplicationScope(orgId);
-  return resolution.status === "resolved" ? { year: resolution.year, eventId: resolution.eventId } : null;
-}
-
-export async function getApprovedCount() {
-  return adminReadOrFallback(async () => {
-    const { orgId } = await requireAdminContext();
-    const scope = await resolvedScope(orgId);
-    return scope ? getApprovedApplicationCount(orgId, dbAdmin, capacityScope(scope)) : 0;
-  }, 0);
-}
-
-export async function checkCapacity(): Promise<{ atCapacity: boolean; current: number; limit: number }> {
+export async function checkCapacity(
+  scopeToken: string,
+): Promise<{ atCapacity: boolean; current: number; limit: number }> {
   return adminReadOrFallback(
     async () => {
-      const { orgId } = await requireAdminContext();
-      const scope = await resolvedScope(orgId);
-      if (!scope) return { atCapacity: false, current: 0, limit: 0 };
+      const { orgId, scope } = await renderedApplicationScope(scopeToken);
       return getApplicationCapacityForOrg(orgId, dbAdmin, capacityScope(scope));
     },
     { atCapacity: false, current: 0, limit: 0 },
   );
 }
 
-export async function getApplications(statusOrFilters?: string | ApplicationFilters) {
+export async function getApplications(scopeToken: string, statusOrFilters?: string | ApplicationFilters) {
   return adminReadOrFallback(async () => {
-    const { orgId } = await requireAdminContext();
+    // Same scope as capacity: the rendered event's applications, or the annual year's rows.
+    const { orgId, scope } = await renderedApplicationScope(scopeToken);
 
     // Normalize filters
     const filters: ApplicationFilters =
       typeof statusOrFilters === "string" ? { status: statusOrFilters } : statusOrFilters || {};
-
-    // Same scope as capacity: the active camp year's event, or its annual rows.
-    const scope = await resolvedScope(orgId);
-    if (!scope) return [];
 
     const referredByProfile = alias(profiles, "referred_by_profile");
 
