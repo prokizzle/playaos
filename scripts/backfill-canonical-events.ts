@@ -3,6 +3,7 @@ import {
   participationStatusFromDecision,
   participationStatusFromRsvp,
 } from "@playa-os/portal-data/participation/field-map";
+import { campYearEventId, sourceFingerprint } from "@playa-os/portal-data/settings/camp-year-event-id";
 import postgres, { type Sql, type TransactionSql } from "postgres";
 
 import { acquireBackfillLocks, type BackfillLockOptions, parseLockAttempts } from "./backfill-locks";
@@ -16,10 +17,8 @@ import {
   orgReports,
 } from "./backfill-report-by-org";
 import { inEventBackfillTransaction } from "./event-backfill-transaction";
-import { createHash } from "node:crypto";
 import { pathToFileURL } from "node:url";
 
-const namespace = "44a3b56e-3a1b-5f09-8876-2f44b4e9cadd";
 const rollbackDryRun = new Error("CANONICAL_EVENT_BACKFILL_DRY_RUN");
 
 /** A legacy column value postgres.js can bind back as a parameter. */
@@ -54,20 +53,55 @@ interface BackfillReport {
   mappings: MappingCounts;
   cutover: { ready: boolean; unresolvedMappings: number };
   /** The same counts per org (playa-0i3qp.11.80). */
-  byOrg: Record<string, OrgReport>;
+  byOrg: Record<string, OrgReport & { skipped?: SkippedCounts }>;
+  /** Rows this run left untouched, by reason. Present only when there are any. */
+  skipped?: SkippedCounts;
 }
 
-function fingerprint(sourceJson: string): string {
-  return createHash("sha256").update(sourceJson).digest("hex");
+/** Source rows a run did not write, per source table (playa-0i3qp.11.5.6). */
+type SkippedCounts = Record<string, { lifecycleOwned: number }>;
+
+interface LifecycleOwnership {
+  /** Camp years whose mapping the lifecycle owns, as `org:year` keys. */
+  years: Set<string>;
+  /** Every event such a mapping targets. */
+  targets: Set<string>;
 }
 
-function deterministicUuid(value: string): string {
-  const namespaceBytes = Buffer.from(namespace.replaceAll("-", ""), "hex");
-  const digest = createHash("sha1").update(namespaceBytes).update(value).digest();
-  digest[6] = (digest[6] & 0x0f) | 0x50;
-  digest[8] = (digest[8] & 0x3f) | 0x80;
-  const hex = digest.subarray(0, 16).toString("hex");
-  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+/**
+ * What the camp-year lifecycle owns. Once the lifecycle has written a year's mapping it owns that
+ * year's event, provenance and mapping, and an event a lifecycle-owned mapping targets is never
+ * written by any backfill, whichever legacy row it came from (ADR-132 amendment, playa-0i3qp.11.5.6).
+ * Read after the run's org locks, which the lifecycle also takes first, so nothing changes owner
+ * mid-run.
+ */
+async function lifecycleOwnership(tx: TransactionSql): Promise<LifecycleOwnership> {
+  const rows = await tx<{ org_id: string; source_key: string; target_event_id: string | null }[]>`
+    SELECT org_id, source_key, target_event_id FROM public.event_migration_mappings
+    WHERE source_table = 'camp_years' AND owner = 'lifecycle'`;
+  return {
+    years: new Set(rows.map((row) => `${row.org_id}:${row.source_key}`)),
+    targets: new Set(rows.flatMap((row) => (row.target_event_id ? [row.target_event_id] : []))),
+  };
+}
+
+/** Split source rows into those this run writes and those it skips as lifecycle-owned. */
+function partitionOwned(rows: LegacyRow[], isOwned: (row: LegacyRow) => boolean) {
+  return { write: rows.filter((row) => !isOwned(row)), skip: rows.filter(isOwned) };
+}
+
+function skippedReport(skips: Record<string, LegacyRow[]>) {
+  const total: SkippedCounts = {};
+  const byOrg: Record<string, SkippedCounts> = {};
+  for (const [source, rows] of Object.entries(skips)) {
+    for (const row of rows) {
+      const orgId = String(row.org_id);
+      const org = byOrg[orgId] ?? {};
+      byOrg[orgId] = { ...org, [source]: { lifecycleOwned: (org[source]?.lifecycleOwned ?? 0) + 1 } };
+      total[source] = { lifecycleOwned: (total[source]?.lifecycleOwned ?? 0) + 1 };
+    }
+  }
+  return { total: Object.keys(total).length > 0 ? total : null, byOrg };
 }
 
 function slugify(value: string): string {
@@ -107,13 +141,13 @@ async function existingMapping(tx: TransactionSql, sourceTable: string, orgId: s
 }
 
 async function saveMapping(tx: TransactionSql, input: Omit<Mapping, "source_fingerprint"> & { sourceJson: string }) {
-  const sourceFingerprint = fingerprint(input.sourceJson);
+  const fingerprint = sourceFingerprint(input.sourceJson);
   const previous = await existingMapping(tx, input.source_table, input.org_id, input.source_key);
   const deletedProfileExclusion = input.status === "excluded" && input.blocking_reason === "profile_account_deleted";
   const unresolvedSourceCorrection = previous?.status === "unresolved";
   if (
     previous &&
-    previous.source_fingerprint !== sourceFingerprint &&
+    previous.source_fingerprint !== fingerprint &&
     !deletedProfileExclusion &&
     !unresolvedSourceCorrection
   ) {
@@ -128,7 +162,7 @@ async function saveMapping(tx: TransactionSql, input: Omit<Mapping, "source_fing
     ) VALUES (
       ${input.source_table}, ${input.source_key}, ${input.org_id}, ${input.target_table}, ${input.target_event_id},
       ${input.target_participation_event_id}, ${input.target_participation_id}, ${input.status},
-      ${input.blocking_reason}, ${sourceFingerprint}
+      ${input.blocking_reason}, ${fingerprint}
     )
     ON CONFLICT (source_table, org_id, source_key) DO UPDATE SET
       target_table = EXCLUDED.target_table,
@@ -242,7 +276,7 @@ async function upsertCampYearEvent(tx: TransactionSql, row: LegacyRow, counts: C
   const year = Number(row.year);
   const key = String(year);
   const orgId = String(row.org_id);
-  const eventId = deterministicUuid(`camp_years:${orgId}:${year}`);
+  const eventId = campYearEventId(orgId, year);
   const status = String(row.status);
   let mappingStatus: "mapped" | "unresolved" = status === "active" ? "unresolved" : "mapped";
   let blocker = status === "active" ? "active_camp_year_requires_validated_event_dates_and_timezone" : null;
@@ -792,9 +826,19 @@ export async function backfillCanonicalEvents(
       // a cycle with these locks, so they are taken NOWAIT and retried, rather than
       // left to the deadlock detector (playa-0i3qp.11.44).
       await acquireBackfillLocks(tx, lockOptions);
-      const years = await sourceRows(tx, "camp_years");
+      const owned = await lifecycleOwnership(tx);
+      const campYears = partitionOwned(await sourceRows(tx, "camp_years"), (row) => {
+        const orgId = String(row.org_id);
+        return (
+          owned.years.has(`${orgId}:${String(row.year)}`) || owned.targets.has(campYearEventId(orgId, Number(row.year)))
+        );
+      });
+      const summer = partitionOwned(await sourceRows(tx, "summer_camp_events"), (row) =>
+        owned.targets.has(String(row.id)),
+      );
+      const years = campYears.write;
+      const summerEvents = summer.write;
       const members = await sourceRows(tx, "member_camp_years");
-      const summerEvents = await sourceRows(tx, "summer_camp_events");
       const rsvps = await sourceRows(tx, "summer_camp_rsvps");
       const sink = (row: LegacyRow) => tally.sinkFor(String(row.org_id));
       for (const row of years) await upsertCampYearEvent(tx, row, sink(row));
@@ -806,10 +850,16 @@ export async function backfillCanonicalEvents(
         { count: number }[]
       >`SELECT count(*)::int AS count FROM public.event_migration_mappings WHERE status = 'unresolved'`;
       const unresolvedMappings = Number(unresolved[0]?.count ?? 0);
+      const skipped = skippedReport({ camp_years: campYears.skip, summer_camp_events: summer.skip });
+      const byOrg: BackfillReport["byOrg"] = await orgReports(tx, tally);
+      for (const [orgId, counts] of Object.entries(skipped.byOrg)) {
+        byOrg[orgId] = { ...(byOrg[orgId] ?? { mappings: {}, unresolvedMappings: 0 }), skipped: counts };
+      }
       report = {
         mappings: structuredClone(tally.total),
         cutover: { ready: unresolvedMappings === 0, unresolvedMappings },
-        byOrg: await orgReports(tx, tally),
+        byOrg,
+        ...(skipped.total ? { skipped: skipped.total } : {}),
       };
       if (!apply) throw rollbackDryRun;
     });

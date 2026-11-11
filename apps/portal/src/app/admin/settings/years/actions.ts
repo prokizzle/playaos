@@ -1,64 +1,64 @@
 "use server";
 
-import { dbAdmin } from "@playa-os/db/client";
-import { campYears } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
-import { assertValidCampYearTransition, type CampYearStatus, requires } from "@playa-os/portal-data/contracts";
+import {
+  finalizeCampYear,
+  resyncCampYear,
+  rolloverCampYear,
+  saveCampYearLessons,
+} from "@playa-os/portal-data/settings/camp-year-lifecycle";
 import { invalidate } from "@playa-os/portal-infra/cache";
-import { NotFoundError } from "@playa-os/portal-infra/errors/errors";
 import { withErrorHandling } from "@playa-os/portal-infra/errors/handler";
 import type { Result } from "@playa-os/portal-infra/errors/result";
-import { and, eq, sql } from "drizzle-orm";
 
-async function getYearStatus(orgId: string, year: number) {
-  const row = await dbAdmin.query.campYears.findFirst({
-    where: and(eq(campYears.year, year), eq(campYears.orgId, orgId)),
-    columns: { status: true },
-  });
-  if (!row) throw new NotFoundError(`Camp year ${year}`);
-  return row.status;
-}
+import { type CampYearEventOutcome, runCampYearLifecycle } from "@/lib/camp-year-lifecycle";
+import { requireFinanceOrgCaller } from "@/lib/finance-payments-scope";
 
-export async function finalizeYear(year: number): Promise<Result<void>> {
+/**
+ * active → finalized through the camp-year lifecycle, archiving the year's event. No rollover.
+ * Archiving is terminal, so the finance gate, as the bookkeeping close: a sub-role admin without
+ * finance (scholarship, membership) may not call it directly.
+ */
+export async function finalizeYear(year: number): Promise<Result<CampYearEventOutcome[]>> {
   return withErrorHandling(
     async () => {
-      const { orgId } = await requireAdminContext();
-
-      const status = await getYearStatus(orgId, year);
-
-      // Contract: validate transition to finalized
-      assertValidCampYearTransition(status as CampYearStatus, "finalized");
-
-      await dbAdmin
-        .update(campYears)
-        .set({ status: "finalized", finalizedAt: new Date().toISOString() })
-        .where(and(eq(campYears.year, year), eq(campYears.orgId, orgId)));
-
+      const { orgId } = await requireFinanceOrgCaller();
+      const closed = await runCampYearLifecycle(() => finalizeCampYear(orgId, year, { rollover: false }));
       invalidate.settingsYears();
+      return [{ year: closed.year, event: closed.event }];
     },
     { action: "finalizeYear", extra: { year } },
   );
 }
 
-export async function beginNewYear(currentYear: number): Promise<Result<void>> {
+/** Start the planning year after a finalized one, minting or adopting its event. */
+export async function beginNewYear(currentYear: number): Promise<Result<CampYearEventOutcome[]>> {
   return withErrorHandling(
     async () => {
       const { orgId } = await requireAdminContext();
-
-      const status = await getYearStatus(orgId, currentYear);
-
-      // Contract: rollover requires the source year to be finalized
-      requires(
-        (status as CampYearStatus) === "finalized",
-        `Camp year ${currentYear} must be finalized before starting a new year`,
-      );
-
-      // Call the rollover_year RPC function via raw SQL (org-scoped, PLA-1295)
-      await dbAdmin.execute(sql`SELECT rollover_year(${orgId}::uuid, ${currentYear}, ${currentYear + 1})`);
-
+      const next = await runCampYearLifecycle(() => rolloverCampYear(orgId, currentYear));
       invalidate.settingsYears();
+      return [{ year: next.year, event: next.event }];
     },
     { action: "beginNewYear", extra: { currentYear } },
+  );
+}
+
+/**
+ * Re-check a year's event link without changing its status: the way back for a year whose mapping
+ * is unresolved, after the admin re-dated or archived the events that made it ambiguous.
+ */
+export async function resyncYear(year: number): Promise<Result<CampYearEventOutcome[]>> {
+  return withErrorHandling(
+    async () => {
+      // A re-check can publish an active year's dated draft: the finance gate, as activateYear.
+      const { orgId } = await requireFinanceOrgCaller();
+      const resynced = await runCampYearLifecycle(() => resyncCampYear(orgId, year));
+      invalidate.settingsYears();
+      invalidate.adminBookkeeping();
+      return [resynced];
+    },
+    { action: "resyncYear", extra: { year } },
   );
 }
 
@@ -66,12 +66,7 @@ export async function saveLessonsLearned(year: number, text: string): Promise<Re
   return withErrorHandling(
     async () => {
       const { orgId } = await requireAdminContext();
-
-      await dbAdmin
-        .update(campYears)
-        .set({ lessonsLearned: text })
-        .where(and(eq(campYears.year, year), eq(campYears.orgId, orgId)));
-
+      await runCampYearLifecycle(() => saveCampYearLessons(orgId, year, text));
       invalidate.settingsYears();
     },
     { action: "saveLessonsLearned", extra: { year } },

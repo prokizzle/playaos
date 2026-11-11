@@ -2640,8 +2640,25 @@ export interface AdminImportResult {
 }
 
 export type BookkeepingAdminOperation =
-  | { action: "close" | "rollover"; year: number }
+  | { action: "close" | "rollover" | "resync"; year: number }
   | { action: "lessons"; year: number; text: string };
+
+/** The year a bookkeeping operation changed and its main event afterwards (playa-0i3qp.11.5.6). */
+export interface BookkeepingOperationResult {
+  success: true;
+  /** The closed, re-checked or lessons year, or the new planning year a rollover created. */
+  year: number;
+  /** Null when the year has no main event (lessons on a year without one). */
+  event: {
+    eventId: string | null;
+    /** How the year found its event: minted, adopted, or unresolved (ambiguous / blocked). */
+    link: "minted" | "adopted" | "ambiguous" | "blocked";
+    /** Set for an active year only: published, or still a draft that needs dates and a timezone. */
+    publication: "published" | "needs_dates" | null;
+    /** Why the year's event mapping stays unresolved, else null. */
+    blocker: string | null;
+  } | null;
+}
 export interface AdminGivebutterWidgets {
   year: number;
   /** The event read, or null on the annual path (ADR-132). */

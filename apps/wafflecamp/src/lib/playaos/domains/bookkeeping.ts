@@ -1,4 +1,4 @@
-import type { CampYearWithCounts as ApiCampYear, PlayaOSClient } from "@playaos/api-client";
+import type { CampYearWithCounts as ApiCampYear, BookkeepingOperationResult, PlayaOSClient } from "@playaos/api-client";
 
 import { createServiceClient } from "@/lib/supabase/server";
 
@@ -74,6 +74,8 @@ function legacyBookkeeping(): BookkeepingDomain {
       return { ...result.data, eventId: null };
     },
     async adminOperation(input) {
+      // The legacy database has no canonical events, so a year has no event link to re-check.
+      if (input.action === "resync") return { success: true, year: input.year, event: null };
       const legacy = await import("./bookkeeping-legacy-writes");
       const result =
         input.action === "lessons"
@@ -82,7 +84,10 @@ function legacyBookkeeping(): BookkeepingDomain {
             ? await legacy.closeYear(input.year)
             : await legacy.startPlanningNextYear(input.year);
       if (!result.success) throw new Error(result.error);
-      return { success: true };
+      // The legacy database has no canonical events, so there is no main event to report.
+      const year = input.action === "rollover" ? input.year + 1 : input.year;
+      const outcome: BookkeepingOperationResult = { success: true, year, event: null };
+      return outcome;
     },
     async listYears() {
       const supabase = createServiceClient();

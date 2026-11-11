@@ -1,6 +1,6 @@
 import { eventInYear, type Tx } from "@playa-os/db";
 import { dbAdmin } from "@playa-os/db/client";
-import { events } from "@playa-os/db/schema";
+import { eventMigrationMappings, events } from "@playa-os/db/schema";
 import { isDeadlockDetected, isUniqueViolation } from "@playa-os/portal-infra/db/errors";
 import {
   ConflictError,
@@ -20,7 +20,9 @@ import {
 } from "../contracts/events";
 import { type LinkedYearDates, linkYearDates } from "../dates/link-year-dates";
 import { lockOrgYearOwnership } from "../participation/org-lock";
+import { transitionLifecycleYearEvent } from "../settings/camp-year-lifecycle";
 import { eventIdsInLockOrder } from "./event-lock-order";
+import { sameUuid } from "./uuid";
 
 export type OrgEventRow = typeof events.$inferSelect;
 
@@ -157,43 +159,121 @@ export async function archiveOrgEvent(ctx: OrgEventWriteContext, eventId: string
 }
 
 /**
- * Publish or archive one event. The transaction locks exactly one row, the event itself (FOR UPDATE
- * in `lockOrgEvent`), and touches no other table. Writers that refuse archived events hold that row
- * FOR SHARE after locking their own row (shelter, assignment, rental, profile), so the only shared
- * lock is the event row and no lock cycle can form (playa-0i3qp.11.2.33). Keep it that way:
- * `event-writes-lock-scope.test.ts` fails if this function reaches another table.
+ * Publish or archive one event.
+ *
+ * An ordinary event takes the one-row path (`transitionOneRow`): the transaction locks exactly one
+ * row, the event itself (FOR UPDATE in `lockOrgEvent`), and writes no other table. Writers that
+ * refuse archived events hold that row FOR SHARE after locking their own row (shelter, assignment,
+ * rental, profile), so the only shared lock is the event row and no lock cycle can form
+ * (playa-0i3qp.11.2.33). `event-writes-lock-scope.test.ts` pins that path.
+ *
+ * The event a lifecycle-owned camp-year mapping targets goes through the camp-year lifecycle instead
+ * (`transitionLifecycleYearEvent`), which takes the lifecycle's org-first order and re-syncs the
+ * year's mapping in the same transaction (playa-0i3qp.11.5.6). The target check is read without a
+ * lock, so the one-row path re-reads it under the event lock; the lifecycle locks the event before
+ * it maps one, so the re-read is current. A changed answer rolls the one-row attempt back and reruns
+ * the transition on the other path, once.
  */
 async function transitionOrgEvent(
   ctx: OrgEventWriteContext,
   eventId: string,
   to: Exclude<EventStatus, "draft">,
 ): Promise<OrgEventRow> {
-  const result = await withWriteErrors(undefined, () =>
-    dbAdmin.transaction(async (tx) => {
-      const row = await lockOrgEvent(tx, ctx.orgId, eventId);
-      const from = toEventStatus(row);
-      if (!isEventStatusTransitionAllowed(from, to)) {
-        throw new ConflictError(`A ${from} event cannot be ${to}.`);
-      }
-      if (from === to) return { row, changed: false };
-
-      // Validate the row as it would be published, so missing dates or timezone get a field-level
-      // ValidationError rather than the events_published_metadata_check failure. Archiving only
-      // closes an event, so a migrated row is not blocked by fields it can no longer change.
-      if (to === "published") parseConfiguration({ ...toConfigurationInput(row), status: to });
-
-      const stamp = to === "published" ? { publishedAt: sql`now()` } : { archivedAt: sql`now()` };
-      const [updated] = await tx
-        .update(events)
-        .set({ status: to, ...stamp, updatedAt: sql`now()` })
-        .where(and(scope(ctx.orgId, eventId), eq(events.status, from)))
-        .returning();
-      if (!updated) throw new ConflictError("The event changed while it was being updated. Try again.");
-      return { row: updated, changed: true };
-    }),
-  );
+  assertEventIdShape(eventId);
+  const result = await withWriteErrors(undefined, async () => {
+    for (let attempt = 0; attempt < TARGET_ATTEMPTS; attempt += 1) {
+      const year = await lifecycleTargetYear(dbAdmin, ctx.orgId, eventId);
+      const outcome =
+        year === null
+          ? await transitionUnlessLifecycleTarget(ctx, eventId, to)
+          : (
+              await transitionLifecycleYearEvent(ctx.orgId, year, eventId, (tx) =>
+                transitionOneRow(tx, ctx, eventId, to),
+              )
+            )?.value;
+      if (outcome) return outcome;
+    }
+    throw new ConflictError("The event's camp year changed while it was being updated. Try again.");
+  });
   if (result.changed) logEventWrite(ctx, eventId, to === "published" ? "publish" : "archive", ["status"]);
   return result.row;
+}
+
+/** One rerun after a stale lifecycle-target read; a second change in between is a conflict. */
+const TARGET_ATTEMPTS = 2;
+
+/** The one-row path, or undefined (rolled back) when the event became a lifecycle target meanwhile. */
+async function transitionUnlessLifecycleTarget(
+  ctx: OrgEventWriteContext,
+  eventId: string,
+  to: Exclude<EventStatus, "draft">,
+): Promise<TransitionResult | undefined> {
+  try {
+    return await dbAdmin.transaction(async (tx) => {
+      const result = await transitionOneRow(tx, ctx, eventId, to);
+      if ((await lifecycleTargetYear(tx, ctx.orgId, eventId)) !== null) throw staleTarget;
+      return result;
+    });
+  } catch (err) {
+    if (err === staleTarget) return undefined;
+    throw err;
+  }
+}
+
+const staleTarget = new Error("EVENT_BECAME_LIFECYCLE_TARGET");
+
+interface TransitionResult {
+  row: OrgEventRow;
+  changed: boolean;
+}
+
+/** Lock the event, check the transition, and write the new status. Locks and writes only `events`. */
+async function transitionOneRow(
+  tx: Tx,
+  ctx: OrgEventWriteContext,
+  eventId: string,
+  to: Exclude<EventStatus, "draft">,
+): Promise<TransitionResult> {
+  const row = await lockOrgEvent(tx, ctx.orgId, eventId);
+  const from = toEventStatus(row);
+  if (!isEventStatusTransitionAllowed(from, to)) {
+    throw new ConflictError(`A ${from} event cannot be ${to}.`);
+  }
+  if (from === to) return { row, changed: false };
+
+  // Validate the row as it would be published, so missing dates or timezone get a field-level
+  // ValidationError rather than the events_published_metadata_check failure. Archiving only
+  // closes an event, so a migrated row is not blocked by fields it can no longer change.
+  if (to === "published") parseConfiguration({ ...toConfigurationInput(row), status: to });
+
+  const stamp = to === "published" ? { publishedAt: sql`now()` } : { archivedAt: sql`now()` };
+  const [updated] = await tx
+    .update(events)
+    .set({ status: to, ...stamp, updatedAt: sql`now()` })
+    .where(and(scope(ctx.orgId, eventId), eq(events.status, from)))
+    .returning();
+  if (!updated) throw new ConflictError("The event changed while it was being updated. Try again.");
+  return { row: updated, changed: true };
+}
+
+/**
+ * The camp year whose lifecycle-owned mapping targets this event, or null. A plain read: it takes no
+ * row lock, so callers re-check it under the lock they act on.
+ */
+async function lifecycleTargetYear(db: Pick<Tx, "select">, orgId: string, eventId: string): Promise<number | null> {
+  const [row] = await db
+    .select({ year: eventMigrationMappings.sourceKey })
+    .from(eventMigrationMappings)
+    .where(
+      and(
+        eq(eventMigrationMappings.sourceTable, "camp_years"),
+        eq(eventMigrationMappings.orgId, orgId),
+        eq(eventMigrationMappings.targetEventId, eventId),
+        eq(eventMigrationMappings.owner, "lifecycle"),
+      ),
+    )
+    .limit(1);
+  return row ? Number(row.year) : null;
 }
 
 function scope(orgId: string, eventId: string) {
@@ -249,11 +329,6 @@ function normalizedBaseline(current: Record<ConfigurationKey, unknown>): Record<
  */
 function definedEntries(patch: UpdateOrgEventPatch): Partial<Record<ConfigurationKey, unknown>> {
   return Object.fromEntries(Object.entries(patch).filter(([, value]) => value !== undefined));
-}
-
-/** UUIDs compare case-insensitively; Postgres returns them lowercase but a caller may not send them so. */
-function sameUuid(a: string, b: string): boolean {
-  return a.toLowerCase() === b.toLowerCase();
 }
 
 function withCanonicalSource(config: EventConfiguration): EventConfiguration {

@@ -63,6 +63,7 @@ import type {
   BookingToken,
   BookkeepingAdminOperation,
   BookkeepingExportPreview,
+  BookkeepingOperationResult,
   BookkeepingSummary,
   BookSlotInput,
   BookSlotResponse,
@@ -1217,7 +1218,10 @@ export class PlayaOSClient {
         opts?.signal ?? signal,
       );
     },
-    adminOperation: (payload: BookkeepingAdminOperation, opts?: { signal?: AbortSignal }): Promise<{ success: true }> =>
+    adminOperation: (
+      payload: BookkeepingAdminOperation,
+      opts?: { signal?: AbortSignal },
+    ): Promise<BookkeepingOperationResult> =>
       post(buildUrl(this.baseUrl, "/admin/bookkeeping/operations"), this.auth, payload, opts?.signal),
     years: (opts?: { signal?: AbortSignal }): Promise<CampYearWithCounts[]> =>
       request<{ data: CampYearWithCounts[] }>(

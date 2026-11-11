@@ -1,42 +1,67 @@
 import { beforeEach, expect, it, vi } from "vitest";
 
-const m = vi.hoisted(() => ({ execute: vi.fn(), find: vi.fn(), update: vi.fn(), set: vi.fn() }));
-vi.mock("@playa-os/db/client", () => ({
-  dbAdmin: {
-    transaction: async (fn: (tx: unknown) => unknown) =>
-      fn({ execute: m.execute, query: { campYears: { findFirst: m.find } }, update: m.update }),
-  },
+const m = vi.hoisted(() => ({ finalize: vi.fn(), rollover: vi.fn(), resync: vi.fn(), lessons: vi.fn() }));
+vi.mock("./camp-year-lifecycle", () => ({
+  finalizeCampYear: m.finalize,
+  rolloverCampYear: m.rollover,
+  resyncCampYear: m.resync,
+  saveCampYearLessons: m.lessons,
 }));
-const { runBookkeepingOperation } = await import("./bookkeeping-admin");
+const { bookkeepingOperationResultSchema, runBookkeepingOperation } = await import("./bookkeeping-admin");
+
+const event = { eventId: "11111111-1111-4111-8111-111111111111", link: "adopted", publication: null, blocker: null };
 beforeEach(() => {
   vi.resetAllMocks();
-  m.update.mockReturnValue({ set: m.set });
-  m.set.mockReturnValue({ where: vi.fn() });
 });
-it("refuses closing a planning year", async () => {
-  m.execute.mockResolvedValue([{ status: "planning" }]);
-  await expect(runBookkeepingOperation("org", { action: "close", year: 2030 })).rejects.toMatchObject({
-    code: "conflict",
-  });
-  expect(m.update).not.toHaveBeenCalled();
-});
+
 it("closes without implicitly rolling into the next year", async () => {
-  m.execute.mockResolvedValue([{ status: "active" }]);
-  await expect(runBookkeepingOperation("org", { action: "close", year: 2030 })).resolves.toEqual({ success: true });
-  expect(m.execute).toHaveBeenCalledOnce();
-  expect(m.set).toHaveBeenCalledWith(expect.objectContaining({ status: "finalized" }));
+  m.finalize.mockResolvedValue({ year: 2030, event, next: null });
+  const result = await runBookkeepingOperation("org", { action: "close", year: 2030 });
+  expect(m.finalize).toHaveBeenCalledWith("org", 2030, { rollover: false });
+  expect(result).toEqual({ success: true, year: 2030, event });
+  expect(bookkeepingOperationResultSchema.parse(result)).toEqual(result);
 });
-it("refuses duplicate next year before RPC", async () => {
-  m.execute.mockResolvedValue([{ status: "finalized" }]);
-  m.find.mockResolvedValue({ year: 2031 });
-  await expect(runBookkeepingOperation("org", { action: "rollover", year: 2030 })).rejects.toMatchObject({
-    code: "conflict",
+
+it("reports the new planning year and its event for a rollover", async () => {
+  const minted = { ...event, link: "minted" };
+  m.rollover.mockResolvedValue({ year: 2031, event: minted });
+  await expect(runBookkeepingOperation("org", { action: "rollover", year: 2030 })).resolves.toEqual({
+    success: true,
+    year: 2031,
+    event: minted,
   });
-  expect(m.execute).toHaveBeenCalledOnce();
+  expect(m.rollover).toHaveBeenCalledWith("org", 2030);
 });
-it("rolls finalized year through the existing tenant-scoped function", async () => {
-  m.execute.mockResolvedValue([{ status: "finalized" }]);
-  m.find.mockResolvedValue(undefined);
-  await expect(runBookkeepingOperation("org", { action: "rollover", year: 2030 })).resolves.toEqual({ success: true });
-  expect(m.execute).toHaveBeenCalledTimes(2);
+
+it("re-checks a year's event link through the lifecycle and reports the outcome", async () => {
+  m.resync.mockResolvedValue({ year: 2030, event });
+  await expect(runBookkeepingOperation("org", { action: "resync", year: 2030 })).resolves.toEqual({
+    success: true,
+    year: 2030,
+    event,
+  });
+  expect(m.resync).toHaveBeenCalledWith("org", 2030);
+  expect(m.finalize).not.toHaveBeenCalled();
+});
+
+it("accepts resync with only a year", async () => {
+  const { bookkeepingOperationSchema } = await import("./bookkeeping-admin");
+  expect(bookkeepingOperationSchema.safeParse({ action: "resync", year: 2030 }).success).toBe(true);
+  expect(bookkeepingOperationSchema.safeParse({ action: "resync", year: 2030, text: "x" }).success).toBe(false);
+});
+
+it("saves lessons through the lifecycle and reports no event when the year has none", async () => {
+  m.lessons.mockResolvedValue({ year: 2030, event: null });
+  await expect(runBookkeepingOperation("org", { action: "lessons", year: 2030, text: "More shade" })).resolves.toEqual({
+    success: true,
+    year: 2030,
+    event: null,
+  });
+  expect(m.lessons).toHaveBeenCalledWith("org", 2030, "More shade");
+});
+
+it("propagates a lifecycle refusal for the route to map", async () => {
+  const refusal = Object.assign(new Error("Year 2030 must be active"), { code: "conflict" });
+  m.finalize.mockRejectedValue(refusal);
+  await expect(runBookkeepingOperation("org", { action: "close", year: 2030 })).rejects.toBe(refusal);
 });

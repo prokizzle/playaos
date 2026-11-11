@@ -19,6 +19,8 @@ export const eventMigrationMappings = pgTable(
     status: text().notNull(),
     blockingReason: text("blocking_reason"),
     sourceFingerprint: text("source_fingerprint").notNull(),
+    /** `lifecycle` once the camp-year lifecycle wrote the row; the backfill then never writes it. */
+    owner: text().default("backfill").notNull(),
     createdAt: timestamp("created_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
     updatedAt: timestamp("updated_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
   },
@@ -51,6 +53,7 @@ export const eventMigrationMappings = pgTable(
       "event_migration_mappings_target_check",
       sql`(status = 'excluded' AND target_event_id IS NULL AND target_participation_event_id IS NULL AND target_participation_id IS NULL) OR (status = 'unresolved' AND target_table = 'events' AND target_event_id IS NOT NULL AND target_participation_event_id IS NULL AND target_participation_id IS NULL) OR (status = 'unresolved' AND target_event_id IS NULL AND target_participation_event_id IS NULL AND target_participation_id IS NULL) OR (status = 'mapped' AND ((target_table = 'events' AND target_event_id IS NOT NULL AND target_participation_event_id IS NULL AND target_participation_id IS NULL) OR (target_table = 'event_participations' AND target_event_id IS NULL AND target_participation_event_id IS NOT NULL AND target_participation_id IS NOT NULL)))`,
     ),
+    check("event_migration_mappings_owner_check", sql`owner IN ('backfill', 'lifecycle')`),
     check(
       "event_migration_mappings_blocker_check",
       sql`(status = 'mapped' AND blocking_reason IS NULL) OR (status IN ('unresolved', 'excluded') AND blocking_reason IS NOT NULL)`,

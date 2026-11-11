@@ -8,6 +8,9 @@ import { getActiveYear, getPlanningYear, hasNoCampYears } from "@playa-os/portal
 import { NoActiveYearBanner } from "@playa-os/portal-ui/admin/no-active-year-banner";
 import type { Metadata } from "next";
 
+import { CampYearEventParamNotices } from "@/components/camp-year-event-param-notices";
+
+import { resyncYear } from "../settings/years/actions";
 import { closeYear, startCampYear } from "./actions";
 import { CloseYearButton } from "./components/close-year-button";
 import { ExportButton } from "./components/export-button";
@@ -40,6 +43,12 @@ export default async function BookkeepingPage() {
     return (
       <div className="space-y-6">
         <h1 className="font-bold text-2xl">Bookkeeping</h1>
+        <Suspense>
+          <CampYearEventParamNotices
+            actions={{ resyncYear }}
+            recheckableYears={planningYear ? [planningYear.year] : []}
+          />
+        </Suspense>
         <NoActiveYearBanner hasPlanningYear={!!planningYear} action={bootstrapAction} />
       </div>
     );
@@ -57,6 +66,10 @@ export default async function BookkeepingPage() {
           <CloseYearButton year={activeYear.year} actions={{ closeYear }} />
         </div>
       </div>
+
+      <Suspense>
+        <CampYearEventParamNotices actions={{ resyncYear }} recheckableYears={[activeYear.year]} />
+      </Suspense>
 
       <Suspense fallback={<div className="skeleton h-32 w-full" />}>
         <YearSummaryCards orgId={orgId} year={activeYear.year} />

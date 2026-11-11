@@ -10,6 +10,12 @@ import { createServiceClient } from "@/lib/supabase/server";
 import { buildBookkeepingDomain } from "./bookkeeping";
 
 vi.mock("@/lib/supabase/server", () => ({ createClient: vi.fn(), createServiceClient: vi.fn() }));
+const legacyWrites = vi.hoisted(() => ({
+  closeYear: vi.fn(),
+  startPlanningNextYear: vi.fn(),
+  saveLessonsLearned: vi.fn(),
+}));
+vi.mock("./bookkeeping-legacy-writes", () => legacyWrites);
 
 const mockedCreateServiceClient = vi.mocked(createServiceClient);
 
@@ -126,5 +132,53 @@ describe("bookkeeping domain — legacy backend", () => {
       menuCount: 5,
       shelterCount: 9,
     });
+  });
+});
+
+describe("bookkeeping domain — adminOperation result (playa-0i3qp.11.5.6)", () => {
+  it("passes the API's year and event outcome through on the playaos backend", async () => {
+    const outcome = {
+      success: true as const,
+      year: 2027,
+      event: { eventId: null, link: "ambiguous" as const, publication: null, blocker: "camp_year_event_ambiguous" },
+    };
+    const adminOperation = vi.fn().mockResolvedValue(outcome);
+    const domain = buildBookkeepingDomain(
+      () => ({ bookkeeping: { adminOperation } }) as unknown as PlayaOSClient,
+      "playaos",
+    );
+
+    await expect(domain.adminOperation({ action: "rollover", year: 2026 })).resolves.toEqual(outcome);
+  });
+
+  it("reports the changed year with no main event on the legacy backend", async () => {
+    legacyWrites.closeYear.mockResolvedValue({ success: true, data: undefined });
+    legacyWrites.startPlanningNextYear.mockResolvedValue({ success: true, data: undefined });
+    const domain = buildBookkeepingDomain(fakeClient({}), "legacy");
+
+    await expect(domain.adminOperation({ action: "close", year: 2026 })).resolves.toEqual({
+      success: true,
+      year: 2026,
+      event: null,
+    });
+    await expect(domain.adminOperation({ action: "rollover", year: 2026 })).resolves.toEqual({
+      success: true,
+      year: 2027,
+      event: null,
+    });
+  });
+
+  it("treats a resync as a no-op on the legacy backend, which has no event links", async () => {
+    legacyWrites.closeYear.mockReset();
+    legacyWrites.startPlanningNextYear.mockReset();
+    const domain = buildBookkeepingDomain(fakeClient({}), "legacy");
+
+    await expect(domain.adminOperation({ action: "resync", year: 2026 })).resolves.toEqual({
+      success: true,
+      year: 2026,
+      event: null,
+    });
+    expect(legacyWrites.closeYear).not.toHaveBeenCalled();
+    expect(legacyWrites.startPlanningNextYear).not.toHaveBeenCalled();
   });
 });
