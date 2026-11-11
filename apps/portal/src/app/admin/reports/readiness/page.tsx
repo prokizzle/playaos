@@ -1,5 +1,9 @@
 import { requireAdminContext } from "@playa-os/portal-auth/context";
-import { fetchAllMemberReadiness, type MemberReadiness } from "@playa-os/portal-data/gates/bulk";
+import {
+  fetchAllMemberReadiness,
+  fetchEventMemberReadiness,
+  type MemberReadiness,
+} from "@playa-os/portal-data/gates/bulk";
 import { Button } from "@playaos/ui-kit";
 import { AlertTriangle, CheckCircle2, ClipboardList, Filter, Users } from "lucide-react";
 import type { Metadata } from "next";
@@ -105,7 +109,7 @@ function ReadinessTable({
   if (sorted.length === 0) {
     // Disambiguate three empty cases so admins don't see a false-positive
     // "all members ready" when the underlying list is just empty:
-    //   - members.length === 0       → no members at all (or no active year — fetchAllMemberReadiness returns [] then)
+    //   - members.length === 0       → no members at all (or no active year, or an event with no participants)
     //   - members.length > 0 + filter → filter masked everything
     //   - members.length > 0 + no filter → genuinely all ready
     const hasNoMembers = members.length === 0;
@@ -221,9 +225,12 @@ export default async function ReadinessReportPage({ searchParams }: { searchPara
   if (scope.kind !== "event" && scope.kind !== "annual") {
     return <AdminScopeUnavailable scope={scope} action="/admin/reports/readiness" feature="member readiness" />;
   }
-  // The readiness rows are annual (camp-year, dues and team rows), so an event reads its own year
-  // (playa-0i3qp.11.5.8): the year comes from the request scope, never the active year by itself.
-  const members = await fetchAllMemberReadiness(orgId, scope.year);
+  // An event reads that event's participants, dues, waivers and requirements, the same set the
+  // reminders use (playa-0i3qp.11.2.62). Annual scope reads the annual rows of its resolved year.
+  const members =
+    scope.kind === "event"
+      ? await fetchEventMemberReadiness(orgId, scope.event.id)
+      : await fetchAllMemberReadiness(orgId, scope.year);
   const params = await searchParams;
   const showOutstandingOnly = params.filter === "outstanding";
 

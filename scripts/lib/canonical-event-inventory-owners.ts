@@ -102,9 +102,6 @@ export const OWNER_RULES: readonly OwnerRule[] = [
     // year has no event.
     "packages/portal-data/src/shelters/social.",
   ]),
-  ...group("playa-0i3qp.11.2.62", "the admin readiness report reads the event's documents, teams and shelters", [
-    "packages/portal-data/src/gates/bulk.",
-  ]),
   ...group("playa-0i3qp.11.99", "annual dues paid flags exclude event-attributed dues lines", [
     "packages/db/src/queries/dues-paid-flags.",
   ]),

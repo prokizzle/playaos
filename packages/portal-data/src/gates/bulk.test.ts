@@ -54,6 +54,15 @@ it("annual readiness reads the year it is given, never the active camp year (pla
   expect(params).not.toContain(2026);
 });
 
+it("annual readiness reads only the year's annual documents, teams and shelters (playa-0i3qp.11.2.62)", async () => {
+  await fetchAllMemberReadiness("org-1", 2026);
+  const { sql } = new PgDialect().sqlToQuery(execute.mock.calls[0][0]);
+  // ADR-132: an annual row is year = Y with no event; an event's rows of the same year stay out.
+  expect(sql).toMatch(/doc\.year = \$\d+\s+AND doc\.event_id IS NULL/);
+  expect(sql).toMatch(/t\.year = \$\d+ AND t\.event_id IS NULL/);
+  expect(sql).toMatch(/s\.year = \$\d+\s+AND s\.event_id IS NULL/);
+});
+
 it("annual readiness reads dues paid flags for the given year, not the active-year view (playa-0i3qp.11.5.8)", async () => {
   await fetchAllMemberReadiness("org-1", 2025);
   const { sql, params } = new PgDialect().sqlToQuery(execute.mock.calls[0][0]);
