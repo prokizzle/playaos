@@ -222,6 +222,7 @@ apps/portal/src/app/admin/bookkeeping/components/year-summary-cards.tsx	apps/por
 apps/portal/src/app/admin/bookkeeping/export-actions.ts	apps/portal	source-candidate	owned:playa-0i3qp.11.3.8	playa-0i3qp.11.3.8	bookkeeping summary becomes event-aware; annual years/close/rollover stay ADR-132 exceptions
 apps/portal/src/app/admin/bookkeeping/page-auth.test.tsx	apps/portal	tests	owned:playa-0i3qp.11.3.8	playa-0i3qp.11.3.8	bookkeeping summary becomes event-aware; annual years/close/rollover stay ADR-132 exceptions
 apps/portal/src/app/admin/bookkeeping/page.tsx	apps/portal	source-candidate	owned:playa-0i3qp.11.3.8	playa-0i3qp.11.3.8	bookkeeping summary becomes event-aware; annual years/close/rollover stay ADR-132 exceptions
+apps/portal/src/app/admin/bookkeeping/setup/page-scope.test.tsx	apps/portal	tests	owned:playa-0i3qp.11.3.8	playa-0i3qp.11.3.8	bookkeeping summary becomes event-aware; annual years/close/rollover stay ADR-132 exceptions
 apps/portal/src/app/admin/bookkeeping/setup/page.tsx	apps/portal	source-candidate	owned:playa-0i3qp.11.3.8	playa-0i3qp.11.3.8	bookkeeping summary becomes event-aware; annual years/close/rollover stay ADR-132 exceptions
 apps/portal/src/app/admin/budget/budget-item-form.tsx	apps/portal	source-candidate	owned:playa-0i3qp.11.2.14	playa-0i3qp.11.2.14	admin budget and vendors read the selected event
 apps/portal/src/app/admin/budget/page-auth.test.tsx	apps/portal	tests	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
@@ -2608,6 +2609,7 @@ packages/portal-data/src/settings/archived-finance-config-writers.test.ts	packag
 packages/portal-data/src/settings/bookkeeping-admin.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.4.9	playa-0i3qp.11.4.9	portal-data settings reads drop active-year defaults
 packages/portal-data/src/settings/bookkeeping-admin.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.4.9	playa-0i3qp.11.4.9	portal-data settings reads drop active-year defaults
 packages/portal-data/src/settings/camp-year-event-id.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.4.9	playa-0i3qp.11.4.9	portal-data settings reads drop active-year defaults
+packages/portal-data/src/settings/camp-year-event-sync.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.4.9	playa-0i3qp.11.4.9	portal-data settings reads drop active-year defaults
 packages/portal-data/src/settings/camp-year-event-sync.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.4.9	playa-0i3qp.11.4.9	portal-data settings reads drop active-year defaults
 packages/portal-data/src/settings/camp-year-import.integration.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5.16	playa-0i3qp.11.5.16	imported camp years open as drafts and complete to their source status
 packages/portal-data/src/settings/camp-year-lifecycle-reads.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5.8	playa-0i3qp.11.5.8	active-year helpers retire as operational read authority

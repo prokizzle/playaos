@@ -8,6 +8,7 @@ const db = vi.hoisted(() => ({
   resolveYearOnlyEvent: vi.fn(),
   getEventById: vi.fn(),
   eventMatchesYear: vi.fn(),
+  planYearEvent: vi.fn(),
 }));
 
 vi.mock("next/headers", () => ({ headers: db.headers }));
@@ -23,6 +24,10 @@ vi.mock("@playa-os/db", () => ({
   getEventById: db.getEventById,
   eventMatchesYear: db.eventMatchesYear,
 }));
+vi.mock("@playa-os/portal-data/settings/camp-year-event-sync", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@playa-os/portal-data/settings/camp-year-event-sync")>()),
+  planYearEvent: db.planYearEvent,
+}));
 vi.mock("@playa-os/db/client", () => ({
   dbAdmin: {
     query: {
@@ -32,12 +37,18 @@ vi.mock("@playa-os/db/client", () => ({
   },
 }));
 
+import {
+  YEAR_EVENT_AMBIGUOUS,
+  YEAR_EVENT_ARCHIVED,
+  YEAR_EVENT_OTHER_YEAR,
+} from "@playa-os/portal-data/settings/camp-year-event-sync";
 import { EventReadOnlyError, ForbiddenError } from "@playa-os/portal-infra/errors";
 
 import {
   apiEventScopeError,
   eventScopeToken,
   getRequestEventScope,
+  getYearEventScope,
   type RequestEventScope,
   resolveRenderedEventScope,
 } from "./request-event-scope";
@@ -266,6 +277,79 @@ describe("getRequestEventScope", () => {
         kind: "year_required",
         reason: "no_active_year",
       });
+    });
+  });
+});
+
+describe("getYearEventScope (a named year, e.g. planning)", () => {
+  const PLANNING = 2028;
+  const adopt = (eventId: string) => db.planYearEvent.mockResolvedValue({ link: "adopted", eventId, blocker: null });
+
+  it("checks the event the lifecycle will link, not the navigation's selected event", async () => {
+    selectEvent(EVENT_A, "url");
+    adopt(EVENT_B);
+    allowEvents({
+      [EVENT_A]: event(EVENT_A, { startDate: "2028-05-01", endDate: "2028-05-03" }),
+      [EVENT_B]: event(EVENT_B, { startDate: "2028-08-20", endDate: "2028-09-05" }),
+    });
+
+    const scope = await getYearEventScope(actor, "manage", PLANNING);
+
+    expect(scope).toMatchObject({ kind: "event", year: PLANNING, event: { id: EVENT_B } });
+    expect(db.planYearEvent).toHaveBeenCalledWith(expect.anything(), "org-1", PLANNING);
+    expect(db.resolveEventContextSelection).toHaveBeenCalledTimes(1);
+    expect(db.resolveEventContextSelection).toHaveBeenCalledWith(actor, { eventId: EVENT_B, source: "url" }, "manage");
+    expect(db.activeYear).not.toHaveBeenCalled();
+  });
+
+  it("reads the annual rows when the year has no event yet (activation mints one)", async () => {
+    db.planYearEvent.mockResolvedValue({ link: "mint", eventId: null, blocker: null });
+
+    await expect(getYearEventScope(actor, "manage", PLANNING)).resolves.toEqual({ kind: "annual", year: PLANNING });
+    expect(db.resolveEventContextSelection).not.toHaveBeenCalled();
+  });
+
+  it("reports the lifecycle's blocker instead of substituting an event", async () => {
+    db.planYearEvent.mockResolvedValue({ link: "ambiguous", eventId: null, blocker: YEAR_EVENT_AMBIGUOUS });
+
+    await expect(getYearEventScope(actor, "manage", PLANNING)).resolves.toEqual({
+      kind: "year_event_unresolved",
+      year: PLANNING,
+      blocker: YEAR_EVENT_AMBIGUOUS,
+    });
+  });
+
+  it("refuses a target event whose camp year is another year, even when it starts in this one", async () => {
+    adopt(EVENT_B);
+    allowEvents({ [EVENT_B]: event(EVENT_B, { startDate: "2028-08-20", endDate: "2028-09-05" }) });
+    db.legacyYear.mockResolvedValue({ sourceYear: 2027 });
+
+    await expect(getYearEventScope(actor, "manage", PLANNING)).resolves.toEqual({
+      kind: "year_event_unresolved",
+      year: PLANNING,
+      blocker: YEAR_EVENT_OTHER_YEAR,
+    });
+  });
+
+  it("reports an archived mapped target as unresolved instead of offering activation", async () => {
+    adopt(EVENT_B);
+    allowEvents({ [EVENT_B]: event(EVENT_B, { status: "archived", startDate: "2028-08-20", endDate: "2028-09-05" }) });
+
+    await expect(getYearEventScope(actor, "manage", PLANNING)).resolves.toEqual({
+      kind: "year_event_unresolved",
+      year: PLANNING,
+      blocker: YEAR_EVENT_ARCHIVED,
+    });
+  });
+
+  it("requires a choice, disclosing nothing, when the actor cannot use the target event", async () => {
+    adopt(EVENT_B);
+    allowEvents({}, [EVENT_B]);
+
+    await expect(getYearEventScope(actor, "manage", PLANNING)).resolves.toEqual({
+      kind: "event_required",
+      year: PLANNING,
+      candidates: [],
     });
   });
 });

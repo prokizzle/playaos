@@ -32,6 +32,8 @@ export interface YearEventSync {
 export const ACTIVE_YEAR_NEEDS_DATES = "active_camp_year_requires_validated_event_dates_and_timezone";
 export const YEAR_EVENT_AMBIGUOUS = "camp_year_event_ambiguous";
 export const YEAR_EVENT_ARCHIVED = "camp_year_event_archived";
+/** The year's only event has legacy provenance for another camp year. */
+export const YEAR_EVENT_OTHER_YEAR = "camp_year_event_mapped_to_other_year";
 /** A backfill-owned mapping whose camp_years row changed after the lifecycle mapped it. */
 export const SOURCE_CHANGED_AFTER_MAPPING = "camp_year_source_changed_after_lifecycle_mapping";
 
@@ -113,14 +115,62 @@ export async function lockYearEventSet(
   }
 }
 
+type YearEventCandidate = { id: string; status: string; source_year: number | null };
+
+/** What {@link linkYearEvent} would do for a year: adopt an event, mint one, or stop on a blocker. */
+export type YearEventPlan =
+  | { link: "adopted"; eventId: string; blocker: null }
+  | { link: "mint"; eventId: null; blocker: null }
+  | { link: "ambiguous" | "blocked"; eventId: null; blocker: string };
+
+function yearEventCandidates(year: number, orgId: string, forUpdate: boolean) {
+  return sql`
+    SELECT e.id, e.status, l.source_year
+      FROM public.events e
+      LEFT JOIN public.legacy_camp_year_details l ON l.org_id = e.org_id AND l.event_id = e.id
+     WHERE e.org_id = ${orgId}
+       AND (e.start_date BETWEEN make_date(${year}, 1, 1) AND make_date(${year}, 12, 31) OR l.source_year = ${year})
+     ORDER BY e.id
+     LIMIT 2${forUpdate ? sql` FOR UPDATE OF e` : sql``}`;
+}
+
+/**
+ * The lifecycle's choice of a year's main event, shared by {@link linkYearEvent} and
+ * {@link planYearEvent}. An existing mapping wins; else exactly one event in the year (every
+ * status) is adopted unless it is archived or its provenance names another year; else none mints
+ * and several are ambiguous.
+ */
+function chooseYearEvent(mapped: string | null, candidates: YearEventCandidate[], year: number): YearEventPlan {
+  if (mapped) return { link: "adopted", eventId: mapped, blocker: null };
+  if (candidates.length > 1) return { link: "ambiguous", eventId: null, blocker: YEAR_EVENT_AMBIGUOUS };
+  const [only] = candidates;
+  if (!only) return { link: "mint", eventId: null, blocker: null };
+  if (only.status === "archived") return { link: "blocked", eventId: null, blocker: YEAR_EVENT_ARCHIVED };
+  if (only.source_year !== null && Number(only.source_year) !== year) {
+    return { link: "blocked", eventId: null, blocker: YEAR_EVENT_OTHER_YEAR };
+  }
+  return { link: "adopted", eventId: only.id, blocker: null };
+}
+
+/**
+ * Read-only {@link linkYearEvent}: the event a lifecycle transition for `year` would target, with no
+ * lock and no mint. Pages that check a year's readiness use it, so they check the event activation
+ * will link rather than the event the navigation has selected (playa-0i3qp.11.2.65).
+ */
+export async function planYearEvent(db: Executor, orgId: string, year: number): Promise<YearEventPlan> {
+  const mapped = await mappedYearEventId(db, orgId, year);
+  if (mapped) return chooseYearEvent(mapped, [], year);
+  const candidates = await db.execute<YearEventCandidate>(yearEventCandidates(year, orgId, false));
+  return chooseYearEvent(null, [...candidates], year);
+}
+
 /**
  * Choose the camp year's main event, minting one when the year has none. Callers hold the org's
  * year-ownership lock (`lockOrgYearOwnership`), so no other writer can add an event to the year
  * meanwhile. The chosen event is locked FOR UPDATE until commit.
  *
- * Order: an existing mapping wins; else exactly one event in the year (`eventInYear`'s rule, every
- * status, as linkYearDates counts it) is adopted; else none mints and several are
- * ambiguous. Never mint beside another event.
+ * The choice is {@link chooseYearEvent}'s (`eventInYear`'s rule, every status, as linkYearDates
+ * counts it). Never mint beside another event.
  */
 export async function linkYearEvent(tx: Executor, orgId: string, year: number): Promise<YearEventTarget> {
   const mapped = await mappedYearEventId(tx, orgId, year);
@@ -128,23 +178,9 @@ export async function linkYearEvent(tx: Executor, orgId: string, year: number): 
     await tx.execute(sql`SELECT id FROM public.events WHERE org_id = ${orgId} AND id = ${mapped} FOR UPDATE`);
     return { link: "adopted", eventId: mapped, blocker: null };
   }
-  const candidates = await tx.execute<{ id: string; status: string; source_year: number | null }>(sql`
-    SELECT e.id, e.status, l.source_year
-      FROM public.events e
-      LEFT JOIN public.legacy_camp_year_details l ON l.org_id = e.org_id AND l.event_id = e.id
-     WHERE e.org_id = ${orgId}
-       AND (e.start_date BETWEEN make_date(${year}, 1, 1) AND make_date(${year}, 12, 31) OR l.source_year = ${year})
-     ORDER BY e.id
-     LIMIT 2
-       FOR UPDATE OF e`);
-  if (candidates.length > 1) return { link: "ambiguous", eventId: null, blocker: YEAR_EVENT_AMBIGUOUS };
-  const [only] = candidates;
-  if (!only) return mintYearEvent(tx, orgId, year);
-  if (only.status === "archived") return { link: "blocked", eventId: null, blocker: YEAR_EVENT_ARCHIVED };
-  if (only.source_year !== null && Number(only.source_year) !== year) {
-    return { link: "blocked", eventId: null, blocker: "camp_year_event_mapped_to_other_year" };
-  }
-  return { link: "adopted", eventId: only.id, blocker: null };
+  const candidates = await tx.execute<YearEventCandidate>(yearEventCandidates(year, orgId, true));
+  const plan = chooseYearEvent(null, [...candidates], year);
+  return plan.link === "mint" ? mintYearEvent(tx, orgId, year) : plan;
 }
 
 /**

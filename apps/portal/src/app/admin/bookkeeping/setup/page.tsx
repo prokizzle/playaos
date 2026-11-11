@@ -5,16 +5,31 @@ import { dbAdmin } from "@playa-os/db/client";
 import { feeTiers, pricingWindows } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { hasAdminRole } from "@playa-os/portal-auth/roles";
+import {
+  YEAR_EVENT_AMBIGUOUS,
+  YEAR_EVENT_ARCHIVED,
+  YEAR_EVENT_OTHER_YEAR,
+} from "@playa-os/portal-data/settings/camp-year-event-sync";
 import { getPlanningYear } from "@playa-os/portal-data/settings/camp-year-lifecycle-reads";
 import { Button } from "@playaos/ui-kit";
 import { and, asc, eq } from "drizzle-orm";
 import { Settings } from "lucide-react";
 import type { Metadata } from "next";
 
+import { financeScopeActor } from "@/lib/finance-event-scope";
+import { getYearEventScope } from "@/lib/request-event-scope";
+
+import { feeTierScope, pricingWindowScope } from "../../settings/fees/fee-scope";
 import { activateYear } from "../actions";
 import { ActivateYearButton } from "../components/activate-year-button";
 export const metadata: Metadata = {
   title: "Year Setup | Bookkeeping",
+};
+
+const UNRESOLVED_REASONS: Record<string, string> = {
+  [YEAR_EVENT_AMBIGUOUS]: "several events claim this year",
+  [YEAR_EVENT_ARCHIVED]: "its only event is archived",
+  [YEAR_EVENT_OTHER_YEAR]: "its event belongs to another camp year",
 };
 
 export default async function YearSetupPage() {
@@ -23,7 +38,7 @@ export default async function YearSetupPage() {
     redirect("/admin/dashboard");
   }
 
-  const { orgId } = await requireAdminContext();
+  const { orgId, profileId, role } = await requireAdminContext();
   const planningYear = await getPlanningYear(orgId);
 
   if (!planningYear) {
@@ -32,13 +47,52 @@ export default async function YearSetupPage() {
 
   const year = planningYear.year;
 
+  // ADR-132 (playa-0i3qp.11.2.65): readiness is checked on the event activation will link for the
+  // planning year (or its annual rows when it has none yet), never the navigation's selected event.
+  const scope = await getYearEventScope(financeScopeActor({ orgId, profileId, role }, hasFinance), "manage", year);
+  if (scope.kind === "year_event_unresolved") {
+    return (
+      <div className="space-y-6">
+        <h1 className="font-bold text-2xl">{year} Setup</h1>
+        <div className="alert alert-warning">
+          <span>
+            {year} is not linked to one event yet: {UNRESOLVED_REASONS[scope.blocker] ?? scope.blocker}. Resolve the{" "}
+            {year} event before setting it up.
+          </span>
+        </div>
+      </div>
+    );
+  }
+  if (scope.kind === "event_required") {
+    return (
+      <div className="space-y-6">
+        <h1 className="font-bold text-2xl">{year} Setup</h1>
+        <div className="alert alert-warning">
+          <span>You do not have access to the {year} event, so its setup cannot be checked here.</span>
+        </div>
+      </div>
+    );
+  }
+  if (scope.kind === "year_required") {
+    return (
+      <div className="space-y-6">
+        <h1 className="font-bold text-2xl">{year} Setup</h1>
+        <div className="alert alert-warning">
+          <span>
+            The {year} event has no dates or camp year. Set its dates before setting up {year}.
+          </span>
+        </div>
+      </div>
+    );
+  }
+
   const [tiers, windows] = await Promise.all([
     dbAdmin.query.feeTiers.findMany({
-      where: and(eq(feeTiers.year, year), eq(feeTiers.orgId, orgId)),
+      where: and(eq(feeTiers.orgId, orgId), feeTierScope(scope)),
       orderBy: [asc(feeTiers.displayName)],
     }),
     dbAdmin.query.pricingWindows.findMany({
-      where: and(eq(pricingWindows.year, year), eq(pricingWindows.orgId, orgId)),
+      where: and(eq(pricingWindows.orgId, orgId), pricingWindowScope(scope)),
       orderBy: [asc(pricingWindows.startsAt)],
     }),
   ]);
@@ -59,17 +113,24 @@ export default async function YearSetupPage() {
         <div className="card-body">
           <div className="flex items-center justify-between">
             <h2 className="card-title text-lg">Fee Tiers</h2>
-            <Button asChild variant="ghost" size="sm">
-              <Link href={`/admin/settings/fees?year=${year}`}>
-                <Settings className="h-4 w-4" />
-                Edit in Settings
-              </Link>
-            </Button>
+            {scope.kind === "event" && (
+              <Button asChild variant="ghost" size="sm">
+                <Link href={`/admin/settings/fees?eventId=${scope.event.id}`}>
+                  <Settings className="h-4 w-4" />
+                  Edit in Settings
+                </Link>
+              </Button>
+            )}
           </div>
 
           {tiers.length === 0 ? (
             <div className="alert alert-warning mt-2">
-              <span>No fee tiers configured for {year}. Add fee tiers before activating this year.</span>
+              <span>
+                No fee tiers configured for {year}.{" "}
+                {scope.kind === "event"
+                  ? "Add fee tiers before activating this year."
+                  : `Create the ${year} event, then add its fee tiers before activating this year.`}
+              </span>
             </div>
           ) : (
             <div className="mt-2 overflow-x-auto">
