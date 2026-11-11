@@ -60,6 +60,11 @@ jobs:
           supabase start
           supabase db reset --local
 
+      # The seed runs the camp-year lifecycle and writeParticipation from @playa-os/portal-data,
+      # whose @playa-os/db import resolves to the package's dist (playa-0i3qp.11.5.19).
+      - name: Build workspace packages
+        run: pnpm build:packages
+
       - name: Seed E2E users
         run: |
           set -euo pipefail
