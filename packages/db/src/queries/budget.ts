@@ -3,6 +3,7 @@ import { and, asc, eq, type SQL } from "drizzle-orm";
 import { dbAdmin } from "../client";
 import { budgetItems } from "../schema/vendors";
 import { eventBudgetSummary, eventBudgetTotals } from "../schema/views";
+import { yearOrEventRows } from "./annual-rows";
 
 type BudgetItemFilters = {
   /** Filter by budget category. */
@@ -22,8 +23,8 @@ export async function listBudgetItems(orgId: string, filters: BudgetItemFilters 
   const conditions: SQL[] = [eq(budgetItems.orgId, orgId)];
 
   if (filters.category !== undefined) conditions.push(eq(budgetItems.category, filters.category));
-  if (filters.year !== undefined) conditions.push(eq(budgetItems.year, filters.year));
-  if (filters.eventId !== undefined) conditions.push(eq(budgetItems.eventId, filters.eventId));
+  const scope = yearOrEventRows(budgetItems, filters);
+  if (scope) conditions.push(scope);
 
   return dbAdmin.query.budgetItems.findMany({
     where: and(...conditions),

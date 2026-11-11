@@ -1863,6 +1863,7 @@ packages/api-client/tsdown.config.ts	packages/api-client	source-candidate	owned:
 packages/db/src/__tests__/account-deletion-cleanup.integration.test.ts	packages/db	tests	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared schema, views and query layer; annual compatibility retires with the legacy writers
 packages/db/src/__tests__/annual-payment-functions-exclude-events.integration.test.ts	packages/db	tests	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared schema, views and query layer; annual compatibility retires with the legacy writers
 packages/db/src/__tests__/annual-payment-status.integration.test.ts	packages/db	tests	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared schema, views and query layer; annual compatibility retires with the legacy writers
+packages/db/src/__tests__/annual-rows.integration.test.ts	packages/db	tests	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared schema, views and query layer; annual compatibility retires with the legacy writers
 packages/db/src/__tests__/application-submission-receipts.integration.test.ts	packages/db	tests	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared schema, views and query layer; annual compatibility retires with the legacy writers
 packages/db/src/__tests__/bm-hybrid-search.integration.test.ts	packages/db	tests	annual-exception	ADR-132	ADR-132 annual-only: Burning Man reference catalog (public dataset years)
 packages/db/src/__tests__/bm-reference-rls.integration.test.ts	packages/db	tests	annual-exception	ADR-132	ADR-132 annual-only: Burning Man reference catalog (public dataset years)
@@ -1928,6 +1929,7 @@ packages/db/src/plans.ts	packages/db	source-candidate	owned:playa-0i3qp.11.5	pla
 packages/db/src/queries/admin-teams.test.ts	packages/db	tests	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared schema, views and query layer; annual compatibility retires with the legacy writers
 packages/db/src/queries/admin-teams.ts	packages/db	source-candidate	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared schema, views and query layer; annual compatibility retires with the legacy writers
 packages/db/src/queries/admin-ticket-tag-writes.test.ts	packages/db	tests	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared schema, views and query layer; annual compatibility retires with the legacy writers
+packages/db/src/queries/annual-rows.ts	packages/db	source-candidate	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared schema, views and query layer; annual compatibility retires with the legacy writers
 packages/db/src/queries/applications.test.ts	packages/db	tests	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared schema, views and query layer; annual compatibility retires with the legacy writers
 packages/db/src/queries/applications.ts	packages/db	source-candidate	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared schema, views and query layer; annual compatibility retires with the legacy writers
 packages/db/src/queries/audit.ts	packages/db	source-candidate	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared schema, views and query layer; annual compatibility retires with the legacy writers
@@ -1935,7 +1937,7 @@ packages/db/src/queries/bikes.test.ts	packages/db	tests	owned:playa-0i3qp.11.5	p
 packages/db/src/queries/bikes.ts	packages/db	source-candidate	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared schema, views and query layer; annual compatibility retires with the legacy writers
 packages/db/src/queries/bm.ts	packages/db	source-candidate	annual-exception	ADR-132	ADR-132 annual-only: Burning Man reference catalog (public dataset years)
 packages/db/src/queries/budget.test.ts	packages/db	tests	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared schema, views and query layer; annual compatibility retires with the legacy writers
-packages/db/src/queries/budget.ts	packages/db	source-candidate	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared schema, views and query layer; annual compatibility retires with the legacy writers
+packages/db/src/queries/budget.ts	packages/db	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 packages/db/src/queries/camp-years.test.ts	packages/db	tests	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared schema, views and query layer; annual compatibility retires with the legacy writers
 packages/db/src/queries/camp-years.ts	packages/db	source-candidate	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared schema, views and query layer; annual compatibility retires with the legacy writers
 packages/db/src/queries/checkins.ts	packages/db	source-candidate	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared schema, views and query layer; annual compatibility retires with the legacy writers
@@ -2970,6 +2972,7 @@ services/api/src/routes/v1/__tests__/shifts.test.ts	services/api	tests	owned:pla
 services/api/src/routes/v1/__tests__/summer-camp.test.ts	services/api	tests	owned:playa-0i3qp.11.3	playa-0i3qp.11.3	published REST contract accepts eventId under ADR-132
 services/api/src/routes/v1/__tests__/tasks.test.ts	services/api	tests	owned:playa-0i3qp.11.3	playa-0i3qp.11.3	published REST contract accepts eventId under ADR-132
 services/api/src/routes/v1/__tests__/tickets.test.ts	services/api	tests	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
+services/api/src/routes/v1/__tests__/undated-event-lists.test.ts	services/api	tests	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 services/api/src/routes/v1/__tests__/vehicle-passes.test.ts	services/api	tests	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 services/api/src/routes/v1/__tests__/vendors.test.ts	services/api	tests	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 services/api/src/routes/v1/__tests__/wiring.test.ts	services/api	tests	owned:playa-0i3qp.11.3	playa-0i3qp.11.3	published REST contract accepts eventId under ADR-132
@@ -2988,7 +2991,7 @@ services/api/src/routes/v1/bike-rentals.ts	services/api	source-candidate	migrate
 services/api/src/routes/v1/bikes.ts	services/api	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 services/api/src/routes/v1/bookkeeping-admin.ts	services/api	source-candidate	owned:playa-0i3qp.11.3.8	playa-0i3qp.11.3.8	event-aware logistics, reports, bookkeeping summary and sheet sync (v1)
 services/api/src/routes/v1/bookkeeping.ts	services/api	source-candidate	owned:playa-0i3qp.11.3.8	playa-0i3qp.11.3.8	event-aware logistics, reports, bookkeeping summary and sheet sync (v1)
-services/api/src/routes/v1/budget.ts	services/api	source-candidate	owned:playa-0i3qp.11.3	playa-0i3qp.11.3	published REST contract accepts eventId under ADR-132
+services/api/src/routes/v1/budget.ts	services/api	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 services/api/src/routes/v1/camp-settings-admin.ts	services/api	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 services/api/src/routes/v1/documents-management.ts	services/api	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 services/api/src/routes/v1/documents.ts	services/api	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
@@ -3001,7 +3004,7 @@ services/api/src/routes/v1/important-dates-admin.ts	services/api	source-candidat
 services/api/src/routes/v1/important-dates.ts	services/api	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 services/api/src/routes/v1/index.ts	services/api	source-candidate	owned:playa-0i3qp.11.3	playa-0i3qp.11.3	published REST contract accepts eventId under ADR-132
 services/api/src/routes/v1/inventory.ts	services/api	source-candidate	annual-exception	ADR-132	ADR-132 annual-only: organization-owned inventory
-services/api/src/routes/v1/kitchen.ts	services/api	source-candidate	owned:playa-0i3qp.11.3	playa-0i3qp.11.3	published REST contract accepts eventId under ADR-132
+services/api/src/routes/v1/kitchen.ts	services/api	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 services/api/src/routes/v1/logistics.ts	services/api	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 services/api/src/routes/v1/meetings.ts	services/api	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 services/api/src/routes/v1/member-bikes.ts	services/api	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
@@ -3052,7 +3055,7 @@ services/api/src/routes/v1/shift-planner.ts	services/api	source-candidate	migrat
 services/api/src/routes/v1/shift-workflow.ts	services/api	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 services/api/src/routes/v1/shifts.ts	services/api	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 services/api/src/routes/v1/summer-camp.ts	services/api	source-candidate	owned:playa-0i3qp.11.3	playa-0i3qp.11.3	published REST contract accepts eventId under ADR-132
-services/api/src/routes/v1/tasks.ts	services/api	source-candidate	owned:playa-0i3qp.11.3	playa-0i3qp.11.3	published REST contract accepts eventId under ADR-132
+services/api/src/routes/v1/tasks.ts	services/api	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 services/api/src/routes/v1/tickets.ts	services/api	source-candidate	owned:playa-0i3qp.11.3.7	playa-0i3qp.11.3.7	event-aware applications, admin member ops, tickets and vehicle passes (v1)
 services/api/src/routes/v1/vehicle-passes.ts	services/api	source-candidate	owned:playa-0i3qp.11.3.7	playa-0i3qp.11.3.7	event-aware applications, admin member ops, tickets and vehicle passes (v1)
 services/api/src/routes/v1/vendors.ts	services/api	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left

@@ -2,6 +2,7 @@ import { and, eq, type SQL } from "drizzle-orm";
 
 import { dbAdmin } from "../client";
 import { tasks } from "../schema/tasks";
+import { yearOrEventRows } from "./annual-rows";
 
 type TaskFilters = {
   /** Filter by build phase. */
@@ -27,8 +28,8 @@ export async function listTasks(orgId: string, filters: TaskFilters = {}) {
   if (filters.phase !== undefined) conditions.push(eq(tasks.phase, filters.phase));
   if (filters.status !== undefined) conditions.push(eq(tasks.status, filters.status));
   if (filters.team !== undefined) conditions.push(eq(tasks.team, filters.team));
-  if (filters.year !== undefined) conditions.push(eq(tasks.year, filters.year));
-  if (filters.eventId !== undefined) conditions.push(eq(tasks.eventId, filters.eventId));
+  const scope = yearOrEventRows(tasks, filters);
+  if (scope) conditions.push(scope);
 
   return dbAdmin.query.tasks.findMany({
     where: and(...conditions),

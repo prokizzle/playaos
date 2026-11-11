@@ -16,6 +16,7 @@ import {
   profiles,
   userPaymentStatus,
 } from "../schema/schema";
+import { annualRows } from "./annual-rows";
 import { annualDuesLinesFor, duesPaidFlagColumns } from "./dues-paid-flags";
 
 export type DuesTypeValue = (typeof duesType.enumValues)[number];
@@ -489,7 +490,7 @@ export async function listDuesTypePayors(orgId: string, filters: { duesType: Due
     .where(
       and(
         eq(duesPayments.orgId, orgId),
-        eq(duesPayments.year, filters.year),
+        annualRows(duesPayments, filters.year),
         eq(duesPayments.duesType, filters.duesType),
         eq(duesPayments.refunded, false),
       ),
@@ -570,6 +571,7 @@ export async function getAnnualMemberDuesStatus(
         AND s.org_id = p.org_id
         AND s.shelter_type = ANY (ARRAY['rv', 'trailer'])
         AND s.year = ${year}::int
+        AND s.event_id IS NULL
     ) s_agg ON true
     WHERE p.org_id = ${orgId}
       AND p.id = ${profileId}

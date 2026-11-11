@@ -1,8 +1,12 @@
 export * from "./account-deletion";
+
+// Drizzle-based query helpers with org_id filtering
+
 // Drizzle-based query helpers with org_id filtering
 
 export * from "./accounts";
 export * from "./admin-teams";
+export * from "./annual-rows";
 export * from "./applications";
 export * from "./audit";
 export * from "./bikes";

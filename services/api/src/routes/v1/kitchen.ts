@@ -3,6 +3,12 @@ import { getMenuItemById, listMenuItems } from "@playa-os/db";
 
 import { decodeCursor, paginate, paginatedResponse, paginationQuery } from "../../lib/cursor";
 import { NotFoundError } from "../../lib/errors";
+import {
+  eventRequired409,
+  eventScopeQuery,
+  rejectInvalidScopeParams,
+  resolveOptionalEventIdentity,
+} from "../../lib/event-scope";
 import { requireApiScope } from "../../middleware/api-key-auth";
 import { withApiKey } from "../../middleware/with-api-key";
 import { rateLimit429 } from "./shared/rate-limit-response";
@@ -52,14 +58,14 @@ const listRoute = createRoute({
   path: "/kitchen/menu-items",
   tags: ["Kitchen"],
   summary: "List menu items",
-  description: "Returns the kitchen menu/schedule with ingredients. Requires the kitchen:read scope.",
+  description:
+    "Returns the kitchen menu/schedule with ingredients. Requires the kitchen:read scope. Scope with `eventId` or `year` (ADR-132): an event lists its menu items; a year with no event lists that year's annual menu items; a year matching several events is 409 EVENT_REQUIRED. With neither, every menu item (organization-wide).",
   security: [{ apiKey: [] }],
   request: {
     query: z.object({
       date: z.string().optional().openapi({ description: "Filter by date (YYYY-MM-DD)" }),
       mealType: z.enum(MEAL_TYPES).optional().openapi({ description: "Filter by meal type" }),
-      year: z.coerce.number().int().optional().openapi({ description: "Filter by year" }),
-      eventId: z.string().uuid().optional().openapi({ description: "Filter by canonical event ID" }),
+      ...eventScopeQuery,
       ...paginationQuery,
     }),
   },
@@ -68,6 +74,9 @@ const listRoute = createRoute({
       content: { "application/json": { schema: MenuItemListResponseSchema } },
       description: "List of menu items",
     },
+    400: { content: { "application/json": { schema: ErrorSchema } }, description: "Invalid scope" },
+    404: { content: { "application/json": { schema: ErrorSchema } }, description: "Event not found" },
+    409: eventRequired409,
     401: { content: { "application/json": { schema: ErrorSchema } }, description: "Unauthorized" },
     403: { content: { "application/json": { schema: ErrorSchema } }, description: "Insufficient scope" },
     429: rateLimit429(ErrorSchema),
@@ -124,14 +133,19 @@ function serializeMenuItem(row: NonNullable<Awaited<ReturnType<typeof getMenuIte
   };
 }
 
-kitchenRouter.openapi(listRoute, async (c) => {
-  const { orgId } = requireApiScope(c, "kitchen:read");
-  const { date, mealType, year, eventId, limit, cursor } = c.req.valid("query");
-  const offset = decodeCursor(cursor);
-  const rows = await listMenuItems(orgId, { date, mealType, year, eventId, limit: limit + 1, offset });
-  const page = paginate(rows, limit, offset);
-  return c.json({ data: page.data.map(serializeMenuItem), nextCursor: page.nextCursor }, 200);
-});
+kitchenRouter.openapi(
+  listRoute,
+  async (c) => {
+    const { orgId } = requireApiScope(c, "kitchen:read");
+    const { date, mealType, year, eventId, limit, cursor } = c.req.valid("query");
+    const offset = decodeCursor(cursor);
+    const scope = await resolveOptionalEventIdentity(orgId, { year, eventId });
+    const rows = await listMenuItems(orgId, { date, mealType, ...scope, limit: limit + 1, offset });
+    const page = paginate(rows, limit, offset);
+    return c.json({ data: page.data.map(serializeMenuItem), nextCursor: page.nextCursor }, 200);
+  },
+  rejectInvalidScopeParams,
+);
 
 kitchenRouter.openapi(getRoute, async (c) => {
   const { orgId } = requireApiScope(c, "kitchen:read");
