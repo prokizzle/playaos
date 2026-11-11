@@ -21,7 +21,8 @@ const mocks = vi.hoisted(() => ({
   findProfile: vi.fn(),
 }));
 
-vi.mock("@/lib/member-api-scope", () => ({
+vi.mock("@/lib/member-api-scope", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/member-api-scope")>()),
   getMemberApiEventScope: (...a: unknown[]) => mocks.getMemberApiEventScope(...a),
 }));
 vi.mock("@/app/member/documents/load-member-documents", () => ({
@@ -140,7 +141,11 @@ describe("GET /api/member/dashboard", () => {
   });
 
   it("returns 409 EVENT_REQUIRED for an ambiguous year without reading anything", async () => {
-    mocks.getMemberApiEventScope.mockResolvedValue({ kind: "event_required", year: 2026, candidates: [] });
+    mocks.getMemberApiEventScope.mockResolvedValue({
+      kind: "event_required",
+      year: 2026,
+      candidates: [{ id: "event-a", name: "Burn A", slug: "burn-a", startDate: null, endDate: null }],
+    });
 
     const res = await GET(request);
 
