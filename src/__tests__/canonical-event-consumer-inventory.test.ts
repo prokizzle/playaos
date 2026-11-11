@@ -10,6 +10,7 @@ import {
   type InventoryRow,
   parseInventory,
   repoRoot,
+  trackedFiles,
 } from "../../scripts/canonical-event-consumer-inventory";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -25,15 +26,17 @@ import { join } from "node:path";
 describe("canonical-event consumer inventory", () => {
   let rows: InventoryRow[];
   let scans: FileScan[];
+  let tracked: Set<string>;
 
   beforeAll(() => {
     const root = repoRoot();
     rows = parseInventory(readFileSync(join(root, INVENTORY_PATH), "utf8"));
-    scans = discover(root);
+    tracked = trackedFiles(root);
+    scans = discover(root, tracked);
   }, 120_000);
 
   it("passes --check at the current revision", () => {
-    expect(checkInventory(rows, scans).errors).toEqual([]);
+    expect(checkInventory(rows, scans, tracked).errors).toEqual([]);
   });
 
   it("gives every source-candidate row a disposition and a reason, none unclassified", () => {
@@ -46,14 +49,14 @@ describe("canonical-event consumer inventory", () => {
 
   it("fails when a new file with a camp_years/active-year signal has no row", () => {
     const newFile: FileScan = {
-      path: "apps/portal/src/app/admin/new-report/page.tsx",
+      path: "apps/portal/src/app/new-report/page.tsx",
       surface: "apps/portal",
       kind: "source-candidate",
       signals: { "legacy-operating-context": [3] },
       eventAware: false,
       externalEventIdOnly: false,
     };
-    const { errors } = checkInventory(rows, [...scans, newFile]);
+    const { errors } = checkInventory(rows, [...scans, newFile], tracked);
     expect(errors).toEqual([expect.stringContaining(`${newFile.path}: candidate`)]);
   });
 
@@ -66,7 +69,7 @@ describe("canonical-event consumer inventory", () => {
       eventAware: false,
       externalEventIdOnly: false,
     };
-    const { errors } = checkInventory(rows, [...scans, newFile]);
+    const { errors } = checkInventory(rows, [...scans, newFile], tracked);
     expect(errors).toEqual([expect.stringContaining(`${newFile.path}: candidate`)]);
   });
 
@@ -76,7 +79,7 @@ describe("canonical-event consumer inventory", () => {
     const regressed = scans.map((scan) =>
       scan.path === migrated?.path ? { ...scan, signals: { ...scan.signals, "legacy-operating-context": [1] } } : scan,
     );
-    expect(checkInventory(rows, regressed).errors).toEqual([
+    expect(checkInventory(rows, regressed, tracked).errors).toEqual([
       expect.stringContaining(`${migrated?.path}: row says "migrated" but the file now classifies as`),
     ]);
   });
@@ -84,6 +87,6 @@ describe("canonical-event consumer inventory", () => {
   it("fails when a row is unclassified", () => {
     const index = rows.findIndex((row) => row.kind === "source-candidate");
     const tampered = rows.map((row, i) => (i === index ? { ...row, disposition: "unclassified" } : row));
-    expect(checkInventory(tampered, scans).errors).toEqual([`${rows[index]?.path}: row is unclassified`]);
+    expect(checkInventory(tampered, scans, tracked).errors).toEqual([`${rows[index]?.path}: row is unclassified`]);
   });
 });

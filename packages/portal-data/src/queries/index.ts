@@ -3,21 +3,16 @@
 // are exported from those files below — do NOT duplicate them here.
 
 export {
-  countApplicationsByStatus,
   eventMatchesYear,
   // applications
   getApplicationById,
-  getApplicationByUserId,
   getEventById,
   getEventFinanceSummary,
-  getFeeAssignment,
   // payments
   getPaymentById,
-  getUserPaymentStatus,
   listApplications,
   listEventParticipations,
   listEvents,
-  listFeeAssignments,
   listPayments,
   resolveLegacyCampYearEvent,
   resolveYearOnlyEvent,

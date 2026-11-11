@@ -75,21 +75,6 @@ export async function getApplicationByIdRls(id: string, ctx: { supabaseUserId: s
 }
 
 /**
- * Get an application by user ID.
- */
-export async function getApplicationByUserId(userId: string, orgId: string, year?: number) {
-  const conditions: SQL[] = [eq(applications.userId, userId), eq(applications.orgId, orgId)];
-
-  if (year) {
-    conditions.push(eq(applications.year, year));
-  }
-
-  return dbAdmin.query.applications.findFirst({
-    where: and(...conditions),
-  });
-}
-
-/**
  * List applications with optional filters.
  */
 export async function listApplications(orgId: string, filters: ApplicationFilters = {}) {
@@ -175,23 +160,6 @@ export async function updateApplicationStatus(
 
   if (!row) throw new Error("Application not found");
   return { id: row.id, status: row.status as ApplicationStatus };
-}
-
-/**
- * Count applications by status for a given year.
- * Returns an array of applications with their status; group client-side.
- */
-export async function countApplicationsByStatus(orgId: string, year?: number) {
-  const conditions: SQL[] = [eq(applications.orgId, orgId)];
-
-  if (year) {
-    conditions.push(eq(applications.year, year));
-  }
-
-  return dbAdmin.query.applications.findMany({
-    columns: { status: true },
-    where: and(...conditions),
-  });
 }
 
 /**

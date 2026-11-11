@@ -37,10 +37,8 @@ vi.mock("../client", () => ({
 }));
 
 import {
-  countApplicationsByStatus,
   countApplicationsByStatusAndYear,
   getApplicationById,
-  getApplicationByUserId,
   listApplications,
   updateApplicationStatus,
 } from "./applications";
@@ -61,20 +59,6 @@ describe("applications queries", () => {
       mockApplicationsFindFirst.mockResolvedValue({ id: "a1", userId: "u1" });
       const row = await getApplicationById("a1", "org-1");
       expect(row).toEqual({ id: "a1", userId: "u1" });
-    });
-  });
-
-  describe("getApplicationByUserId", () => {
-    it("adds year to conditions when provided", async () => {
-      mockApplicationsFindFirst.mockResolvedValue({ id: "a1" });
-      await getApplicationByUserId("u1", "org-1", 2026);
-      expect(mockApplicationsFindFirst).toHaveBeenCalledOnce();
-    });
-
-    it("works without year", async () => {
-      mockApplicationsFindFirst.mockResolvedValue(undefined);
-      await getApplicationByUserId("u1", "org-1");
-      expect(mockApplicationsFindFirst).toHaveBeenCalledOnce();
     });
   });
 
@@ -140,20 +124,6 @@ describe("applications queries", () => {
 
     it("filters hasReferral false", async () => {
       await listApplications("org-1", { hasReferral: false });
-      expect(mockApplicationsFindMany).toHaveBeenCalledOnce();
-    });
-  });
-
-  describe("countApplicationsByStatus", () => {
-    it("returns status rows with optional year", async () => {
-      mockApplicationsFindMany.mockResolvedValue([{ status: "approved" }]);
-      const rows = await countApplicationsByStatus("org-1", 2026);
-      expect(rows).toEqual([{ status: "approved" }]);
-    });
-
-    it("works without year", async () => {
-      mockApplicationsFindMany.mockResolvedValue([]);
-      await countApplicationsByStatus("org-1");
       expect(mockApplicationsFindMany).toHaveBeenCalledOnce();
     });
   });

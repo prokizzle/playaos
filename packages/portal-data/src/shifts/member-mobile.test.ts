@@ -151,15 +151,16 @@ it("cancels owned signup without imposing a new past-shift gate", async () => {
   expect(m.execute).not.toHaveBeenCalled();
 });
 
-it("pins the dashboard year and excludes canceled/waitlisted signup rows", async () => {
+it("reads the annual scope's untagged shifts and excludes canceled/waitlisted signup rows", async () => {
   m.rows.mockResolvedValue([{ id: "shift", date: "2030-08-28", maxSlots: 2, type: { id: "build" } }]);
   m.where.mockResolvedValue([{ id: "signup", shiftId: "shift", userId: "self", status: "signed_up" }]);
-  const result = await getMobileShifts("org", "self", "my-shifts", "2030-08-20", 2030);
+  const result = await getMobileShifts("org", "self", "my-shifts", "2030-08-20", { year: 2030 });
   expect(result.shifts[0]).toMatchObject({ signupId: "signup", currentSignups: 1 });
   const dialect = new PgDialect();
   const shiftCondition = dialect.sqlToQuery(m.readWhere.mock.calls[0][0]);
   expect(shiftCondition.params).toEqual(["org", true, "2030-08-20", 2030]);
   expect(shiftCondition.sql).toContain('"shifts"."year"');
+  expect(shiftCondition.sql).toContain('"shifts"."event_id" is null');
   const signupCondition = dialect.sqlToQuery(m.where.mock.calls[0][0]);
   expect(signupCondition.sql).toContain('"canceled_at" is null');
   expect(signupCondition.sql).toContain('"waitlisted_at" is null');
@@ -167,7 +168,7 @@ it("pins the dashboard year and excludes canceled/waitlisted signup rows", async
 
 it("rejects an unknown profile", async () => {
   m.profile.mockResolvedValue(undefined);
-  await expect(getMobileShifts("org", "other", "available", "2030-08-20", 2030)).rejects.toMatchObject({
+  await expect(getMobileShifts("org", "other", "available", "2030-08-20", { year: 2030 })).rejects.toMatchObject({
     code: "not_found",
   });
 });
@@ -175,7 +176,7 @@ it.each(["available", "my-shifts"] as const)(
   "restricts %s reads to published shifts in the given camp year",
   async (type) => {
     m.rows.mockResolvedValue([]);
-    await getMobileShifts("org", "self", type, "2030-08-20", 2030);
+    await getMobileShifts("org", "self", type, "2030-08-20", { year: 2030 });
     const query = new PgDialect().sqlToQuery(m.readWhere.mock.calls[0][0]);
     expect(query.sql).toContain('"is_published" =');
     expect(query.params).toEqual(["org", true, "2030-08-20", 2030]);
@@ -344,11 +345,6 @@ describe("event scope (ADR-132)", () => {
     const result = await getMobileShifts("org", "self", "available", "2030-08-20", { year: 2030, eventId: EVENT_A });
     expect(result.shifts[0]).toMatchObject({ isEligible: false });
   });
-
-  it("keeps the legacy whole-year read for a bare year (mobile dashboard)", async () => {
-    await getMobileShifts("org", "self", "available", "2030-08-20", 2030);
-    expect(shiftWhere().sql).not.toContain("event_id");
-  });
 });
 
 describe("event-tagged mobile signup (ADR-132)", () => {
@@ -374,6 +370,8 @@ describe("event-tagged mobile signup (ADR-132)", () => {
     m.participation.mockResolvedValue(participation);
     await expect(signup()).rejects.toBeInstanceOf(ShiftNotParticipantError);
     expect(m.values).not.toHaveBeenCalled();
+    // An event shift never falls back to the annual mirror (member_camp_years), even with no row.
+    expect(m.travel).not.toHaveBeenCalled();
   });
 
   it("checks the shift date against the participation's travel dates, not the camp year", async () => {

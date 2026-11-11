@@ -20,35 +20,31 @@ Both were real defects in this codebase, found in review on PLA-971.
 ## Wrong
 
 ```ts
-// 1. profile is written, THEN the year is validated — a partial cross-table write
+// 1. profile is written, THEN the target is validated — a partial cross-table write
 if (updatedProfileFields.length > 0) {
   await dbAdmin.update(profiles).set(profileUpdate).where(/* … */);
 }
 if (updatedCampYearFields.length > 0) {
-  const year = (await getActiveYear(orgId))?.year;
-  if (!year) throw new ValidationError("No active camp year");   // too late
+  if (!scope) throw new ValidationError("No event selected");   // too late
   await dbAdmin.update(memberCampYears).set(campYearUpdate).where(/* … */);
-  //                  ^ matches zero rows for a member with no camp-year row
+  //                  ^ matches zero rows for a member with no row, and bypasses the shared writer
 }
 ```
 
 ## Right
 
 ```ts
-// Resolve everything that can fail BEFORE the first write.
-let campYear: number | undefined;
-if (updatedCampYearFields.length > 0) {
-  campYear = input.year ?? (await getActiveYear(orgId))?.year;
-  if (!campYear) throw new ValidationError("No active camp year — arrival/departure can't be set yet.");
-}
-
-if (updatedProfileFields.length > 0) {
-  await dbAdmin.update(profiles).set(profileUpdate).where(/* … */);
-}
-// UPSERT so a row that another feature never created is created here.
-if (campYear !== undefined) {
-  await upsertCampYear(targetProfileId, campYear, orgId, campYearUpdate);
-}
+// One transaction: a failure anywhere rolls back every half.
+await dbAdmin.transaction(async (tx) => {
+  if (updatedProfileFields.length > 0) {
+    await tx.update(profiles).set(profileUpdate).where(/* … */);
+  }
+  if (updatedCampYearFields.length > 0) {
+    // The request's scope, through the shared writer. A missing participation on the event
+    // path is thrown inside the transaction, so the profile half rolls back too.
+    await writeTravelDates(tx, { orgId, profileId: targetProfileId, scope: input.scope }, campYearUpdate);
+  }
+});
 ```
 
 Pin it with a test that asserts **nothing** was written on the failure path, and verify the test
@@ -57,9 +53,12 @@ fails against the old ordering — otherwise it proves nothing.
 ## Related
 
 - [Pattern: Upsert Across Feature Seams](../patterns/upsert-across-feature-seams.md)
+- [Pattern: Camp Year Derivation](../patterns/camp-year-derivation.md)
 - [Pattern: Field Allowlist Authorization](../patterns/field-allowlist-authorization.md)
 - [Decision: Member Groups and Leader Authority](../../decisions/007-member-groups.md)
+- [Decision: Canonical event operations](../../decisions/065-canonical-event-operations.md)
 
 ## Status
 - **Created**: 2026-07-29
+- **Updated**: 2026-11-11 (playa-0i3qp.11.5.11: example uses the request scope and the shared writer)
 - **Status**: Active

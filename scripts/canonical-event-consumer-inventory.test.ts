@@ -18,6 +18,7 @@ import {
   serializeInventory,
   surfaceOf,
 } from "./canonical-event-consumer-inventory";
+import { OWNER_RULES } from "./lib/canonical-event-inventory-owners";
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -115,7 +116,7 @@ describe("discovery", () => {
     expect(result?.externalEventIdOnly).toBe(false);
     const path = "apps/portal/src/app/api/webhooks/givebutter/route.ts";
     const routed = scanSource(path, "googleEventId; providerEventId;\nshifts", SYMBOLS);
-    expect(classify(path, routed)).toMatchObject({ disposition: "owned:playa-0i3qp.11.4.6" });
+    expect(classify(path, routed).disposition).not.toBe("external-id");
   });
 
   it("ignores an event-aware reader named only in a comment", () => {
@@ -131,6 +132,51 @@ describe("discovery", () => {
     expect(blockers(".where(eq(userPaymentStatus.year, year));")?.migrationBlockers).toEqual(["year-predicate"]);
     expect(blockers("export function resolve(orgId: string, year: number) {}")?.migrationBlockers).toEqual([]);
     expect(blockers('export * from "./active-year";\nconst year = 1;')?.migrationBlockers).toEqual(["legacy-module"]);
+  });
+
+  it("records a year predicate in SQL text, unless the line guards it with event_id IS NULL", () => {
+    const blockers = (content: string) =>
+      scanSource("src/x.ts", `const year = 1;\n${content}`, SYMBOLS)?.migrationBlockers;
+    expect(blockers("sql`FROM public.dues_payments dp WHERE dp.year = ${year}::int`;")).toEqual(["sql-year-predicate"]);
+    expect(blockers("const q = 'SELECT 1 FROM shifts WHERE \"year\" = $1';")).toEqual(["sql-year-predicate"]);
+    expect(blockers("const q = 'WHERE org_id = $9 AND \"year\" = $10';")).toEqual(["sql-year-predicate"]);
+    expect(blockers("sql`AND s.year IN (${years})`;")).toEqual(["sql-year-predicate"]);
+    expect(blockers("sql`WHERE camp_year = ANY(${years})`;")).toEqual(["sql-year-predicate"]);
+    expect(blockers("sql`dp.year = ${year}::int AND dp.event_id IS NULL`;")).toEqual([]);
+    expect(blockers("fetch(`/api/export?year=${year}`);")).toEqual([]);
+    expect(blockers("fetch(`/api/export?org=1&year=${year}`);")).toEqual([]);
+    expect(blockers("const label = `${year}`;")).toEqual([]);
+  });
+
+  it("records a SQL year comparison with an interpolated drizzle column on either side", () => {
+    const blockers = (content: string) =>
+      scanSource("src/x.ts", `const year = 1;\n${content}`, SYMBOLS)?.migrationBlockers;
+    expect(blockers("sql`${view.year} = ${scope.year}`;")).toEqual(["sql-year-predicate"]);
+    expect(blockers("sql`${t.year} IN ${years}`;")).toEqual(["sql-year-predicate"]);
+    expect(blockers("sql`${t.campYear} >= ${from}`;")).toEqual(["sql-year-predicate"]);
+    expect(blockers("sql`${t.startsOn} < ${scope.year}`;")).toEqual(["sql-year-predicate"]);
+    expect(blockers("sql`dp.year BETWEEN ${from} AND ${to}`;")).toEqual(["sql-year-predicate"]);
+    expect(blockers("sql`${t.eventId} = ${id}`;")).toEqual([]);
+    // Prose is not SQL: a value-side `in` does not count.
+    expect(blockers("throw new Error(`The date must fall in ${scope.year}`);")).toEqual([]);
+  });
+
+  it("records any drizzle comparison on a year column", () => {
+    const blockers = (content: string) =>
+      scanSource("src/x.ts", `const year = 1;\n${content}`, SYMBOLS)?.migrationBlockers;
+    for (const call of [
+      "inArray(t.year, years)",
+      "notInArray(t.year, years)",
+      "gte(t.year, 2024)",
+      "lt(t.campYear, y)",
+      "between(t.year, a, b)",
+      "notBetween(t.year, a, b)",
+    ]) {
+      expect(blockers(`where(${call});`)).toEqual(["year-predicate"]);
+    }
+    expect(blockers("where(inArray(t.eventId, ids));")).toEqual([]);
+    // Drizzle's names only: a lowercase "notinArray" is not a Drizzle operator.
+    expect(blockers("where(notinArray(t.year, years));")).toEqual([]);
   });
 });
 
@@ -155,21 +201,21 @@ describe("classify", () => {
   });
 
   it("migrated: event-aware with no legacy-context signal left; year words may remain", () => {
-    const path = "services/api/src/routes/v1/dues.ts";
+    const path = "apps/portal/src/app/zz-synthetic/page.tsx";
     expect(
       classify(path, scan(path, { eventAware: true, signals: { "year-contract": [1], "event-context": [2] } }))
         .disposition,
     ).toBe("migrated");
     expect(
       classify(path, scan(path, { eventAware: true, signals: { "legacy-operating-context": [1] } })).disposition,
-    ).toBe("owned:playa-0i3qp.11.3.4");
+    ).toBe("owned:playa-0i3qp.11.2");
   });
 
   it.each([
-    ["apps/portal/src/app/admin/documents/page.tsx", "clock-year", "owned:playa-0i3qp.11.2.16"],
-    ["apps/portal/src/app/member/pay-rv-fees/page.tsx", "clock-year", "owned:playa-0i3qp.11.2.21"],
-    ["packages/db/src/queries/payments.ts", "year-predicate", "owned:playa-0i3qp.11.5"],
-    ["packages/portal-data/src/queries/index.ts", "legacy-module", "owned:playa-0i3qp.11.5"],
+    ["apps/portal/src/app/zz-synthetic/page.tsx", "clock-year", "owned:playa-0i3qp.11.2"],
+    ["packages/db/src/queries/budget.ts", "year-predicate", "owned:playa-0i3qp.11.100"],
+    // Closed owner (playa-0i3qp.11.5): a blocker with no reviewed exception fails as unclassified.
+    ["packages/portal-data/src/zz-synthetic/index.ts", "legacy-module", "unclassified"],
   ] as const)("not migrated: event-aware %s with a %s blocker keeps its owner", (path, blocker, disposition) => {
     const blocked = scan(path, { eventAware: true, signals: { "year-contract": [1] }, migrationBlockers: [blocker] });
     expect(classify(path, blocked).disposition).toBe(disposition);
@@ -193,7 +239,7 @@ describe("classify", () => {
 
   it("annual-exception does not swallow the member directory pages owned by the portal cutover", () => {
     const path = "apps/portal/src/app/member/directory/page.tsx";
-    expect(classify(path, scan(path)).disposition).toBe("owned:playa-0i3qp.11.2.21");
+    expect(classify(path, scan(path, { signals: { "year-contract": [1] } })).disposition).not.toBe("annual-exception");
   });
 
   it("external-id: provider/calendar/webhook ids with no year or legacy signal", () => {
@@ -201,7 +247,13 @@ describe("classify", () => {
     const external = scan(path, { externalEventIdOnly: true, signals: { "event-context": [3] } });
     expect(classify(path, external)).toMatchObject({ disposition: "external-id", owner: "ADR-128" });
     const yearish = scan(path, { externalEventIdOnly: true, signals: { "event-context": [3], "year-contract": [4] } });
-    expect(classify(path, yearish).disposition).toBe("owned:playa-0i3qp.11.5");
+    expect(classify(path, yearish).disposition).not.toBe("external-id");
+  });
+
+  it("owned: every prefix ends at a delimiter, so a sibling-named file is not captured", () => {
+    for (const rule of OWNER_RULES) expect(rule.prefix, rule.prefix).toMatch(/[./]$/);
+    expect(ownerFor("packages/db/src/queries/tasks.test.ts")?.owner).toBe("playa-0i3qp.11.100");
+    expect(ownerFor("packages/db/src/queries/tasks-old.ts")?.owner).not.toBe("playa-0i3qp.11.100");
   });
 
   it("owned: the longest path prefix wins", () => {
@@ -212,16 +264,18 @@ describe("classify", () => {
     expect(ownerFor("services/api/src/routes/v1/members.ts")?.owner).toBe("playa-0i3qp.11.3.6");
     expect(ownerFor("packages/portal-data/src/queries/camp-years.ts")?.owner).toBe("playa-0i3qp.11.5.9");
     expect(ownerFor("supabase/functions/process-queue/index.ts")?.owner).toBe("playa-0i3qp.11.4");
-    const path = "packages/mcp/src/tools/shifts.ts";
+    const path = "packages/db/src/queries/tasks.ts";
     expect(classify(path, scan(path))).toMatchObject({
-      disposition: "owned:playa-0i3qp.11.3.13",
-      owner: "playa-0i3qp.11.3.13",
+      disposition: "owned:playa-0i3qp.11.100",
+      owner: "playa-0i3qp.11.100",
     });
   });
 
   it("unclassified: no rule and no owner prefix", () => {
     const path = "apps/new-camp-site/lib/roster.ts";
-    expect(classify(path, scan(path))).toEqual({ disposition: "unclassified", owner: "-", reason: "" });
+    const legacy = scan(path, { signals: { "legacy-operating-context": [1] } });
+    expect(classify(path, legacy)).toEqual({ disposition: "unclassified", owner: "-", reason: "" });
+    expect(classify(path, scan(path)).disposition).toBe("not-annual");
   });
 });
 
@@ -319,7 +373,7 @@ describe("merging the TSV (playa-0i3qp.11.24)", () => {
 });
 
 describe("checkInventory", () => {
-  const legacyScan = scan("apps/portal/src/app/admin/new/page.tsx", { signals: { "legacy-operating-context": [4] } });
+  const legacyScan = scan("apps/portal/src/app/zz-new/page.tsx", { signals: { "legacy-operating-context": [4] } });
 
   it("passes when every discovered file has a classified row", () => {
     expect(checkInventory([rowFromScan(legacyScan)], [legacyScan])).toEqual({ errors: [], warnings: [] });
@@ -327,7 +381,7 @@ describe("checkInventory", () => {
 
   it("fails when a new file with a camp_years/active-year signal has no row", () => {
     const { errors } = checkInventory([], [legacyScan]);
-    expect(errors).toEqual([expect.stringContaining("apps/portal/src/app/admin/new/page.tsx: candidate")]);
+    expect(errors).toEqual([expect.stringContaining("apps/portal/src/app/zz-new/page.tsx: candidate")]);
   });
 
   it("fails when a new source candidate with only weaker signals has no row", () => {
@@ -343,20 +397,27 @@ describe("checkInventory", () => {
   });
 
   it("fails when a classified file regresses: its row no longer matches its current classification", () => {
-    const path = "services/api/src/routes/v1/dues.ts";
+    const path = "apps/portal/src/app/zz-synthetic/page.tsx";
     const migrated = scan(path, { eventAware: true, signals: { "year-contract": [1] } });
     const regressed = scan(path, { eventAware: true, signals: { "legacy-operating-context": [2] } });
     expect(checkInventory([rowFromScan(migrated)], [migrated]).errors).toEqual([]);
     expect(checkInventory([rowFromScan(migrated)], [regressed]).errors).toEqual([
-      `${path}: row says "migrated" but the file now classifies as "owned:playa-0i3qp.11.3.4"`,
+      `${path}: row says "migrated" but the file now classifies as "owned:playa-0i3qp.11.2"`,
     ]);
   });
 
   it("fails when a discovered source candidate classifies as unclassified", () => {
-    const orphan = scan("apps/new-camp-site/lib/roster.ts");
+    const orphan = scan("apps/new-camp-site/lib/roster.ts", { signals: { "legacy-operating-context": [1] } });
     const { errors } = checkInventory([rowFromScan(orphan)], [orphan]);
     expect(errors).toContain("apps/new-camp-site/lib/roster.ts: source candidate matches no disposition rule");
     expect(errors).toContain("apps/new-camp-site/lib/roster.ts: source-candidate row lacks disposition or reason");
+  });
+
+  it("reports an unclassified test once, not again as an unclassified row", () => {
+    const path = "packages/portal-data/src/unowned/orphan.test.ts";
+    const orphan = scan(path, { kind: "tests", signals: { "legacy-operating-context": [1] } });
+    const errors = checkInventory([row(path, { kind: "tests", disposition: "unclassified" })], [orphan]).errors;
+    expect(errors).toEqual([`${path}: test matches no disposition rule`]);
   });
 
   it("fails on an unclassified, empty or unknown source-candidate row", () => {

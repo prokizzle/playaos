@@ -20,6 +20,8 @@ The following terms describe the approved target in [ADR-128](decisions/128-cano
 | **Participant** | General event-domain term. Camp UI continues to say member; nonprofit UI may say volunteer/attendee according to context. |
 | **Event Phase** | Explicit dated stage such as setup, main activity or teardown; avoids fixed festival dates. |
 | **Event Requirement** | A preparation obligation for one event, with its own content/version and completion evidence. An acknowledgment is not automatically a legal signature. |
+| **Main Event** | The one event a camp year maps to through its `legacy_camp_year_details` row (`findMainEvents`). A year with no such row, or with several, has no main event. Annual writes mirror onto it, and annual readers that still read by year read its participation. |
+| **Annual Compatibility Mirror** | `camp_years` and `member_camp_years`, kept only as a copy derived from each year's main event for the annual-only readers that remain (ADR-132). Event participation is the authority. Only the sanctioned writers, which flag their transaction with `playaos.legacy_mirror`, write the mirror; guard triggers reject any other write. Never read it to choose an operating context. |
 
 ## The Camp
 

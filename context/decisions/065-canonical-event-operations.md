@@ -47,6 +47,8 @@ The `playa-0i3qp.11.4.4` member-reminder and kitchen-briefing jobs fan out over 
 
 The `playa-0i3qp.11.2.5` member readiness cutover consumes the member's selected published event. Attendance, event requirement snapshots/completions, signatures, event camp details, shelter assignments and RV add-on fees remain independent across events. Shared profile identity is unchanged, and camp logistics gates are enabled only by the selected event's capability resolution. These changes use the already merged canonical schema and do not infer event identity from year.
 
+The `playa-0i3qp.11.5.11` inventory close makes event participation the only authority. `camp_years` and `member_camp_years` are the annual compatibility mirror, derived from each year's main event. Only the flagged sanctioned writers may write them (the shared participation writer (`writeAnnualMirror`), the camp-year lifecycle (`camp-year-lifecycle.ts`), the platform migration importer, and account deletion and merge); the guard triggers reject any other write with `LEGACY_ANNUAL_WRITE_REJECTED` ([067](./067-event-scope-on-published-contracts.md), ADR-132). `upsertCampYear` is gone. The active year answers lifecycle questions only and never supplies a read's or write's operating context. Every remaining annual reader in `docs/plans/canonical-event-consumer-inventory.tsv` is owned by an open bead or is a reviewed exception under a named ADR-132 rule. `--check` fails on an unclassified file.
+
 ## Related
 
 - [Composite FK pull ordering](../knowledge/anti-patterns/trusting-pulled-composite-fk-order.md)
@@ -59,7 +61,9 @@ The `playa-0i3qp.11.2.5` member readiness cutover consumes the member's selected
 - [Multi-tenancy model](003-multi-tenancy-model.md)
 - [Event scope on published contracts](067-event-scope-on-published-contracts.md)
 - [Browser-session RLS](015-browser-session-rls.md)
-- [Legacy camp-year pattern](../knowledge/patterns/camp-year-derivation.md)
+- [Camp year derivation (event scope as authority)](../knowledge/patterns/camp-year-derivation.md)
+- [Upsert across feature seams](../knowledge/patterns/upsert-across-feature-seams.md)
+- [Silent partial write](../knowledge/anti-patterns/silent-partial-write.md)
 - [Domain logic pattern](../knowledge/patterns/domain-logic-in-portal-data.md)
 - [Transaction-aware migration rehearsal](../knowledge/patterns/transaction-aware-migration-rehearsal.md)
 - [Scope-keyed form boundary](../knowledge/patterns/scope-keyed-form-boundary.md)
@@ -72,5 +76,6 @@ The `playa-0i3qp.11.2.5` member readiness cutover consumes the member's selected
 
 - **Created**: 2026-10-28 (Phase: Intent)
 - **Status**: Accepted direction; event requirement snapshots and completion evidence are implemented in source alongside the merged schema. Runtime preset/override resolution, a reusable portal-auth lifecycle/visibility guard and event scholarship capability/lifecycle enforcement are implemented. Backfill runners and the rollback-only local preflight/recovery rehearsal are implemented; unresolved mappings remain explicit blockers. Production-data preflight, coordinated consumer cutover, event UI and demo remain.
+- **Updated**: 2026-11-11. Consumer inventory closed; the annual tables are a guarded mirror of the main event (`playa-0i3qp.11.5.11`).
 - **Updated**: 2026-11-10. Org-level carve-out from admin event scoping for the unattributed payments queue (`playa-0i3qp.11.69`); see [067](./067-event-scope-on-published-contracts.md).
 - **Note**: Owner approved schema-first delivery in Beads `playa-0i3qp`. Existing runtime behavior remains until migration/cutover.

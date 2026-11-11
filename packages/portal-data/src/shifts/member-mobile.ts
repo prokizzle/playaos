@@ -38,26 +38,17 @@ export class ShiftSchedulingDisabledError extends Error {
 
 /**
  * Which shifts a mobile read covers. Required: the caller resolves it, and this module never
- * reads the active year (playa-0i3qp.11.70).
- *
- * A `ShiftScope` (the API route, ADR-132) reads that event's shifts or that year's untagged
- * shifts. A bare `number` keeps the legacy whole-year read for the annual mobile dashboard.
+ * reads the active year (playa-0i3qp.11.70). A `ShiftScope` (ADR-132) reads that event's shifts or
+ * that year's untagged shifts.
  */
-export type MobileShiftScope = number | ShiftScope;
-
-function resolveMobileRead(scope: MobileShiftScope) {
-  if (typeof scope === "object") return { scope, where: shiftScopeWhere(scope) };
-  return { scope: { year: scope }, where: eq(shifts.year, scope) };
-}
-
 export async function getMobileShifts(
   orgId: string,
   profileId: string,
   type: "available" | "my-shifts",
   date: string,
-  scope: MobileShiftScope,
+  scope: ShiftScope,
 ) {
-  const read = resolveMobileRead(scope);
+  const read = { scope, where: shiftScopeWhere(scope) };
   const profile = await dbAdmin.query.profiles.findFirst({
     where: and(eq(profiles.orgId, orgId), eq(profiles.id, profileId)),
   });
