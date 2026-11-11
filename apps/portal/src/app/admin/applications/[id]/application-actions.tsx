@@ -59,6 +59,8 @@ interface ApplicationActionsProps {
   interviewers?: (InterviewSchedulerInterviewer & { userId: string })[];
   /** Currently confirmed booking, if any. Surfaces as a reschedule banner (PLA-224). */
   existingBooking?: InterviewSchedulerExistingBooking | null;
+  /** The application's event is archived: no actions are offered (playa-0i3qp.11.2.63). */
+  readOnly?: boolean;
 }
 
 export function ApplicationActions({
@@ -67,6 +69,7 @@ export function ApplicationActions({
   hasActiveInterviewers,
   interviewers = [],
   existingBooking = null,
+  readOnly = false,
 }: ApplicationActionsProps) {
   const { toast } = useToast();
   const [noteText, setNoteText] = useState("");
@@ -83,6 +86,7 @@ export function ApplicationActions({
 
   const canSendInvite = hasActiveInterviewers || Boolean(application.assigned_interviewer_id);
 
+  /** Resolves true when the action went through; a refused or failed one leaves its input in place. */
   async function run(action: () => Promise<ActionOutcome>, successMsg: string, fallbackError: string) {
     setIsLoading(true);
     try {
@@ -90,13 +94,15 @@ export function ApplicationActions({
       if ("error" in result) {
         toast(result.error ?? fallbackError, "error");
         if ("code" in result && result.code === "event_full") setEventFullMessage(result.error ?? fallbackError);
-      } else {
-        // A decision that went through retires the EVENT_FULL offer (#2369 review).
-        setEventFullMessage(null);
-        toast(successMsg, "success");
+        return false;
       }
+      // A decision that went through retires the EVENT_FULL offer (#2369 review).
+      setEventFullMessage(null);
+      toast(successMsg, "success");
+      return true;
     } catch {
       toast(fallbackError, "error");
+      return false;
     } finally {
       setIsLoading(false);
     }
@@ -149,6 +155,25 @@ export function ApplicationActions({
 
   const status = application.status ?? "pending";
   const redFlags = application.interview_red_flags || [];
+
+  if (readOnly) {
+    return (
+      <div className="rounded-lg bg-base-100 shadow">
+        <div className="border-base-300 border-b p-6">
+          <h2 className="font-semibold text-base-content text-lg">Actions</h2>
+        </div>
+        <div className="space-y-4 p-6">
+          <p className="text-base-content/70 text-sm">This event is archived, so this application is read-only.</p>
+          {redFlags.length > 0 && (
+            <div className="space-y-3 border-base-300 border-t pt-4">
+              <RedFlagsHeading />
+              <RedFlagList redFlags={redFlags} />
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="rounded-lg bg-base-100 shadow">
@@ -331,6 +356,7 @@ export function ApplicationActions({
                     id="reject-reason"
                     className="textarea textarea-bordered w-full bg-base-200"
                     placeholder="Reason for rejection..."
+                    disabled={isLoading}
                     value={rejectReason}
                     onChange={(e) => setRejectReason(e.target.value)}
                     rows={3}
@@ -341,16 +367,16 @@ export function ApplicationActions({
                       className="flex-1"
                       loading={isLoading}
                       disabled={!rejectReason || isLoading}
-                      onClick={() => {
+                      onClick={async () => {
                         if (!rejectReason) return;
-                        const reason = rejectReason;
-                        setIsRejectOpen(false);
-                        setRejectReason("");
-                        run(
-                          () => rejectApplication(application.id, reason),
+                        const saved = await run(
+                          () => rejectApplication(application.id, rejectReason),
                           "Application rejected",
                           "Failed to reject application",
                         );
+                        if (!saved) return;
+                        setIsRejectOpen(false);
+                        setRejectReason("");
                       }}
                     >
                       Confirm Reject
@@ -374,23 +400,8 @@ export function ApplicationActions({
 
         {!["approved", "rejected", "waitlisted"].includes(status) && (
           <div className="space-y-3 border-base-300 border-t pt-4">
-            <h3 className="flex items-center gap-2 font-medium text-base-content">
-              <AlertTriangle className="h-4 w-4 text-warning" />
-              Red Flags
-            </h3>
-
-            {redFlags.length > 0 && (
-              <div className="space-y-2">
-                {redFlags.map((rf) => (
-                  <div
-                    key={`${rf.flag}-${rf.logged_at}`}
-                    className="rounded border border-warning/20 bg-warning/10 p-2 text-sm text-warning-content"
-                  >
-                    <AlertTriangle className="inline h-4 w-4 shrink-0" /> {rf.flag}
-                  </div>
-                ))}
-              </div>
-            )}
+            <RedFlagsHeading />
+            {redFlags.length > 0 && <RedFlagList redFlags={redFlags} />}
 
             {!isRedFlagOpen ? (
               <Button
@@ -408,6 +419,7 @@ export function ApplicationActions({
                 <textarea
                   className="textarea textarea-bordered w-full bg-base-200"
                   placeholder="Describe the concern..."
+                  disabled={isLoading}
                   value={redFlagText}
                   onChange={(e) => setRedFlagText(e.target.value)}
                   rows={2}
@@ -419,12 +431,16 @@ export function ApplicationActions({
                     className="flex-1"
                     loading={isLoading}
                     disabled={!redFlagText || isLoading}
-                    onClick={() => {
+                    onClick={async () => {
                       if (!redFlagText) return;
-                      const flag = redFlagText;
+                      const saved = await run(
+                        () => addRedFlag(application.id, redFlagText),
+                        "Red flag logged",
+                        "Failed to log red flag",
+                      );
+                      if (!saved) return;
                       setRedFlagText("");
                       setIsRedFlagOpen(false);
-                      run(() => addRedFlag(application.id, flag), "Red flag logged", "Failed to log red flag");
                     }}
                   >
                     Log Flag
@@ -454,6 +470,7 @@ export function ApplicationActions({
           <textarea
             className="textarea textarea-bordered w-full bg-base-200"
             placeholder="Add a note about this applicant..."
+            disabled={isLoading}
             value={noteText}
             onChange={(e) => setNoteText(e.target.value)}
             rows={3}
@@ -463,11 +480,14 @@ export function ApplicationActions({
             className="mt-2 w-full"
             loading={isLoading}
             disabled={!noteText || isLoading}
-            onClick={() => {
+            onClick={async () => {
               if (!noteText) return;
-              const note = noteText;
-              setNoteText("");
-              run(() => addInterviewNote(application.id, note), "Note added", "Failed to add note");
+              const saved = await run(
+                () => addInterviewNote(application.id, noteText),
+                "Note added",
+                "Failed to add note",
+              );
+              if (saved) setNoteText("");
             }}
           >
             Add Note
@@ -504,6 +524,31 @@ export function ApplicationActions({
           </button>
         </form>
       </dialog>
+    </div>
+  );
+}
+
+function RedFlagsHeading() {
+  return (
+    <h3 className="flex items-center gap-2 font-medium text-base-content">
+      <AlertTriangle className="h-4 w-4 text-warning" />
+      Red Flags
+    </h3>
+  );
+}
+
+/** Saved red flags, shown on a writable and a read-only application alike (#2456 review). */
+function RedFlagList({ redFlags }: { redFlags: { flag: string; logged_at: string }[] }) {
+  return (
+    <div className="space-y-2">
+      {redFlags.map((rf) => (
+        <div
+          key={`${rf.flag}-${rf.logged_at}`}
+          className="rounded border border-warning/20 bg-warning/10 p-2 text-sm text-warning-content"
+        >
+          <AlertTriangle className="inline h-4 w-4 shrink-0" /> {rf.flag}
+        </div>
+      ))}
     </div>
   );
 }

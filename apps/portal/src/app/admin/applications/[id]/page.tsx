@@ -2,11 +2,11 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { dbAdmin } from "@playa-os/db/client";
-import { applications, interviewBookings, interviewers, profiles } from "@playa-os/db/schema";
+import { applications, events, interviewBookings, interviewers, profiles } from "@playa-os/db/schema";
 import { requireOrgContext } from "@playa-os/portal-auth/context";
 import type { InterviewBookingStatus } from "@playa-os/portal-data/contracts/interview-booking";
 import { InterviewInstructionsPanel } from "@playa-os/portal-ui/admin/interview-instructions-panel";
-import { Button, Card } from "@playaos/ui-kit";
+import { Badge, Button, Card } from "@playaos/ui-kit";
 import { formatDistanceToNow } from "date-fns";
 import { formatInTimeZone } from "date-fns-tz";
 import { and, desc, eq } from "drizzle-orm";
@@ -95,8 +95,10 @@ export default async function ApplicationDetailPage({ params }: { params: Promis
           id: referredByProfile.id,
           name: referredByProfile.name,
         },
+        eventStatus: events.status,
       })
       .from(applications)
+      .leftJoin(events, and(eq(applications.eventId, events.id), eq(events.orgId, orgId)))
       .leftJoin(applicantProfile, eq(applications.userId, applicantProfile.id))
       .leftJoin(referredByProfile, eq(applications.referredByUserId, referredByProfile.id))
       .where(and(eq(applications.id, id), eq(applications.orgId, orgId)))
@@ -134,6 +136,10 @@ export default async function ApplicationDetailPage({ params }: { params: Promis
   const applicationSocials = application.socials;
   const notes = (application.interviewerNotes as { interviewer: string; date: string; note: string }[]) || [];
 
+  // An archived event's application is read-only, as on the list page; its writes refuse with
+  // EVENT_READ_ONLY (playa-0i3qp.11.2.63). An annual application has no event and stays writable.
+  const readOnly = row.eventStatus === "archived";
+
   const booking = bookingResult[0]?.booking ?? null;
   const interviewerName = bookingResult[0]?.interviewerName ?? null;
 
@@ -156,6 +162,7 @@ export default async function ApplicationDetailPage({ params }: { params: Promis
           </div>
         </div>
         <div className="flex items-center gap-2">
+          {readOnly && <Badge tone="neutral">Archived · read-only</Badge>}
           {referredBy && <span className="badge badge-success text-sm">Referred by {referredBy.name}</span>}
           {application.burningManBefore === false && <span className="badge badge-warning text-sm">Virgin Burner</span>}
           <span className={`badge text-sm ${getStatusColor(application.status ?? "pending")}`}>
@@ -383,6 +390,7 @@ export default async function ApplicationDetailPage({ params }: { params: Promis
                 (application.interviewRedFlags as { flag: string; logged_by: string; logged_at: string }[]) || [],
             }}
             admins={admins}
+            readOnly={readOnly}
             hasActiveInterviewers={activeInterviewerCount > 0}
             interviewers={activeInterviewers}
             existingBooking={
@@ -397,7 +405,7 @@ export default async function ApplicationDetailPage({ params }: { params: Promis
           />
 
           {/* Message Composer */}
-          <MessageComposer applicationId={id} sendMessageAction={sendApplicationMessage} />
+          {!readOnly && <MessageComposer applicationId={id} sendMessageAction={sendApplicationMessage} />}
         </div>
       </div>
     </div>
