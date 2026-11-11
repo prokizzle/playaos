@@ -58,6 +58,9 @@ it("loads verified self documents and retains signing evidence, HTML and histori
             description: null,
             file_path: null,
             external_url: "https://example.com/old",
+            html_content: null,
+            event_id: "ev-2025",
+            event_name: "Burn 2025",
           },
         ],
       },
@@ -72,7 +75,12 @@ it("loads verified self documents and retains signing evidence, HTML and histori
     signatureId: "prior-version-signature",
   });
   expect(page.documents[1]).toMatchObject({ filePath: "org/manual.pdf", externalUrl: null });
-  expect(page.pastYearGroups[0]?.documents[0]?.externalUrl).toBe("https://example.com/old");
+  expect(page.pastYearGroups[0]?.documents[0]).toMatchObject({
+    externalUrl: "https://example.com/old",
+    htmlContent: null,
+    eventId: "ev-2025",
+    eventName: "Burn 2025",
+  });
 });
 
 it("fails closed before reading documents when membership cannot be resolved", async () => {

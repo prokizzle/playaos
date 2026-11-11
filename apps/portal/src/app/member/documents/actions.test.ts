@@ -511,6 +511,13 @@ describe("getDocumentDownloadUrl", () => {
     });
   });
 
+  it("refuses a file the member's participation does not cover, before signing any URL (playa-0i3qp.11.2.68)", async () => {
+    vi.mocked(sourceDocumentDownloadUrl).mockRejectedValueOnce(new Error("Document not found"));
+
+    expect(await getDocumentDownloadUrl("past-event.pdf")).toEqual({ error: "Document not found" });
+    expect(mockGetSignedDownloadUrl).not.toHaveBeenCalled();
+  });
+
   it("returns error when storage fails", async () => {
     mockGetSignedDownloadUrl.mockRejectedValueOnce(new Error("File not found"));
 

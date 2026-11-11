@@ -28,6 +28,9 @@ export function toMemberDocumentPage(page: Awaited<ReturnType<DocumentsDomain["g
         description: document.description,
         filePath: document.file_path,
         externalUrl: document.external_url ?? null,
+        htmlContent: document.html_content,
+        eventId: document.event_id,
+        eventName: document.event_name,
       })),
     })),
   };

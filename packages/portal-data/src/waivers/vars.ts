@@ -18,5 +18,10 @@ export async function getWaiverVars(orgId: string, scope: ResolvedReadScope): Pr
     columns: { name: true },
     where: eq(organizations.id, orgId),
   });
-  return { campName: org?.name ?? "", eventYear: scope.year };
+  return waiverVarsFor(org?.name, scope.year);
+}
+
+/** The placeholder values for an org name already loaded, so a page rendering many bodies reads it once. */
+export function waiverVarsFor(orgName: string | null | undefined, year: number): WaiverVars {
+  return { campName: orgName ?? "", eventYear: year };
 }

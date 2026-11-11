@@ -133,7 +133,7 @@ export async function getMemberPage(year: number, memberId: string) {
 
   const { data: pastDocs } = await supabase
     .from("documents")
-    .select("id, name, description, file_path, external_url, year")
+    .select("id, name, description, file_path, external_url, html_content, year")
     .eq("document_type", "resource")
     .eq("is_active", true)
     .lt("year", year)
@@ -147,6 +147,9 @@ export async function getMemberPage(year: number, memberId: string) {
       description: string | null;
       file_path: string | null;
       external_url?: string | null;
+      html_content: string | null;
+      event_id: string | null;
+      event_name: string | null;
     }[];
   }[] = [];
   for (const doc of pastDocs || []) {
@@ -161,6 +164,10 @@ export async function getMemberPage(year: number, memberId: string) {
       description: doc.description,
       file_path: doc.file_path,
       external_url: doc.external_url || null,
+      html_content: doc.html_content || null,
+      // The legacy backend has no events: every past resource is annual.
+      event_id: null,
+      event_name: null,
     });
   }
 

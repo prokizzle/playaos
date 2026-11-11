@@ -39,11 +39,6 @@ export const OWNER_RULES: readonly OwnerRule[] = [
     // the other camp-year fields still come from member_camp_years.
     "packages/db/src/queries/profiles.",
   ]),
-  ...group("playa-0i3qp.11.2.68", "past events' resource documents list as past", [
-    // memberPastResourceScope reads `year < scope.year` with event_id NULL on the event path too,
-    // so a past event's resources (event_id set) never list as past.
-    "apps/portal/src/lib/member-document-scope.",
-  ]),
   ...group("playa-0i3qp.11.3.23", "the bookkeeping year export includes event dues lines, whose year is NULL", [
     "apps/portal/src/app/admin/bookkeeping/export-actions.",
   ]),

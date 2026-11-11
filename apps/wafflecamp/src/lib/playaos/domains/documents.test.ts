@@ -226,7 +226,18 @@ describe("member documents page — PlayaOS", () => {
       pastYearGroups: [
         {
           year: 2026,
-          documents: [{ id: "past", name: "Guide", description: null, filePath: "org/guide.pdf", externalUrl: null }],
+          documents: [
+            {
+              id: "past",
+              name: "Guide",
+              description: null,
+              filePath: "org/guide.pdf",
+              externalUrl: null,
+              htmlContent: "<p>Old guide</p>",
+              eventId: "ev-2026",
+              eventName: "Burn 2026",
+            },
+          ],
         },
       ],
     });
@@ -234,7 +245,19 @@ describe("member documents page — PlayaOS", () => {
     await expect(domain.getMemberPage(2027, "legacy-member")).resolves.toMatchObject({
       defaultLegalName: "Ada Member",
       requiredDocuments: [{ html_content: "<h1>Section contract</h1>", signature_id: "sig", is_signed: true }],
-      pastYearGroups: [{ year: 2026, documents: [{ file_path: "org/guide.pdf" }] }],
+      pastYearGroups: [
+        {
+          year: 2026,
+          documents: [
+            {
+              file_path: "org/guide.pdf",
+              html_content: "<p>Old guide</p>",
+              event_id: "ev-2026",
+              event_name: "Burn 2026",
+            },
+          ],
+        },
+      ],
     });
     expect(memberPage).toHaveBeenCalledWith({});
   });

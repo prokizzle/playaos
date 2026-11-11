@@ -135,6 +135,9 @@ function playaosDocuments(getClient: () => PlayaOSClient): DocumentsDomain {
             description: doc.description,
             file_path: doc.filePath,
             external_url: doc.externalUrl,
+            html_content: doc.htmlContent,
+            event_id: doc.eventId,
+            event_name: doc.eventName,
           })),
         })),
       };

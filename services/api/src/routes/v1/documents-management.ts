@@ -294,7 +294,7 @@ documentManagementRouter.openapi(
     path: "/members/documents/page",
     summary: "Member documents and own signatures",
     description:
-      "Scope with `eventId` or `year` (ADR-132). An event lists its own documents plus the year's unscoped (legacy and shared) documents, never another event's; a year with no event lists that year's documents. With neither, the configured active camp year (400 when none). A member who is not an admin reads an explicit `eventId` only for a published event they participate in, otherwise 404; a year-only or default request for a member without such participation reads that year's documents, as before. A year matching several events fails with 409 EVENT_REQUIRED; for such a member it resolves against the events they take part in (one: that event; none: the year's documents; several: 409 listing only theirs).",
+      "Scope with `eventId` or `year` (ADR-132). An event lists its own documents plus the year's unscoped (legacy and shared) documents, never another event's; a year with no event lists that year's documents. With neither, the configured active camp year (400 when none). A member who is not an admin reads an explicit `eventId` only for a published event they participate in, otherwise 404; a year-only or default request for a member without such participation reads that year's documents, as before. A year matching several events fails with 409 EVENT_REQUIRED; for such a member it resolves against the events they take part in (one: that event; none: the year's documents; several: 409 listing only theirs). `pastYearGroups` lists resources from earlier years: annual ones, and those of published or archived events the member took part in, grouped by the event's year.",
     request: { query: z.object(eventScopeQuery) },
     responses: {
       200: {
@@ -315,7 +315,26 @@ documentManagementRouter.openapi(
                 }),
               ),
               pastYearGroups: z.array(
-                z.object({ year: z.number(), documents: z.array(z.object(memberDocumentFields)) }),
+                z.object({
+                  year: z.number(),
+                  documents: z.array(
+                    z.object({
+                      ...memberDocumentFields,
+                      htmlContent: z.string().nullable().openapi({
+                        description:
+                          "The rendered body of a content-only resource, shown read-only; null when the resource is a file or link.",
+                      }),
+                      eventId: eventIdField.openapi({
+                        description:
+                          "The past event this resource belongs to, or null for an annual resource. Group a year's resources by it when the year has more than one.",
+                      }),
+                      eventName: z.string().nullable().openapi({
+                        description:
+                          "That event's name, null for an annual resource. A label only: two events of a year may share a name, so group by `eventId`.",
+                      }),
+                    }),
+                  ),
+                }),
               ),
               eventId: eventIdField.openapi({
                 description:

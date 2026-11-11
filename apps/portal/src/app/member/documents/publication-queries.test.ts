@@ -14,7 +14,10 @@ vi.mock("@playa-os/db/client", () => ({
       documentSignatures: { findMany: signatures },
       profiles: { findFirst: profile },
     },
-    select: () => ({ from: () => ({ where: pastWhere }) }),
+    select: () => {
+      const chain = { leftJoin: () => chain, where: pastWhere };
+      return { from: () => chain };
+    },
   },
 }));
 
