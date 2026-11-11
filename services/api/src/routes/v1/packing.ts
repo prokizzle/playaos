@@ -10,7 +10,6 @@ import {
   togglePersonalItemStatus,
   unpackAllForYear,
 } from "@playa-os/db";
-import { getActiveCampYear } from "@playa-os/portal-data/queries/active-year";
 import { isKnownPackingSlug } from "@playa-os/portal-data/queries/packing";
 import {
   createPackingCategory,
@@ -33,6 +32,7 @@ import {
   eventScopeBody,
   eventScopeQuery,
   rejectInvalidScopeParams,
+  requireConfiguredCampYear,
   resolveOptionalEventStorageYear,
 } from "../../lib/event-scope";
 import { requireApiScope } from "../../middleware/api-key-auth";
@@ -69,7 +69,7 @@ async function packingScope(
     return { year: scope.year, shelterScope: { kind: "event", eventId: scope.eventId } };
   }
   if (scope.year !== undefined) return { year: scope.year, shelterScope: { kind: "annual", year: scope.year } };
-  return { year: await getActiveCampYear(orgId), shelterScope: { kind: "none" } };
+  return { year: await requireConfiguredCampYear(orgId), shelterScope: { kind: "none" } };
 }
 
 /**

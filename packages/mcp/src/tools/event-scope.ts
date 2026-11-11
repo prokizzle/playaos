@@ -254,16 +254,25 @@ export async function tryResolveToolEventScope(
   }
 }
 
+/**
+ * The org's configured active camp year, or null when none is configured. Never the server clock
+ * (ADR-128, ADR-132). The MCP's single read of the configured-year default: a tool whose unscoped
+ * call has its own no-year answer calls this; every other tool goes through the resolvers below.
+ */
+export async function configuredCampYear(orgId: string): Promise<number | null> {
+  const { getActiveYear } = await import("@playa-os/portal-data/queries/active-year");
+  return (await getActiveYear(orgId))?.year ?? null;
+}
+
 /** The org's configured active camp year, never the server clock (ADR-128, ADR-132). */
 async function requireConfiguredCampYear(orgId: string): Promise<number> {
-  const { getActiveYear } = await import("@playa-os/portal-data/queries/active-year");
-  const active = await getActiveYear(orgId);
-  if (!active) {
+  const year = await configuredCampYear(orgId);
+  if (year === null) {
     throw new EventScopeError("Specify eventId or year: no active camp year is configured", "VALIDATION", {
       fields: { eventId: "Required when no camp year is active", year: "Required when no camp year is active" },
     });
   }
-  return active.year;
+  return year;
 }
 
 /** The event's camp year: legacy camp-year provenance first, else its start year (ADR-132). */

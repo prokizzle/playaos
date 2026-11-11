@@ -1,10 +1,10 @@
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
-import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
 import { getInterviewCalendarFeed } from "@playa-os/portal-data/scheduling/calendar-feed";
 import { SettingsError } from "@playa-os/portal-data/settings/admin";
 
 import { ConflictError } from "../../lib/errors";
 import {
+  configuredCampYear,
   eventRequired409,
   eventScopeQuery,
   rejectInvalidScopeParams,
@@ -63,9 +63,9 @@ schedulingFeedRouter.openapi(
     const resolveScope = async () => {
       let scopeYear = year;
       if (scopeYear === undefined && !eventId) {
-        const active = await getActiveYear(orgId);
-        if (!active) throw new ConflictError("No active camp year");
-        scopeYear = active.year;
+        const configured = await configuredCampYear(orgId);
+        if (configured === null) throw new ConflictError("No active camp year");
+        scopeYear = configured;
       }
       const scope = await resolveYearedEventScope(orgId, { year: scopeYear, eventId });
       return scope.kind === "event" ? { year: scope.year, eventId: scope.event.id } : { year: scope.year };

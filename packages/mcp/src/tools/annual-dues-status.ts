@@ -1,6 +1,6 @@
 import { getAnnualPaymentStatus, getDuesStatus } from "@playa-os/db";
 
-import { resolveYearedToolEventScope, type YearedToolEventScope } from "./event-scope.js";
+import { configuredCampYear, resolveYearedToolEventScope, type YearedToolEventScope } from "./event-scope.js";
 
 /**
  * Per-member dues status for an explicit year outside the event path. The `user_payment_status`
@@ -31,10 +31,9 @@ export async function readAnnualDuesStatus(orgId: string, filters: { userId?: st
  * through the MCP's bundled event-scope module so the npm stdio CLI carries it.
  */
 export async function resolveActiveDuesScope(orgId: string): Promise<YearedToolEventScope | undefined> {
-  const { getActiveYear } = await import("@playa-os/portal-data/queries/active-year");
-  const active = await getActiveYear(orgId);
-  if (!active) return undefined;
-  return resolveYearedToolEventScope(orgId, { year: active.year });
+  const year = await configuredCampYear(orgId);
+  if (year === null) return undefined;
+  return resolveYearedToolEventScope(orgId, { year });
 }
 
 /**

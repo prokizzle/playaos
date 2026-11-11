@@ -13,11 +13,11 @@ import {
   listEventUnsureDateMembers,
   listUnsureDateMembers,
 } from "@playa-os/db";
-import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
 
 import { decodeCursor, paginate, paginatedResponse, paginationQuery } from "../../lib/cursor";
 import { ValidationError } from "../../lib/errors";
 import {
+  configuredCampYear,
   eventIdField,
   eventRequired409,
   eventScopeQuery,
@@ -217,11 +217,11 @@ async function resolveActiveViewScope(
   params: { year?: number; eventId?: string },
 ): Promise<RequestEventScope | undefined> {
   if (params.year === undefined && params.eventId === undefined) {
-    const active = await getActiveYear(orgId);
-    return active ? resolveRequestEventScope(orgId, { year: active.year }) : undefined;
+    const configured = await configuredCampYear(orgId);
+    return configured === null ? undefined : resolveRequestEventScope(orgId, { year: configured });
   }
   const scope = await resolveRequestEventScope(orgId, params);
-  if (scope.kind === "annual" && (await getActiveYear(orgId))?.year !== scope.year) {
+  if (scope.kind === "annual" && (await configuredCampYear(orgId)) !== scope.year) {
     throw new ValidationError(
       `Year ${scope.year} has no event and is not the active camp year; annual logistics views cover only the active year`,
       { year: "Not the active camp year" },

@@ -1,5 +1,4 @@
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
-import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
 import { SettingsError } from "@playa-os/portal-data/settings/admin";
 import {
   dateOperationSchema,
@@ -9,6 +8,7 @@ import {
 
 import { ConflictError, NotFoundError } from "../../lib/errors";
 import {
+  configuredCampYear,
   eventReadOnlyOrForbidden403,
   eventRequired409,
   eventScopeQuery,
@@ -105,9 +105,9 @@ importantDatesAdminRouter.openapi(
     let scopeYear = year;
     if (scopeYear === undefined && !eventId) {
       // Unscoped reads use the active camp year (409 when none), then resolve it like any year.
-      const active = await getActiveYear(orgId);
-      if (!active) throw new ConflictError("No active camp year");
-      scopeYear = active.year;
+      const configured = await configuredCampYear(orgId);
+      if (configured === null) throw new ConflictError("No active camp year");
+      scopeYear = configured;
     }
     const resolved = await resolveYearedEventScope(orgId, { year: scopeYear, eventId });
     const scope =

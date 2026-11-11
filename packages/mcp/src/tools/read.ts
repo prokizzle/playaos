@@ -36,6 +36,7 @@ import { safeHandler } from "../tool-helpers.js";
 import { READS } from "./annotations.js";
 import { readActiveDuesStatus, readAnnualDuesStatus, resolveActiveDuesScope } from "./annual-dues-status.js";
 import {
+  configuredCampYear,
   describeScope,
   eventScopeInput,
   resolveOptionalToolEventScope,
@@ -231,9 +232,10 @@ export function registerReadTools(server: McpServer): void {
         withScope("org:read", async (ctx) => {
           const org = await getOrgConfig(ctx.orgId);
           if (!org) throw new Error("Organization not found");
-          const { getActiveYear } = await import("@playa-os/portal-data/queries/active-year");
-          const [activeYear, orgEvents] = await Promise.all([getActiveYear(ctx.orgId), listEvents(ctx.orgId)]);
-          const configuredActiveCampYear = activeYear?.year ?? null;
+          const [configuredActiveCampYear, orgEvents] = await Promise.all([
+            configuredCampYear(ctx.orgId),
+            listEvents(ctx.orgId),
+          ]);
           const activeScope =
             configuredActiveCampYear === null
               ? undefined
