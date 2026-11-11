@@ -59,7 +59,18 @@ function page(): MemberDocumentPage {
     pastYearGroups: [
       {
         year: 2026,
-        documents: [{ id: "old", name: "Old manual", description: null, filePath: "old.pdf", externalUrl: null }],
+        documents: [
+          {
+            id: "old",
+            name: "Old manual",
+            description: null,
+            filePath: "old.pdf",
+            externalUrl: null,
+            htmlContent: null,
+            eventId: null,
+            eventName: null,
+          },
+        ],
       },
     ],
   };
@@ -112,6 +123,71 @@ it("uses the existing read-only HTML dialog and exposes past resources on demand
   fireEvent.click(screen.getByRole("button", { name: "Past Years" }));
   expect(screen.getByText("Old manual")).toBeTruthy();
   expect(screen.getByRole("button", { name: "Past Years" })).toHaveAttribute("aria-expanded", "true");
+});
+it("heads each event's past resources when a year has more than one source (playa-0i3qp.11.2.68)", () => {
+  const resource = (id: string, eventName: string | null, eventId: string | null = eventName) => ({
+    id,
+    name: `Doc ${id}`,
+    description: null,
+    filePath: null,
+    externalUrl: "https://example.com/doc",
+    htmlContent: null,
+    eventId,
+    eventName,
+  });
+  const mixed: MemberDocumentPage = {
+    ...page(),
+    pastYearGroups: [
+      { year: 2026, documents: [resource("a", null), resource("b", "Main burn"), resource("c", "Spring burn")] },
+      { year: 2025, documents: [resource("d", "Regional")] },
+    ],
+  };
+  render(<MemberDocumentHub page={mixed} actions={actions()} loadPage={vi.fn()} />);
+  fireEvent.click(screen.getByRole("button", { name: "Past Years" }));
+  for (const label of ["General", "Main burn", "Spring burn"]) {
+    expect(screen.getByRole("heading", { level: 4, name: label })).toBeTruthy();
+  }
+  // A year with a single source needs no sub-heading.
+  expect(screen.queryByRole("heading", { level: 4, name: "Regional" })).toBeNull();
+  expect(screen.getByText("Doc d")).toBeTruthy();
+});
+it("keeps two same-named past events of a year apart, and opens a content-only past resource", () => {
+  const twoBurns: MemberDocumentPage = {
+    ...page(),
+    pastYearGroups: [
+      {
+        year: 2026,
+        documents: [
+          {
+            id: "a",
+            name: "Doc a",
+            description: null,
+            filePath: null,
+            externalUrl: null,
+            htmlContent: "<p>Old terms</p>",
+            eventId: "ev-1",
+            eventName: "Burn",
+          },
+          {
+            id: "b",
+            name: "Doc b",
+            description: null,
+            filePath: "b.pdf",
+            externalUrl: null,
+            htmlContent: null,
+            eventId: "ev-2",
+            eventName: "Burn",
+          },
+        ],
+      },
+    ],
+  };
+  render(<MemberDocumentHub page={twoBurns} actions={actions()} loadPage={vi.fn()} />);
+  fireEvent.click(screen.getByRole("button", { name: "Past Years" }));
+  expect(screen.getAllByRole("heading", { level: 4, name: "Burn" })).toHaveLength(2);
+  // The content-only resource gets an Open action instead of a dead card.
+  const card = screen.getByRole("article", { name: "Doc a" });
+  expect(within(card).getByRole("button", { name: "Open" })).toBeTruthy();
 });
 it("keeps failed signatures unsigned without refreshing", async () => {
   const callbacks = actions();

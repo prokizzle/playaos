@@ -1,5 +1,6 @@
 import { isSignableDocumentType } from "@playa-os/portal-data/documents/document-types";
 import { NEEDS_EVENT_WAIVER } from "@playa-os/portal-data/documents/event-signature";
+import { groupPastResources } from "@playa-os/portal-data/documents/past-resource-groups";
 import type { WaiverContent } from "@playa-os/portal-data/waivers/types";
 
 import type { MemberDocument, PastYearGroup } from "./types";
@@ -46,7 +47,12 @@ export interface PastDocumentRow {
   name: string;
   description: string | null;
   filePath: string | null;
+  externalUrl?: string | null;
+  content?: unknown;
   year: number;
+  /** The past event the resource belongs to; null for an annual resource. */
+  eventId: string | null;
+  eventName: string | null;
 }
 
 /**
@@ -100,16 +106,32 @@ export function selectResourceDocuments(documents: MemberDocument[]): MemberDocu
   return documents.filter((d) => d.document_type === "resource");
 }
 
+/**
+ * A past resource's body as the preview renders it. A raw HTML string becomes one HTML-format
+ * section, so WaiverRenderer interpolates and sanitizes it; structured content is kept as is.
+ */
+function pastResourceContent(doc: Pick<PastDocumentRow, "id" | "name" | "content">): WaiverContent | null {
+  if (typeof doc.content !== "string") return (doc.content ?? null) as WaiverContent | null;
+  if (doc.content.trim().length === 0) return null;
+  return {
+    title: doc.name,
+    sections: [{ id: `${doc.id}-body`, heading: doc.name, body: doc.content, format: "html", required: false }],
+  };
+}
+
 /** Group past-year resource document rows by year, preserving input order. */
 export function groupPastDocumentsByYear(rows: PastDocumentRow[]): PastYearGroup[] {
-  const groups: PastYearGroup[] = [];
-  for (const doc of rows) {
-    let group = groups.find((g) => g.year === doc.year);
-    if (!group) {
-      group = { year: doc.year, documents: [] };
-      groups.push(group);
-    }
-    group.documents.push({ id: doc.id, name: doc.name, description: doc.description, file_path: doc.filePath });
-  }
-  return groups;
+  return groupPastResources(rows).map((group) => ({
+    year: group.year,
+    documents: group.documents.map((doc) => ({
+      id: doc.id,
+      name: doc.name,
+      description: doc.description,
+      file_path: doc.filePath,
+      external_url: doc.externalUrl ?? null,
+      content: pastResourceContent(doc),
+      event_id: doc.eventId,
+      event_name: doc.eventName,
+    })),
+  }));
 }

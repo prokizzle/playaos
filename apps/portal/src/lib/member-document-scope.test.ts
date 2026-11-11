@@ -3,8 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import { eventScopeFixture } from "@/__tests__/event-scope-fixture";
 
-import { EVENT_KEYED_DOCUMENT_TYPES, memberDocumentScope, memberPastResourceScope } from "./member-document-scope";
-import type { RenderableEventScope } from "./request-event-scope";
+import { EVENT_KEYED_DOCUMENT_TYPES, memberDocumentScope } from "./member-document-scope";
 
 /**
  * The member document scope (ADR-132/128): an event reads its own documents, reusable event-less
@@ -76,21 +75,5 @@ describe("memberDocumentScope", () => {
     // Assert
     expect(sql).toBe('("documents"."event_id" is null and "documents"."year" = $1)');
     expect(params).toEqual([2026]);
-  });
-});
-
-describe("memberPastResourceScope", () => {
-  it.each<[string, RenderableEventScope]>([
-    ["event", eventScopeFixture({ id: "event-a" }, 2026)],
-    ["annual", { kind: "annual", year: 2026 }],
-  ])("on the %s path reads only event-less resources from before the scope year", (_kind, scope) => {
-    // Act
-    const { sql, params } = dialect.sqlToQuery(memberPastResourceScope(scope));
-
-    // Assert
-    expect(sql).toBe(
-      '("documents"."document_type" = $1 and "documents"."event_id" is null and "documents"."year" < $2)',
-    );
-    expect(params).toEqual(["resource", 2026]);
   });
 });

@@ -23,6 +23,8 @@ export const EXCEPTION_RULES = {
     "test that mocks, seeds through the sanctioned mirror, or forbids an annual read; it runs no product read",
   "reusable-document":
     "reusable year document: one event-less document serves every event of its year; each event keeps its own signatures",
+  "past-years-archive":
+    "earlier years' archive: rows placed before the scope's year (annual by year, events by their comparison year); the current scope is never read",
   "camp-year-rollup":
     "whole camp year: the year's annual rows plus every event of that year, each once; reconciles with getCampYearFinanceSummary",
 } as const;
@@ -96,6 +98,10 @@ export const REVIEWED_EXCEPTION_ENTRIES: readonly ReviewedException[] = [
   ...under("reusable-document", {
     "services/api/src/routes/embed/waivers.ts":
       "waiverScope takes the event's own waiver, else the year's event-less waiver, for any event of the year: a reusable waiver shared by the year's events by design. The signature lookup is per event (#2464), so each event still gets its own signature.",
+  }),
+  ...under("past-years-archive", {
+    "packages/portal-data/src/documents/member-past-resources.ts":
+      "a member's past resource documents (playa-0i3qp.11.2.68), two arms. Line 47, annual: event_id IS NULL and year < the scope's year. Line 43, events: the member's participated published or archived events, other than the current one (line 41), placed by comparison year (line 27: legacy source year, else start-date year, else the document's year) before the scope's year. The current scope is never read.",
   }),
   ...under("camp-year-rollup", {
     "packages/db/src/queries/camp-year-ledger.ts":

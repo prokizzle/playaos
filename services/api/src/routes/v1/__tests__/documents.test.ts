@@ -712,6 +712,20 @@ describe("document management authorization", () => {
       expect.objectContaining({ orgId: ORG_ID, profileId: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", admin: false }),
     );
   });
+  it("answers 404 when the member's participation does not cover the source file (playa-0i3qp.11.2.68)", async () => {
+    asMember("member");
+    const { DocumentOperationError } = await import("@playa-os/portal-data/documents/admin");
+    management.source.mockRejectedValueOnce(new DocumentOperationError("not_found", "Document not found"));
+    const res = await documentsRouter.request("/documents/source-download-url", {
+      method: "POST",
+      headers: { ...AUTH_HEADER, ...MEMBER_HEADER },
+      body: JSON.stringify({ filePath: "past-event.pdf" }),
+    });
+    expect(res.status).toBe(404);
+    expect(management.source).toHaveBeenCalledWith(
+      expect.objectContaining({ filePath: "past-event.pdf", admin: false, profileId: expect.any(String) }),
+    );
+  });
   it("routes member page before document-id matching and scopes own signatures", async () => {
     asMember("member");
     management.page.mockResolvedValue({ defaultLegalName: "Name", documents: [], pastYearGroups: [] });

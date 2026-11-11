@@ -2219,6 +2219,12 @@ export interface MemberDocumentPage {
       description: string | null;
       filePath: string | null;
       externalUrl: string | null;
+      /** The rendered body of a content-only resource, shown read-only; null for a file or link. */
+      htmlContent: string | null;
+      /** The past event this resource belongs to, or null for an annual resource. Group by it. */
+      eventId: string | null;
+      /** That event's name, a label only (two events of a year may share one); null when annual. */
+      eventName: string | null;
     }>;
   }>;
   /** The event the page resolved to, or null for the annual read (ADR-132). Sign with it. */

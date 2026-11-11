@@ -63,6 +63,7 @@ export function DocumentList({
           open={dialogs.pastYearOpen}
           onToggle={dialogs.togglePastYear}
           onView={dialogs.openView}
+          onPreview={dialogs.openPreview}
         />
       )}
 
