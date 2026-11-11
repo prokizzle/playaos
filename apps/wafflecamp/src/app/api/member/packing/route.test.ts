@@ -4,6 +4,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { authFailure, authSuccess, testUser } from "@/test/api-auth";
 
+import { LEGACY_EVENT_MESSAGE } from "./write-context";
+
 // --- Mocks ---
 
 const mockFrom = vi.fn();
@@ -194,6 +196,49 @@ describe("POST /api/member/packing", () => {
     const body = await res.json();
     expect(body.id).toBe("new-custom-1");
     expect(body.status).toBe("need");
+  });
+});
+
+describe("legacy packing and event scope (playa-0i3qp.11.4.7)", () => {
+  const EVENT = "11111111-1111-4111-8111-111111111111";
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("GET refuses ?eventId= with 400: this backend is not organised by event", async () => {
+    mockAuth();
+    const res = await GET(
+      new Request(`http://localhost/api/member/packing?eventId=${EVENT}`, {
+        headers: { Authorization: "Bearer test-token" },
+      }) as unknown as NextRequest,
+    );
+    expect(res.status).toBe(400);
+    expect((await res.json()).error).toMatch(/send no eventId/);
+    expect(mockFrom).not.toHaveBeenCalled();
+  });
+
+  it("POST refuses a write context that carries an eventId with 400, before inserting", async () => {
+    mockAuth();
+    const writeContext = {
+      profileId: "user-1",
+      backend: "legacy",
+      year: new Date().getFullYear(),
+      eventId: EVENT,
+      writeVersion: 1,
+    };
+    // A valid legacy category uuid, so the schema passes and the event rejection is what answers.
+    const categoryId = "550e8400-e29b-41d4-a716-446655440000";
+    const res = await POST(makePostRequest({ name: "Tent", categoryId, writeContext }));
+    expect(res.status).toBe(400);
+    expect((await res.json()).error).toBe(LEGACY_EVENT_MESSAGE);
+    expect(mockFrom).not.toHaveBeenCalled();
+  });
+
+  it("an older client with no eventId still reads the legacy list unchanged", async () => {
+    mockAuth();
+    const res = await GET(makeGetRequest());
+    expect(res.status).toBe(200);
+    expect((await res.json()).writeContext).not.toHaveProperty("eventId");
   });
 });
 

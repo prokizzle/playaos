@@ -37,6 +37,7 @@ vi.mock("@/lib/queries/camp-years", () => ({
 }));
 
 const mockApiProfile = vi.hoisted(() => ({
+  details: vi.fn(),
   get: vi.fn(),
   patch: vi.fn(),
   authenticate: vi.fn(),
@@ -47,6 +48,7 @@ vi.mock("@/lib/playaos", () => ({
   getPlayaos: () => ({
     members: {
       getSelfProfileYear: mockApiProfile.year,
+      getSelfProfileDetails: mockApiProfile.details,
       getSelfProfile: mockApiProfile.get,
       patchSelfProfile: mockApiProfile.patch,
     },
@@ -471,6 +473,7 @@ describe("mobile profile bearer parity", () => {
   const domains = {
     members: {
       getSelfProfileYear: mockApiProfile.year,
+      getSelfProfileDetails: mockApiProfile.details,
       getSelfProfile: mockApiProfile.get,
       patchSelfProfile: mockApiProfile.patch,
     },
@@ -754,5 +757,98 @@ describe("bound profile saves", () => {
     const input = mockApiProfile.patch.mock.lastCall?.[1];
     expect(input).not.toHaveProperty("expectedProfileId");
     expect(input).not.toHaveProperty("expectedBackend");
+  });
+});
+
+describe("event-scoped profile (ADR-132, playa-0i3qp.11.4.7)", () => {
+  const EVENT = "11111111-1111-4111-8111-111111111111";
+  const getWith = (query: string) =>
+    GET(
+      new Request(`http://localhost/api/member/profile${query}`, {
+        headers: { Authorization: "Bearer test-token" },
+      }) as unknown as NextRequest,
+    );
+  afterEach(() => vi.unstubAllEnvs());
+  beforeEach(() => {
+    mockApiProfile.details.mockReset();
+    mockApiProfile.patch.mockReset();
+    mockApiProfile.get.mockReset();
+  });
+
+  it("GET ?eventId= reads that event and returns its year, or null without participation", async () => {
+    vi.stubEnv("PLAYAOS_BACKEND__MEMBERS", "playaos");
+    mockAuth();
+    mockApiProfile.details.mockResolvedValue({
+      profile: { id: "user-1" },
+      campYear: null,
+      yearsAttended: [],
+      eventId: EVENT,
+    });
+    const response = await getWith(`?eventId=${EVENT}`);
+    expect(response.status).toBe(200);
+    expect(mockApiProfile.details).toHaveBeenCalledWith(undefined, EVENT);
+    expect(mockApiProfile.get).not.toHaveBeenCalled();
+    expect(await response.json()).toMatchObject({
+      profileYear: null,
+      profileEventId: EVENT,
+      profileBackend: "playaos",
+      profileWriteVersion: 1,
+    });
+  });
+
+  it("GET rejects a malformed eventId with 400 before reading", async () => {
+    vi.stubEnv("PLAYAOS_BACKEND__MEMBERS", "playaos");
+    mockAuth();
+    expect((await getWith("?eventId=nope")).status).toBe(400);
+    expect(mockApiProfile.details).not.toHaveBeenCalled();
+  });
+
+  it("GET passes a PlayaOS 409 EVENT_REQUIRED through with its code and candidates", async () => {
+    vi.stubEnv("PLAYAOS_BACKEND__MEMBERS", "playaos");
+    mockAuth();
+    const { ApiClientError } = await import("@playaos/api-client");
+    const candidates = [{ id: EVENT, name: "Burn A", startDate: "2026-08-23", endDate: "2026-08-31" }];
+    mockApiProfile.year.mockRejectedValueOnce(
+      new ApiClientError(409, "EVENT_REQUIRED", "Year 2026 needs an eventId", undefined, { candidates }),
+    );
+    const response = await GET(makeGetRequest());
+    expect(response.status).toBe(409);
+    expect(await response.json()).toEqual({
+      error: "Year 2026 needs an eventId",
+      code: "EVENT_REQUIRED",
+      details: { candidates },
+    });
+  });
+
+  it("legacy backend: GET and PATCH with an eventId are 400, never silently dropped", async () => {
+    const from = mockAuth();
+    const get = await getWith(`?eventId=${EVENT}`);
+    expect(get.status).toBe(400);
+    expect((await get.json()).error).toMatch(/send no eventId/);
+    const patch = await PATCH(makePatchRequest({ eventId: EVENT, bio: "hello" }));
+    expect(patch.status).toBe(400);
+    expect((await patch.json()).error).toMatch(/profile is not organised by event; send no eventId/);
+    expect(from).not.toHaveBeenCalled();
+    expect(mockUpsertCampYear).not.toHaveBeenCalled();
+  });
+
+  it("PATCH forwards the eventId to the canonical write", async () => {
+    vi.stubEnv("PLAYAOS_BACKEND__MEMBERS", "playaos");
+    mockAuth();
+    mockApiProfile.patch.mockResolvedValue(undefined);
+    expect((await PATCH(makePatchRequest({ eventId: EVENT, arrivalDate: "2026-08-25" }))).status).toBe(200);
+    expect(mockApiProfile.patch).toHaveBeenLastCalledWith("user-1", expect.objectContaining({ eventId: EVENT }));
+  });
+
+  it("an older client with no eventId reads and writes exactly as before", async () => {
+    vi.stubEnv("PLAYAOS_BACKEND__MEMBERS", "playaos");
+    mockAuth();
+    mockApiProfile.get.mockResolvedValue({ ...mockProfile, years_attended: [] });
+    mockApiProfile.patch.mockResolvedValue(undefined);
+    expect((await GET(makeGetRequest())).status).toBe(200);
+    expect(mockApiProfile.details).not.toHaveBeenCalled();
+    expect(mockApiProfile.get).toHaveBeenLastCalledWith("user-1", 2027);
+    expect((await PATCH(makePatchRequest({ year: 2027, bio: "hello" }))).status).toBe(200);
+    expect(mockApiProfile.patch.mock.lastCall?.[1]).not.toHaveProperty("eventId");
   });
 });

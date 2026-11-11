@@ -26,4 +26,14 @@ describe("apiClientErrorResponse (playa-0i3qp.11.83)", () => {
     expect(body).not.toContain("at ");
     expect(JSON.parse(body)).toEqual({ error: "Bad gateway", code: "UPSTREAM" });
   });
+
+  it("answers a stale-event 404 with the canonical message, whatever id PlayaOS appended", async () => {
+    const stale = apiClientErrorResponse(
+      new ApiClientError(404, "NOT_FOUND", "Event not found: 11111111-1111-4111-8111-111111111111"),
+    );
+    expect(stale.status).toBe(404);
+    expect(await stale.json()).toEqual({ error: "Event not found", code: "NOT_FOUND" });
+    const other = apiClientErrorResponse(new ApiClientError(404, "NOT_FOUND", "Event not found in this organization"));
+    expect(await other.json()).toEqual({ error: "Event not found in this organization", code: "NOT_FOUND" });
+  });
 });

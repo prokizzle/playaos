@@ -39,10 +39,18 @@ export interface MemberPackingList {
   year: number;
 }
 
+/** The event a packing call is scoped to (ADR-132). None keeps the server's active-year default. */
+export interface MemberPackingScope {
+  eventId?: string;
+}
+
 export interface MemberPackingDomain {
-  getList(): Promise<MemberPackingList>;
-  /** `review` is the legacy "no status yet" and cannot be set on PlayaOS. */
-  setStatus(itemId: string, status: PackingStatus, year?: number): Promise<void>;
+  getList(scope?: MemberPackingScope): Promise<MemberPackingList>;
+  /**
+   * `review` is the legacy "no status yet" and cannot be set on PlayaOS. With `eventId`, PlayaOS
+   * validates the event (a member's draft 404, an archived event 403 EVENT_READ_ONLY).
+   */
+  setStatus(itemId: string, status: PackingStatus, year?: number, scope?: MemberPackingScope): Promise<void>;
   addPersonalItem(input: { name: string; category: string; notes: string | null }): Promise<{ id: string }>;
   /** Only the member's own (`me:`) items can be removed. */
   removePersonalItem(itemId: string): Promise<void>;
@@ -88,11 +96,13 @@ function toCategories(items: PackingItem[]): MemberPackingCategory[] {
 
 export function buildMemberPackingDomain(getClient: () => PlayaOSClient): MemberPackingDomain {
   return {
-    async getList() {
-      const { items, year } = await getClient().packing.list();
+    async getList(scope) {
+      const { items, year } = await getClient().packing.list(
+        scope?.eventId === undefined ? undefined : { eventId: scope.eventId },
+      );
       return { categories: toCategories(items), items: items.map(toItem), year };
     },
-    async setStatus(itemId, status, year) {
+    async setStatus(itemId, status, year, scope) {
       if (status === NO_STATUS) {
         throw new ValidationError("PlayaOS has no “Review” status. Choose another status.");
       }
@@ -100,6 +110,7 @@ export function buildMemberPackingDomain(getClient: () => PlayaOSClient): Member
         slug: decodePackingItemId(itemId),
         status: status as PackingItemStatus,
         ...(year === undefined ? {} : { year }),
+        ...(scope?.eventId === undefined ? {} : { eventId: scope.eventId }),
       });
     },
     async addPersonalItem({ name, category, notes }) {

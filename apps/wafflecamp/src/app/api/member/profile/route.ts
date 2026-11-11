@@ -6,8 +6,10 @@ import { z } from "zod";
 import { apiError, apiSuccess, getAuthenticatedUser } from "@/lib/api/auth";
 import { logError } from "@/lib/errors/logger";
 import { getPlayaos } from "@/lib/playaos";
+import { apiClientErrorResponse } from "@/lib/playaos/api-client-error-response";
 import { authenticatePlayaosApi } from "@/lib/playaos/api-request";
 import { toMobileProfile } from "@/lib/playaos/domains/mobile-profile";
+import { fromApiSelfProfile } from "@/lib/playaos/domains/self-profile";
 import { globalBackend, resolveBackend } from "@/lib/playaos/flag";
 import { getProfileById, PROFILE_FIELDS } from "@/lib/queries";
 import { upsertCampYear } from "@/lib/queries/camp-years";
@@ -23,10 +25,19 @@ const splitProfileName = (name: string): { firstName: string; lastName: string }
   };
 };
 
+/** The legacy backend has no events, so an event-scoped profile call is refused, never dropped. */
+const LEGACY_EVENT_MESSAGE = "This camp's profile is not organised by event; send no eventId";
+const eventIdSchema = z.string().uuid("Invalid eventId").optional();
+
 const updateProfileSchema = z.object({
   expectedProfileId: z.string().min(1).optional(),
   expectedBackend: z.enum(["legacy", "playaos"]).optional(),
   year: z.number().int().min(1900).max(9999).optional(),
+  /**
+   * The event the travel fields write (ADR-132, playa-0i3qp.11.4.7). PlayaOS validates it: a
+   * member's draft or an event that disagrees with `year` is 404, an archived event 403.
+   */
+  eventId: eventIdSchema,
   yearsAttended: z
     .array(z.number().int().min(1900).max(9999))
     .max(150)
@@ -160,6 +171,8 @@ const updateProfileSchema = z.object({
  * Returns the full profile for the authenticated member.
  */
 export async function GET(request: NextRequest) {
+  const eventId = eventIdSchema.safeParse(new URL(request.url).searchParams.get("eventId") ?? undefined);
+  if (!eventId.success) return apiError(eventId.error.issues[0].message, 400);
   const playaosAuth =
     globalBackend() === "playaos" ? await authenticatePlayaosApi(request, false, false, "account") : null;
   if (playaosAuth instanceof Response) return playaosAuth;
@@ -174,6 +187,18 @@ export async function GET(request: NextRequest) {
   try {
     if (resolveBackend("members") === "playaos") {
       const domains = playaosAuth?.domains ?? getPlayaos(request.headers.get("authorization")?.slice(7) ?? "");
+      if (eventId.data !== undefined) {
+        // One event's travel state. Its year is the event's own camp-year row, or null when the
+        // member has no participation in it; never the active year standing in for it.
+        const details = await domains.members.getSelfProfileDetails(undefined, eventId.data);
+        return apiSuccess({
+          ...toMobileProfile(fromApiSelfProfile(details)),
+          profileYear: details.campYear?.year ?? null,
+          profileEventId: details.eventId,
+          profileBackend: "playaos",
+          profileWriteVersion: 1,
+        });
+      }
       const profileYear = await domains.members.getSelfProfileYear();
       const profile = await domains.members.getSelfProfile(user.id, profileYear);
       if (!profile) return apiError("Profile not found", 404);
@@ -184,6 +209,7 @@ export async function GET(request: NextRequest) {
         profileWriteVersion: 1,
       });
     }
+    if (eventId.data !== undefined) return apiError(LEGACY_EVENT_MESSAGE, 400);
     if (!supabase) return apiError("Unauthorized", 401);
     const currentYear = new Date().getFullYear();
     const [{ data: profile, error: profileError }, { data: campYear, error: campYearError }, history] =
@@ -288,7 +314,7 @@ export async function GET(request: NextRequest) {
     });
   } catch (error) {
     logError(error, { action: "member/profile" });
-    if (error instanceof ApiClientError) return apiError(error.message, error.status);
+    if (error instanceof ApiClientError) return apiClientErrorResponse(error);
     return apiError("Failed to fetch profile", 500);
   }
 }
@@ -322,6 +348,8 @@ export async function PATCH(request: NextRequest) {
       return apiError("Profile changed; refresh before saving", 409);
     if (data.expectedBackend !== undefined && data.expectedBackend !== resolveBackend("members"))
       return apiError("Backend changed; refresh before saving", 409);
+    if (data.eventId !== undefined && resolveBackend("members") !== "playaos")
+      return apiError(LEGACY_EVENT_MESSAGE, 400);
     if (resolveBackend("members") === "playaos") {
       if (
         data.transportMode === "driving" ||
@@ -336,6 +364,7 @@ export async function PATCH(request: NextRequest) {
         playaosAuth?.domains ?? getPlayaos(request.headers.get("authorization")?.slice(7) ?? "")
       ).members.patchSelfProfile(user.id, {
         year: data.year,
+        ...(data.eventId === undefined ? {} : { eventId: data.eventId }),
         yearsAttended: data.yearsAttended,
         profile: {
           ...name,
@@ -512,7 +541,7 @@ export async function PATCH(request: NextRequest) {
     return apiSuccess({ success: true });
   } catch (error) {
     logError(error, { action: "member/profile" });
-    if (error instanceof ApiClientError) return apiError(error.message, error.status);
+    if (error instanceof ApiClientError) return apiClientErrorResponse(error);
     return apiError("Failed to update profile", 500);
   }
 }

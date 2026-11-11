@@ -8,7 +8,13 @@ import { globalBackend } from "@/lib/playaos/flag";
 import { getPlayaosBearerMember } from "@/lib/playaos/request";
 
 import { playaosPackingError } from "./playaos-errors";
-import { packingWriteContext, packingWriteContextSchema, rejectPackingContext } from "./write-context";
+import {
+  LEGACY_EVENT_MESSAGE,
+  packingEventIdSchema,
+  packingWriteContext,
+  packingWriteContextSchema,
+  rejectPackingContext,
+} from "./write-context";
 
 const addCustomItemSchema = z.object({
   writeContext: packingWriteContextSchema.optional(),
@@ -26,12 +32,16 @@ const addPlayaosItemSchema = z.object({
   notes: z.string().nullish(),
 });
 
-/** GET under PLAYAOS_BACKEND=playaos: the PlayaOS v1 `/packing` list in the legacy response shape. */
-async function getPlayaosPacking(request: NextRequest) {
+/**
+ * GET under PLAYAOS_BACKEND=playaos: the PlayaOS v1 `/packing` list in the legacy response shape.
+ * `?eventId=` scopes it to that event, and the returned write context carries the event so a save
+ * goes back to it (ADR-132). PlayaOS validates the event.
+ */
+async function getPlayaosPacking(request: NextRequest, eventId: string | undefined) {
   try {
     const auth = await getPlayaosBearerMember(request);
     if (!auth) return apiError("Unauthorized", 401);
-    const { categories, items, year } = await auth.domains.memberPacking.getList();
+    const { categories, items, year } = await auth.domains.memberPacking.getList({ eventId });
     return apiSuccess({
       categories: categories.map((c) => ({ id: c.id, name: c.name, sortOrder: c.sort_order })),
       items: items.map((item) => ({
@@ -46,7 +56,7 @@ async function getPlayaosPacking(request: NextRequest) {
         isCustom: item.isCustom,
       })),
       year,
-      writeContext: packingWriteContext(auth.member.id, "playaos", year),
+      writeContext: packingWriteContext(auth.member.id, "playaos", year, eventId),
     });
   } catch (error) {
     return playaosPackingError(error, "Failed to fetch packing list");
@@ -63,10 +73,11 @@ async function addPlayaosPackingItem(request: NextRequest) {
       return apiError(validated.error.issues[0].message, 400);
     }
     if (validated.data.writeContext) {
-      const { year } = await auth.domains.memberPacking.getList();
+      const { eventId } = validated.data.writeContext;
+      const { year } = await auth.domains.memberPacking.getList({ eventId });
       const rejected = rejectPackingContext(
         validated.data.writeContext,
-        packingWriteContext(auth.member.id, "playaos", year),
+        packingWriteContext(auth.member.id, "playaos", year, eventId),
       );
       if (rejected) return rejected;
     }
@@ -87,7 +98,10 @@ async function addPlayaosPackingItem(request: NextRequest) {
  * Returns the merged packing list: default items (with member status) + custom items.
  */
 export async function GET(request: NextRequest) {
-  if (globalBackend() === "playaos") return getPlayaosPacking(request);
+  const eventId = packingEventIdSchema.safeParse(new URL(request.url).searchParams.get("eventId") ?? undefined);
+  if (!eventId.success) return apiError(eventId.error.issues[0].message, 400);
+  if (globalBackend() === "playaos") return getPlayaosPacking(request, eventId.data);
+  if (eventId.data !== undefined) return apiError(LEGACY_EVENT_MESSAGE, 400);
   const { user, supabase, error } = await getAuthenticatedUser(request);
 
   if (error || !user || !supabase) {

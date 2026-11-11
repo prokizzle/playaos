@@ -31,16 +31,23 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
       if (!validated.success) {
         return apiError(validated.error.issues[0].message, 400);
       }
-      if (validated.data.writeContext) {
-        const { year } = await auth.domains.memberPacking.getList();
+      const context = validated.data.writeContext;
+      if (context) {
+        const { year } = await auth.domains.memberPacking.getList({ eventId: context.eventId });
         const rejected = rejectPackingContext(
-          validated.data.writeContext,
-          packingWriteContext(auth.member.id, "playaos", year),
+          context,
+          packingWriteContext(auth.member.id, "playaos", year, context.eventId),
         );
         if (rejected) return rejected;
-      }
-      if (validated.data.writeContext) {
-        await auth.domains.memberPacking.setStatus(itemId, validated.data.status, validated.data.writeContext.year);
+        // The event the list was read for travels with the write, so PlayaOS validates it again. A
+        // context without one (an older client) makes exactly the year-only call it always made.
+        if (context.eventId === undefined) {
+          await auth.domains.memberPacking.setStatus(itemId, validated.data.status, context.year);
+        } else {
+          await auth.domains.memberPacking.setStatus(itemId, validated.data.status, context.year, {
+            eventId: context.eventId,
+          });
+        }
       } else {
         await auth.domains.memberPacking.setStatus(itemId, validated.data.status);
       }
@@ -122,11 +129,12 @@ export async function DELETE(request: NextRequest, { params }: { params: Promise
         .object({ writeContext: packingWriteContextSchema.optional() })
         .safeParse(body ? JSON.parse(body) : {});
       if (!validated.success) return apiError("Invalid packing delete context", 400);
-      if (validated.data.writeContext) {
-        const { year } = await auth.domains.memberPacking.getList();
+      const context = validated.data.writeContext;
+      if (context) {
+        const { year } = await auth.domains.memberPacking.getList({ eventId: context.eventId });
         const rejected = rejectPackingContext(
-          validated.data.writeContext,
-          packingWriteContext(auth.member.id, "playaos", year),
+          context,
+          packingWriteContext(auth.member.id, "playaos", year, context.eventId),
         );
         if (rejected) return rejected;
       }

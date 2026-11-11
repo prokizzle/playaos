@@ -24,7 +24,8 @@ export interface MobileSelfProfilePatch extends MemberSelfProfilePatch {
 }
 
 export interface SelfProfileOperations {
-  getSelfProfileDetails(year?: number): Promise<MemberProfileDetails>;
+  /** With `eventId`, that event's travel state (ADR-132); `year` is ignored then. */
+  getSelfProfileDetails(year?: number, eventId?: string): Promise<MemberProfileDetails>;
   /** Annual target from the same backend/client as the profile operations. */
   getSelfProfileYear(): Promise<number>;
   patchSelfProfile(userId: string, input: MobileSelfProfilePatch): Promise<void>;
@@ -186,7 +187,8 @@ export function buildSelfProfileOperations(
       getReferrer: getReferrerLegacy,
     };
   return {
-    getSelfProfileDetails: (year) => getClient().members.selfProfile(year === undefined ? undefined : { year }),
+    getSelfProfileDetails: (year, eventId) =>
+      getClient().members.selfProfile(eventId !== undefined ? { eventId } : year === undefined ? undefined : { year }),
     async getSelfProfileYear() {
       return (await getClient().org.get()).activeCampYear;
     },

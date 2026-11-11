@@ -195,6 +195,95 @@ describe("bound canonical packing writes", () => {
   });
 });
 
+describe("event-scoped packing (ADR-132, playa-0i3qp.11.4.7)", () => {
+  const EVENT = "11111111-1111-4111-8111-111111111111";
+  const context = { profileId: "member-1", backend: "playaos", year: 2026, eventId: EVENT, writeVersion: 1 };
+  const get = (query: string) =>
+    GET(
+      new Request(`http://localhost/api/member/packing${query}`, {
+        headers: { Authorization: "Bearer playaos-token" },
+      }) as unknown as NextRequest,
+    );
+  beforeEach(() => mocks.memberPacking.getList.mockResolvedValue({ year: 2026, categories: [], items: [] }));
+
+  it("GET forwards ?eventId= and returns a write context bound to that event", async () => {
+    const response = await get(`?eventId=${EVENT}`);
+    expect(response.status).toBe(200);
+    expect(mocks.memberPacking.getList).toHaveBeenCalledWith({ eventId: EVENT });
+    expect((await response.json()).writeContext).toEqual(context);
+  });
+
+  it("GET rejects a malformed eventId with 400 before reading", async () => {
+    expect((await get("?eventId=not-a-uuid")).status).toBe(400);
+    expect(mocks.memberPacking.getList).not.toHaveBeenCalled();
+  });
+
+  it("PATCH re-reads the context's event and sends the event with the status write", async () => {
+    const response = await PATCH(request("PATCH", { status: "packed", writeContext: context }), params("abc"));
+    expect(response.status).toBe(200);
+    expect(mocks.memberPacking.getList).toHaveBeenCalledWith({ eventId: EVENT });
+    expect(mocks.memberPacking.setStatus).toHaveBeenCalledWith("abc", "packed", 2026, { eventId: EVENT });
+  });
+
+  it("passes a PlayaOS 409 EVENT_REQUIRED through with its code and candidates", async () => {
+    const candidates = [{ id: EVENT, name: "Burn A", startDate: "2026-08-23", endDate: "2026-08-31" }];
+    mocks.memberPacking.getList.mockRejectedValueOnce(
+      new ApiClientError(409, "EVENT_REQUIRED", "Year 2026 needs an eventId", undefined, { candidates }),
+    );
+    const response = await get("");
+    expect(response.status).toBe(409);
+    expect(await response.json()).toEqual({
+      error: "Year 2026 needs an eventId",
+      code: "EVENT_REQUIRED",
+      details: { candidates },
+    });
+  });
+
+  it("passes a PlayaOS 404 for the event sent through, and still masks a missing item", async () => {
+    // The message PlayaOS actually sends: `NotFoundError("Event", eventId)` via mapPortalError.
+    mocks.memberPacking.getList.mockRejectedValueOnce(
+      new ApiClientError(404, "NOT_FOUND", `Event not found: ${EVENT}`),
+    );
+    const stale = await get(`?eventId=${EVENT}`);
+    expect(stale.status).toBe(404);
+    expect(await stale.json()).toEqual({ error: "Event not found", code: "NOT_FOUND" });
+
+    mocks.memberPacking.getList.mockRejectedValueOnce(new ApiClientError(404, "NOT_FOUND", "Event not found"));
+    const bare = await get(`?eventId=${EVENT}`);
+    expect(await bare.json()).toEqual({ error: "Event not found", code: "NOT_FOUND" });
+
+    // A different resource's not-found that merely starts with "Event" is still an item 404.
+    mocks.memberPacking.setStatus.mockRejectedValueOnce(
+      new ApiClientError(404, "NOT_FOUND", "Event not found in this organization"),
+    );
+    const other = await PATCH(request("PATCH", { status: "packed", writeContext: context }), params("abc"));
+    expect(await other.json()).toEqual({ error: "Packing item not found" });
+
+    mocks.memberPacking.setStatus.mockRejectedValueOnce(new ApiClientError(404, "NOT_FOUND", "Item gone"));
+    const item = await PATCH(request("PATCH", { status: "packed", writeContext: context }), params("abc"));
+    expect(item.status).toBe(404);
+    expect(await item.json()).toEqual({ error: "Packing item not found" });
+  });
+
+  it("passes a PlayaOS 403 EVENT_READ_ONLY on an archived event through, unchanged", async () => {
+    mocks.memberPacking.setStatus.mockRejectedValue(
+      new ApiClientError(403, "EVENT_READ_ONLY", "This event is archived and read-only"),
+    );
+    const response = await PATCH(request("PATCH", { status: "packed", writeContext: context }), params("abc"));
+    expect(response.status).toBe(403);
+    expect((await response.json()).code).toBe("EVENT_READ_ONLY");
+  });
+
+  it("keeps an older client's year-only context working unchanged", async () => {
+    const { eventId: _dropped, ...older } = context;
+    const response = await PATCH(request("PATCH", { status: "packed", writeContext: older }), params("abc"));
+    expect(response.status).toBe(200);
+    expect(mocks.memberPacking.setStatus).toHaveBeenCalledWith("abc", "packed", 2026);
+    const list = await GET(request("GET"));
+    expect((await list.json()).writeContext).toEqual(older);
+  });
+});
+
 it("rejects malformed canonical packing delete JSON before querying or mutating items", async () => {
   const malformed = new Request("http://localhost/api/member/packing/abc", {
     method: "DELETE",

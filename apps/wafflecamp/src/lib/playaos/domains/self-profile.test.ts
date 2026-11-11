@@ -30,6 +30,16 @@ describe("self profile REST facade", () => {
     await expect(domain.getSelfProfileDetails()).rejects.toThrow("Details unavailable");
     expect(legacy.getSelfProfileLegacy).not.toHaveBeenCalled();
   });
+  it("reads one event's details by eventId, which wins over a year (playa-0i3qp.11.4.7)", async () => {
+    selfProfile.mockResolvedValue({ profile: { id: "self" }, campYear: null, yearsAttended: [], eventId: "e-1" });
+    const domain = buildSelfProfileOperations(client, "playaos");
+    await domain.getSelfProfileDetails(undefined, "e-1");
+    expect(selfProfile).toHaveBeenLastCalledWith({ eventId: "e-1" });
+    await domain.getSelfProfileDetails(2030, "e-1");
+    expect(selfProfile).toHaveBeenLastCalledWith({ eventId: "e-1" });
+    await domain.getSelfProfileDetails();
+    expect(selfProfile).toHaveBeenLastCalledWith(undefined);
+  });
   it("maps the existing form and preserves explicit false, arrays, and travel fields", async () => {
     const domain = buildSelfProfileOperations(client, "playaos");
     const data = profileSchema.parse({

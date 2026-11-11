@@ -4,6 +4,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { authFailure, authSuccess, testUser } from "@/test/api-auth";
 
+import { LEGACY_EVENT_MESSAGE } from "../write-context";
+
 // --- Mocks ---
 
 const mockFrom = vi.fn();
@@ -250,6 +252,25 @@ describe("bound legacy packing writes", () => {
     };
     expect((await PATCH(makeRequest("PATCH", { status: "packed", writeContext }), { params })).status).toBe(409);
     expect((await DELETE(makeRequest("DELETE", { writeContext }), { params })).status).toBe(409);
+    expect(mockFrom).not.toHaveBeenCalled();
+  });
+
+  it("refuses an eventId under the legacy backend with 400, before any write (playa-0i3qp.11.4.7)", async () => {
+    mockAuth();
+    const writeContext = {
+      profileId: "user-1",
+      backend: "legacy",
+      year: new Date().getFullYear(),
+      eventId: "11111111-1111-4111-8111-111111111111",
+      writeVersion: 1,
+    };
+    for (const res of [
+      await PATCH(makeRequest("PATCH", { status: "packed", writeContext }), { params }),
+      await DELETE(makeRequest("DELETE", { writeContext }), { params }),
+    ]) {
+      expect(res.status).toBe(400);
+      expect((await res.json()).error).toBe(LEGACY_EVENT_MESSAGE);
+    }
     expect(mockFrom).not.toHaveBeenCalled();
   });
 });
