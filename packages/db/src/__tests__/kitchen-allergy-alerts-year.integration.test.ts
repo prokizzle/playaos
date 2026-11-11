@@ -12,6 +12,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { dbAdmin } from "../client";
 import { kitchenAllergyAlerts } from "../schema/views";
+import { withLegacyAnnualSeed } from "../testing/legacy-annual-seed";
 import { randomUUID } from "node:crypto";
 
 const databaseUrl = process.env.DATABASE_URL;
@@ -74,7 +75,7 @@ describe.skipIf(!client)("kitchen_allergy_alerts camp year — isolated local Su
   afterAll(async () => {
     if (!client) return;
     const orgs = [ids.org, ids.otherOrg];
-    await client.begin(async (tx) => {
+    await withLegacyAnnualSeed(client, async (tx) => {
       await tx`DELETE FROM public.member_camp_years WHERE org_id IN ${tx(orgs)}`;
       await tx`DELETE FROM public.event_participations WHERE org_id IN ${tx(orgs)}`;
       await tx`DELETE FROM public.profiles WHERE org_id IN ${tx(orgs)}`;
@@ -84,7 +85,7 @@ describe.skipIf(!client)("kitchen_allergy_alerts camp year — isolated local Su
   });
 
   it("returns each camp year's alerts under that year, whatever the database clock says", async () => {
-    await sql().begin(async (tx) => {
+    await withLegacyAnnualSeed(sql(), async (tx) => {
       await tx`INSERT INTO public.profiles (id, org_id, referral_code, role, status, dietary_restrictions, has_epipen)
         VALUES
           (${ids.peanut}, ${ids.org}, ${ids.peanut.slice(0, 12)}, 'member', 'active', ARRAY['peanut'], true),
@@ -119,7 +120,7 @@ describe.skipIf(!client)("kitchen_allergy_alerts camp year — isolated local Su
 
   it("counts the annual headcount: attending members only, real restrictions, EpiPen-only included (playa-0i3qp.11.46)", async () => {
     const date = "2049-08-24";
-    await sql().begin(async (tx) => {
+    await withLegacyAnnualSeed(sql(), async (tx) => {
       // [id, role, dietary_restrictions, has_epipen, attendance_response, arrival_date]
       const members: [string, string, string[] | null, boolean, string | null, string][] = [
         [ids.attending, "member", ["peanut", "none", "", "  "], false, "attending", date],

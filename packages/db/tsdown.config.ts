@@ -52,6 +52,7 @@ export default defineConfig({
     "src/plan-limit-error.ts",
     "src/plan-limits.ts",
     "src/schemas/index.ts",
+    "src/testing/legacy-annual-seed.ts",
   ],
   format: ["esm"],
   // Every package here is `type: module`, so leaving extensions unfixed yields

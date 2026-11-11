@@ -1,6 +1,7 @@
 // @vitest-environment node
 
 import { dbAdmin } from "@playa-os/db/client";
+import { withLegacyAnnualSeed } from "@playa-os/db/testing/legacy-annual-seed";
 import postgres from "postgres";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -87,7 +88,7 @@ describe.skipIf(!enabled)("shelter wizard flag through the participation writer 
 
   afterAll(async () => {
     if (!client) return;
-    await client.begin(async (tx) => {
+    await withLegacyAnnualSeed(client, async (tx) => {
       await tx`DELETE FROM public.shelter_assignments WHERE org_id = ${ids.org}`;
       await tx`DELETE FROM public.shelters WHERE org_id = ${ids.org}`;
       await tx`DELETE FROM public.camp_participation_details WHERE org_id = ${ids.org}`;

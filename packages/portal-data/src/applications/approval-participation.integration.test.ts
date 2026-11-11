@@ -2,6 +2,7 @@
 
 import * as relations from "@playa-os/db/relations";
 import * as schema from "@playa-os/db/schema";
+import { withLegacyAnnualSeed } from "@playa-os/db/testing/legacy-annual-seed";
 import { EventFullError } from "@playa-os/portal-infra/errors";
 import { sql as drizzleSql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
@@ -148,7 +149,7 @@ function isDeadlock(error: unknown): boolean {
 
 describe.skipIf(!enabled)("application approval writes the event participation (playa-0i3qp.11.5.3)", () => {
   beforeAll(async () => {
-    await sql().begin(async (tx) => {
+    await withLegacyAnnualSeed(sql(), async (tx) => {
       await tx`INSERT INTO public.organizations (id, name, slug, preset)
         VALUES (${ids.org}, 'Approval Camp', ${`approval-${ids.org}`}, 'theme_camp')`;
       await tx`INSERT INTO public.profiles (id, org_id, referral_code, role, status)
@@ -241,7 +242,7 @@ describe.skipIf(!enabled)("application approval writes the event participation (
 
   afterAll(async () => {
     if (!client) return;
-    await client.begin(async (tx) => {
+    await withLegacyAnnualSeed(client, async (tx) => {
       await tx`DELETE FROM public.application_audit_logs WHERE org_id = ${ids.org}`;
       await tx`DELETE FROM public.profile_edit_logs WHERE org_id = ${ids.org}`;
       await tx`DELETE FROM public.member_commitments WHERE org_id = ${ids.org}`;
@@ -415,9 +416,12 @@ describe.skipIf(!enabled)("application approval writes the event participation (
         { create: "pending" },
       ),
     );
-    await sql()`INSERT INTO public.member_camp_years (org_id, user_id, year, attendance_response)
+    await withLegacyAnnualSeed(
+      sql(),
+      (tx) => tx`INSERT INTO public.member_camp_years (org_id, user_id, year, attendance_response)
       VALUES (${ids.org}, ${ids.reconciledApplicant}, ${MAIN_YEAR}, 'attending')
-      ON CONFLICT (user_id, year, org_id) DO UPDATE SET attendance_response = 'attending'`;
+      ON CONFLICT (user_id, year, org_id) DO UPDATE SET attendance_response = 'attending'`,
+    );
 
     // Act: the application carries no values, so the writer gets an empty patch.
     const result = await approve(applicationIds.reconciled);
@@ -440,8 +444,11 @@ describe.skipIf(!enabled)("application approval writes the event participation (
         { create: "approved" },
       ),
     );
-    await sql()`UPDATE public.member_camp_years SET ticket_status = NULL
-      WHERE org_id = ${ids.org} AND user_id = ${ids.annualFillApplicant} AND year = ${MAIN_YEAR}`;
+    await withLegacyAnnualSeed(
+      sql(),
+      (tx) => tx`UPDATE public.member_camp_years SET ticket_status = NULL
+      WHERE org_id = ${ids.org} AND user_id = ${ids.annualFillApplicant} AND year = ${MAIN_YEAR}`,
+    );
 
     // Act: the annual application says looking.
     const result = await approve(applicationIds.annualFill);

@@ -5,6 +5,7 @@ import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { backfillCanonicalEvents } from "../../../../scripts/backfill-canonical-events";
+import { withLegacyAnnualSeed } from "../testing/legacy-annual-seed";
 import { randomUUID } from "node:crypto";
 
 /**
@@ -133,8 +134,11 @@ const scenarios: Record<string, Scenario> = {
     years: 1,
     legacyYears: [YEAR],
     build: async (orgId) => {
-      await sql()`INSERT INTO public.camp_years (org_id, year, status, finalized_at)
-        VALUES (${orgId}, ${YEAR}, 'finalized', now())`;
+      await withLegacyAnnualSeed(
+        sql(),
+        (tx) => tx`INSERT INTO public.camp_years (org_id, year, status, finalized_at)
+        VALUES (${orgId}, ${YEAR}, 'finalized', now())`,
+      );
       await lifecycle.rolloverCampYear(orgId, YEAR);
       await archiveOrgEvent(ctx(orgId), await mappedEventId(orgId, YEAR + 1));
       await lifecycle.saveCampYearLessons(orgId, YEAR + 1, "Archived early");
@@ -153,8 +157,11 @@ const scenarios: Record<string, Scenario> = {
     years: 1,
     build: async (orgId) => {
       await lifecycle.startCampYear(orgId, YEAR);
-      await sql()`UPDATE public.camp_years SET lessons_learned = 'edited outside'
-        WHERE org_id = ${orgId} AND year = ${YEAR}`;
+      await withLegacyAnnualSeed(
+        sql(),
+        (tx) => tx`UPDATE public.camp_years SET lessons_learned = 'edited outside'
+        WHERE org_id = ${orgId} AND year = ${YEAR}`,
+      );
       await lifecycle.saveCampYearLessons(orgId, YEAR, "Autosaved");
     },
   },
@@ -162,8 +169,11 @@ const scenarios: Record<string, Scenario> = {
     years: 1,
     build: async (orgId) => {
       await lifecycle.startCampYear(orgId, YEAR);
-      await sql()`UPDATE public.camp_years SET lessons_learned = 'edited outside'
-        WHERE org_id = ${orgId} AND year = ${YEAR}`;
+      await withLegacyAnnualSeed(
+        sql(),
+        (tx) => tx`UPDATE public.camp_years SET lessons_learned = 'edited outside'
+        WHERE org_id = ${orgId} AND year = ${YEAR}`,
+      );
     },
   },
   // Copilot 4533998895: the year's only event came from summer_camp_events, the lifecycle adopted

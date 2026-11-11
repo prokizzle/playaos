@@ -4,6 +4,7 @@ import postgres from "postgres";
 import { afterAll, describe, expect, it } from "vitest";
 
 import { backfillCanonicalEvents } from "../../../../scripts/backfill-canonical-events";
+import { withLegacyAnnualSeed } from "../testing/legacy-annual-seed";
 import { fixtureOrgReport, sumOrgMappings } from "./backfill-org-report";
 import { randomUUID } from "node:crypto";
 
@@ -38,7 +39,7 @@ const weekendName = `${"a".repeat(57)} test`;
 describe.skipIf(!client)("canonical event legacy backfill", () => {
   afterAll(async () => {
     if (!client) return;
-    await client.begin(async (tx) => {
+    await withLegacyAnnualSeed(client, async (tx) => {
       await tx`DELETE FROM public.event_migration_mappings WHERE org_id = ${ids.org}`;
       await tx`DELETE FROM public.account_deletions WHERE supabase_user_id = ${ids.deletedAccount}`;
       await tx`DELETE FROM public.member_camp_years WHERE org_id = ${ids.org}`;
@@ -83,7 +84,7 @@ describe.skipIf(!client)("canonical event legacy backfill", () => {
         weekend_details_insert: false,
       },
     ]);
-    await client.begin(async (tx) => {
+    await withLegacyAnnualSeed(client, async (tx) => {
       await tx`INSERT INTO public.organizations (id, name, slug) VALUES (${ids.org}, 'Synthetic Event Camp', ${`event-backfill-${ids.org}`})`;
       await tx`INSERT INTO auth.users (id, email) VALUES
         (${ids.user}, ${`backfill-${ids.user}@events.invalid`}),
@@ -258,8 +259,11 @@ describe.skipIf(!client)("canonical event legacy backfill", () => {
     const unresolvedFingerprint = await client<{ source_fingerprint: string }[]>`
       SELECT source_fingerprint FROM public.event_migration_mappings
       WHERE source_table = 'member_camp_years' AND org_id = ${ids.org} AND source_key = ${ids.invertedDateParticipation}`;
-    await client`UPDATE public.member_camp_years SET arrival_date = '2036-09-02', departure_date = '2036-09-07'
-      WHERE id = ${ids.invertedDateParticipation} AND org_id = ${ids.org}`;
+    await withLegacyAnnualSeed(
+      client,
+      (tx) => tx`UPDATE public.member_camp_years SET arrival_date = '2036-09-02', departure_date = '2036-09-07'
+      WHERE id = ${ids.invertedDateParticipation} AND org_id = ${ids.org}`,
+    );
     const correctedRun = await backfillCanonicalEvents(client, true);
     expect(fixture(correctedRun).mappings.member_camp_years).toEqual({ mapped: 2, unresolved: 0, excluded: 1 });
     const correctedMapping = await client<
@@ -315,8 +319,11 @@ describe.skipIf(!client)("canonical event legacy backfill", () => {
     expect(correctedSummerMapping[0]?.status).toBe("unresolved");
     expect(correctedSummerMapping[0]?.source_fingerprint).not.toBe(summerFingerprint[0]?.source_fingerprint);
 
-    await client`UPDATE public.camp_years SET status = 'finalized', finalized_at = '2036-09-20T12:00:00Z'
-      WHERE org_id = ${ids.org} AND year = ${year}`;
+    await withLegacyAnnualSeed(
+      client,
+      (tx) => tx`UPDATE public.camp_years SET status = 'finalized', finalized_at = '2036-09-20T12:00:00Z'
+      WHERE org_id = ${ids.org} AND year = ${year}`,
+    );
     const finalizedRun = await backfillCanonicalEvents(client, true);
     expect(fixture(finalizedRun).mappings.camp_years).toMatchObject({ mapped: 2, unresolved: 1 });
     expect(
@@ -334,8 +341,11 @@ describe.skipIf(!client)("canonical event legacy backfill", () => {
       },
     ]);
 
-    await client`UPDATE public.member_camp_years SET ticket_notes = 'Changed after mapping'
-      WHERE id = ${ids.participation} AND org_id = ${ids.org}`;
+    await withLegacyAnnualSeed(
+      client,
+      (tx) => tx`UPDATE public.member_camp_years SET ticket_notes = 'Changed after mapping'
+      WHERE id = ${ids.participation} AND org_id = ${ids.org}`,
+    );
     await expect(backfillCanonicalEvents(client, true)).rejects.toThrow("Legacy source changed after mapping");
   });
 });

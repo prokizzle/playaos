@@ -10,6 +10,7 @@
  * functions under test use `dbAdmin`, which connects with the same DATABASE_URL, so a remote URL
  * is never used: the suite is skipped instead.
  */
+import { withLegacyAnnualSeed } from "@playa-os/db/testing/legacy-annual-seed";
 import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
@@ -76,7 +77,7 @@ function expectStatusOnlyStamps(stamps: Stamps) {
 describe.skipIf(!client)("status changes keep the annual carry — isolated local Supabase", () => {
   beforeAll(async () => {
     const members = [ids.organizer, ids.decided, ids.registered];
-    await sql().begin(async (tx) => {
+    await withLegacyAnnualSeed(sql(), async (tx) => {
       await tx`INSERT INTO public.organizations (id, name, slug) VALUES (${ids.org}, 'Carry Camp', ${`carry-${ids.org}`})`;
       for (const id of members) {
         await tx`INSERT INTO auth.users (id, email) VALUES (${id}, ${`carry-${id}@events.invalid`})`;
@@ -102,7 +103,7 @@ describe.skipIf(!client)("status changes keep the annual carry — isolated loca
 
   afterAll(async () => {
     if (!client) return;
-    await client.begin(async (tx) => {
+    await withLegacyAnnualSeed(client, async (tx) => {
       await tx`DELETE FROM public.event_participations WHERE org_id = ${ids.org}`;
       await tx`DELETE FROM public.member_camp_years WHERE org_id = ${ids.org}`;
       await tx`DELETE FROM public.legacy_camp_year_details WHERE org_id = ${ids.org}`;

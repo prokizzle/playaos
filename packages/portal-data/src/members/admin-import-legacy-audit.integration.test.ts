@@ -9,6 +9,7 @@
  * Supabase Auth. Runs only under `pnpm test:rls` (REQUIRE_RLS_TESTS plus a local DATABASE_URL).
  */
 
+import { withLegacyAnnualSeed } from "@playa-os/db/testing/legacy-annual-seed";
 import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
@@ -44,9 +45,8 @@ function sql() {
 
 describe.skipIf(!client)("admin import and the legacy annual write guard (integration)", () => {
   beforeAll(async () => {
-    await sql().begin(async (tx) => {
+    await withLegacyAnnualSeed(sql(), async (tx) => {
       // Seed flagged so the fixture leaves no audit rows of its own.
-      await tx`SELECT set_config('playaos.legacy_mirror', 'on', true)`;
       await tx`INSERT INTO public.organizations (id, name, slug) VALUES (${ids.org}, 'Legacy audit import', ${`legacy-audit-${ids.org.slice(0, 8)}`})`;
       await tx`INSERT INTO public.camp_years (year, org_id, status) VALUES (${YEAR}, ${ids.org}, 'active')`;
       await tx`INSERT INTO public.profiles (id, org_id, referral_code, role, status)
@@ -57,8 +57,7 @@ describe.skipIf(!client)("admin import and the legacy annual write guard (integr
 
   afterAll(async () => {
     if (!client) return;
-    await client.begin(async (tx) => {
-      await tx`SELECT set_config('playaos.legacy_mirror', 'on', true)`;
+    await withLegacyAnnualSeed(client, async (tx) => {
       await tx`DELETE FROM public.member_camp_years WHERE org_id = ${ids.org}`;
       await tx`DELETE FROM public.profiles WHERE org_id = ${ids.org}`;
       await tx`DELETE FROM public.camp_years WHERE org_id = ${ids.org}`;
