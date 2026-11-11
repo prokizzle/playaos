@@ -2,6 +2,7 @@
 
 import * as relations from "@playa-os/db/relations";
 import * as schema from "@playa-os/db/schema";
+import { withLegacyAnnualSeed } from "@playa-os/db/testing/legacy-annual-seed";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -134,7 +135,7 @@ async function raceBehindProfile<T>(profileId: string, applicationId: string, wr
 
 describe.skipIf(!enabled)("application writers lock profiles before the application (playa-0i3qp.11.2.33)", () => {
   beforeAll(async () => {
-    await sql().begin(async (tx) => {
+    await withLegacyAnnualSeed(sql(), async (tx) => {
       await tx`INSERT INTO public.organizations (id, name, slug, preset)
         VALUES (${ids.org}, 'Writer Lock Camp', ${`writer-lock-${ids.org}`}, 'theme_camp')`;
       await tx`INSERT INTO public.profiles (id, org_id, referral_code, role, status, first_name, last_name, email) VALUES
@@ -158,7 +159,7 @@ describe.skipIf(!enabled)("application writers lock profiles before the applicat
   });
 
   beforeEach(async () => {
-    await sql().begin(async (tx) => {
+    await withLegacyAnnualSeed(sql(), async (tx) => {
       await tx`DELETE FROM public.interview_bookings WHERE org_id = ${ids.org}`;
       await tx`DELETE FROM public.application_audit_logs WHERE org_id = ${ids.org}`;
       await tx`DELETE FROM public.camp_participation_details WHERE org_id = ${ids.org}`;
@@ -169,7 +170,7 @@ describe.skipIf(!enabled)("application writers lock profiles before the applicat
 
   afterAll(async () => {
     if (!client) return;
-    await client.begin(async (tx) => {
+    await withLegacyAnnualSeed(client, async (tx) => {
       await tx`DELETE FROM public.interview_bookings WHERE org_id = ${ids.org}`;
       await tx`DELETE FROM public.application_audit_logs WHERE org_id = ${ids.org}`;
       await tx`DELETE FROM public.camp_participation_details WHERE org_id = ${ids.org}`;

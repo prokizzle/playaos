@@ -13,6 +13,8 @@
 import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
+import { withLegacyAnnualSeed } from "../testing/legacy-annual-seed";
+
 const databaseUrl = process.env.DATABASE_URL;
 const hasDb = !!databaseUrl;
 const requireRlsTests = !!process.env.REQUIRE_RLS_TESTS;
@@ -39,7 +41,10 @@ const CASES = {
   archived: 5, // the only event is archived (ADR-132 read-only)
 } as const;
 
-const SEED_SQL = `
+// Seeds in a flagged savepoint, so the rollover_year calls under test stay unflagged.
+const seed = (tx: postgres.TransactionSql) =>
+  withLegacyAnnualSeed(tx, (s) =>
+    s.unsafe(`
   INSERT INTO public.organizations (id, name, slug) VALUES
     ${Object.values(CASES)
       .map((n) => `('${org(n)}', 'Rollover event ${n}', 'rollover-event-it-${n}')`)
@@ -64,7 +69,8 @@ const SEED_SQL = `
 
   INSERT INTO public.legacy_camp_year_details (org_id, event_id, source_year, source_status)
   VALUES ('${org(CASES.provenance)}', '${event(2)}', ${TO_YEAR}, 'planning');
-`;
+`),
+  );
 
 describe.skipIf(!hasDb || !requireRlsTests)(
   "rollover_year links cloned dates to the target event (integration)",
@@ -75,7 +81,7 @@ describe.skipIf(!hasDb || !requireRlsTests)(
     beforeAll(async () => {
       try {
         await client.begin(async (tx) => {
-          await tx.unsafe(SEED_SQL);
+          await seed(tx);
           for (const n of Object.values(CASES)) {
             await tx`SELECT public.rollover_year(${org(n)}::uuid, ${FROM_YEAR}, ${TO_YEAR})`;
             const rows = await tx<{ event_id: string | null; slug: string | null; is_system: boolean | null }[]>`

@@ -13,6 +13,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { dbAdmin } from "../client";
 import { getAnnualMemberDuesStatus } from "../queries/payments";
+import { withLegacyAnnualSeed } from "../testing/legacy-annual-seed";
 import { randomUUID } from "node:crypto";
 
 const hasRls = !!process.env.DATABASE_URL_RLS;
@@ -135,7 +136,9 @@ describe.skipIf(!hasRls)("dues status paid flags net reversal lines (integration
     await dbAdmin.execute(sql`
       INSERT INTO organizations (id, name, slug) VALUES (${orgId}, 'Paid flags net', ${`paid-flags-net-${orgId}`})
     `);
-    await dbAdmin.execute(sql`INSERT INTO camp_years (org_id, year, status) VALUES (${orgId}, ${YEAR}, 'active')`);
+    await withLegacyAnnualSeed(dbAdmin, (tx) =>
+      tx.execute(sql`INSERT INTO camp_years (org_id, year, status) VALUES (${orgId}, ${YEAR}, 'active')`),
+    );
     await dbAdmin.execute(sql`
       INSERT INTO events (id, org_id, slug, name) VALUES (${eventId}, ${orgId}, 'paid-flags-net', 'Paid flags net')
     `);
@@ -171,7 +174,7 @@ describe.skipIf(!hasRls)("dues status paid flags net reversal lines (integration
     await dbAdmin.execute(sql`DELETE FROM event_participations WHERE org_id = ${orgId}`);
     await dbAdmin.execute(sql`DELETE FROM events WHERE org_id = ${orgId}`);
     await dbAdmin.execute(sql`DELETE FROM profiles WHERE org_id = ${orgId}`);
-    await dbAdmin.execute(sql`DELETE FROM camp_years WHERE org_id = ${orgId}`);
+    await withLegacyAnnualSeed(dbAdmin, (tx) => tx.execute(sql`DELETE FROM camp_years WHERE org_id = ${orgId}`));
     await dbAdmin.execute(sql`DELETE FROM organizations WHERE id = ${orgId}`);
   });
 

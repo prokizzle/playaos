@@ -15,6 +15,7 @@
  */
 
 import { getAnnualMemberDuesStatus } from "@playa-os/db/queries";
+import { withLegacyAnnualSeed } from "@playa-os/db/testing/legacy-annual-seed";
 import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
@@ -51,7 +52,7 @@ const ids = {
 describe.skipIf(!client)("annual readiness dues for a non-active year (integration)", () => {
   beforeAll(async () => {
     if (!client) return;
-    await client.begin(async (tx) => {
+    await withLegacyAnnualSeed(client, async (tx) => {
       await tx`INSERT INTO public.organizations (id, name, slug)
         VALUES (${ids.org}, 'Readiness dues year', ${`readiness-dues-${ids.org}`})`;
       await tx`INSERT INTO public.camp_years (org_id, year, status) VALUES
@@ -74,7 +75,7 @@ describe.skipIf(!client)("annual readiness dues for a non-active year (integrati
 
   afterAll(async () => {
     if (!client) return;
-    await client.begin(async (tx) => {
+    await withLegacyAnnualSeed(client, async (tx) => {
       await tx`DELETE FROM public.dues_payments WHERE org_id = ${ids.org}`;
       await tx`DELETE FROM public.payments WHERE org_id = ${ids.org}`;
       await tx`DELETE FROM public.events WHERE org_id = ${ids.org}`;

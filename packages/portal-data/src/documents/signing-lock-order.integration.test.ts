@@ -2,6 +2,7 @@
 
 import * as relations from "@playa-os/db/relations";
 import * as schema from "@playa-os/db/schema";
+import { withLegacyAnnualSeed } from "@playa-os/db/testing/legacy-annual-seed";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
@@ -96,7 +97,7 @@ async function waitForLockWaiters(count: number, timeoutMs = 5_000) {
 
 describe.skipIf(!enabled)("a member signature locks in lattice order (#2358 review)", () => {
   beforeAll(async () => {
-    await sql().begin(async (tx) => {
+    await withLegacyAnnualSeed(sql(), async (tx) => {
       await tx`INSERT INTO public.organizations (id, name, slug, preset)
         VALUES (${ids.org}, 'Signing Lock Camp', ${`signing-lock-${ids.org}`}, 'theme_camp')`;
       await tx`INSERT INTO public.profiles (id, org_id, referral_code, role, status, first_name, last_name, email) VALUES
@@ -119,7 +120,7 @@ describe.skipIf(!enabled)("a member signature locks in lattice order (#2358 revi
 
   afterAll(async () => {
     if (!client) return;
-    await client.begin(async (tx) => {
+    await withLegacyAnnualSeed(client, async (tx) => {
       await tx`DELETE FROM public.document_signatures WHERE org_id = ${ids.org}`;
       await tx`DELETE FROM public.documents WHERE org_id = ${ids.org}`;
       await tx`DELETE FROM public.application_audit_logs WHERE org_id = ${ids.org}`;

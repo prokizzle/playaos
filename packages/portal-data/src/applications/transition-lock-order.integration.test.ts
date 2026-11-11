@@ -2,6 +2,7 @@
 
 import * as relations from "@playa-os/db/relations";
 import * as schema from "@playa-os/db/schema";
+import { withLegacyAnnualSeed } from "@playa-os/db/testing/legacy-annual-seed";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -153,7 +154,7 @@ describe.skipIf(!enabled)(
     });
 
     beforeEach(async () => {
-      await sql().begin(async (tx) => {
+      await withLegacyAnnualSeed(sql(), async (tx) => {
         await tx`DELETE FROM public.application_audit_logs WHERE org_id = ${ids.org}`;
         await tx`DELETE FROM public.member_commitments WHERE org_id = ${ids.org}`;
         await tx`DELETE FROM public.member_camp_years WHERE org_id = ${ids.org}`;
@@ -166,7 +167,7 @@ describe.skipIf(!enabled)(
 
     afterAll(async () => {
       if (!client) return;
-      await client.begin(async (tx) => {
+      await withLegacyAnnualSeed(client, async (tx) => {
         await tx`DELETE FROM public.application_audit_logs WHERE org_id = ${ids.org}`;
         await tx`DELETE FROM public.member_commitments WHERE org_id = ${ids.org}`;
         await tx`DELETE FROM public.member_camp_years WHERE org_id = ${ids.org}`;

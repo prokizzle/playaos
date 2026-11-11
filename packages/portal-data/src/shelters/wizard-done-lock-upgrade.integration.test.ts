@@ -1,5 +1,6 @@
 // @vitest-environment node
 
+import { withLegacyAnnualSeed } from "@playa-os/db/testing/legacy-annual-seed";
 import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
@@ -64,7 +65,7 @@ async function waitForBlockedBy(blockerPid: number, timeoutMs = 2_000) {
 
 describe.skipIf(!enabled)("legacy wizard create vs admin referrer edit lock order (playa-0i3qp.11.5.5)", () => {
   beforeAll(async () => {
-    await sql().begin(async (tx) => {
+    await withLegacyAnnualSeed(sql(), async (tx) => {
       await tx`INSERT INTO public.organizations (id, name, slug, preset)
         VALUES (${ids.org}, 'Wizard lock camp', ${`wizard-lock-${ids.org}`}, 'theme_camp')`;
       for (const id of [ids.owner, ids.member]) {
@@ -77,7 +78,7 @@ describe.skipIf(!enabled)("legacy wizard create vs admin referrer edit lock orde
 
   afterAll(async () => {
     if (!client) return;
-    await client.begin(async (tx) => {
+    await withLegacyAnnualSeed(client, async (tx) => {
       await tx`DELETE FROM public.shelter_assignments WHERE org_id = ${ids.org}`;
       await tx`DELETE FROM public.shelters WHERE org_id = ${ids.org}`;
       await tx`DELETE FROM public.member_camp_years WHERE org_id = ${ids.org}`;

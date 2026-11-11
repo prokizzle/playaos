@@ -17,6 +17,7 @@
 
 import { dbAdmin } from "@playa-os/db/client";
 import { payments } from "@playa-os/db/schema";
+import { withLegacyAnnualSeed } from "@playa-os/db/testing/legacy-annual-seed";
 import { ConflictError, ValidationError } from "@playa-os/portal-infra/errors/errors";
 import { and, eq } from "drizzle-orm";
 import postgres from "postgres";
@@ -173,7 +174,7 @@ function sqlState(reason: unknown) {
 
 describe.skipIf(!client)("void a mistaken manual payment (playa-0i3qp.11.78)", () => {
   beforeAll(async () => {
-    await sql().begin(async (tx) => {
+    await withLegacyAnnualSeed(sql(), async (tx) => {
       await tx`INSERT INTO public.organizations (id, name, slug)
         VALUES (${ids.org}, 'Void payment', ${`void-payment-${ids.org}`})`;
       await tx`INSERT INTO public.profiles (id, org_id, referral_code, role, status) VALUES
@@ -207,7 +208,7 @@ describe.skipIf(!client)("void a mistaken manual payment (playa-0i3qp.11.78)", (
 
   afterAll(async () => {
     if (!client) return;
-    await client.begin(async (tx) => {
+    await withLegacyAnnualSeed(client, async (tx) => {
       await tx`DELETE FROM public.dues_payments WHERE org_id = ${ids.org}`;
       await tx`DELETE FROM public.payments WHERE org_id = ${ids.org}`;
       await tx`DELETE FROM public.fee_assignments WHERE org_id = ${ids.org}`;

@@ -3,6 +3,7 @@
 import type { Tx } from "@playa-os/db";
 import * as relations from "@playa-os/db/relations";
 import * as schema from "@playa-os/db/schema";
+import { withLegacyAnnualSeed } from "@playa-os/db/testing/legacy-annual-seed";
 import { sql as dsql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
@@ -79,7 +80,7 @@ async function waitForBlockedBy(blockerPid: number, timeoutMs = 5_000) {
 
 describe.skipIf(!enabled)("self-profile save vs a referrer's participation write (playa-0i3qp.5)", () => {
   beforeAll(async () => {
-    await sql().begin(async (tx) => {
+    await withLegacyAnnualSeed(sql(), async (tx) => {
       await tx`INSERT INTO public.organizations (id, name, slug, preset) VALUES (${ids.org}, 'Referral Lock Camp', ${`ref-lock-${ids.org}`}, 'theme_camp')`;
       await tx`INSERT INTO public.profiles (id, org_id, referral_code, role, status) VALUES
         ${tx([ids.member, ids.referrer].map((id) => [id, ids.org, id.slice(0, 8), "member", "active"]))}`;
@@ -102,7 +103,7 @@ describe.skipIf(!enabled)("self-profile save vs a referrer's participation write
 
   afterAll(async () => {
     if (!client) return;
-    await client.begin(async (tx) => {
+    await withLegacyAnnualSeed(client, async (tx) => {
       await tx`DELETE FROM public.shift_signups WHERE org_id = ${ids.org}`;
       await tx`DELETE FROM public.shifts WHERE org_id = ${ids.org}`;
       await tx`DELETE FROM public.shift_types WHERE org_id = ${ids.org}`;

@@ -8,6 +8,7 @@
  */
 import type { Tx } from "@playa-os/db";
 import * as schema from "@playa-os/db/schema";
+import { withLegacyAnnualSeed } from "@playa-os/db/testing/legacy-annual-seed";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
@@ -74,7 +75,7 @@ describe.skipIf(!client)("event ticket rows — isolated local Supabase", () => 
 
   afterAll(async () => {
     if (!client) return;
-    await client.begin(async (tx) => {
+    await withLegacyAnnualSeed(client, async (tx) => {
       await tx`DELETE FROM public.camp_participation_details WHERE org_id = ${ids.org}`;
       await tx`DELETE FROM public.event_participations WHERE org_id = ${ids.org}`;
       await tx`DELETE FROM public.member_camp_years WHERE org_id = ${ids.org}`;

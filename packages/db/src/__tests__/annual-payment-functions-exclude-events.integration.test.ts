@@ -13,6 +13,7 @@
 import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
+import { withLegacyAnnualSeed } from "../testing/legacy-annual-seed";
 import { randomUUID } from "node:crypto";
 
 const databaseUrl = process.env.DATABASE_URL;
@@ -44,7 +45,7 @@ const ids = {
 describe.skipIf(!client)("annual payment functions exclude event rows (integration)", () => {
   beforeAll(async () => {
     if (!client) return;
-    await client.begin(async (tx) => {
+    await withLegacyAnnualSeed(client, async (tx) => {
       await tx`INSERT INTO public.organizations (id, name, slug)
         VALUES (${ids.org}, 'Annual excludes events', ${`annual-excl-${ids.org}`})`;
       await tx`INSERT INTO public.camp_years (org_id, year, status) VALUES (${ids.org}, ${YEAR}, 'active')`;
@@ -73,7 +74,7 @@ describe.skipIf(!client)("annual payment functions exclude event rows (integrati
 
   afterAll(async () => {
     if (!client) return;
-    await client.begin(async (tx) => {
+    await withLegacyAnnualSeed(client, async (tx) => {
       await tx`DELETE FROM public.dues_payments WHERE org_id = ${ids.org}`;
       await tx`DELETE FROM public.payments WHERE org_id = ${ids.org}`;
       await tx`DELETE FROM public.fee_assignments WHERE org_id = ${ids.org}`;

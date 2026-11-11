@@ -2,6 +2,7 @@
 
 import type { Tx } from "@playa-os/db";
 import * as schema from "@playa-os/db/schema";
+import { withLegacyAnnualSeed } from "@playa-os/db/testing/legacy-annual-seed";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -146,7 +147,7 @@ describe.skipIf(!enabled)(
   "participation writer lock order vs org and multi-event lockers (playa-0i3qp.11.2.33)",
   () => {
     beforeAll(async () => {
-      await sql().begin(async (tx) => {
+      await withLegacyAnnualSeed(sql(), async (tx) => {
         await tx`INSERT INTO public.organizations (id, name, slug, preset) VALUES (${ids.org}, 'Lock Camp', ${`lock-${ids.org}`}, 'theme_camp')`;
         await insertProfile(tx, ids.admin, "admin");
         await insertProfile(tx, ids.writer, "member");
@@ -180,7 +181,7 @@ describe.skipIf(!enabled)(
     });
 
     beforeEach(async () => {
-      await sql().begin(async (tx) => {
+      await withLegacyAnnualSeed(sql(), async (tx) => {
         // The writer has no annual row, so its write inserts one (org KEY SHARE through the FK).
         await tx`DELETE FROM public.member_camp_years WHERE org_id = ${ids.org}`;
         await tx`DELETE FROM public.profile_edit_logs WHERE org_id = ${ids.org}`;
@@ -197,7 +198,7 @@ describe.skipIf(!enabled)(
 
     afterAll(async () => {
       if (!client) return;
-      await client.begin(async (tx) => {
+      await withLegacyAnnualSeed(client, async (tx) => {
         await tx`DELETE FROM public.profile_edit_logs WHERE org_id = ${ids.org}`;
         await tx`DELETE FROM public.shelter_payer_requests WHERE org_id = ${ids.org}`;
         await tx`DELETE FROM public.member_group_members WHERE org_id = ${ids.org}`;
@@ -265,7 +266,10 @@ describe.skipIf(!enabled)(
 
     it("runs real decisions alongside writes that insert the annual row without a deadlock (5 rounds)", async () => {
       for (let round = 0; round < 5; round++) {
-        await sql()`DELETE FROM public.member_camp_years WHERE org_id = ${ids.org} AND user_id = ${ids.writer}`;
+        await withLegacyAnnualSeed(
+          sql(),
+          (tx) => tx`DELETE FROM public.member_camp_years WHERE org_id = ${ids.org} AND user_id = ${ids.writer}`,
+        );
         await sql()`UPDATE public.event_participations SET status = 'pending', decided_at = NULL
         WHERE org_id = ${ids.org} AND profile_id = ${ids.volunteer}`;
         const [participation] = await sql()<{ id: string }[]>`
@@ -287,9 +291,11 @@ describe.skipIf(!enabled)(
 
     it("runs real source edits alongside history saves without a deadlock (5 rounds)", async () => {
       for (let round = 0; round < 5; round++) {
-        await sql()`DELETE FROM public.member_camp_years WHERE org_id = ${ids.org} AND user_id = ${ids.historian}`;
-        await sql()`INSERT INTO public.member_camp_years (org_id, user_id, year, attendance_response)
-        VALUES (${ids.org}, ${ids.historian}, ${YEAR_B}, 'attending')`;
+        await withLegacyAnnualSeed(sql(), async (tx) => {
+          await tx`DELETE FROM public.member_camp_years WHERE org_id = ${ids.org} AND user_id = ${ids.historian}`;
+          await tx`INSERT INTO public.member_camp_years (org_id, user_id, year, attendance_response)
+          VALUES (${ids.org}, ${ids.historian}, ${YEAR_B}, 'attending')`;
+        });
         await sql()`UPDATE public.events SET source_event_id = NULL WHERE org_id = ${ids.org}`;
         const [edited, saved] = await Promise.allSettled([
           updateOrgEvent({ orgId: ids.org, actorProfileId: ids.admin }, ids.eventA, { sourceEventId: ids.eventB }),

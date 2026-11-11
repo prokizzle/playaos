@@ -5,6 +5,7 @@
  * event-resolved lists read (ADR-132, playa-0i3qp.11.3.7). Runs only against an isolated local
  * Supabase database: set REQUIRE_APPLICATION_EVENT_TESTS=1.
  */
+import { withLegacyAnnualSeed } from "@playa-os/db/testing/legacy-annual-seed";
 import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
@@ -53,7 +54,7 @@ const { promoteToActive } = await import("./accounts-promote-to-active");
 describe.skipIf(!client)("promoteToActive submit then list — isolated local Supabase", () => {
   beforeAll(async () => {
     if (!client) return;
-    await client.begin(async (tx) => {
+    await withLegacyAnnualSeed(client, async (tx) => {
       for (const [orgId, year] of [
         [ids.eventOrg, 2047],
         [ids.annualOrg, 2048],
@@ -109,7 +110,7 @@ describe.skipIf(!client)("promoteToActive submit then list — isolated local Su
   afterAll(async () => {
     if (!client) return;
     const orgs = [ids.eventOrg, ids.annualOrg, ids.capOrg, lockIds.org];
-    await client.begin(async (tx) => {
+    await withLegacyAnnualSeed(client, async (tx) => {
       await tx`DELETE FROM public.shift_signups WHERE org_id IN ${tx(orgs)}`;
       await tx`DELETE FROM public.shifts WHERE org_id IN ${tx(orgs)}`;
       await tx`DELETE FROM public.shift_types WHERE org_id IN ${tx(orgs)}`;

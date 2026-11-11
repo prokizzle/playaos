@@ -5,6 +5,7 @@
  * against an isolated local Supabase database: set REQUIRE_ADMIN_MEMBER_EVENT_TESTS=1.
  */
 import * as schema from "@playa-os/db/schema";
+import { withLegacyAnnualSeed } from "@playa-os/db/testing/legacy-annual-seed";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
@@ -44,7 +45,7 @@ const { getAdminMemberExport } = await import("./admin-export");
 describe.skipIf(!client)("admin member event scope — isolated local Supabase", () => {
   beforeAll(async () => {
     if (!client) return;
-    await client.begin(async (tx) => {
+    await withLegacyAnnualSeed(client, async (tx) => {
       await tx`INSERT INTO public.organizations (id, name, slug) VALUES (${ids.org}, 'Scope Camp', ${`scope-${ids.org}`})`;
       await tx`INSERT INTO auth.users (id, email) VALUES (${ids.member}, ${`scope-${ids.member}@events.invalid`})`;
       await tx`INSERT INTO public.profiles (id, org_id, supabase_user_id, referral_code, role, status, email)
@@ -71,7 +72,7 @@ describe.skipIf(!client)("admin member event scope — isolated local Supabase",
 
   afterAll(async () => {
     if (!client) return;
-    await client.begin(async (tx) => {
+    await withLegacyAnnualSeed(client, async (tx) => {
       await tx`DELETE FROM public.shelters WHERE org_id = ${ids.org}`;
       await tx`DELETE FROM public.camp_participation_details WHERE org_id = ${ids.org}`;
       await tx`DELETE FROM public.event_participations WHERE org_id = ${ids.org}`;

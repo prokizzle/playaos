@@ -2042,6 +2042,7 @@ packages/db/src/seed/packing-template/seed.test.ts	packages/db	tests	owned:playa
 packages/db/src/seed/packing-template/source.ts	packages/db	source-candidate	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared schema, views and query layer; annual compatibility retires with the legacy writers
 packages/db/src/seed/seed-org-lists.test.ts	packages/db	tests	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared schema, views and query layer; annual compatibility retires with the legacy writers
 packages/db/src/seed/seed-org-lists.ts	packages/db	source-candidate	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared schema, views and query layer; annual compatibility retires with the legacy writers
+packages/db/src/testing/legacy-annual-seed.ts	packages/db	source-candidate	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared schema, views and query layer; annual compatibility retires with the legacy writers
 packages/db/tsdown.config.ts	packages/db	source-candidate	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared schema, views and query layer; annual compatibility retires with the legacy writers
 packages/embed-sdk/src/__tests__/apply.test.ts	packages/embed-sdk	tests	owned:playa-0i3qp.11.3.12	playa-0i3qp.11.3.12	embed custom elements take an event-id attribute
 packages/embed-sdk/src/__tests__/directory.test.ts	packages/embed-sdk	tests	owned:playa-0i3qp.11.3.12	playa-0i3qp.11.3.12	embed custom elements take an event-id attribute
@@ -3035,6 +3036,7 @@ services/api/src/routes/v1/vehicle-passes.ts	services/api	source-candidate	owned
 services/api/src/routes/v1/vendors.ts	services/api	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 src/__tests__/event-scope-delegated-actor.test.ts	src	tests	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 src/__tests__/generated-developer-docs.test.ts	src	tests	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	root marketing/public site; operational assumptions reviewed at inventory close
+src/__tests__/legacy-annual-seed-ratchet.test.ts	src	tests	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	root marketing/public site; operational assumptions reviewed at inventory close
 src/__tests__/legacy-camp-year-authority.test.ts	src	tests	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	root marketing/public site; operational assumptions reviewed at inventory close
 src/__tests__/legacy-fee-scope-callers.test.ts	src	tests	removed	-	file deleted or no longer matches a discovery signal
 src/app/(app)/(public)/legal-pages.test.tsx	src	tests	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	root marketing/public site; operational assumptions reviewed at inventory close

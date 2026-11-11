@@ -6,6 +6,7 @@ import { afterAll, describe, expect, it } from "vitest";
 import { backfillCanonicalEvents } from "../../../../scripts/backfill-canonical-events";
 import { backfillEventOperations } from "../../../../scripts/backfill-event-operations";
 import { preflightCanonicalEventBackfill } from "../../../../scripts/preflight-canonical-event-backfill";
+import { withLegacyAnnualSeed } from "../testing/legacy-annual-seed";
 import { randomUUID } from "node:crypto";
 
 const databaseUrl = process.env.DATABASE_URL;
@@ -38,7 +39,7 @@ const year = 2037;
 describe.skipIf(!client)("canonical event preflight", () => {
   afterAll(async () => {
     if (!client) return;
-    await client.begin(async (tx) => {
+    await withLegacyAnnualSeed(client, async (tx) => {
       await tx`DELETE FROM public.event_migration_mappings WHERE org_id = ${ids.org}`;
       await tx`DELETE FROM public.applications WHERE org_id = ${ids.org}`;
       await tx`DELETE FROM public.events WHERE org_id = ${ids.org}`;
@@ -84,7 +85,10 @@ describe.skipIf(!client)("canonical event preflight", () => {
       [],
     );
 
-    await client`INSERT INTO public.camp_years (org_id, year, status) VALUES (${ids.org}, ${year}, 'finalized')`;
+    await withLegacyAnnualSeed(
+      client,
+      (tx) => tx`INSERT INTO public.camp_years (org_id, year, status) VALUES (${ids.org}, ${year}, 'finalized')`,
+    );
 
     const nestedDryRun = await client.begin(async (tx) => {
       await tx`UPDATE public.organizations SET name = 'Caller transaction write' WHERE id = ${ids.org}`;

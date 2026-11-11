@@ -18,6 +18,7 @@ import { sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { dbAdmin } from "./client";
+import { withLegacyAnnualSeed } from "./testing/legacy-annual-seed";
 import { randomUUID } from "node:crypto";
 
 const hasDb = !!process.env.DATABASE_URL;
@@ -40,10 +41,12 @@ describe.skipIf(!hasDb)("daily_headcount / kitchen_ingredient_needs views (integ
     `);
     orgId = orgRows[0].id;
 
-    await dbAdmin.execute(sql`
+    await withLegacyAnnualSeed(dbAdmin, (tx) =>
+      tx.execute(sql`
       INSERT INTO camp_years (org_id, year, status)
       VALUES (${orgId}, ${TEST_YEAR}, 'active')
-    `);
+    `),
+    );
 
     // Three "known" attending members, present every day of TEST_YEAR (so any
     // date_value the view generates falls inside their stay) — one per dietary
@@ -64,10 +67,12 @@ describe.skipIf(!hasDb)("daily_headcount / kitchen_ingredient_needs views (integ
         RETURNING id
       `);
       profileIds.push(id);
-      await dbAdmin.execute(sql`
+      await withLegacyAnnualSeed(dbAdmin, (tx) =>
+        tx.execute(sql`
         INSERT INTO member_camp_years (user_id, org_id, year, attendance_response, arrival_date, departure_date)
         VALUES (${id}, ${orgId}, ${TEST_YEAR}, 'attending', ${`${TEST_YEAR}-01-01`}, ${`${TEST_YEAR}-12-31`})
-      `);
+      `),
+      );
     }
 
     // One "unknown" attending member — no travel dates, previously excluded from
@@ -78,17 +83,21 @@ describe.skipIf(!hasDb)("daily_headcount / kitchen_ingredient_needs views (integ
       RETURNING id
     `);
     profileIds.push(unknownId);
-    await dbAdmin.execute(sql`
+    await withLegacyAnnualSeed(dbAdmin, (tx) =>
+      tx.execute(sql`
       INSERT INTO member_camp_years (user_id, org_id, year, attendance_response)
       VALUES (${unknownId}, ${orgId}, ${TEST_YEAR}, 'attending')
-    `);
+    `),
+    );
   });
 
   afterAll(async () => {
     if (orgId) {
-      await dbAdmin.execute(sql`DELETE FROM member_camp_years WHERE org_id = ${orgId}`);
+      await withLegacyAnnualSeed(dbAdmin, (tx) =>
+        tx.execute(sql`DELETE FROM member_camp_years WHERE org_id = ${orgId}`),
+      );
       await dbAdmin.execute(sql`DELETE FROM profiles WHERE org_id = ${orgId}`);
-      await dbAdmin.execute(sql`DELETE FROM camp_years WHERE org_id = ${orgId}`);
+      await withLegacyAnnualSeed(dbAdmin, (tx) => tx.execute(sql`DELETE FROM camp_years WHERE org_id = ${orgId}`));
       await dbAdmin.execute(sql`DELETE FROM organizations WHERE id = ${orgId}`);
     }
   });

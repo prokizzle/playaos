@@ -12,6 +12,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { dbAdmin, dbRls } from "../client";
 import { buildRlsToken } from "../rls";
+import { withLegacyAnnualSeed } from "../testing/legacy-annual-seed";
 import { randomUUID } from "node:crypto";
 
 const hasRls = !!process.env.DATABASE_URL_RLS;
@@ -105,10 +106,12 @@ describe.skipIf(!hasRls)("public view grants (integration)", () => {
       [userA, orgA, "a"],
       [userB, orgB, "b"],
     ] as const) {
-      await dbAdmin.execute(sql`
+      await withLegacyAnnualSeed(dbAdmin, (tx) =>
+        tx.execute(sql`
         INSERT INTO camp_years (org_id, year, status) VALUES (${orgId}, ${YEAR}, 'active')
         ON CONFLICT DO NOTHING
-      `);
+      `),
+      );
       await dbAdmin.execute(sql`
         INSERT INTO auth.users (id, email) VALUES (${userId}, ${`${label}+auth+${SUFFIX}@example.com`})
         ON CONFLICT (id) DO NOTHING
@@ -125,7 +128,7 @@ describe.skipIf(!hasRls)("public view grants (integration)", () => {
   afterAll(async () => {
     for (const orgId of [orgA, orgB].filter(Boolean)) {
       await dbAdmin.execute(sql`DELETE FROM profiles WHERE org_id = ${orgId}`);
-      await dbAdmin.execute(sql`DELETE FROM camp_years WHERE org_id = ${orgId}`);
+      await withLegacyAnnualSeed(dbAdmin, (tx) => tx.execute(sql`DELETE FROM camp_years WHERE org_id = ${orgId}`));
     }
     await dbAdmin.execute(sql`DELETE FROM auth.users WHERE id IN (${userA}, ${userB})`);
     for (const orgId of [orgA, orgB].filter(Boolean)) {

@@ -2,6 +2,7 @@
 
 import type { Tx } from "@playa-os/db";
 import * as schema from "@playa-os/db/schema";
+import { withLegacyAnnualSeed } from "@playa-os/db/testing/legacy-annual-seed";
 import { ValidationError } from "@playa-os/portal-infra/errors";
 import { getTableColumns } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
@@ -95,7 +96,7 @@ async function annual(forYear: number, profileId = ids.member) {
 describe.skipIf(!client)("shared participation writer — isolated local Supabase", () => {
   beforeAll(async () => {
     if (!client) return;
-    await client.begin(async (tx) => {
+    await withLegacyAnnualSeed(client, async (tx) => {
       await tx`INSERT INTO public.organizations (id, name, slug) VALUES (${ids.org}, 'Writer Camp', ${`writer-${ids.org}`})`;
       await tx`INSERT INTO auth.users (id, email) VALUES
         (${ids.member}, ${`writer-${ids.member}@events.invalid`}),
@@ -134,7 +135,7 @@ describe.skipIf(!client)("shared participation writer — isolated local Supabas
 
   afterAll(async () => {
     if (!client) return;
-    await client.begin(async (tx) => {
+    await withLegacyAnnualSeed(client, async (tx) => {
       await tx`DELETE FROM public.camp_participation_details WHERE org_id = ${ids.org}`;
       await tx`DELETE FROM public.event_participations WHERE org_id = ${ids.org}`;
       await tx`DELETE FROM public.legacy_camp_year_details WHERE org_id = ${ids.org}`;
@@ -405,8 +406,11 @@ describe.skipIf(!client)("shared participation writer — isolated local Supabas
   it("an event-scope details write keeps a newer event date from losing to a stale annual one", async () => {
     if (!client) throw new Error("no database");
     // The annual date is older than the event's, which an event-only path wrote later.
-    await client`UPDATE public.member_camp_years SET arrival_date = '2036-08-20', updated_at = now() - interval '1 day'
-      WHERE org_id = ${ids.org} AND user_id = ${ids.member} AND year = ${year}`;
+    await withLegacyAnnualSeed(
+      client,
+      (tx) => tx`UPDATE public.member_camp_years SET arrival_date = '2036-08-20', updated_at = now() - interval '1 day'
+      WHERE org_id = ${ids.org} AND user_id = ${ids.member} AND year = ${year}`,
+    );
     await client`UPDATE public.event_participations SET arrival_date = '2036-08-22'
       WHERE org_id = ${ids.org} AND id = ${ids.participationA}`;
 

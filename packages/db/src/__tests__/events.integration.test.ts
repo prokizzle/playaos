@@ -43,6 +43,7 @@ import { shoppingItems } from "../schema/shopping";
 import { taskComments } from "../schema/tasks";
 import { budgetItems, vendorPayments, vendorQuotes, vendors } from "../schema/vendors";
 import { givebutterWidgets } from "../schema/webhooks-integrations";
+import { withLegacyAnnualSeed } from "../testing/legacy-annual-seed";
 import { randomUUID } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
 
@@ -80,7 +81,10 @@ async function fixture(run: (tx: postgres.TransactionSql) => Promise<void>) {
         (${ids.adminA}, ${ids.orgA}, ${ids.adminA}, ${ids.adminA.slice(0, 12)}, 'admin', 'active'),
         (${ids.memberA}, ${ids.orgA}, ${ids.memberA}, ${ids.memberA.slice(0, 12)}, 'member', 'active'),
         (${ids.adminB}, ${ids.orgB}, ${ids.adminB}, ${ids.adminB.slice(0, 12)}, 'admin', 'active')`;
-      await tx`INSERT INTO camp_years (org_id, year, status) VALUES (${ids.orgA}, 2027, 'active')`;
+      await withLegacyAnnualSeed(
+        tx,
+        (s) => s`INSERT INTO camp_years (org_id, year, status) VALUES (${ids.orgA}, 2027, 'active')`,
+      );
       await tx`INSERT INTO events (id, org_id, slug, name) VALUES
         (${ids.draft}, ${ids.orgA}, 'draft', 'Incomplete planning')`;
       await tx`INSERT INTO events (id, org_id, slug, name, status, start_date, end_date, timezone) VALUES
@@ -1340,9 +1344,12 @@ describe.skipIf(!required)("canonical events in PostgreSQL", () => {
       const [shiftType] = await tx`SELECT shift_type_id FROM shifts WHERE id = ${mainShiftId}`;
       await tx`INSERT INTO shifts (id, org_id, shift_type_id, shift_date, year)
         VALUES (${legacyShiftId}, ${ids.orgA}, ${shiftType.shift_type_id}, '2027-05-01', 2027)`;
-      await tx`INSERT INTO member_camp_years
+      await withLegacyAnnualSeed(
+        tx,
+        (s) => s`INSERT INTO member_camp_years
         (user_id, org_id, year, arrival_date, departure_date, attendance_response)
-        VALUES (${ids.memberA}, ${ids.orgA}, 2027, '2027-01-01', '2027-12-31', 'attending')`;
+        VALUES (${ids.memberA}, ${ids.orgA}, 2027, '2027-01-01', '2027-12-31', 'attending')`,
+      );
       await tx`INSERT INTO shift_signups (org_id, event_id, shift_id, user_id, status)
         VALUES (${ids.orgA}, ${ids.main}, ${mainShiftId}, ${ids.memberA}, 'signed_up')`;
       await tx`INSERT INTO shift_signups (org_id, event_id, shift_id, user_id, status, waitlisted_at)

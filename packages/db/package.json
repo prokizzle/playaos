@@ -8,6 +8,10 @@
       "types": "./src/index.ts",
       "default": "./dist/index.js"
     },
+    "./testing/legacy-annual-seed": {
+      "types": "./src/testing/legacy-annual-seed.ts",
+      "default": "./dist/testing/legacy-annual-seed.js"
+    },
     "./schema": {
       "types": "./src/schema/schema.ts",
       "default": "./dist/schema/schema.js"
