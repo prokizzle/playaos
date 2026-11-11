@@ -321,7 +321,6 @@ const CAMP_YEAR_HELPERS: readonly string[] = [
  * getRequestEventContext (portal) or resolveEventScope (portal-data org/event-scope), then drop it.
  */
 const ACTIVE_YEAR_READERS: readonly string[] = [
-  "apps/portal/src/app/admin/bookkeeping/actions.ts",
   "apps/portal/src/app/admin/bookkeeping/page.tsx",
   "apps/portal/src/app/admin/bookkeeping/setup/page.tsx",
   "apps/portal/src/app/admin/budget/page.tsx",
@@ -453,11 +452,9 @@ const ACTIVE_YEAR_READERS: readonly string[] = [
 
 /** Files writing `member_camp_years` or `camp_years` through Drizzle. */
 const CAMP_YEAR_WRITERS: readonly string[] = [
-  "apps/portal/src/app/admin/bookkeeping/actions.ts",
-  "apps/portal/src/app/admin/settings/years/actions.ts",
   "packages/db/src/queries/tickets.ts",
   "packages/portal-data/src/queries/camp-years.ts",
-  "packages/portal-data/src/settings/bookkeeping-admin.ts",
+  "packages/portal-data/src/settings/camp-year-lifecycle.ts",
 ];
 
 interface WorkspaceFile {

@@ -72,7 +72,6 @@ export function requireNonEmpty(value: string, name: string): void {
 export * from "./application-profile-sync";
 export * from "./application-status";
 export * from "./attendance";
-export * from "./camp-year-status";
 export * from "./custom-fields";
 export * from "./dues";
 export * from "./dues-perks";

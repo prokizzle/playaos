@@ -177,6 +177,7 @@ src/__tests__/kitchen-allergy-alerts-year.integration.test.ts \
   src/__tests__/event-participation-fields-updated-at.integration.test.ts \
   src/__tests__/rls-snapshot-current.integration.test.ts \
   src/__tests__/canonical-event-backfill-locks.integration.test.ts \
+  src/__tests__/canonical-event-backfill-lifecycle-reruns.integration.test.ts \
   --pool=forks --maxWorkers=1
 
 # PLA-1185: the email retry executor's claim, ranking and window SQL, run through dbAdmin.
@@ -289,6 +290,7 @@ pnpm --filter @playa-os/portal-data exec vitest run \
   src/crowded/processors/intent-dedupe.integration.test.ts \
   src/dates/link-year-dates.integration.test.ts \
   src/dates/year-ownership-races.integration.test.ts \
+  src/settings/camp-year-lifecycle.integration.test.ts \
   --pool=forks --maxWorkers=1
 
 # playa-0i3qp.11.2.39 PR3b-B: the applicant create paths record their event and refuse an archived

@@ -2,15 +2,18 @@
 
 import { useRef, useState } from "react";
 
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import type { Result } from "@playa-os/portal-infra/errors/result";
 import { Button } from "@playaos/ui-kit";
 import { AlertTriangle, Loader2 } from "lucide-react";
 
+import type { CampYearEventOutcome } from "@/lib/camp-year-event-notice";
+import { withCampYearEventParam } from "@/lib/camp-year-event-param";
+
 interface CloseYearButtonActions {
-  closeYear: (year: number) => Promise<Result<void>>;
+  closeYear: (year: number) => Promise<Result<CampYearEventOutcome[]>>;
 }
 
 interface CloseYearButtonProps {
@@ -23,6 +26,7 @@ export function CloseYearButton({ year, actions }: CloseYearButtonProps) {
   const [error, setError] = useState<string | null>(null);
   const dialogRef = useRef<HTMLDialogElement>(null);
   const router = useRouter();
+  const pathname = usePathname();
 
   async function handleClose() {
     setIsLoading(true);
@@ -36,7 +40,10 @@ export function CloseYearButton({ year, actions }: CloseYearButtonProps) {
       }
 
       dialogRef.current?.close();
-      router.refresh();
+      // The notice rides in the URL: once the year closes, the page no longer renders this button.
+      const next = withCampYearEventParam(pathname, result.data);
+      if (next === pathname) router.refresh();
+      else router.replace(next);
     } catch (error) {
       logError(error, { action: "bookkeeping.closeYear" });
       setError("Failed to close the year. Please try again.");

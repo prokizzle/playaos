@@ -31,6 +31,9 @@ const redate = vi.hoisted(() => ({
   reads: [] as unknown[][],
   locks: [] as { where: unknown; mode: string }[],
 }));
+/** Rows the lifecycle-target read returns, one entry per read (unlocked, then under the event lock). */
+const lifecycleTarget = vi.hoisted(() => ({ reads: [] as unknown[][] }));
+const { transitionLifecycleYearEvent } = vi.hoisted(() => ({ transitionLifecycleYearEvent: vi.fn() }));
 const { logInfo } = vi.hoisted(() => ({ logInfo: vi.fn() }));
 const { linkYearDates, lockOrgYearOwnership } = vi.hoisted(() => ({
   linkYearDates: vi.fn(),
@@ -39,6 +42,7 @@ const { linkYearDates, lockOrgYearOwnership } = vi.hoisted(() => ({
 
 vi.mock("../dates/link-year-dates", () => ({ linkYearDates }));
 vi.mock("../participation/org-lock", () => ({ lockOrgYearOwnership }));
+vi.mock("../settings/camp-year-lifecycle", () => ({ transitionLifecycleYearEvent }));
 
 vi.mock("@playa-os/db", () => ({ eventInYear: (year: number) => ({ op: "eventInYear", year }) }));
 
@@ -46,6 +50,7 @@ vi.mock("@playa-os/portal-infra/errors/logger", () => ({ logInfo }));
 
 vi.mock("@playa-os/db/schema", () => ({
   events: { __table: "events", orgId: "events.orgId", id: "events.id", status: "events.status" },
+  eventMigrationMappings: { __table: "event_migration_mappings" },
 }));
 
 vi.mock("drizzle-orm", () => ({
@@ -61,11 +66,16 @@ vi.mock("@playa-os/db/client", () => {
   // Drizzle chains resolve to plain row arrays (postgres-js shape), never `{ rows }`.
   const tx = {
     select: () => ({
-      from: () => ({
+      from: (table: { __table?: string }) => ({
         where: (where: unknown) => ({
           limit: () => ({
             // biome-ignore lint/suspicious/noThenProperty: an awaited Drizzle chain without FOR is a thenable.
-            then: (resolve: (rows: unknown[]) => unknown) => resolve(redate.reads.shift() ?? []),
+            then: (resolve: (rows: unknown[]) => unknown) =>
+              resolve(
+                table.__table === "event_migration_mappings"
+                  ? (lifecycleTarget.reads.shift() ?? [])
+                  : (redate.reads.shift() ?? []),
+              ),
             for: async (mode: string) => {
               if (mode === "key share") {
                 sourceLookup.where = where;
@@ -108,7 +118,9 @@ vi.mock("@playa-os/db/client", () => {
       }),
     }),
   };
-  return { dbAdmin: { transaction: vi.fn(async (cb: (t: typeof tx) => unknown) => cb(tx)) } };
+  return {
+    dbAdmin: { select: tx.select, transaction: vi.fn(async (cb: (t: typeof tx) => unknown) => cb(tx)) },
+  };
 });
 
 import { DrizzleQueryError } from "drizzle-orm/errors";
@@ -184,6 +196,15 @@ beforeEach(() => {
     linked: 0,
   }));
   lockOrgYearOwnership.mockReset().mockResolvedValue(undefined);
+  lifecycleTarget.reads.length = 0;
+  transitionLifecycleYearEvent
+    .mockReset()
+    .mockImplementation(
+      async (_org: string, _year: number, _event: string, transition: (tx: unknown) => Promise<unknown>) => {
+        const { dbAdmin } = await import("@playa-os/db/client");
+        return { value: await dbAdmin.transaction(transition as never) };
+      },
+    );
 });
 
 const linkLog = (linked: number, year: number, eventId = EVENT_ID) => [
@@ -455,6 +476,68 @@ describe("archiveOrgEvent", () => {
     selectRows.push(row);
     await expect(archiveOrgEvent(ctx, EVENT_ID)).resolves.toBe(row);
     expect(updates).toHaveLength(0);
+    expect(logInfo).not.toHaveBeenCalled();
+  });
+});
+
+describe("an event a lifecycle-owned camp-year mapping targets (playa-0i3qp.11.5.6)", () => {
+  const TARGET_YEAR = [{ year: "2061" }];
+
+  it("publishes an ordinary event on the one-row path, re-checking the target under the event lock", async () => {
+    selectRows.push(eventRow(dated));
+    updateResult.push(eventRow({ ...dated, status: "published" }));
+
+    await publishOrgEvent(ctx, EVENT_ID);
+
+    expect(transitionLifecycleYearEvent).not.toHaveBeenCalled();
+    // Both reads were consumed: the unlocked one, then the re-read inside the transaction.
+    expect(updates).toHaveLength(1);
+  });
+
+  it("routes a lifecycle target through the lifecycle, which re-syncs the year's mapping", async () => {
+    lifecycleTarget.reads.push(TARGET_YEAR);
+    selectRows.push(eventRow(dated));
+    updateResult.push(eventRow({ ...dated, status: "published" }));
+
+    const published = await publishOrgEvent(ctx, EVENT_ID);
+
+    expect(published.status).toBe("published");
+    expect(transitionLifecycleYearEvent).toHaveBeenCalledWith(ORG_ID, 2061, EVENT_ID, expect.any(Function));
+    expectWriteLogged("publish", EVENT_ID, ["status"]);
+  });
+
+  it("reruns on the lifecycle path when the event became a target after the unlocked read", async () => {
+    // Unlocked read: not a target. Re-read under the event lock: now a target. Rerun's read: a target.
+    lifecycleTarget.reads.push([], TARGET_YEAR, TARGET_YEAR);
+    selectRows.push(eventRow({ ...dated, status: "published" }));
+    updateResult.push(eventRow({ ...dated, status: "archived" }));
+
+    await archiveOrgEvent(ctx, EVENT_ID);
+
+    expect(transitionLifecycleYearEvent).toHaveBeenCalledTimes(1);
+    // The one-row attempt wrote, then rolled back; the lifecycle attempt wrote again.
+    expect(updates).toHaveLength(2);
+    expect(logInfo).toHaveBeenCalledTimes(1);
+  });
+
+  it("reruns on the one-row path when the lifecycle no longer maps the event", async () => {
+    lifecycleTarget.reads.push(TARGET_YEAR, [], []);
+    transitionLifecycleYearEvent.mockResolvedValueOnce(null);
+    selectRows.push(eventRow(dated));
+    updateResult.push(eventRow({ ...dated, status: "published" }));
+
+    await expect(publishOrgEvent(ctx, EVENT_ID)).resolves.toMatchObject({ status: "published" });
+    expect(transitionLifecycleYearEvent).toHaveBeenCalledTimes(1);
+    expect(updates).toHaveLength(1);
+  });
+
+  it("is a conflict when the target changes on both attempts", async () => {
+    lifecycleTarget.reads.push([], TARGET_YEAR, TARGET_YEAR);
+    transitionLifecycleYearEvent.mockResolvedValueOnce(null);
+    selectRows.push(eventRow(dated));
+    updateResult.push(eventRow({ ...dated, status: "published" }));
+
+    await expect(publishOrgEvent(ctx, EVENT_ID)).rejects.toBeInstanceOf(ConflictError);
     expect(logInfo).not.toHaveBeenCalled();
   });
 });

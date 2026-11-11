@@ -204,7 +204,9 @@ apps/portal/src/app/admin/bookkeeping/actions.test.ts	apps/portal	tests	owned:pl
 apps/portal/src/app/admin/bookkeeping/actions.ts	apps/portal	source-candidate	owned:playa-0i3qp.11.3.8	playa-0i3qp.11.3.8	bookkeeping summary becomes event-aware; annual years/close/rollover stay ADR-132 exceptions
 apps/portal/src/app/admin/bookkeeping/archive/[year]/page.tsx	apps/portal	source-candidate	owned:playa-0i3qp.11.3.8	playa-0i3qp.11.3.8	bookkeeping summary becomes event-aware; annual years/close/rollover stay ADR-132 exceptions
 apps/portal/src/app/admin/bookkeeping/archive/page.tsx	apps/portal	source-candidate	owned:playa-0i3qp.11.3.8	playa-0i3qp.11.3.8	bookkeeping summary becomes event-aware; annual years/close/rollover stay ADR-132 exceptions
+apps/portal/src/app/admin/bookkeeping/components/activate-year-button.test.tsx	apps/portal	tests	owned:playa-0i3qp.11.3.8	playa-0i3qp.11.3.8	bookkeeping summary becomes event-aware; annual years/close/rollover stay ADR-132 exceptions
 apps/portal/src/app/admin/bookkeeping/components/activate-year-button.tsx	apps/portal	source-candidate	owned:playa-0i3qp.11.3.8	playa-0i3qp.11.3.8	bookkeeping summary becomes event-aware; annual years/close/rollover stay ADR-132 exceptions
+apps/portal/src/app/admin/bookkeeping/components/close-year-button.test.tsx	apps/portal	tests	annual-exception	ADR-132	ADR-132 annual-only: bookkeeping years list, close-year and rollover lifecycle
 apps/portal/src/app/admin/bookkeeping/components/close-year-button.tsx	apps/portal	source-candidate	annual-exception	ADR-132	ADR-132 annual-only: bookkeeping years list, close-year and rollover lifecycle
 apps/portal/src/app/admin/bookkeeping/components/export-button.tsx	apps/portal	source-candidate	owned:playa-0i3qp.11.3.8	playa-0i3qp.11.3.8	bookkeeping summary becomes event-aware; annual years/close/rollover stay ADR-132 exceptions
 apps/portal/src/app/admin/bookkeeping/components/start-camp-year-button.tsx	apps/portal	source-candidate	owned:playa-0i3qp.11.3.8	playa-0i3qp.11.3.8	bookkeeping summary becomes event-aware; annual years/close/rollover stay ADR-132 exceptions
@@ -493,6 +495,7 @@ apps/portal/src/app/admin/settings/teams/teams-scope.ts	apps/portal	source-candi
 apps/portal/src/app/admin/settings/years/actions.test.ts	apps/portal	tests	owned:playa-0i3qp.11.2.17	playa-0i3qp.11.2.17	admin dues definitions (fees, discounts, add-ons, commitments) read the selected event
 apps/portal/src/app/admin/settings/years/actions.ts	apps/portal	source-candidate	owned:playa-0i3qp.11.2.17	playa-0i3qp.11.2.17	admin dues definitions (fees, discounts, add-ons, commitments) read the selected event
 apps/portal/src/app/admin/settings/years/page.tsx	apps/portal	source-candidate	owned:playa-0i3qp.11.2.17	playa-0i3qp.11.2.17	admin dues definitions (fees, discounts, add-ons, commitments) read the selected event
+apps/portal/src/app/admin/settings/years/year-cards.test.tsx	apps/portal	tests	owned:playa-0i3qp.11.2.17	playa-0i3qp.11.2.17	admin dues definitions (fees, discounts, add-ons, commitments) read the selected event
 apps/portal/src/app/admin/settings/years/year-cards.tsx	apps/portal	source-candidate	owned:playa-0i3qp.11.2.17	playa-0i3qp.11.2.17	admin dues definitions (fees, discounts, add-ons, commitments) read the selected event
 apps/portal/src/app/admin/shelters/actions.test.ts	apps/portal	tests	owned:playa-0i3qp.11.2.12	playa-0i3qp.11.2.12	admin shelters and SAP read the selected event
 apps/portal/src/app/admin/shelters/actions.ts	apps/portal	source-candidate	owned:playa-0i3qp.11.2.12	playa-0i3qp.11.2.12	admin shelters and SAP read the selected event
@@ -798,6 +801,9 @@ apps/portal/src/components/admin-nav-data.ts	apps/portal	source-candidate	owned:
 apps/portal/src/components/admin-nav.test.tsx	apps/portal	tests	owned:playa-0i3qp.11.2	playa-0i3qp.11.2	portal route and onboarding cutover to explicit event context
 apps/portal/src/components/admin-scope-unavailable.test.tsx	apps/portal	tests	owned:playa-0i3qp.11.2	playa-0i3qp.11.2	portal route and onboarding cutover to explicit event context
 apps/portal/src/components/admin-scope-unavailable.tsx	apps/portal	source-candidate	owned:playa-0i3qp.11.2	playa-0i3qp.11.2	portal route and onboarding cutover to explicit event context
+apps/portal/src/components/camp-year-event-notices.tsx	apps/portal	source-candidate	owned:playa-0i3qp.11.2	playa-0i3qp.11.2	portal route and onboarding cutover to explicit event context
+apps/portal/src/components/camp-year-event-param-notices.test.tsx	apps/portal	tests	owned:playa-0i3qp.11.2	playa-0i3qp.11.2	portal route and onboarding cutover to explicit event context
+apps/portal/src/components/camp-year-event-param-notices.tsx	apps/portal	source-candidate	owned:playa-0i3qp.11.2	playa-0i3qp.11.2	portal route and onboarding cutover to explicit event context
 apps/portal/src/components/commitments/commitments-form.test.tsx	apps/portal	tests	owned:playa-0i3qp.11.2	playa-0i3qp.11.2	portal route and onboarding cutover to explicit event context
 apps/portal/src/components/commitments/commitments-form.tsx	apps/portal	source-candidate	owned:playa-0i3qp.11.2	playa-0i3qp.11.2	portal route and onboarding cutover to explicit event context
 apps/portal/src/components/dashboard/collapsible-section.test.tsx	apps/portal	tests	owned:playa-0i3qp.11.2	playa-0i3qp.11.2	portal route and onboarding cutover to explicit event context
@@ -841,6 +847,11 @@ apps/portal/src/hooks/use-r2-upload.test.tsx	apps/portal	tests	owned:playa-0i3qp
 apps/portal/src/hooks/use-r2-upload.ts	apps/portal	source-candidate	owned:playa-0i3qp.11.2	playa-0i3qp.11.2	portal route and onboarding cutover to explicit event context
 apps/portal/src/lib/active-event-participants.ts	apps/portal	source-candidate	owned:playa-0i3qp.11.2.7	playa-0i3qp.11.2.7	portal request event scope resolver and shared portal helpers
 apps/portal/src/lib/admin-rendered-scope.ts	apps/portal	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
+apps/portal/src/lib/camp-year-event-notice.test.ts	apps/portal	tests	owned:playa-0i3qp.11.2.7	playa-0i3qp.11.2.7	portal request event scope resolver and shared portal helpers
+apps/portal/src/lib/camp-year-event-notice.ts	apps/portal	source-candidate	owned:playa-0i3qp.11.2.7	playa-0i3qp.11.2.7	portal request event scope resolver and shared portal helpers
+apps/portal/src/lib/camp-year-event-param.test.ts	apps/portal	tests	owned:playa-0i3qp.11.2.7	playa-0i3qp.11.2.7	portal request event scope resolver and shared portal helpers
+apps/portal/src/lib/camp-year-event-param.ts	apps/portal	source-candidate	owned:playa-0i3qp.11.2.7	playa-0i3qp.11.2.7	portal request event scope resolver and shared portal helpers
+apps/portal/src/lib/camp-year-lifecycle.ts	apps/portal	source-candidate	owned:playa-0i3qp.11.2.7	playa-0i3qp.11.2.7	portal request event scope resolver and shared portal helpers
 apps/portal/src/lib/content/camp-info.test.ts	apps/portal	tests	owned:playa-0i3qp.11.2.7	playa-0i3qp.11.2.7	portal request event scope resolver and shared portal helpers
 apps/portal/src/lib/content/camp-info.ts	apps/portal	source-candidate	owned:playa-0i3qp.11.2.7	playa-0i3qp.11.2.7	portal request event scope resolver and shared portal helpers
 apps/portal/src/lib/content/onboarding-steps.ts	apps/portal	source-candidate	owned:playa-0i3qp.11.2.7	playa-0i3qp.11.2.7	portal request event scope resolver and shared portal helpers
@@ -1838,6 +1849,7 @@ packages/db/src/__tests__/annual-payment-status.integration.test.ts	packages/db	
 packages/db/src/__tests__/application-submission-receipts.integration.test.ts	packages/db	tests	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared schema, views and query layer; annual compatibility retires with the legacy writers
 packages/db/src/__tests__/bm-hybrid-search.integration.test.ts	packages/db	tests	annual-exception	ADR-132	ADR-132 annual-only: Burning Man reference catalog (public dataset years)
 packages/db/src/__tests__/bm-reference-rls.integration.test.ts	packages/db	tests	annual-exception	ADR-132	ADR-132 annual-only: Burning Man reference catalog (public dataset years)
+packages/db/src/__tests__/canonical-event-backfill-lifecycle-reruns.integration.test.ts	packages/db	tests	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared schema, views and query layer; annual compatibility retires with the legacy writers
 packages/db/src/__tests__/canonical-event-backfill-locks.integration.test.ts	packages/db	tests	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared schema, views and query layer; annual compatibility retires with the legacy writers
 packages/db/src/__tests__/canonical-event-backfill.integration.test.ts	packages/db	tests	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared schema, views and query layer; annual compatibility retires with the legacy writers
 packages/db/src/__tests__/canonical-event-preflight.integration.test.ts	packages/db	tests	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared schema, views and query layer; annual compatibility retires with the legacy writers
@@ -2133,8 +2145,8 @@ packages/portal-data/src/config/company.ts	packages/portal-data	source-candidate
 packages/portal-data/src/contracts/application-profile-sync.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared domain layer; remaining annual readers and writers close with the inventory
 packages/portal-data/src/contracts/application-status.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared domain layer; remaining annual readers and writers close with the inventory
 packages/portal-data/src/contracts/attendance.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared domain layer; remaining annual readers and writers close with the inventory
-packages/portal-data/src/contracts/camp-year-status.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared domain layer; remaining annual readers and writers close with the inventory
-packages/portal-data/src/contracts/camp-year-status.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared domain layer; remaining annual readers and writers close with the inventory
+packages/portal-data/src/contracts/camp-year-status.test.ts	packages/portal-data	tests	removed	-	file deleted or no longer matches a discovery signal
+packages/portal-data/src/contracts/camp-year-status.ts	packages/portal-data	source-candidate	removed	-	file deleted or no longer matches a discovery signal
 packages/portal-data/src/contracts/custom-fields.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared domain layer; remaining annual readers and writers close with the inventory
 packages/portal-data/src/contracts/custom-fields.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared domain layer; remaining annual readers and writers close with the inventory
 packages/portal-data/src/contracts/dues.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared domain layer; remaining annual readers and writers close with the inventory
@@ -2427,6 +2439,7 @@ packages/portal-data/src/org/event-scope.test.ts	packages/portal-data	tests	migr
 packages/portal-data/src/org/event-scope.ts	packages/portal-data	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 packages/portal-data/src/org/event-writable.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared domain layer; remaining annual readers and writers close with the inventory
 packages/portal-data/src/org/event-writable.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared domain layer; remaining annual readers and writers close with the inventory
+packages/portal-data/src/org/event-writes-lock-scope.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared domain layer; remaining annual readers and writers close with the inventory
 packages/portal-data/src/org/event-writes.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared domain layer; remaining annual readers and writers close with the inventory
 packages/portal-data/src/org/event-writes.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared domain layer; remaining annual readers and writers close with the inventory
 packages/portal-data/src/org/events.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared domain layer; remaining annual readers and writers close with the inventory
@@ -2563,6 +2576,10 @@ packages/portal-data/src/settings/admin.ts	packages/portal-data	source-candidate
 packages/portal-data/src/settings/archived-finance-config-writers.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.4.9	playa-0i3qp.11.4.9	portal-data settings reads drop active-year defaults
 packages/portal-data/src/settings/bookkeeping-admin.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.4.9	playa-0i3qp.11.4.9	portal-data settings reads drop active-year defaults
 packages/portal-data/src/settings/bookkeeping-admin.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.4.9	playa-0i3qp.11.4.9	portal-data settings reads drop active-year defaults
+packages/portal-data/src/settings/camp-year-event-id.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.4.9	playa-0i3qp.11.4.9	portal-data settings reads drop active-year defaults
+packages/portal-data/src/settings/camp-year-event-sync.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.4.9	playa-0i3qp.11.4.9	portal-data settings reads drop active-year defaults
+packages/portal-data/src/settings/camp-year-lifecycle.integration.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.4.9	playa-0i3qp.11.4.9	portal-data settings reads drop active-year defaults
+packages/portal-data/src/settings/camp-year-lifecycle.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.4.9	playa-0i3qp.11.4.9	portal-data settings reads drop active-year defaults
 packages/portal-data/src/settings/givebutter-catalog-admin.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.4.9	playa-0i3qp.11.4.9	portal-data settings reads drop active-year defaults
 packages/portal-data/src/settings/givebutter-catalog-admin.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.4.9	playa-0i3qp.11.4.9	portal-data settings reads drop active-year defaults
 packages/portal-data/src/settings/givebutter-widget-event-backfill.integration.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.4.9	playa-0i3qp.11.4.9	portal-data settings reads drop active-year defaults
@@ -2787,6 +2804,7 @@ packages/ui/src/SidebarNav.selectors.test.ts	packages/ui	tests	owned:playa-0i3qp
 packages/ui/src/SidebarNav.test.tsx	packages/ui	tests	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	kit component copy/types reviewed at inventory close
 packages/ui/src/directory-profile-card.tsx	packages/ui	source-candidate	annual-exception	ADR-132	ADR-132 annual-only: directory yearsAttended
 packages/ui/src/member-dues-summary.ts	packages/ui	source-candidate	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	kit component copy/types reviewed at inventory close
+scripts/backfill-camp-year-lifecycle-target.ts	scripts	source-candidate	removed	-	file deleted or no longer matches a discovery signal
 scripts/backfill-canonical-events.ts	scripts	source-candidate	historical	ADR-128	historical migration/backfill; never edited to implement the cutover
 scripts/backfill-event-finances.ts	scripts	source-candidate	historical	ADR-128	historical migration/backfill; never edited to implement the cutover
 scripts/backfill-event-logistics.ts	scripts	source-candidate	historical	ADR-128	historical migration/backfill; never edited to implement the cutover
@@ -2853,6 +2871,7 @@ services/api/src/routes/v1/__tests__/applications-admin.test.ts	services/api	tes
 services/api/src/routes/v1/__tests__/applications.test.ts	services/api	tests	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 services/api/src/routes/v1/__tests__/bike-rentals.test.ts	services/api	tests	owned:playa-0i3qp.11.3	playa-0i3qp.11.3	published REST contract accepts eventId under ADR-132
 services/api/src/routes/v1/__tests__/bikes.test.ts	services/api	tests	owned:playa-0i3qp.11.3	playa-0i3qp.11.3	published REST contract accepts eventId under ADR-132
+services/api/src/routes/v1/__tests__/bookkeeping-admin.test.ts	services/api	tests	owned:playa-0i3qp.11.3	playa-0i3qp.11.3	published REST contract accepts eventId under ADR-132
 services/api/src/routes/v1/__tests__/bookkeeping.test.ts	services/api	tests	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 services/api/src/routes/v1/__tests__/budget.test.ts	services/api	tests	owned:playa-0i3qp.11.3	playa-0i3qp.11.3	published REST contract accepts eventId under ADR-132
 services/api/src/routes/v1/__tests__/camp-settings-admin.test.ts	services/api	tests	owned:playa-0i3qp.11.3	playa-0i3qp.11.3	published REST contract accepts eventId under ADR-132

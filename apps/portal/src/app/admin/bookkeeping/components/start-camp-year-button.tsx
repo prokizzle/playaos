@@ -2,15 +2,18 @@
 
 import { useState } from "react";
 
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import type { Result } from "@playa-os/portal-infra/errors/result";
 import { Button } from "@playaos/ui-kit";
 import { CalendarPlus, Loader2 } from "lucide-react";
 
+import type { CampYearEventOutcome } from "@/lib/camp-year-event-notice";
+import { withCampYearEventParam } from "@/lib/camp-year-event-param";
+
 interface StartCampYearButtonActions {
-  startCampYear: (year: number) => Promise<Result<void>>;
+  startCampYear: (year: number) => Promise<Result<CampYearEventOutcome[]>>;
 }
 
 interface StartCampYearButtonProps {
@@ -22,6 +25,7 @@ export function StartCampYearButton({ actions }: StartCampYearButtonProps) {
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const router = useRouter();
+  const pathname = usePathname();
 
   async function handleStart() {
     setIsLoading(true);
@@ -34,7 +38,10 @@ export function StartCampYearButton({ actions }: StartCampYearButtonProps) {
         return;
       }
 
-      router.refresh();
+      // The notice rides in the URL: this button unmounts once the page re-renders.
+      const next = withCampYearEventParam(pathname, result.data);
+      if (next === pathname) router.refresh();
+      else router.replace(next);
     } catch (error) {
       logError(error, { action: "bookkeeping.startCampYear" });
       setError("Failed to start camp year. Please try again.");
