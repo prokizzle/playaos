@@ -28,8 +28,7 @@ vi.mock("@playa-os/db", async () => {
 
 // The list route resolves the org's active camp year before returning; stub it so
 // the middleware-count assertions don't depend on a database.
-vi.mock("@playa-os/portal-data/queries/active-year", () => ({
-  getActiveCampYear: vi.fn().mockResolvedValue(2026),
+vi.mock("@playa-os/portal-data/settings/camp-year-lifecycle-reads", () => ({
   getActiveYear: vi.fn().mockResolvedValue({ year: 2026 }),
 }));
 

@@ -25,7 +25,7 @@ vi.mock("@playa-os/portal-auth/context", () => ({
 vi.mock("@/lib/event-features", () => ({ requireEventFeatureInScope: h.requireFeature }));
 vi.mock("@/lib/request-event-scope", () => ({ getRequestEventScope: h.getRequestEventScope }));
 vi.mock("@/components/admin-scope-unavailable", () => ({ AdminScopeUnavailable: h.scopeUnavailable }));
-vi.mock("@playa-os/portal-data/queries/active-year", () => ({ getPlanningYear: vi.fn() }));
+vi.mock("@playa-os/portal-data/settings/camp-year-lifecycle-reads", () => ({ getPlanningYear: vi.fn() }));
 vi.mock("@playa-os/portal-ui/admin/no-active-year-banner", () => ({ NoActiveYearBanner: () => null }));
 vi.mock("./dues-page-tabs", () => ({ DuesPageTabs: h.tabs }));
 vi.mock("./actions", () => ({ sendPaymentNudge: vi.fn(), sendBulkPaymentNudge: vi.fn() }));

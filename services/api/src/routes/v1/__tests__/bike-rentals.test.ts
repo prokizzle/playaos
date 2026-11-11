@@ -32,7 +32,7 @@ vi.mock("@playa-os/portal-data/org/event-scope", () => ({
   MAX_EVENT_SCOPE_YEAR: 2100,
 }));
 
-vi.mock("@playa-os/portal-data/queries/active-year", () => ({ getActiveYear: getActiveYearMock }));
+vi.mock("@playa-os/portal-data/settings/camp-year-lifecycle-reads", () => ({ getActiveYear: getActiveYearMock }));
 
 vi.mock("@playa-os/db", async () => {
   const actual = await vi.importActual<typeof import("@playa-os/db")>("@playa-os/db");

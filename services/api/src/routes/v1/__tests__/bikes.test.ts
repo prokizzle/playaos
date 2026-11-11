@@ -62,7 +62,7 @@ vi.mock("@playa-os/portal-data/bikes/cancel-rental", () => ({ cancelMemberBikeRe
 vi.mock("@playa-os/auth", async () => ({
   verifySupabaseJwt: (await import("./member-token-helpers")).verifySupabaseJwtMock,
 }));
-vi.mock("@playa-os/portal-data/queries/active-year", () => ({ getActiveYear: getActiveYearMock }));
+vi.mock("@playa-os/portal-data/settings/camp-year-lifecycle-reads", () => ({ getActiveYear: getActiveYearMock }));
 
 const { bikesRouter } = await import("../bikes");
 const { BikeConflictError, BikeNotFoundError, DuplicateBikeIdError } = await import("@playa-os/db");

@@ -11,7 +11,7 @@ vi.mock("@playa-os/portal-data/org/event-scope", async (original) => ({
   ...(await original<typeof import("@playa-os/portal-data/org/event-scope")>()),
   resolveEventScope: m.resolveEventScope,
 }));
-vi.mock("@playa-os/portal-data/queries/active-year", () => ({ getActiveYear: m.getActiveYear }));
+vi.mock("@playa-os/portal-data/settings/camp-year-lifecycle-reads", () => ({ getActiveYear: m.getActiveYear }));
 vi.mock("@playa-os/db", async () => ({
   ...(await vi.importActual<typeof import("@playa-os/db")>("@playa-os/db")),
   isAccountDeletionPending: vi.fn().mockResolvedValue(false),

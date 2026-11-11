@@ -13,7 +13,7 @@ vi.mock("@playa-os/db", () => ({
   getDuesStatus: m.getDuesStatus,
   getAnnualPaymentStatus: m.getAnnualPaymentStatus,
 }));
-vi.mock("@playa-os/portal-data/queries/active-year", () => ({ getActiveYear: m.getActiveYear }));
+vi.mock("@playa-os/portal-data/settings/camp-year-lifecycle-reads", () => ({ getActiveYear: m.getActiveYear }));
 vi.mock("@playa-os/portal-data/org/event-scope", () => ({
   MIN_EVENT_SCOPE_YEAR: 2000,
   MAX_EVENT_SCOPE_YEAR: 2100,

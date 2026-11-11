@@ -1,19 +1,19 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { findFirst, getActiveCampYear } = vi.hoisted(() => ({
+const { findFirst, getActiveYear } = vi.hoisted(() => ({
   findFirst: vi.fn(),
-  getActiveCampYear: vi.fn(),
+  getActiveYear: vi.fn(),
 }));
 
 vi.mock("@playa-os/db/client", () => ({ dbAdmin: { query: { organizations: { findFirst } } } }));
 vi.mock("@playa-os/db/schema", () => ({ organizations: { id: "id" } }));
-vi.mock("../queries/active-year", () => ({ getActiveCampYear }));
+vi.mock("../settings/camp-year-lifecycle-reads", () => ({ getActiveYear }));
 
 import { getWaiverVars } from "./vars";
 
 beforeEach(() => {
   findFirst.mockReset().mockResolvedValue({ name: "Camp Waffle" });
-  getActiveCampYear.mockReset().mockResolvedValue(2099);
+  getActiveYear.mockReset().mockResolvedValue({ year: 2099 });
 });
 
 describe("getWaiverVars (playa-0i3qp.11.4.8)", () => {
@@ -22,12 +22,12 @@ describe("getWaiverVars (playa-0i3qp.11.4.8)", () => {
       campName: "Camp Waffle",
       eventYear: 2031,
     });
-    expect(getActiveCampYear).not.toHaveBeenCalled();
+    expect(getActiveYear).not.toHaveBeenCalled();
   });
 
   it("uses the annual scope's year", async () => {
     await expect(getWaiverVars("org-1", { kind: "annual", year: 2030 })).resolves.toMatchObject({ eventYear: 2030 });
-    expect(getActiveCampYear).not.toHaveBeenCalled();
+    expect(getActiveYear).not.toHaveBeenCalled();
   });
 
   it("requires a scope", () => {

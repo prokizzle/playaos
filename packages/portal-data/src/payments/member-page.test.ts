@@ -11,7 +11,7 @@ const { select, annualStatus, filters, results, orders, activeYear } = vi.hoiste
 }));
 vi.mock("@playa-os/db/client", () => ({ dbAdmin: { select } }));
 vi.mock("@playa-os/db", () => ({ getAnnualMemberDuesStatus: annualStatus }));
-vi.mock("../queries/active-year", () => ({ getActiveYear: activeYear }));
+vi.mock("../settings/camp-year-lifecycle-reads", () => ({ getActiveYear: activeYear }));
 
 import { getMemberPaymentsPage, MemberPaymentsUnavailableError } from "./member-page";
 

@@ -17,7 +17,7 @@ const getProfileByIdMock = vi.fn();
 // Event scope (ADR-132): a year with no event resolves to the annual path; the event-scope
 // matrix lives in shifts-event-scope.test.ts.
 const { activeYearMock, resolveScopeMock } = vi.hoisted(() => ({ activeYearMock: vi.fn(), resolveScopeMock: vi.fn() }));
-vi.mock("@playa-os/portal-data/queries/active-year", () => ({ getActiveYear: activeYearMock }));
+vi.mock("@playa-os/portal-data/settings/camp-year-lifecycle-reads", () => ({ getActiveYear: activeYearMock }));
 const { WRITE_TX } = vi.hoisted(() => ({ WRITE_TX: { tx: "shift-write" } }));
 // Shift writes run their window check and the write in one transaction; the tx is a sentinel here.
 vi.mock("@playa-os/db/client", () => ({

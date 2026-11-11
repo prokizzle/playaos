@@ -7,7 +7,7 @@ const portalData = vi.hoisted(() => ({
 }));
 vi.mock("@playa-os/portal-data/org/event-scope", () => portalData);
 const activeYear = vi.hoisted(() => ({ getActiveYear: vi.fn() }));
-vi.mock("@playa-os/portal-data/queries/active-year", () => activeYear);
+vi.mock("@playa-os/portal-data/settings/camp-year-lifecycle-reads", () => activeYear);
 
 import { EventReadOnlyError as DomainEventReadOnlyError } from "@playa-os/portal-infra/errors/errors";
 

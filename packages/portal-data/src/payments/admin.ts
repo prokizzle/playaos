@@ -30,7 +30,7 @@ import { requireVerifiedGivebutterRefund } from "../givebutter/verify-refund";
 import { notifyAdminsOfMemberChange } from "../notifications/logistics";
 import { sendPush } from "../notifications/push";
 import { lockOrgKeyShare } from "../participation/org-lock";
-import { getActiveYear } from "../queries/active-year";
+import { getActiveYear } from "../settings/camp-year-lifecycle-reads";
 import { lockShelterProfiles } from "../shelters/profile-lock";
 import { applyProfileLifecycle } from "./dues-scope";
 import type { PaymentReadScope } from "./read-scope";

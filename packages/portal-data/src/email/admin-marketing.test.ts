@@ -67,7 +67,7 @@ vi.mock("./resend-contacts", async (original) => ({
 vi.mock("./sync-templates", () => ({ syncTemplatesToResend: vi.fn() }));
 vi.mock("./admin-recipients", () => ({ getEmailRecipients: m.recipients }));
 vi.mock("./retry-executor", () => ({ processDueRetries: vi.fn() }));
-vi.mock("../queries/active-year", () => ({ getActiveCampYear: m.activeYear }));
+vi.mock("../settings/camp-year-lifecycle-reads", () => ({ getActiveYear: m.activeYear }));
 vi.mock("@playa-os/portal-infra/errors/logger", () => ({ logError: m.log }));
 
 const { hasCampEmailSuperCapability, sendCampBroadcast, setupEmailContacts, syncEmailContacts } = await import(
@@ -92,7 +92,7 @@ beforeEach(() => {
   m.credentials.mockResolvedValue({ apiKey: "re_camp" });
   m.org.mockResolvedValue({ id: "org-1", slug: "waffles" });
   m.recipients.mockResolvedValue([{ id: "p1", name: "Ada Lovelace", email: "ada@example.com" }]);
-  m.activeYear.mockResolvedValue(2030);
+  m.activeYear.mockResolvedValue({ year: 2030 });
   m.txValues.mockResolvedValue(undefined);
   m.txExecute.mockReset().mockResolvedValue([{ enabled: true }]);
   // RETURNING yields no row unless a test stores metadata, so stores fall back to what they wrote.

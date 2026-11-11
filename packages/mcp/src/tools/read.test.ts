@@ -29,7 +29,7 @@ vi.mock("@playa-os/portal-data/org/event-scope", () => ({
 vi.mock("@playa-os/portal-data/payments/event-dues-status", () => ({
   listEventDuesStatus: (...args: unknown[]) => mockListEventDuesStatus(...args),
 }));
-vi.mock("@playa-os/portal-data/queries/active-year", () => ({
+vi.mock("@playa-os/portal-data/settings/camp-year-lifecycle-reads", () => ({
   getActiveYear: (...args: unknown[]) => mockGetActiveYear(...args),
 }));
 

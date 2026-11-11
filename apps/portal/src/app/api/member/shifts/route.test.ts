@@ -94,7 +94,7 @@ vi.mock("@playa-os/portal-data/shifts/signup-guards", () => ({
 
 vi.mock("@playa-os/portal-infra/errors/logger", () => ({ logError: vi.fn() }));
 
-vi.mock("@playa-os/portal-data/queries/active-year", () => ({
+vi.mock("@playa-os/portal-data/settings/camp-year-lifecycle-reads", () => ({
   getActiveYear: (...args: unknown[]) => mockGetActiveYear(...args),
 }));
 

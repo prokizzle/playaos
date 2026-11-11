@@ -95,9 +95,9 @@ vi.mock("@playa-os/portal-infra/cache", () => ({
   },
 }));
 
-const mockGetActiveCampYear = vi.hoisted(() => vi.fn().mockResolvedValue(2026));
-vi.mock("@playa-os/portal-data/queries/active-year", () => ({
-  getActiveCampYear: (...args: unknown[]) => mockGetActiveCampYear(...args),
+const mockGetActiveYear = vi.hoisted(() => vi.fn().mockResolvedValue({ year: 2026 }));
+vi.mock("@playa-os/portal-data/settings/camp-year-lifecycle-reads", () => ({
+  getActiveYear: (...args: unknown[]) => mockGetActiveYear(...args),
 }));
 
 const mockGetQuestionnaireDefinitions = vi.hoisted(() => vi.fn().mockResolvedValue([]));
@@ -255,7 +255,7 @@ describe("updateQuestionnaire", () => {
     mockEventReadiness.mockResolvedValue({ campLogisticsEnabled: true });
     mockEventDetails.mockResolvedValue(undefined);
     mockGetQuestionnaireDefinitions.mockResolvedValue([]);
-    mockGetActiveCampYear.mockResolvedValue(2026);
+    mockGetActiveYear.mockResolvedValue({ year: 2026 });
     mockQueryProfileFindFirst.mockResolvedValue({ customFields: {} });
     mockUpdateWhere.mockResolvedValue(undefined);
   });

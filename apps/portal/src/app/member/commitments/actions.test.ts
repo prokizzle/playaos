@@ -60,7 +60,7 @@ vi.mock("@playa-os/portal-auth", async () => {
     },
   };
 });
-vi.mock("@playa-os/portal-data/queries/active-year", () => ({ getActiveYear: h.activeYear }));
+vi.mock("@playa-os/portal-data/settings/camp-year-lifecycle-reads", () => ({ getActiveYear: h.activeYear }));
 vi.mock("@playa-os/portal-data/org/event-scope", () => ({
   MIN_EVENT_SCOPE_YEAR: 2000,
   MAX_EVENT_SCOPE_YEAR: 2100,

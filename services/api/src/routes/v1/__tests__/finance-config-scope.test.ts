@@ -33,7 +33,7 @@ vi.mock("@playa-os/db", async () => ({
 vi.mock("@playa-os/auth", async () => ({
   verifySupabaseJwt: (await import("./member-token-helpers")).verifySupabaseJwtMock,
 }));
-vi.mock("@playa-os/portal-data/queries/active-year", () => ({ getActiveYear: m.activeYear }));
+vi.mock("@playa-os/portal-data/settings/camp-year-lifecycle-reads", () => ({ getActiveYear: m.activeYear }));
 vi.mock("@playa-os/portal-data/org/event-scope", async (original) => ({
   ...(await original<typeof import("@playa-os/portal-data/org/event-scope")>()),
   resolveEventScope: m.resolve,

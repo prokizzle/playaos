@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 import { type EventAccessActor, type EventAccessOperation, resolveEventContextSelection } from "@playa-os/portal-auth";
 import { loadEventComparisonYear } from "@playa-os/portal-data/members/event-requirement-status";
 import { MAX_EVENT_SCOPE_YEAR, MIN_EVENT_SCOPE_YEAR, resolveEventScope } from "@playa-os/portal-data/org/event-scope";
-import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
+import { getActiveYear } from "@playa-os/portal-data/settings/camp-year-lifecycle-reads";
 import { EventReadOnlyError, ForbiddenError } from "@playa-os/portal-infra/errors";
 
 import { type RenderedScopeAccess, readRequestEventSelection } from "./request-event-context";

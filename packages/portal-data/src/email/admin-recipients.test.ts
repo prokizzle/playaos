@@ -5,7 +5,6 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const m = vi.hoisted(() => ({
   results: [] as unknown[][],
   calls: [] as { method: string; args: unknown[] }[],
-  activeYear: vi.fn(),
   activeYearRow: vi.fn(),
 }));
 
@@ -24,7 +23,7 @@ vi.mock("@playa-os/db/client", () => ({
     },
   },
 }));
-vi.mock("../queries/active-year", () => ({ getActiveCampYear: m.activeYear, getActiveYear: m.activeYearRow }));
+vi.mock("../settings/camp-year-lifecycle-reads", () => ({ getActiveYear: m.activeYearRow }));
 
 const { getEmailComposerOptions, getEmailRecipients } = await import("./admin-recipients");
 
@@ -38,7 +37,6 @@ function whereAt(n = 0) {
 beforeEach(() => {
   m.results = [];
   m.calls = [];
-  m.activeYear.mockReset().mockResolvedValue(2030);
   m.activeYearRow.mockReset().mockResolvedValue({ year: 2030 });
 });
 
@@ -59,7 +57,6 @@ describe("getEmailRecipients", () => {
     expect(sql).toContain('"profiles"."id" in ($2)');
     expect(sql).not.toContain('"profiles"."status"');
     expect(params).toEqual(["org-1", "p1"]);
-    expect(m.activeYear).not.toHaveBeenCalled();
   });
 
   it("scopes status, role and tag filters to the camp", async () => {
@@ -70,14 +67,12 @@ describe("getEmailRecipients", () => {
     // The tag subquery is tenant-scoped, not just keyed by tag id.
     expect(sql).toMatch(/"member_tag_assignments"\."org_id" = \$\d+/);
     expect(params).toEqual(expect.arrayContaining(["org-1", "active", "admin", "t1"]));
-    expect(m.activeYear).not.toHaveBeenCalled();
   });
 
   it("reads payment and attendance for the scope's year, negating attendance when false", async () => {
     await getEmailRecipients("org-1", { paymentStatus: ["unpaid"], isAttending: false, isBuildWeek: true }, undefined, {
       year: 2030,
     });
-    expect(m.activeYear).not.toHaveBeenCalled();
     const { sql, params } = whereAt();
     // Payment status is computed for the resolved year, not read from the active-year-only view.
     expect(sql).toContain('public.get_payment_status("profiles"."id", $2::int) in ($3)');
@@ -93,7 +88,6 @@ describe("getEmailRecipients", () => {
       code: "validation",
       message: "Choose an event or camp year for this filter",
     });
-    expect(m.activeYear).not.toHaveBeenCalled();
     expect(m.calls).toEqual([]);
   });
 
@@ -161,7 +155,6 @@ describe("event audience scope (ADR-132)", () => {
       year: 2031,
       eventId: EVENT,
     });
-    expect(m.activeYear).not.toHaveBeenCalled();
     const { sql, params } = whereAt();
     expect(sql).toContain('"event_user_payment_status"."event_id" =');
     expect(sql).toContain('"event_participations"."event_id" =');
@@ -202,7 +195,6 @@ describe("event audience scope (ADR-132)", () => {
 
   it("uses an explicit annual year instead of the active year", async () => {
     await getEmailRecipients("org-1", { isAttending: true }, undefined, { year: 2028 });
-    expect(m.activeYear).not.toHaveBeenCalled();
     expect(whereAt().params).toEqual(expect.arrayContaining(["org-1", 2028]));
   });
 
@@ -216,7 +208,6 @@ describe("event audience scope (ADR-132)", () => {
       [{ count: 1 }],
     );
     const result = await getEmailComposerOptions("org-1", undefined, { year: 2031, eventId: EVENT });
-    expect(m.activeYear).not.toHaveBeenCalled();
     expect(result.segmentCounts).toMatchObject({ unpaidDues: 2, attendingBuildWeek: 3, needsTicket: 4 });
     const duesWhere = whereAt(2);
     expect(duesWhere.sql).toContain('"event_member_dues_status"."event_id" =');
@@ -249,7 +240,6 @@ describe("event audience scope (ADR-132)", () => {
   it("reports year-dependent counts as unknown when no camp year is configured", async () => {
     m.results.push([], [], [{ admins: 1, active: 9 }]);
     const result = await getEmailComposerOptions("org-1", undefined, null);
-    expect(m.activeYear).not.toHaveBeenCalled();
     expect(result.segmentCounts).toMatchObject({
       admins: 1,
       allMembers: 9,

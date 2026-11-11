@@ -61,7 +61,6 @@ export const LEGACY_CONTEXT_WORDS: ReadonlySet<string> = new Set([
   "summerCampRsvps",
   "summer_camp_rsvps",
   "getActiveYear",
-  "getActiveCampYear",
   "getPlanningYear",
   "upsertCampYear",
   "rollover_year",

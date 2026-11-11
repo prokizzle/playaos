@@ -30,7 +30,7 @@ vi.mock("@playa-os/portal-auth/roles", () => ({
   hasAdminRole: mockHasAdminRole,
 }));
 
-vi.mock("@playa-os/portal-data/queries/active-year", () => ({
+vi.mock("@playa-os/portal-data/settings/camp-year-lifecycle-reads", () => ({
   getActiveYear: mockGetActiveYear,
   getPlanningYear: mockGetPlanningYear,
   hasNoCampYears: mockHasNoCampYears,

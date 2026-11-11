@@ -4,7 +4,13 @@ const validateApiKeyMock = vi.fn();
 const getYearFinanceSummaryMock = vi.fn();
 const listCampYearsWithCountsMock = vi.fn();
 const getExportPreviewCountsMock = vi.fn();
-const getOperationalCampYearMock = vi.fn();
+const getActiveYearMock = vi.fn();
+const getPlanningYearMock = vi.fn();
+
+vi.mock("@playa-os/portal-data/settings/camp-year-lifecycle-reads", () => ({
+  getActiveYear: getActiveYearMock,
+  getPlanningYear: getPlanningYearMock,
+}));
 
 vi.mock("@playa-os/portal-data/org/event-scope", async (original) => ({
   ...(await original<typeof import("@playa-os/portal-data/org/event-scope")>()),
@@ -21,7 +27,6 @@ vi.mock("@playa-os/db", async () => {
     getYearFinanceSummary: getYearFinanceSummaryMock,
     listCampYearsWithCounts: listCampYearsWithCountsMock,
     getExportPreviewCounts: getExportPreviewCountsMock,
-    getOperationalCampYear: getOperationalCampYearMock,
   };
 });
 
@@ -85,19 +90,40 @@ describe("GET /bookkeeping/years (PLA-1345)", () => {
 });
 
 describe("GET /bookkeeping/export-preview (PLA-1345)", () => {
-  it("resolves the operational year when none is given", async () => {
-    getOperationalCampYearMock.mockResolvedValueOnce(2026);
+  it("defaults to the active camp year", async () => {
+    getActiveYearMock.mockResolvedValueOnce({ year: 2026, status: "active" });
     getExportPreviewCountsMock.mockResolvedValueOnce({ memberCount: 42, menuCount: 5, shelterCount: 9 });
     const res = await bookkeepingRouter.request("/bookkeeping/export-preview", { headers: AUTH_HEADER });
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ year: 2026, eventId: null, memberCount: 42, menuCount: 5, shelterCount: 9 });
     expect(getExportPreviewCountsMock).toHaveBeenCalledWith(ORG, 2026);
+    expect(getPlanningYearMock).not.toHaveBeenCalled();
   });
 
-  it("uses an explicit year without resolving the operational year", async () => {
+  it("defaults to the planning year when no year is active", async () => {
+    getActiveYearMock.mockResolvedValueOnce(null);
+    getPlanningYearMock.mockResolvedValueOnce({ year: 2027, status: "planning" });
+    getExportPreviewCountsMock.mockResolvedValueOnce({ memberCount: 3, menuCount: 0, shelterCount: 1 });
+    const res = await bookkeepingRouter.request("/bookkeeping/export-preview", { headers: AUTH_HEADER });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ year: 2027, eventId: null, memberCount: 3, menuCount: 0, shelterCount: 1 });
+    expect(getExportPreviewCountsMock).toHaveBeenCalledWith(ORG, 2027);
+  });
+
+  it("previews nothing when no year is active or planning, never a finalized year", async () => {
+    getActiveYearMock.mockResolvedValueOnce(null);
+    getPlanningYearMock.mockResolvedValueOnce(null);
+    const res = await bookkeepingRouter.request("/bookkeeping/export-preview", { headers: AUTH_HEADER });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ year: null, eventId: null, memberCount: 0, menuCount: 0, shelterCount: 0 });
+    expect(getExportPreviewCountsMock).not.toHaveBeenCalled();
+  });
+
+  it("uses an explicit year without reading the camp-year lifecycle", async () => {
     getExportPreviewCountsMock.mockResolvedValueOnce({ memberCount: 1, menuCount: 0, shelterCount: 0 });
     await bookkeepingRouter.request("/bookkeeping/export-preview?year=2025", { headers: AUTH_HEADER });
-    expect(getOperationalCampYearMock).not.toHaveBeenCalled();
+    expect(getActiveYearMock).not.toHaveBeenCalled();
+    expect(getPlanningYearMock).not.toHaveBeenCalled();
     expect(getExportPreviewCountsMock).toHaveBeenCalledWith(ORG, 2025);
   });
 });

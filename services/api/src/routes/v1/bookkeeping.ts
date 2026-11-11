@@ -3,10 +3,10 @@ import {
   getEventExportPreviewCounts,
   getEventFinanceSummary,
   getExportPreviewCounts,
-  getOperationalCampYear,
   getYearFinanceSummary,
   listCampYearsWithCounts,
 } from "@playa-os/db";
+import { getActiveYear, getPlanningYear } from "@playa-os/portal-data/settings/camp-year-lifecycle-reads";
 
 import {
   eventIdField,
@@ -182,12 +182,20 @@ bookkeepingRouter.openapi(yearsRoute, async (c) => {
   return c.json({ data: rows }, 200);
 });
 
+/**
+ * The export preview's default year: the active camp year, else the planning one. A finalized year
+ * is never an operational default, so an org with neither previews nothing (playa-0i3qp.11.5.8).
+ */
+async function exportPreviewDefaultYear(orgId: string): Promise<number | null> {
+  return (await getActiveYear(orgId))?.year ?? (await getPlanningYear(orgId))?.year ?? null;
+}
+
 bookkeepingRouter.openapi(
   exportPreviewRoute,
   async (c) => {
     const { orgId } = requireApiScope(c, "bookkeeping:read");
     const { year, eventId } = c.req.valid("query");
-    const requestedYear = year ?? (eventId ? undefined : await getOperationalCampYear(orgId));
+    const requestedYear = year ?? (eventId ? undefined : await exportPreviewDefaultYear(orgId));
     if (requestedYear === null) {
       return c.json({ year: null, eventId: null, memberCount: 0, menuCount: 0, shelterCount: 0 }, 200);
     }

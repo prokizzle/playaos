@@ -260,7 +260,7 @@ export async function tryResolveToolEventScope(
  * call has its own no-year answer calls this; every other tool goes through the resolvers below.
  */
 export async function configuredCampYear(orgId: string): Promise<number | null> {
-  const { getActiveYear } = await import("@playa-os/portal-data/queries/active-year");
+  const { getActiveYear } = await import("@playa-os/portal-data/settings/camp-year-lifecycle-reads");
   return (await getActiveYear(orgId))?.year ?? null;
 }
 

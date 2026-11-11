@@ -18,7 +18,7 @@ import {
   resolveEventScope,
 } from "@playa-os/portal-data/org/event-scope";
 import { assertEventScopeWritable, type EventScopeAccess } from "@playa-os/portal-data/org/event-scope-write";
-import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
+import { getActiveYear } from "@playa-os/portal-data/settings/camp-year-lifecycle-reads";
 
 import { EventRequiredError, NotFoundError, ValidationError } from "./errors";
 

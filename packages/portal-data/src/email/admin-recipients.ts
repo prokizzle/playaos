@@ -14,7 +14,7 @@ import { eventMemberDuesStatus, eventUserPaymentStatus, memberDuesStatus } from 
 import { and, asc, eq, ilike, inArray, type SQL, sql } from "drizzle-orm";
 
 import type { SegmentCounts } from "../contracts/segments";
-import { getActiveYear } from "../queries/active-year";
+import { getActiveYear } from "../settings/camp-year-lifecycle-reads";
 import { EmailAdminError } from "./admin-delivery";
 
 export interface EmailRecipientFilter {

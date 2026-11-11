@@ -105,7 +105,7 @@ vi.mock("../members/event-requirement-status", () => ({
   isEventCampLogisticsEnabled: () => true,
   isEventKitchenEnabled: () => true,
 }));
-vi.mock("../queries/active-year", () => ({ getActiveYear: m.getActiveYear }));
+vi.mock("../settings/camp-year-lifecycle-reads", () => ({ getActiveYear: m.getActiveYear }));
 // The waiver join's owner predicate (own or embed signature) is unit-tested in event-signature.test.ts.
 vi.mock("../documents/event-signature", () => ({ memberOwnsSignature: () => ({ op: "memberOwnsSignature" }) }));
 

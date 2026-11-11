@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({ key: vi.fn(), run: vi.fn(), activeYear: vi.fn() }));
-vi.mock("@playa-os/portal-data/queries/active-year", () => ({ getActiveYear: mocks.activeYear }));
+vi.mock("@playa-os/portal-data/settings/camp-year-lifecycle-reads", () => ({ getActiveYear: mocks.activeYear }));
 vi.mock("@playa-os/db", async () => ({
   validateApiKey: mocks.key,
   checkRateLimit: vi.fn().mockResolvedValue({ allowed: true, count: 1, limit: 100, retryAfter: null }),

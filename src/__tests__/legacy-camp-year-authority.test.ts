@@ -17,9 +17,8 @@ import { dirname, join, relative, resolve, sep } from "node:path";
  *  1. CAMP_YEAR_HELPERS — files importing upsertCampYear / getCampYear /
  *     getCampYearsForUsers / isAttending from portal-data `queries/camp-years`, or the
  *     getCampYear / isAttending copies in `@playa-os/db`.
- *  2. ACTIVE_YEAR_READERS — files importing getActiveYear / getActiveCampYear /
- *     getPlanningYear / hasNoCampYears from portal-data `queries/active-year`,
- *     getOperationalCampYear from `@playa-os/db`, or a wrapper that reads the active year
+ *  2. ACTIVE_YEAR_READERS — files importing getActiveYear / getPlanningYear / hasNoCampYears
+ *     from portal-data `settings/camp-year-lifecycle-reads`, or a wrapper that reads the active year
  *     for its caller: services/api's configuredCampYear /
  *     requireConfiguredCampYear / resolveYearedEventScope / resolveEmbedYearedEventScope (whose no-scope default is the
  *     configured active camp year), and the MCP's configuredCampYear. A new wrapper over a legacy helper is itself a reader:
@@ -27,10 +26,9 @@ import { dirname, join, relative, resolve, sep } from "node:path";
  *  3. CAMP_YEAR_WRITERS — files calling Drizzle insert / update / delete on the
  *     `memberCampYears` or `campYears` tables.
  *
- * A file outside its allowlist fails with its path. An allowlist entry whose file no
- * longer matches is reported, and fails only under `STRICT=1` — parallel cutover PRs
- * can each drop a consumer without all editing this file; the close-out bead turns
- * STRICT on and prunes the lists.
+ * A file outside its allowlist fails with its path, and so does an allowlist entry whose file no
+ * longer matches: the lists can only shrink, and each drop is recorded here (playa-0i3qp.11.5.8
+ * turned this strict and pruned the lists).
  *
  * Parses each file to a TypeScript-aware AST (oxc, via `vitest/node`'s `parseAst`; the root
  * `typescript` is v7 and has no JS compiler API), so a comment, a string or a type-only import can neither
@@ -51,8 +49,6 @@ const ROOT = repoRoot();
 const SCAN_ROOTS = ["apps", "packages", "services", "src"] as const;
 const EXCLUDED_DIRS = new Set(["node_modules", "dist", ".next", ".turbo", "coverage", "__tests__", "__mocks__"]);
 const EXCLUDED_PATHS = new Set(["apps/wafflecamp"]);
-// biome-ignore lint/suspicious/noUndeclaredEnvVars: root Vitest is not a Turbo task; STRICT is an explicit opt-in.
-const STRICT = process.env.STRICT === "1";
 
 const PORTAL_DATA_QUERIES = "packages/portal-data/src/queries";
 const DB_QUERIES = "packages/db/src/queries";
@@ -75,14 +71,11 @@ const CAMP_YEARS_MODULE: LegacyModule = {
   names: ["upsertCampYear", "getCampYear", "getCampYearsForUsers", "isAttending"],
 };
 
+/** The camp-year lifecycle's own reads (playa-0i3qp.11.5.8): no barrel re-exports them. */
 const ACTIVE_YEAR_MODULE: LegacyModule = {
-  files: [`${PORTAL_DATA_QUERIES}/active-year`, PORTAL_DATA_QUERIES, `${PORTAL_DATA_QUERIES}/index`],
-  specifiers: [
-    "@playa-os/portal-data/queries/active-year",
-    "@playa-os/portal-data/queries",
-    "@playa-os/portal-data/queries/index",
-  ],
-  names: ["getActiveYear", "getActiveCampYear", "getPlanningYear", "hasNoCampYears"],
+  files: ["packages/portal-data/src/settings/camp-year-lifecycle-reads"],
+  specifiers: ["@playa-os/portal-data/settings/camp-year-lifecycle-reads"],
+  names: ["getActiveYear", "getPlanningYear", "hasNoCampYears"],
 };
 
 /** `@playa-os/db`'s own camp-years queries, reached through its root and `queries` barrels. */
@@ -99,12 +92,6 @@ const DB_CAMP_YEARS_MODULE: LegacyModule = {
   files: DB_CAMP_YEARS_FILES,
   specifiers: DB_CAMP_YEARS_SPECIFIERS,
   names: ["getCampYear", "isAttending"],
-};
-
-const DB_OPERATIONAL_YEAR_MODULE: LegacyModule = {
-  files: DB_CAMP_YEARS_FILES,
-  specifiers: DB_CAMP_YEARS_SPECIFIERS,
-  names: ["getOperationalCampYear"],
 };
 
 /** services/api wrappers whose no-scope default is the configured active camp year. */
@@ -127,7 +114,6 @@ const MCP_EVENT_SCOPE_MODULE: LegacyModule = {
 const CAMP_YEARS_MODULES: readonly LegacyModule[] = [CAMP_YEARS_MODULE, DB_CAMP_YEARS_MODULE];
 const ACTIVE_YEAR_MODULES: readonly LegacyModule[] = [
   ACTIVE_YEAR_MODULE,
-  DB_OPERATIONAL_YEAR_MODULE,
   API_EVENT_SCOPE_MODULE,
   MCP_EVENT_SCOPE_MODULE,
 ];
@@ -285,12 +271,6 @@ function compareRatchet(scanned: readonly ScannedFile[], allowlist: readonly str
   };
 }
 
-/** Stale entries fail only under STRICT=1; otherwise they are reported so parallel cutovers need not edit this file. */
-function staleVerdict(stale: readonly string[], strict: boolean): "ok" | "report" | "fail" {
-  if (stale.length === 0) return "ok";
-  return strict ? "fail" : "report";
-}
-
 /**
  * Files importing the legacy per-member camp-year helpers (upsertCampYear, getCampYear,
  * getCampYearsForUsers, isAttending). Cut each over to event participation, then drop it.
@@ -304,86 +284,40 @@ const CAMP_YEAR_HELPERS: readonly string[] = [
 ];
 
 /**
- * Files reading the org's "active" / "planning" camp year. Cut each over to
- * getRequestEventContext (portal) or resolveEventScope (portal-data org/event-scope), then drop it.
+ * Files reading the org's "active" / "planning" camp year. Every entry is either an annual-only
+ * surface or a configured-year default (requireConfiguredCampYear and its wrappers), and says why.
+ * A non-annual reader is a gap to cut over to getRequestEventContext (portal) or resolveEventScope
+ * (portal-data org/event-scope), not a new entry here.
  */
 const ACTIVE_YEAR_READERS: readonly string[] = [
+  // Camp-year lifecycle UI: the bookkeeping dashboard and year setup manage the camp_years rows
+  // themselves (active, planning, first-year bootstrap), so they read the lifecycle state directly.
   "apps/portal/src/app/admin/bookkeeping/page.tsx",
   "apps/portal/src/app/admin/bookkeeping/setup/page.tsx",
-  "apps/portal/src/app/admin/budget/page.tsx",
-  "apps/portal/src/app/admin/calendar/actions.ts",
-  "apps/portal/src/app/admin/contacts-sync/actions.ts",
-  "apps/portal/src/app/admin/contacts/actions.ts",
-  "apps/portal/src/app/admin/dashboard/sections/dashboard-header.tsx",
-  "apps/portal/src/app/admin/dashboard/sections/dashboard-stats.tsx",
-  "apps/portal/src/app/admin/dashboard/sections/needs-attention.tsx",
+  // annual-only: the legacy annual ledger/view covers only the active year (ADR-132 annual fallback); goes away with the ledger. Surface: the dues page's
+  // no-active-year banner, which offers the planning year when one exists.
   "apps/portal/src/app/admin/dues/page.tsx",
-  "apps/portal/src/app/admin/email/history/page.tsx",
-  "apps/portal/src/app/admin/export/actions.ts",
-  "apps/portal/src/app/admin/export/page.tsx",
-  "apps/portal/src/app/admin/important-dates/page.tsx",
-  "apps/portal/src/app/admin/kitchen/briefing/page.tsx",
-  "apps/portal/src/app/admin/meetings/page.tsx",
-  "apps/portal/src/app/admin/members/[id]/member-add-ons-panel.tsx",
-  "apps/portal/src/app/admin/members/actions.ts",
-  // playa-0i3qp.11.4.8: the org-wide readiness report still passes the active year to
-  // fetchAllMemberReadiness (no rows without one) until it takes an event scope.
-  "apps/portal/src/app/admin/reports/readiness/page.tsx",
-  "apps/portal/src/app/admin/scholarships/actions.ts",
-  "apps/portal/src/app/admin/scholarships/page.tsx",
-  "apps/portal/src/app/admin/settings/add-ons/actions.ts",
-  "apps/portal/src/app/admin/settings/commitments/actions.ts",
-  "apps/portal/src/app/admin/settings/fees/actions.ts",
-  "apps/portal/src/app/admin/settings/givebutter-widgets/page.tsx",
-  "apps/portal/src/app/admin/shifts/page.tsx",
-  "apps/portal/src/app/admin/shifts/shift-batch-actions.ts",
-  "apps/portal/src/app/admin/shifts/shift-query-actions.ts",
-  "apps/portal/src/app/admin/tasks/actions.ts",
-  "apps/portal/src/app/admin/tasks/page.tsx",
-  "apps/portal/src/app/admin/tickets/actions.ts",
-  "apps/portal/src/app/admin/tickets/page.tsx",
-  "apps/portal/src/app/admin/vehicle-passes/actions.ts",
-  "apps/portal/src/app/admin/vehicle-passes/page.tsx",
-  "apps/portal/src/app/admin/vendors/page.tsx",
-  "apps/portal/src/app/api/admin/members/[id]/route.ts",
-  "apps/portal/src/app/api/member/directory/route.ts",
-  "apps/portal/src/app/api/member/documents/route.ts",
-  "apps/portal/src/app/api/member/shifts/route.ts",
-  "apps/portal/src/app/member/directory/[id]/page.tsx",
-  "apps/portal/src/app/member/directory/page.tsx",
+  // The portal's configured-year default (configuredCampYear): getRequestEventScope's no-selection
+  // input, never the server clock (ADR-132).
   "apps/portal/src/lib/request-event-scope.ts",
-  "packages/db/src/index.ts",
-  "packages/db/src/queries/index.ts",
+  // annual-only: the legacy annual ledger/view covers only the active year (ADR-132 annual fallback); goes away with the ledger. Surface: the annual dues status tool.
   "packages/mcp/src/tools/annual-dues-status.ts",
-  "packages/mcp/src/tools/camp-read.ts",
+  // The MCP's configured-year default (configuredCampYear), the requireConfiguredCampYear twin.
   "packages/mcp/src/tools/event-scope.ts",
+  // The MCP read tools' configured-year default for an unscoped call (configuredCampYear).
   "packages/mcp/src/tools/read.ts",
-  "packages/portal-data/src/applications/application-scope.ts",
-  "packages/portal-data/src/applications/workflow-options.ts",
-  "packages/portal-data/src/email/admin-marketing.ts",
+  // annual-only: the legacy annual ledger/view covers only the active year (ADR-132 annual fallback); goes away with the ledger. Surface: the email composer's
+  // duesKnown check (member_dues_status).
   "packages/portal-data/src/email/admin-recipients.ts",
-  "packages/portal-data/src/meetings/write.ts",
-  "packages/portal-data/src/payments/admin-pages.ts",
+  // annual-only: the legacy annual ledger/view covers only the active year (ADR-132 annual fallback); goes away with the ledger. Surface: an annual payment
+  // reminder links to /member/pay-dues, which reads the active year.
   "packages/portal-data/src/payments/admin.ts",
+  // annual-only: the legacy annual ledger/view covers only the active year (ADR-132 annual fallback); goes away with the ledger. Surface: the profile lifecycle
+  // gate (lifecycleLedgers) promotes and demotes on the active year's ledgers.
   "packages/portal-data/src/payments/dues-scope.ts",
-  "packages/portal-data/src/payments/member-page.ts",
-  "packages/portal-data/src/queries/index.ts",
-  "packages/portal-data/src/queries/sap.ts",
-  "packages/portal-data/src/scheduling/calendar-feed.ts",
-  "packages/portal-data/src/scholarships/admin-read.ts",
-  "packages/portal-data/src/scholarships/provider-write.ts",
-  "packages/portal-data/src/scholarships/write.ts",
-  "packages/portal-data/src/settings/admin.ts",
-  "packages/portal-data/src/settings/givebutter-catalog-admin.ts",
-  "packages/portal-data/src/settings/givebutter-widgets-admin.ts",
-  "packages/portal-data/src/settings/important-dates-admin.ts",
-  "packages/portal-data/src/sheetdb/service.ts",
-  "packages/portal-data/src/shelters/member-page.ts",
-  "packages/portal-data/src/shifts/admin-workflow.ts",
-  "packages/portal-data/src/shifts/member-mobile.ts",
-  "packages/portal-data/src/shifts/member-view.ts",
-  "packages/portal-data/src/shifts/planner.ts",
-  "packages/portal-data/src/shifts/signup-guards.ts",
+  // services/api's configured-year default: configuredCampYear / requireConfiguredCampYear and the
+  // resolvers over them. Every route below imports one, so an unscoped request reads the configured
+  // camp year (ADR-132 annual fallback); a request's eventId or year wins.
   "services/api/src/lib/event-scope.ts",
   "services/api/src/routes/embed/applications.ts",
   // New (playa-0i3qp.11.5.8): embed config has no event or year param; its dues widgets read the
@@ -429,7 +363,6 @@ const ACTIVE_YEAR_READERS: readonly string[] = [
   "services/api/src/routes/v1/org.ts",
   "services/api/src/routes/v1/packing-organizer.ts",
   "services/api/src/routes/v1/packing.ts",
-  "services/api/src/routes/v1/payments-admin.ts",
   "services/api/src/routes/v1/sap.ts",
   "services/api/src/routes/v1/scheduling-feed.ts",
   "services/api/src/routes/v1/scholarships-admin.ts",
@@ -518,12 +451,12 @@ describe("legacy camp-year authority detection", () => {
   const at = "apps/portal/src/app/x.ts";
 
   it("flags value imports of the active-year helpers, including aliases and barrels", () => {
-    const aliased = 'import { getActiveCampYear as year } from "@playa-os/portal-data/queries/active-year";';
-    expect(legacyHelperImports(source(aliased), at, ACTIVE_YEAR_MODULE)).toEqual(["getActiveCampYear"]);
-    const barrel = 'import { getActiveYear, listX } from "@playa-os/portal-data/queries";';
-    expect(legacyHelperImports(source(barrel), at, ACTIVE_YEAR_MODULE)).toEqual(["getActiveYear"]);
-    const indexBarrel = 'import { getActiveYear } from "@playa-os/portal-data/queries/index";';
-    expect(legacyHelperImports(source(indexBarrel), at, ACTIVE_YEAR_MODULE)).toEqual(["getActiveYear"]);
+    const aliased =
+      'import { getPlanningYear as year } from "@playa-os/portal-data/settings/camp-year-lifecycle-reads";';
+    expect(legacyHelperImports(source(aliased), at, ACTIVE_YEAR_MODULE)).toEqual(["getPlanningYear"]);
+    const sibling = 'import { getActiveYear } from "../settings/camp-year-lifecycle-reads";';
+    const inPayments = "packages/portal-data/src/payments/x.ts";
+    expect(legacyHelperImports(source(sibling), inPayments, ACTIVE_YEAR_MODULE)).toEqual(["getActiveYear"]);
     const campYearsIndex = 'import { upsertCampYear } from "@playa-os/portal-data/queries/index";';
     expect(legacyHelperImports(source(campYearsIndex), at, CAMP_YEARS_MODULE)).toEqual(["upsertCampYear"]);
   });
@@ -541,12 +474,12 @@ describe("legacy camp-year authority detection", () => {
   it("flags re-exports, namespace imports and dynamic imports", () => {
     expect(
       legacyHelperImports(
-        source('export * from "./active-year";'),
-        `${PORTAL_DATA_QUERIES}/index.ts`,
+        source('export * from "./camp-year-lifecycle-reads";'),
+        "packages/portal-data/src/settings/index.ts",
         ACTIVE_YEAR_MODULE,
       ),
     ).toEqual(["*"]);
-    const ns = 'import * as years from "@playa-os/portal-data/queries/active-year";';
+    const ns = 'import * as years from "@playa-os/portal-data/settings/camp-year-lifecycle-reads";';
     expect(legacyHelperImports(source(ns), at, ACTIVE_YEAR_MODULE)).toEqual(["*"]);
     const dynamic = 'const m = await import("@playa-os/portal-data/queries/camp-years");';
     expect(legacyHelperImports(source(dynamic), at, CAMP_YEARS_MODULE)).toEqual(["*"]);
@@ -564,14 +497,14 @@ describe("legacy camp-year authority detection", () => {
   });
 
   it("flags the @playa-os/db camp-year readers through its root and queries barrels", () => {
-    const root = 'import { getOperationalCampYear, listCampYearsWithCounts } from "@playa-os/db";';
-    expect(legacyImports(source(root), at, ACTIVE_YEAR_MODULES)).toEqual(["getOperationalCampYear"]);
+    const root = 'import { getCampYear, listCampYearsWithCounts } from "@playa-os/db";';
+    expect(legacyImports(source(root), at, CAMP_YEARS_MODULES)).toEqual(["getCampYear"]);
     const queries = 'import { isAttending } from "@playa-os/db/queries";';
     expect(legacyImports(source(queries), at, CAMP_YEARS_MODULES)).toEqual(["isAttending"]);
     const barrel = 'export * from "./queries";';
-    expect(legacyImports(source(barrel), "packages/db/src/index.ts", ACTIVE_YEAR_MODULES)).toEqual(["*"]);
+    expect(legacyImports(source(barrel), "packages/db/src/index.ts", CAMP_YEARS_MODULES)).toEqual(["*"]);
     const unrelated = 'import { getYearFinanceSummary } from "@playa-os/db";';
-    expect(legacyImports(source(unrelated), at, ACTIVE_YEAR_MODULES)).toEqual([]);
+    expect(legacyImports(source(unrelated), at, CAMP_YEARS_MODULES)).toEqual([]);
   });
 
   it("flags importers of the services/api event-scope wrappers by relative path", () => {
@@ -598,21 +531,15 @@ describe("legacy camp-year authority detection", () => {
   });
 
   it("fails a new file outside the allowlist with its path, and reports stale entries", () => {
-    const scratch = { path: "apps/portal/src/app/scratch.ts", matches: ["getActiveCampYear"] };
+    const scratch = { path: "apps/portal/src/app/scratch.ts", matches: ["getActiveYear"] };
     const writer = { path: "packages/portal-data/src/scratch.ts", matches: ["insert(memberCampYears)"] };
     const result = compareRatchet([scratch, writer], ["apps/portal/src/app/kept.ts"]);
     expect(result.unlisted).toEqual([
-      "apps/portal/src/app/scratch.ts (getActiveCampYear)",
+      "apps/portal/src/app/scratch.ts (getActiveYear)",
       "packages/portal-data/src/scratch.ts (insert(memberCampYears))",
     ]);
     expect(result.stale).toEqual(["apps/portal/src/app/kept.ts"]);
     expect(compareRatchet([scratch], [scratch.path])).toEqual({ unlisted: [], stale: [] });
-  });
-
-  it("fails stale entries only under STRICT=1", () => {
-    expect(staleVerdict([], true)).toBe("ok");
-    expect(staleVerdict(["apps/portal/src/app/gone.ts"], false)).toBe("report");
-    expect(staleVerdict(["apps/portal/src/app/gone.ts"], true)).toBe("fail");
   });
 });
 
@@ -642,12 +569,8 @@ describe("ADR-132 legacy camp-year authority ratchet", () => {
     expect([...new Set(allowlist)].sort()).toEqual(allowlist);
   });
 
-  it.for(RATCHETS)("$name: stale entries are reported (fail under STRICT=1)", async (ratchet, { annotate }) => {
-    const { stale } = compareRatchet(ratchet.found(), ratchet.allowlist);
-    const verdict = staleVerdict(stale, STRICT);
-    if (verdict === "report") {
-      await annotate(`${ratchet.name} has stale entries; drop them: ${stale.join(", ")}`, "warning");
-    }
-    expect(verdict === "fail" ? stale : [], `${ratchet.name} entries no longer match; drop them`).toEqual([]);
+  it.each(RATCHETS)("$name: no stale allowlist entries", ({ name, allowlist, found }) => {
+    const { stale } = compareRatchet(found(), allowlist);
+    expect(stale, `${name} entries no longer match; drop them`).toEqual([]);
   });
 });

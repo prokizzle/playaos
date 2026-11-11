@@ -79,7 +79,7 @@ vi.mock("@playa-os/portal-data/documents/member-signing", () => ({
 }));
 
 // No-scope reads and writes use the configured active camp year, never the clock (ADR-132).
-vi.mock("@playa-os/portal-data/queries/active-year", () => ({ getActiveYear: getActiveYearMock }));
+vi.mock("@playa-os/portal-data/settings/camp-year-lifecycle-reads", () => ({ getActiveYear: getActiveYearMock }));
 // The REST create goes through the in-transaction checked writer (playa-0i3qp.11.2.43); its lock
 // order is pinned in portal-data. Here it stands in for the db insert.
 vi.mock("@playa-os/portal-data/documents/create-checked", () => ({

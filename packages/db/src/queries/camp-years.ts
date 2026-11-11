@@ -77,19 +77,3 @@ export async function getExportPreviewCounts(orgId: string, year: number) {
     shelterCount: Number(shelterRows[0]?.count ?? 0),
   };
 }
-
-/**
- * Resolve the operational camp year for an org: the newest planning/active year,
- * else the newest year (matches the waffles `getOperationalCampYear`), else null.
- *
- * @deprecated Legacy annual authority (ADR-132). Resolve the request's event via
- * `resolveEventScope` from `@playa-os/portal-data/org/event-scope` instead.
- */
-export async function getOperationalCampYear(orgId: string): Promise<number | null> {
-  const years = await dbAdmin
-    .select({ year: campYears.year, status: campYears.status })
-    .from(campYears)
-    .where(eq(campYears.orgId, orgId))
-    .orderBy(desc(campYears.year));
-  return years.find((y) => y.status === "planning" || y.status === "active")?.year ?? years[0]?.year ?? null;
-}

@@ -124,10 +124,10 @@ vi.mock("@playa-os/portal-data/members/main-event-sync", () => ({
   lockAnnualYearRow: (...args: unknown[]) => mockLockRow(...args),
 }));
 
-// Mock active-year helper. Default to year 0 (a deterministic sentinel) so tests
+// Mock the active-year read. Default to year 0 (a deterministic sentinel) so tests
 // that don't assert the year stay stable; the year-specific test overrides it.
-vi.mock("@playa-os/portal-data/queries/active-year", () => ({
-  getActiveCampYear: vi.fn().mockResolvedValue(0),
+vi.mock("@playa-os/portal-data/settings/camp-year-lifecycle-reads", () => ({
+  getActiveYear: vi.fn().mockResolvedValue({ year: 0 }),
 }));
 
 // Mock plan limits
@@ -211,7 +211,7 @@ vi.mock("@playa-os/portal-infra/supabase/server", () => ({
   })),
 }));
 
-import { getActiveCampYear } from "@playa-os/portal-data/queries/active-year";
+import { getActiveYear } from "@playa-os/portal-data/settings/camp-year-lifecycle-reads";
 import { invalidate } from "@playa-os/portal-infra/cache";
 import { ConflictError } from "@playa-os/portal-infra/errors/errors";
 
@@ -758,7 +758,7 @@ describe("setBikeInterest", () => {
     );
     expect(invalidate.adminMemberDetail).toHaveBeenCalledWith("profile-1");
     // The clock-backed active year and the annual-only writer are never consulted.
-    expect(getActiveCampYear).not.toHaveBeenCalled();
+    expect(getActiveYear).not.toHaveBeenCalled();
     expect(mockLockRow).not.toHaveBeenCalled();
     expect(mockSyncMainEvent).not.toHaveBeenCalled();
   });
@@ -845,7 +845,7 @@ describe("setBikeInterest", () => {
       { wantsBikeRental: true, bikeTypePreference: "pedal" },
       { create: false },
     );
-    expect(getActiveCampYear).not.toHaveBeenCalled();
+    expect(getActiveYear).not.toHaveBeenCalled();
     expect(invalidate.adminMemberDetail).toHaveBeenCalledWith("profile-1");
   });
 

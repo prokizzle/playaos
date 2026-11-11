@@ -5,7 +5,7 @@ const getOrgConfigMock = vi.fn();
 const getActiveYearMock = vi.fn();
 const listEventsMock = vi.fn();
 
-vi.mock("@playa-os/portal-data/queries/active-year", () => ({
+vi.mock("@playa-os/portal-data/settings/camp-year-lifecycle-reads", () => ({
   getActiveYear: (...args: unknown[]) => getActiveYearMock(...args),
 }));
 

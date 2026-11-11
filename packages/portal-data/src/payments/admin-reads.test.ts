@@ -13,8 +13,8 @@ vi.mock("../givebutter/verify-refund", () => ({ requireVerifiedGivebutterRefund:
 vi.mock("../notifications/logistics", () => ({ notifyAdminsOfMemberChange: vi.fn() }));
 vi.mock("../email/client", () => ({ sendEmail: vi.fn() }));
 vi.mock("../notifications/push", () => ({ sendPush: vi.fn() }));
-const activeCampYear = vi.hoisted(() => vi.fn());
-vi.mock("../queries/active-year", () => ({ getActiveCampYear: activeCampYear }));
+const activeYear = vi.hoisted(() => vi.fn());
+vi.mock("../settings/camp-year-lifecycle-reads", () => ({ getActiveYear: activeYear }));
 
 const { exportMonarchPayments, getAdminPaymentSummary } = await import("./admin");
 
@@ -60,7 +60,7 @@ describe("getAdminPaymentSummary", () => {
     expect(m.annualStatus).toHaveBeenCalledWith("org", 2026);
     expect(m.select).not.toHaveBeenCalled();
     expect(m.eventStatus).not.toHaveBeenCalled();
-    expect(activeCampYear).not.toHaveBeenCalled();
+    expect(activeYear).not.toHaveBeenCalled();
   });
 
   it("totals the event's participants from event_user_payment_status on the event path", async () => {
@@ -81,7 +81,7 @@ describe("exportMonarchPayments", () => {
     expect(whereOf(payments).params).toEqual(["org", "succeeded", "2026-01-01", "2026-12-31T23:59:59.999Z"]);
     expect(whereOf(fees).params).toEqual(["org", 2026]);
     expect(csv).toBe('﻿Date,Merchant,Category,Amount\n2026-03-04,"Ana","Full Member",100.00');
-    expect(activeCampYear).not.toHaveBeenCalled();
+    expect(activeYear).not.toHaveBeenCalled();
   });
 
   it("exports the event's succeeded dues lines at line totals, merchant from the payment's payer, within the sent dates", async () => {

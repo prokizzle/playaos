@@ -8,7 +8,7 @@ const exported = vi.fn();
 const detail = vi.fn();
 const resolveScope = vi.hoisted(() => vi.fn());
 const activeYear = vi.hoisted(() => vi.fn());
-vi.mock("@playa-os/portal-data/queries/active-year", () => ({ getActiveYear: activeYear }));
+vi.mock("@playa-os/portal-data/settings/camp-year-lifecycle-reads", () => ({ getActiveYear: activeYear }));
 vi.mock("@playa-os/portal-data/org/event-scope", async (original) => ({
   ...(await original<typeof import("@playa-os/portal-data/org/event-scope")>()),
   resolveEventScope: resolveScope,

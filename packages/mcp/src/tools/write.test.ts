@@ -34,7 +34,7 @@ vi.mock("@playa-os/portal-data/payments/event-dues-status", () => ({
   listEventDuesStatus: (...args: unknown[]) => mockListEventDuesStatus(...args),
 }));
 // No active camp year unless a test queues one: the no-year collect_dues path then reads the annual view.
-vi.mock("@playa-os/portal-data/queries/active-year", () => ({
+vi.mock("@playa-os/portal-data/settings/camp-year-lifecycle-reads", () => ({
   getActiveYear: (...args: unknown[]) => mockGetActiveYear(...args),
 }));
 

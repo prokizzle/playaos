@@ -2522,8 +2522,8 @@ packages/portal-data/src/payments/unattributed-queue.ts	packages/portal-data	sou
 packages/portal-data/src/payments/void-payment.integration.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared domain layer; remaining annual readers and writers close with the inventory
 packages/portal-data/src/payments/void-payment.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared domain layer; remaining annual readers and writers close with the inventory
 packages/portal-data/src/payments/void-payment.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared domain layer; remaining annual readers and writers close with the inventory
-packages/portal-data/src/queries/active-year.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5.8	playa-0i3qp.11.5.8	active-year helpers retire as operational read authority
-packages/portal-data/src/queries/active-year.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.5.8	playa-0i3qp.11.5.8	active-year helpers retire as operational read authority
+packages/portal-data/src/queries/active-year.test.ts	packages/portal-data	tests	removed	-	file deleted or no longer matches a discovery signal
+packages/portal-data/src/queries/active-year.ts	packages/portal-data	source-candidate	removed	-	file deleted or no longer matches a discovery signal
 packages/portal-data/src/queries/archived-sap-write.integration.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared domain layer; remaining annual readers and writers close with the inventory
 packages/portal-data/src/queries/archived-sap-writers.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared domain layer; remaining annual readers and writers close with the inventory
 packages/portal-data/src/queries/bike-interest-admin-event.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	shared domain layer; remaining annual readers and writers close with the inventory
@@ -2596,6 +2596,8 @@ packages/portal-data/src/settings/bookkeeping-admin.test.ts	packages/portal-data
 packages/portal-data/src/settings/bookkeeping-admin.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.4.9	playa-0i3qp.11.4.9	portal-data settings reads drop active-year defaults
 packages/portal-data/src/settings/camp-year-event-id.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.4.9	playa-0i3qp.11.4.9	portal-data settings reads drop active-year defaults
 packages/portal-data/src/settings/camp-year-event-sync.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.4.9	playa-0i3qp.11.4.9	portal-data settings reads drop active-year defaults
+packages/portal-data/src/settings/camp-year-lifecycle-reads.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5.8	playa-0i3qp.11.5.8	active-year helpers retire as operational read authority
+packages/portal-data/src/settings/camp-year-lifecycle-reads.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.5.8	playa-0i3qp.11.5.8	active-year helpers retire as operational read authority
 packages/portal-data/src/settings/camp-year-lifecycle.integration.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.4.9	playa-0i3qp.11.4.9	portal-data settings reads drop active-year defaults
 packages/portal-data/src/settings/camp-year-lifecycle.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.4.9	playa-0i3qp.11.4.9	portal-data settings reads drop active-year defaults
 packages/portal-data/src/settings/givebutter-catalog-admin.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.4.9	playa-0i3qp.11.4.9	portal-data settings reads drop active-year defaults
@@ -2891,7 +2893,7 @@ services/api/src/routes/v1/__tests__/applications.test.ts	services/api	tests	mig
 services/api/src/routes/v1/__tests__/bike-rentals.test.ts	services/api	tests	owned:playa-0i3qp.11.3	playa-0i3qp.11.3	published REST contract accepts eventId under ADR-132
 services/api/src/routes/v1/__tests__/bikes.test.ts	services/api	tests	owned:playa-0i3qp.11.3	playa-0i3qp.11.3	published REST contract accepts eventId under ADR-132
 services/api/src/routes/v1/__tests__/bookkeeping-admin.test.ts	services/api	tests	owned:playa-0i3qp.11.3	playa-0i3qp.11.3	published REST contract accepts eventId under ADR-132
-services/api/src/routes/v1/__tests__/bookkeeping.test.ts	services/api	tests	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
+services/api/src/routes/v1/__tests__/bookkeeping.test.ts	services/api	tests	owned:playa-0i3qp.11.3	playa-0i3qp.11.3	published REST contract accepts eventId under ADR-132
 services/api/src/routes/v1/__tests__/budget.test.ts	services/api	tests	owned:playa-0i3qp.11.3	playa-0i3qp.11.3	published REST contract accepts eventId under ADR-132
 services/api/src/routes/v1/__tests__/camp-settings-admin.test.ts	services/api	tests	owned:playa-0i3qp.11.3	playa-0i3qp.11.3	published REST contract accepts eventId under ADR-132
 services/api/src/routes/v1/__tests__/documents.test.ts	services/api	tests	owned:playa-0i3qp.11.3	playa-0i3qp.11.3	published REST contract accepts eventId under ADR-132
@@ -2965,7 +2967,7 @@ services/api/src/routes/v1/bike-interest-admin.ts	services/api	source-candidate	
 services/api/src/routes/v1/bike-rentals.ts	services/api	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 services/api/src/routes/v1/bikes.ts	services/api	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 services/api/src/routes/v1/bookkeeping-admin.ts	services/api	source-candidate	owned:playa-0i3qp.11.3.8	playa-0i3qp.11.3.8	event-aware logistics, reports, bookkeeping summary and sheet sync (v1)
-services/api/src/routes/v1/bookkeeping.ts	services/api	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
+services/api/src/routes/v1/bookkeeping.ts	services/api	source-candidate	owned:playa-0i3qp.11.3.8	playa-0i3qp.11.3.8	event-aware logistics, reports, bookkeeping summary and sheet sync (v1)
 services/api/src/routes/v1/budget.ts	services/api	source-candidate	owned:playa-0i3qp.11.3	playa-0i3qp.11.3	published REST contract accepts eventId under ADR-132
 services/api/src/routes/v1/camp-settings-admin.ts	services/api	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 services/api/src/routes/v1/documents-management.ts	services/api	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
