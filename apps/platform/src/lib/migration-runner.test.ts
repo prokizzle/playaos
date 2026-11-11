@@ -105,6 +105,7 @@ function fakePorts(
   const writes: { table: string; rows: TargetRow[] }[] = [];
   const recorded: Record<string, Map<string, string>> = { ...seeded };
   const provisionCalls: OrphanMember[][] = [];
+  const campYearCalls: { rows: { sourceUuid: string; row: TargetRow }[]; mapKey: string }[] = [];
   const ports: RunnerPorts = {
     readSource: async (t) => sources[t] ?? [],
     writeRows: async (t, rows) => {
@@ -117,13 +118,22 @@ function fakePorts(
       for (const e of entries) m.set(e.sourceUuid, e.targetId);
       recorded[t] = m;
     },
+    // Fake participation import: every row writes, keyed on its built row id, and maps itself.
+    writeCampYearRows: async (rows, mapKey) => {
+      campYearCalls.push({ rows, mapKey });
+      if (rows.length > 0) writes.push({ table: "member_camp_years", rows: rows.map((r) => r.row) });
+      const m = recorded[mapKey] ?? new Map();
+      for (const r of rows) m.set(r.sourceUuid, String(r.row.id));
+      if (rows.length > 0) recorded[mapKey] = m;
+      return { insertedIds: rows.map((r) => String(r.row.id)), refused: 0, warnings: [] };
+    },
     loadLookup: async (t) => recorded[t] ?? new Map(),
     provisionAuthUsers: async (members) => {
       provisionCalls.push(members);
       return provision(members);
     },
   };
-  return { ports, writes, recorded, provisionCalls };
+  return { ports, writes, recorded, provisionCalls, campYearCalls };
 }
 
 describe("runMigration", () => {
@@ -1258,5 +1268,67 @@ it("retains failed email evidence in a terminal status and keeps absent delivery
     template_variables: { firstName: "A" },
     error: "delivery failed",
     retry_count: 2,
+  });
+});
+
+describe("member_camp_years goes through the participation import (playa-0i3qp.11.5.16)", () => {
+  const sources = {
+    members: [{ id: "m1", auth_user_id: "u1", email: "a@x.co", fee_tier_id: null, year_joined: 2024 }],
+    member_camp_years: [{ id: "y1", member_id: "m1", year: 2024 }],
+  };
+
+  it("hands the built rows and their source ids to the import, never to writeRows", async () => {
+    const { ports, campYearCalls } = fakePorts(sources);
+    const direct: string[] = [];
+    const writeRows = ports.writeRows;
+    ports.writeRows = (t, rows) => {
+      direct.push(t);
+      return writeRows(t, rows);
+    };
+
+    await runMigration(plan([PROFILES, MEMBER_CAMP_YEARS]), "org-1", ports);
+
+    expect(direct).not.toContain("member_camp_years");
+    expect(campYearCalls).toEqual([
+      {
+        mapKey: "member_camp_years",
+        rows: [{ sourceUuid: "y1", row: expect.objectContaining({ user_id: "u1", org_id: "org-1", year: 2024 }) }],
+      },
+    ]);
+  });
+
+  it("still calls the import with no rows on a rerun, so it can complete a year left open", async () => {
+    const { ports, campYearCalls } = fakePorts(sources, { member_camp_years: new Map([["y1", "p-1"]]) });
+
+    const result = await runMigration(plan([PROFILES, MEMBER_CAMP_YEARS]), "org-1", ports);
+
+    expect(campYearCalls).toEqual([{ mapKey: "member_camp_years", rows: [] }]);
+    expect(result.tables.find((t) => t.targetTable === "member_camp_years")).toMatchObject({ inserted: 0, skipped: 1 });
+  });
+
+  it("counts refused rows as skipped and reports the import's warnings", async () => {
+    const { ports } = fakePorts(sources);
+    ports.writeCampYearRows = async () => ({ insertedIds: [], refused: 1, warnings: ["2024 refused"] });
+
+    const result = await runMigration(plan([PROFILES, MEMBER_CAMP_YEARS]), "org-1", ports);
+
+    expect(result.tables.find((t) => t.targetTable === "member_camp_years")).toMatchObject({
+      status: "done",
+      inserted: 0,
+      skipped: 1,
+      warnings: ["2024 refused"],
+    });
+  });
+
+  it("fails the table when the participation import is not wired", async () => {
+    const { ports } = fakePorts(sources);
+    ports.writeCampYearRows = undefined;
+
+    const result = await runMigration(plan([PROFILES, MEMBER_CAMP_YEARS]), "org-1", ports);
+
+    expect(result.tables.find((t) => t.targetTable === "member_camp_years")).toMatchObject({
+      status: "error",
+      error: "Camp year migration requires the event participation writer",
+    });
   });
 });

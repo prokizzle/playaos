@@ -295,6 +295,7 @@ pnpm --filter @playa-os/portal-data exec vitest run \
   src/gates/readiness-dues-year.integration.test.ts \
   src/settings/camp-year-lifecycle.integration.test.ts \
   src/settings/camp-year-import.integration.test.ts \
+  src/participation/import-camp-years.integration.test.ts \
   --pool=forks --maxWorkers=1
 
 # playa-0i3qp.11.2.39 PR3b-B: the applicant create paths record their event and refuse an archived

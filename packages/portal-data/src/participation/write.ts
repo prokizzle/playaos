@@ -37,6 +37,7 @@ import {
   datePairValid,
   detailsValuesOf,
   type EventWriteResult,
+  ensureCampDetails,
   findMainEvents,
   lockMemberYear,
   lockOrCreateParticipation,
@@ -88,6 +89,15 @@ export interface WriteParticipationOptions {
    * values look newer than a newer annual answer the mirror had not yet carried (ADR-128).
    */
   reconcile?: boolean;
+  /**
+   * Import only (playa-0i3qp.11.5.16): the source had an annual row for this member and year, so the
+   * annual mirror must have one too, even when the write carries no fields. Without it an
+   * identity-only source row would leave no attended year behind, since an empty write never
+   * creates the annual row. The participation also gets its camp details row, which the
+   * canonical-event backfill writes for every annual row. Applies on the event path when the event
+   * is its year's main event.
+   */
+  ensureAnnualRow?: boolean;
 }
 
 export interface WriteParticipationResult {
@@ -203,7 +213,8 @@ async function writeEventScope(
   // member_camp_years row counts as an attended year, and a bare pending participation is not one.
   const emptyPatch = Object.keys(patch).length === 0;
   const forceReconcile = options.reconcile === true && !created && before !== undefined;
-  if (year === null || (emptyPatch && !forceReconcile && (!created || before === undefined))) {
+  const missingAnnual = options.ensureAnnualRow === true && before === undefined;
+  if (year === null || (emptyPatch && !forceReconcile && !missingAnnual && (!created || before === undefined))) {
     await updateParticipation(tx, orgId, row.id, participationPatch);
     await upsertCampDetails(tx, { orgId, eventId, participationId: row.id }, detailsValuesOf(patch));
     return { annualYear: null, event: written, ...preEdit };
@@ -212,6 +223,7 @@ async function writeEventScope(
   // The year's main event: the annual row takes the event's resulting values, not the raw patch,
   // so its newer updated_at never makes a stale annual value win over the event.
   const ids = { orgId, profileId, eventId, participationId: row.id };
+  if (options.ensureAnnualRow) await ensureCampDetails(tx, { orgId, eventId, participationId: row.id });
   const snapshot = await writeMainEventAndSnapshot(tx, ids, row, patch, before);
   await writeAnnualMirror(tx, { orgId, profileId, year }, snapshot);
   return { annualYear: year, event: written, ...preEdit };

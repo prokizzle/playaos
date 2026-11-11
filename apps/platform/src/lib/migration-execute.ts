@@ -32,7 +32,6 @@ import {
   emailLogs,
   feeAssignments,
   feeTiers,
-  flagLegacyMirrorWrite,
   givebutterTierMappings,
   givebutterWidgets,
   globalAccounts,
@@ -43,7 +42,6 @@ import {
   meetingDateOptions,
   meetingRsvps,
   meetings,
-  memberCampYears,
   memberTagAssignments,
   memberTags,
   organizations,
@@ -79,6 +77,7 @@ import { createServiceClient } from "@playa-os/portal-infra/supabase/server";
 import { and, eq, getTableColumns, sql } from "drizzle-orm";
 import type { PgTable } from "drizzle-orm/pg-core";
 
+import { completeProvisionedCampYears, writeImportedCampYearRows } from "./migration-camp-years";
 import { toDrizzleRow } from "./migration-column-remap";
 import { loadLookup as loadIdMap, recordMappings as recordIdMap } from "./migration-id-map";
 import type { TargetTableName } from "./migration-mapping-types";
@@ -86,12 +85,14 @@ import type { OrphanMember, RunnerPorts, SourceRow, TargetRow } from "./migratio
 import type { MigrationSessionPayload } from "./migration-session";
 import { migrationSourceFetch, normalizeSourceUrl, parseContentRangeCount } from "./migration-source";
 
-/** Maps each plan target table to its Drizzle table for the dynamic insert. */
-const TARGET_TABLES: Record<TargetTableName, PgTable> = {
+/** Targets the dynamic insert never writes: `member_camp_years` goes through the participation writer. */
+type DirectTargetTableName = Exclude<TargetTableName, "member_camp_years">;
+
+/** Maps each directly written plan target table to its Drizzle table for the dynamic insert. */
+const TARGET_TABLES: Record<DirectTargetTableName, PgTable> = {
   profiles,
   profile_calendar_feed_tokens: profileCalendarFeedTokens,
   applications,
-  member_camp_years: memberCampYears,
   payments,
   dues_payments: duesPayments,
   shelters,
@@ -145,6 +146,12 @@ const TARGET_TABLES: Record<TargetTableName, PgTable> = {
   discounts_applied: discountsApplied,
 };
 
+const PACKING_TARGETS = ["containers", "packing_item_placements", "personal_items", "packing_item_status"] as const;
+
+function isPackingTarget(target: TargetTableName): target is (typeof PACKING_TARGETS)[number] {
+  return (PACKING_TARGETS as readonly string[]).includes(target);
+}
+
 /** Source rows are paged in at this size; target rows are inserted in chunks this big. */
 const PAGE_SIZE = 1000;
 const WRITE_CHUNK = 500;
@@ -183,8 +190,7 @@ export function createRunnerPorts(session: MigrationSessionPayload, signal?: Abo
       await dbAdmin.transaction((tx) => validatePackingOwner(tx, orgId, supabaseUserId, containerId));
     },
     writeMappedRows: async (target, rows, mapKey, entries) => {
-      if (!["containers", "packing_item_placements", "personal_items", "packing_item_status"].includes(target))
-        throw new Error("Atomic global writer only supports packing targets");
+      if (!isPackingTarget(target)) throw new Error("Atomic global writer only supports packing targets");
       return dbAdmin.transaction(async (tx) => {
         for (const row of rows) {
           if (
@@ -249,6 +255,10 @@ export function createRunnerPorts(session: MigrationSessionPayload, signal?: Abo
     },
     readSource: (sourceTable) => readSourceRows(baseUrl, serviceRoleKey, sourceTable, signal),
     writeRows: (targetTable, rows) => writeTargetRows(targetTable, rows),
+    writeCampYearRows: (rows, mapKey) =>
+      writeImportedCampYearRows(orgId, rows, mapKey, (table) => readSourceRows(baseUrl, serviceRoleKey, table, signal)),
+    completeCampYears: (hold) =>
+      completeProvisionedCampYears(orgId, hold, (table) => readSourceRows(baseUrl, serviceRoleKey, table, signal)),
     writeWidgetRows: async (rows) => {
       let archivedEventIds: string[] = [];
       const insertedIds = await writeTargetRows("givebutter_widgets", rows, async (tx) => {
@@ -504,6 +514,8 @@ async function writeTargetRows(
   // Only writeWidgetRows passes `prepare` (the org lock and event recheck); every other caller is unchecked.
   if (targetTable === "givebutter_widgets" && !prepare)
     throw new Error("Givebutter widgets require the event-checked writer");
+  // The annual table is written only by the participation writer, from event participation.
+  if (targetTable === "member_camp_years") throw new Error("Camp year rows require the event participation writer");
   if (rows.length === 0) return [];
   const table = TARGET_TABLES[targetTable];
   const strict = STRICT_CONFLICT_TABLES.has(targetTable);
@@ -516,8 +528,6 @@ async function writeTargetRows(
       // table back. Deferring lets it resolve once every profile row is present. Non-deferrable
       // constraints (every other FK here) still check immediately, so enforcement is unchanged.
       await tx.execute(sql`set constraints all deferred`);
-      // Annual-only rows: this importer does not write the matching event participation.
-      if (targetTable === "member_camp_years") await flagLegacyMirrorWrite(tx);
       const toWrite = prepare ? await prepare(tx) : rows;
       for (let i = 0; i < toWrite.length; i += WRITE_CHUNK) {
         insertedIds.push(
