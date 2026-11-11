@@ -440,3 +440,182 @@ describe("member self profile event scope (ADR-132, playa-0i3qp.11.3.6)", () => 
     });
   });
 });
+
+describe("member self profile scope=profile and the unscoped camp-field guard (playa-0i3qp.11.4.19)", () => {
+  const url = "/members/me/profile";
+  const headers = { ...ORG_KEY_ONLY, ...MEMBER_HEADER, "Content-Type": "application/json" };
+  const candidate = (id: string, status = "published") => ({
+    id,
+    name: `Burn ${id.slice(0, 1)}`,
+    slug: `burn-${id.slice(0, 1)}`,
+    status,
+    startDate: "2026-08-25",
+    endDate: "2026-09-02",
+  });
+  const eventA = candidate("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa");
+  const eventB = candidate("bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb");
+  const draftC = candidate("cccccccc-cccc-4ccc-8ccc-cccccccccccc", "draft");
+  const ambiguous = { status: "event_required", year: 2026, candidates: [eventA, eventB] };
+  const fields = Object.fromEntries(Object.keys(memberSelfProfileFieldsSchema.shape).map((key) => [key, null]));
+  const profile = {
+    profile: { ...fields, id: SELF_PROFILE_ID, referralCode: "REF" },
+    campYear: null,
+    yearsAttended: [2024],
+  };
+  const patch = (body: unknown, query = "") =>
+    router.request(`${url}${query}`, { method: "PATCH", headers, body: JSON.stringify(body) });
+
+  beforeEach(() => asMember());
+
+  describe("GET scope=profile", () => {
+    it("reads the profile with no camp year and resolves no event, even in a year with several events", async () => {
+      resolveScope.mockResolvedValue(ambiguous);
+      readMock.mockResolvedValue(profile);
+      const response = await router.request(`${url}?scope=profile`, { headers });
+      expect(response.status).toBe(200);
+      expect(readMock).toHaveBeenCalledWith(ORG, SELF_PROFILE_ID, { year: null });
+      expect(resolveScope).not.toHaveBeenCalled();
+      expect(activeYear).not.toHaveBeenCalled();
+      expect(await response.json()).toMatchObject({ campYear: null, eventId: null, yearsAttended: [2024] });
+    });
+
+    it.each([["year=2026"], [`eventId=${eventA.id}`]])("refuses scope=profile with %s as 400", async (param) => {
+      const response = await router.request(`${url}?scope=profile&${param}`, { headers });
+      expect(response.status).toBe(400);
+      expect(readMock).not.toHaveBeenCalled();
+    });
+
+    it("refuses an unknown scope value as 400", async () => {
+      expect((await router.request(`${url}?scope=event`, { headers })).status).toBe(400);
+      expect(readMock).not.toHaveBeenCalled();
+    });
+
+    it("returns a missing member as 404", async () => {
+      readMock.mockResolvedValue(null);
+      expect((await router.request(`${url}?scope=profile`, { headers })).status).toBe(404);
+    });
+  });
+
+  describe("PATCH scope=profile", () => {
+    it("saves profile fields and attendance history with no camp year", async () => {
+      resolveScope.mockResolvedValue(ambiguous);
+      updateMock.mockResolvedValue({ ok: true, value: { profileId: SELF_PROFILE_ID, year: null } });
+      const body = { profile: { emergencyContactPhone: "123" }, yearsAttended: [2024] };
+      const response = await patch(body, "?scope=profile");
+      expect(response.status).toBe(200);
+      expect(updateMock).toHaveBeenCalledWith(ORG, SELF_PROFILE_ID, body, null);
+      expect(resolveScope).not.toHaveBeenCalled();
+      expect(activeYear).not.toHaveBeenCalled();
+      expect(await response.json()).toEqual({ profileId: SELF_PROFILE_ID, year: null, eventId: null });
+    });
+
+    it("saves a profile-only body in a year with several events and writes no camp year or participation", async () => {
+      // The mobile app's case: no event picked yet, in a year that has two.
+      resolveScope.mockResolvedValue(ambiguous);
+      updateMock.mockResolvedValue({ ok: true, value: { profileId: SELF_PROFILE_ID, year: null } });
+      const body = { profile: { phone: "555-0100" } };
+      const response = await patch(body, "?scope=profile");
+      expect(response.status).toBe(200);
+      // A null annual year with no campYear fields writes no member_camp_years row; the event writer
+      // (participation) is never reached.
+      expect(updateMock).toHaveBeenCalledWith(ORG, SELF_PROFILE_ID, body, null);
+      expect(eventUpdateMock).not.toHaveBeenCalled();
+      expect(resolveScope).not.toHaveBeenCalled();
+      expect((await response.json()).year).toBeNull();
+    });
+
+    it.each([
+      ["camp-year fields", { profile: { bio: "x" }, campYear: { isStrike: true } }],
+      ["a year", { profile: { bio: "x" }, year: 2026 }],
+      ["an eventId", { profile: { bio: "x" }, eventId: eventA.id }],
+    ])("refuses %s as 400", async (_label, body) => {
+      const response = await patch(body, "?scope=profile");
+      expect(response.status).toBe(400);
+      expect(updateMock).not.toHaveBeenCalled();
+      expect(eventUpdateMock).not.toHaveBeenCalled();
+    });
+
+    it("returns a missing member as 404", async () => {
+      updateMock.mockResolvedValue({ ok: false, code: "not_found", error: "Member not found" });
+      expect((await patch({ profile: { bio: "x" } }, "?scope=profile")).status).toBe(404);
+    });
+
+    it("refuses an empty campYear object as 400: presence, not key count (#2453 review)", async () => {
+      const response = await patch({ profile: { bio: "x" }, campYear: {} }, "?scope=profile");
+      expect(response.status).toBe(400);
+      expect(await response.json()).toMatchObject({
+        code: "VALIDATION",
+        details: { fields: { campYear: "Camp-year fields need an eventId" } },
+      });
+      expect(updateMock).not.toHaveBeenCalled();
+    });
+
+    it("answers an unknown scope value with the documented error envelope, as the GET does (#2453 review)", async () => {
+      const response = await patch({ profile: { bio: "x" } }, "?scope=event");
+      const get = await router.request(`${url}?scope=event`, { headers });
+      expect(response.status).toBe(400);
+      const body = await response.json();
+      expect(body).toEqual(await get.json());
+      expect(body).toMatchObject({ code: "VALIDATION" });
+      expect(updateMock).not.toHaveBeenCalled();
+    });
+
+    it("keeps the existing response for a body that fails validation", async () => {
+      const response = await patch({ campYear: { arrivalDate: "invalid" } }, "?scope=profile");
+      expect(response.status).toBe(400);
+      expect(await response.json()).toMatchObject({ success: false, error: { name: "ZodError" } });
+      expect(updateMock).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("PATCH with no year and no eventId", () => {
+    it("is 409 EVENT_REQUIRED for camp fields when the configured year has several events", async () => {
+      resolveScope.mockResolvedValue(ambiguous);
+      const response = await patch({ campYear: { arrivalDate: "2026-08-20" } });
+      expect(response.status).toBe(409);
+      expect(await response.json()).toMatchObject({ code: "EVENT_REQUIRED", details: { year: 2026 } });
+      expect(resolveScope).toHaveBeenCalledWith(expect.objectContaining({ orgId: ORG, year: 2026 }));
+      expect(updateMock).not.toHaveBeenCalled();
+      expect(eventUpdateMock).not.toHaveBeenCalled();
+    });
+
+    it("lists no draft in a member's 409", async () => {
+      resolveScope.mockResolvedValue({ ...ambiguous, candidates: [eventA, eventB, draftC] });
+      const response = await patch({ campYear: { isStrike: true } });
+      expect(response.status).toBe(409);
+      expect(JSON.stringify(await response.json())).not.toContain(draftC.id);
+    });
+
+    it("still saves profile fields and attendance history in a year with several events", async () => {
+      resolveScope.mockResolvedValue(ambiguous);
+      updateMock.mockResolvedValue({ ok: true, value: { profileId: SELF_PROFILE_ID, year: null } });
+      const body = { profile: { bio: "x" }, yearsAttended: [2024] };
+      expect((await patch(body)).status).toBe(200);
+      expect(resolveScope).not.toHaveBeenCalled();
+      expect(updateMock).toHaveBeenCalledWith(ORG, SELF_PROFILE_ID, body, 2026);
+    });
+
+    it.each([
+      ["no event", { status: "annual", year: 2026 }],
+      ["one event", { status: "event", event: eventA }],
+      ["one archived event", { status: "event", event: { ...eventA, status: "archived" } }],
+    ])("keeps writing the configured year's annual row for a year with %s", async (_label, resolution) => {
+      resolveScope.mockResolvedValue(resolution);
+      updateMock.mockResolvedValue({ ok: true, value: { profileId: SELF_PROFILE_ID, year: 2026 } });
+      const body = { campYear: { arrivalDate: "2026-08-20" } };
+      const response = await patch(body);
+      expect(response.status).toBe(200);
+      expect(updateMock).toHaveBeenCalledWith(ORG, SELF_PROFILE_ID, body, 2026);
+      expect(eventUpdateMock).not.toHaveBeenCalled();
+      expect(await response.json()).toEqual({ profileId: SELF_PROFILE_ID, year: 2026, eventId: null });
+    });
+
+    it("resolves nothing when no camp year is configured", async () => {
+      activeYear.mockResolvedValue(null);
+      updateMock.mockResolvedValue({ ok: false, code: "validation", error: "Camp year not found" });
+      expect((await patch({ campYear: { isStrike: true } })).status).toBe(400);
+      expect(resolveScope).not.toHaveBeenCalled();
+      expect(updateMock).toHaveBeenCalledWith(ORG, SELF_PROFILE_ID, { campYear: { isStrike: true } }, null);
+    });
+  });
+});
