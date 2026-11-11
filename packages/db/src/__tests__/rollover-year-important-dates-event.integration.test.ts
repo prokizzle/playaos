@@ -1,10 +1,17 @@
 /**
- * playa-0i3qp.11.19 — rollover_year attaches cloned important dates to the target year's event.
+ * playa-0i3qp.11.19 — rollover_year_into_event attaches cloned important dates to the event it is
+ * given, when that event is a writable event of the org.
  *
  * Before 20261110221000 every clone was `event_id IS NULL`, a legacy year-keyed row that an event
- * view finds only through legacy_camp_year_details. The clone now takes the single writable event
- * a year-only request for the target year resolves to, and stays annual otherwise. Only evaluating
- * the function proves which event the insert picked, so this seeds one camp per case.
+ * view finds only through legacy_camp_year_details. Since the rollover_year wrapper was dropped
+ * (playa-0i3qp.11.5.10 merge 2), choosing the target year's event is the camp-year lifecycle's
+ * linkYearEvent (packages/portal-data/src/settings/camp-year-lifecycle.integration.test.ts covers
+ * adopting the only event, an undated one by provenance, an ambiguous year and a refused one). This proves what the function
+ * does with the event it receives: the clone joins a dated or an undated draft event, stays annual
+ * for none, and falls back to annual for an archived one, re-checked FOR SHARE inside the function.
+ * Only evaluating the function proves which event the insert used, so this seeds one camp per case.
+ *
+ * The lifecycle calls the function in a flagged transaction, so the calls here are flagged too.
  *
  * Everything runs in one transaction that is always rolled back. Runs only under `pnpm test:rls`
  * (REQUIRE_RLS_TESTS plus a local DATABASE_URL).
@@ -32,16 +39,25 @@ const TO_YEAR = 2047;
 const org = (n: number) => `11191119-0000-4000-8000-00000000000${n}`;
 const event = (n: number) => `11191119-0001-4000-8000-00000000000${n}`;
 
-/** One camp per case: what the target year looks like when the camp rolls over into it. */
+/** One camp per case: the event the rollover is given for the target year. */
 const CASES = {
-  startDate: 1, // one published event starting in the target year
-  provenance: 2, // one event mapped to the target year only by legacy camp-year provenance
-  none: 3, // no event yet: the year stays annual
-  ambiguous: 4, // two events: never pick one
-  archived: 5, // the only event is archived (ADR-132 read-only)
+  startDate: 1, // a published event starting in the target year
+  provenance: 2, // an undated draft, in the target year only by legacy camp-year provenance
+  none: 3, // no event: the year stays annual
+  ambiguous: 4, // two events in the target year: the caller passes none
+  archived: 5, // an archived event (ADR-132 read-only)
 } as const;
 
-// Seeds in a flagged savepoint, so the rollover_year calls under test stay unflagged.
+/** What each case passes as p_event_id: the lifecycle's choice, or the archived event to re-check. */
+const GIVEN: Record<number, string | null> = {
+  [CASES.startDate]: event(1),
+  [CASES.provenance]: event(2),
+  [CASES.none]: null,
+  [CASES.ambiguous]: null,
+  [CASES.archived]: event(5),
+};
+
+// Seeds in a flagged savepoint.
 const seed = (tx: postgres.TransactionSql) =>
   withLegacyAnnualSeed(tx, (s) =>
     s.unsafe(`
@@ -73,7 +89,7 @@ const seed = (tx: postgres.TransactionSql) =>
   );
 
 describe.skipIf(!hasDb || !requireRlsTests)(
-  "rollover_year links cloned dates to the target event (integration)",
+  "rollover_year_into_event links cloned dates to the given event (integration)",
   () => {
     const client = postgres(databaseUrl ?? "", { max: 1 });
     const cloned = new Map<number, { eventId: string | null; slug: string | null; isSystem: boolean | null }[]>();
@@ -83,7 +99,11 @@ describe.skipIf(!hasDb || !requireRlsTests)(
         await client.begin(async (tx) => {
           await seed(tx);
           for (const n of Object.values(CASES)) {
-            await tx`SELECT public.rollover_year(${org(n)}::uuid, ${FROM_YEAR}, ${TO_YEAR})`;
+            await withLegacyAnnualSeed(
+              tx,
+              (s) =>
+                s`SELECT public.rollover_year_into_event(${org(n)}::uuid, ${FROM_YEAR}, ${TO_YEAR}, ${GIVEN[n] ?? null}::uuid)`,
+            );
             const rows = await tx<{ event_id: string | null; slug: string | null; is_system: boolean | null }[]>`
             SELECT event_id, slug, is_system FROM public.important_dates
              WHERE org_id = ${org(n)} AND year = ${TO_YEAR}`;
@@ -103,19 +123,19 @@ describe.skipIf(!hasDb || !requireRlsTests)(
       await client.end();
     });
 
-    it("attaches the clone to the one event starting in the target year", () => {
+    it("attaches the clone to a given event starting in the target year", () => {
       expect(cloned.get(CASES.startDate)).toEqual([{ eventId: event(1), slug: "build-week", isSystem: true }]);
     });
 
-    it("attaches the clone to the event mapped to the target year by provenance", () => {
+    it("attaches the clone to a given undated draft event", () => {
       expect(cloned.get(CASES.provenance)).toEqual([{ eventId: event(2), slug: "build-week", isSystem: true }]);
     });
 
     it.each([
-      ["no event", CASES.none],
-      ["several events", CASES.ambiguous],
-      ["only an archived event", CASES.archived],
-    ])("keeps the clone annual when the target year has %s", (_name, n) => {
+      ["is given no event", CASES.none],
+      ["is given no event beside several in the year", CASES.ambiguous],
+      ["is given an archived event", CASES.archived],
+    ])("keeps the clone annual when the rollover %s", (_name, n) => {
       expect(cloned.get(n)).toEqual([{ eventId: null, slug: "build-week", isSystem: true }]);
     });
   },

@@ -1,16 +1,19 @@
 /**
- * playa-0i3qp.11.5.10 merge 1 — the legacy annual write guard (20261111100000) in LOG mode.
+ * playa-0i3qp.11.5.10 — the legacy annual write guard in REJECT mode (20261111200000, merge 2).
  *
- * An unflagged write to member_camp_years or camp_years succeeds and leaves one audit row; a write
- * under playaos.legacy_mirror = 'on' leaves none. An upsert logs only the row it actually wrote:
- * ON CONFLICT DO UPDATE one UPDATE, DO NOTHING nothing. A foreign-key cascade delete (profile ->
- * member_camp_years) is not logged, and the test records the depth the trigger sees to prove why.
- * An org delete never cascades into these tables: their org_id foreign keys have no ON DELETE
- * action, so the delete is refused before any child row changes.
+ * An unflagged write to member_camp_years or camp_years raises LEGACY_ANNUAL_WRITE_REJECTED
+ * (P0001) and leaves neither the row nor an audit row; a write under playaos.legacy_mirror = 'on'
+ * lands. An ON CONFLICT DO NOTHING that writes no row passes, because no row trigger fires. A
+ * foreign-key cascade delete (profile -> member_camp_years) passes, and the test records the depth
+ * the trigger sees to prove why. An org delete never cascades into these tables: their org_id
+ * foreign keys have no ON DELETE action, so the delete is refused before any child row changes.
  *
- * The audit insert runs under a 200ms lock_timeout: with the audit table locked by another
- * connection, the write still lands promptly, logs nothing, raises the WARNING, and leaves the
- * caller's lock_timeout as it was.
+ * The legacy public.rollover_year wrapper is gone, and an unflagged rollover_year_into_event is
+ * rejected whole: its camp_years insert aborts the call, clones included.
+ *
+ * Both rollbacks in the migration header are rehearsed: (a) the LOG-mode function from
+ * 20261111100000 lets an unflagged write land and audits it; (b) dropping the four triggers under
+ * a 2s lock_timeout lets it land unaudited.
  *
  * Everything runs in rolled-back transactions. Runs only under `pnpm test:rls`
  * (REQUIRE_RLS_TESTS plus a local DATABASE_URL).
@@ -18,6 +21,9 @@
 
 import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 
 const databaseUrl = process.env.DATABASE_URL;
 const hasDb = !!databaseUrl;
@@ -32,6 +38,7 @@ if (requireRlsTests && !hasDb) {
 
 const ROLLBACK = "__legacy_annual_write_guard_rollback__";
 const YEAR = 2046;
+const REJECTED = /^LEGACY_ANNUAL_WRITE_REJECTED: (INSERT|UPDATE|DELETE) on public\.(member_camp_years|camp_years) /;
 const ids = {
   org: "11510000-0000-4000-8000-000000000001",
   campOnlyOrg: "11510000-0000-4000-8000-000000000002",
@@ -43,36 +50,44 @@ const ids = {
 };
 const ORGS = [ids.org, ids.campOnlyOrg, ids.rolloverOrg];
 
-interface AuditRow {
-  table_name: string;
-  op: string;
-  org_id: string | null;
-  row_key: string;
-  db_user: string;
-  application_name: string | null;
-  trigger_depth: number;
-  txid: string;
-  /** logged_at > now(): stamped by clock_timestamp(), not the transaction start. */
-  after_tx_start: boolean;
+/** The LOG-mode function body from merge 1: rollback (a) re-runs it as CREATE OR REPLACE. */
+function logModeFunction(): string {
+  const merge1 = readFileSync(
+    resolve(process.cwd(), "../../supabase/migrations/20261111100000_legacy_annual_write_guard.sql"),
+    "utf8",
+  );
+  const body = merge1.match(/CREATE FUNCTION public\.log_legacy_annual_write\(\)[\s\S]*?END \$\$;/)?.[0];
+  if (!body) throw new Error("merge 1 no longer defines public.log_legacy_annual_write()");
+  return body.replace("CREATE FUNCTION", "CREATE OR REPLACE FUNCTION");
+}
+
+interface Rejection {
+  code?: string;
+  message: string;
+}
+
+/** One write's outcome: the error it raised (null if it landed) and the delete depths it recorded. */
+interface Outcome {
+  error: Rejection | null;
+  depths: number[];
 }
 
 interface Observed {
-  columns: string[];
+  outcomes: Record<string, Outcome>;
+  /** Rows present after each step, where the step's write should or should not have landed. */
+  rows: Record<string, number>;
+  /** Audit rows for the test orgs written during the REJECT steps. */
+  rejectAuditRows: number;
+  rolloverWrapper: string | null;
   rlsEnabled: boolean;
   privileges: Record<string, boolean>;
-  txid: string;
-  applicationName: string;
+  security: { definer: boolean } | null;
   /** Every foreign key on or into the two tables, with confdeltype / confupdtype ('a' = NO ACTION). */
   foreignKeys: { child: string; name: string; parent: string; on_delete: string; on_update: string }[];
-  /** After a failing audit insert: whether the write itself landed. */
-  auditFailureRowWritten: boolean;
-  /** Audit rows written by each step, in order. */
-  audit: Record<string, AuditRow[]>;
-  /** pg_trigger_depth() a BEFORE DELETE trigger on member_camp_years saw, per step. */
-  deleteDepths: Record<string, number[]>;
-  orgDeleteError: { code?: string } | null;
   /** The guard's triggers: table, name, timing and events. */
   triggers: { table: string; name: string; timing: string; events: string }[];
+  rollbackLog: { written: number; audited: { op: string; table_name: string }[] };
+  rollbackDrop: { written: number; audited: number };
 }
 
 const PRIVILEGE_CHECKS = [
@@ -88,36 +103,40 @@ const PRIVILEGE_CHECKS = [
   ["service_role", "INSERT"],
 ] as const;
 
-describe.skipIf(!hasDb || !requireRlsTests)("legacy annual write guard, LOG mode (integration)", () => {
-  const notices: string[] = [];
-  const client = postgres(databaseUrl ?? "", { max: 1, onnotice: (notice) => notices.push(String(notice.message)) });
+const asRejection = (err: unknown): Rejection => ({
+  code: (err as { code?: string }).code,
+  message: err instanceof Error ? err.message : String(err),
+});
+
+describe.skipIf(!hasDb || !requireRlsTests)("legacy annual write guard, REJECT mode (integration)", () => {
+  const client = postgres(databaseUrl ?? "", { max: 1 });
   let seen: Observed;
 
   beforeAll(async () => {
     try {
       await client.begin(async (tx) => {
         const flag = (value: "on" | "off") => tx`SELECT set_config('playaos.legacy_mirror', ${value}, true)`;
-        const auditSince = async (afterId: number) =>
-          tx<AuditRow[]>`SELECT table_name, op, org_id, row_key, db_user, application_name, trigger_depth, txid::text,
-                 logged_at > now() AS after_tx_start
-            FROM public.legacy_annual_write_audit WHERE id > ${afterId} AND org_id = ANY(${ORGS}::uuid[]) ORDER BY id`;
-        const lastAuditId = async () =>
-          Number(
-            (
-              await tx<{ id: string }[]>`SELECT coalesce(max(id), 0)::text AS id FROM public.legacy_annual_write_audit`
-            )[0]?.id,
-          );
-        const step = async (fn: () => Promise<unknown>) => {
-          const before = await lastAuditId();
+        const count = async (query: Promise<{ n: number }[]>) => (await query)[0]?.n ?? -1;
+        const auditCount = () =>
+          count(tx<{ n: number }[]>`SELECT count(*)::int AS n FROM public.legacy_annual_write_audit
+            WHERE org_id = ANY(${ORGS}::uuid[])`);
+        /** Run a write in a savepoint, so a rejection rolls back only that write. */
+        const attempt = async (fn: (sp: postgres.TransactionSql) => Promise<unknown>): Promise<Outcome> => {
           await tx`DELETE FROM pg_temp.delete_depths`;
-          await fn();
-          return {
-            audit: await auditSince(before),
-            depths: (await tx<{ depth: number }[]>`SELECT depth FROM pg_temp.delete_depths ORDER BY seq`).map(
-              (r) => r.depth,
-            ),
-          };
+          let error: Rejection | null = null;
+          try {
+            await tx.savepoint(fn);
+          } catch (err) {
+            error = asRejection(err);
+          }
+          const depths = (await tx<{ depth: number }[]>`SELECT depth FROM pg_temp.delete_depths ORDER BY seq`).map(
+            (r) => r.depth,
+          );
+          return { error, depths };
         };
+        const mcyRows = (userId: string, year = YEAR) =>
+          count(tx<{ n: number }[]>`SELECT count(*)::int AS n FROM public.member_camp_years
+            WHERE org_id = ${ids.org} AND user_id = ${userId} AND year = ${year}`);
 
         await tx`CREATE TEMP TABLE delete_depths (seq serial, depth int) ON COMMIT DROP`;
         await tx`CREATE FUNCTION pg_temp.record_delete_depth() RETURNS trigger LANGUAGE plpgsql AS $$
@@ -125,7 +144,7 @@ describe.skipIf(!hasDb || !requireRlsTests)("legacy annual write guard, LOG mode
         await tx`CREATE TRIGGER zz_record_delete_depth BEFORE DELETE ON public.member_camp_years
           FOR EACH ROW EXECUTE FUNCTION pg_temp.record_delete_depth()`;
 
-        // Fixtures are seeded flagged so they leave no audit rows of their own.
+        // Fixtures are seeded flagged, or the guard would reject them.
         await flag("on");
         await tx`INSERT INTO public.organizations (id, name, slug) VALUES
           (${ids.org}, 'Legacy guard', 'legacy-guard-it-1'),
@@ -138,115 +157,102 @@ describe.skipIf(!hasDb || !requireRlsTests)("legacy annual write guard, LOG mode
           (${ids.deleted}, ${ids.org}, ${ids.deleted.slice(-12)}, 'member', 'active'),
           (${ids.flagged}, ${ids.org}, ${ids.flagged.slice(-12)}, 'member', 'active'),
           (${ids.asService}, ${ids.org}, ${ids.asService.slice(-12)}, 'member', 'active')`;
-        await tx`INSERT INTO public.member_camp_years (org_id, user_id, year) VALUES (${ids.org}, ${ids.deleted}, ${YEAR})`;
+        await tx`INSERT INTO public.member_camp_years (org_id, user_id, year) VALUES
+          (${ids.org}, ${ids.deleted}, ${YEAR}), (${ids.org}, ${ids.kept}, ${YEAR})`;
+        await tx`INSERT INTO public.vendors (id, org_id, name, year)
+          VALUES ('11510000-0002-4000-8000-000000000001', ${ids.rolloverOrg}, 'Guard vendor', ${YEAR})`;
         await flag("off");
+        const auditBefore = await auditCount();
 
-        const audit: Observed["audit"] = {};
-        const deleteDepths: Observed["deleteDepths"] = {};
-        const record = (name: string, result: { audit: AuditRow[]; depths: number[] }) => {
-          audit[name] = result.audit;
-          deleteDepths[name] = result.depths;
-        };
+        const outcomes: Observed["outcomes"] = {};
+        const rows: Observed["rows"] = {};
 
-        record(
-          "unflaggedInsert",
-          await step(
-            () =>
-              tx`INSERT INTO public.member_camp_years (org_id, user_id, year) VALUES (${ids.org}, ${ids.kept}, ${YEAR})`,
-          ),
+        outcomes.unflaggedInsert = await attempt(
+          (sp) =>
+            sp`INSERT INTO public.member_camp_years (org_id, user_id, year) VALUES (${ids.org}, ${ids.flagged}, ${YEAR})`,
         );
-        // Both target the row unflaggedInsert just wrote, so ON CONFLICT resolves against it.
-        record(
-          "upsertExisting",
-          await step(
-            () => tx`INSERT INTO public.member_camp_years (org_id, user_id, year, attendance_response)
-              VALUES (${ids.org}, ${ids.kept}, ${YEAR}, 'attending')
-              ON CONFLICT (user_id, year, org_id) DO UPDATE SET attendance_response = EXCLUDED.attendance_response`,
-          ),
+        rows.unflaggedInsert = await mcyRows(ids.flagged);
+        outcomes.unflaggedBatch = await attempt(
+          (sp) => sp`INSERT INTO public.member_camp_years (org_id, user_id, year)
+            SELECT ${ids.org}, ${ids.flagged}, y FROM generate_series(${YEAR + 1}::int, ${YEAR + 3}::int) AS y`,
         );
-        record(
-          "doNothingExisting",
-          await step(
-            () => tx`INSERT INTO public.member_camp_years (org_id, user_id, year)
-              VALUES (${ids.org}, ${ids.kept}, ${YEAR}) ON CONFLICT (user_id, year, org_id) DO NOTHING`,
-          ),
+        rows.unflaggedBatch = await count(tx<{ n: number }[]>`SELECT count(*)::int AS n FROM public.member_camp_years
+          WHERE org_id = ${ids.org} AND user_id = ${ids.flagged} AND year > ${YEAR}`);
+        // Both target the flagged-seeded row for ids.kept, so ON CONFLICT resolves against it.
+        outcomes.upsertExisting = await attempt(
+          (sp) => sp`INSERT INTO public.member_camp_years (org_id, user_id, year, attendance_response)
+            VALUES (${ids.org}, ${ids.kept}, ${YEAR}, 'attending')
+            ON CONFLICT (user_id, year, org_id) DO UPDATE SET attendance_response = EXCLUDED.attendance_response`,
         );
-        record(
-          "flaggedInsert",
-          await step(async () => {
-            await flag("on");
-            await tx`INSERT INTO public.member_camp_years (org_id, user_id, year) VALUES (${ids.org}, ${ids.flagged}, ${YEAR})`;
-            await flag("off");
-          }),
+        outcomes.doNothingExisting = await attempt(
+          (sp) => sp`INSERT INTO public.member_camp_years (org_id, user_id, year)
+            VALUES (${ids.org}, ${ids.kept}, ${YEAR}) ON CONFLICT (user_id, year, org_id) DO NOTHING`,
         );
-        record(
-          "asServiceRole",
-          await step(async () => {
-            await tx`SET LOCAL ROLE service_role`;
-            await tx`INSERT INTO public.member_camp_years (org_id, user_id, year) VALUES (${ids.org}, ${ids.asService}, ${YEAR})`;
-            await tx`RESET ROLE`;
-          }),
+        outcomes.flaggedInsert = await attempt(async (sp) => {
+          await sp`SELECT set_config('playaos.legacy_mirror', 'on', true)`;
+          await sp`INSERT INTO public.member_camp_years (org_id, user_id, year) VALUES (${ids.org}, ${ids.flagged}, ${YEAR})`;
+          await sp`SELECT set_config('playaos.legacy_mirror', 'off', true)`;
+        });
+        rows.flaggedInsert = await mcyRows(ids.flagged);
+        outcomes.asServiceRole = await attempt(async (sp) => {
+          await sp`SET LOCAL ROLE service_role`;
+          await sp`INSERT INTO public.member_camp_years (org_id, user_id, year) VALUES (${ids.org}, ${ids.asService}, ${YEAR})`;
+        });
+        await tx`RESET ROLE`;
+        outcomes.unflaggedCampYearUpdate = await attempt(
+          (sp) => sp`UPDATE public.camp_years SET status = 'finalized' WHERE org_id = ${ids.org} AND year = ${YEAR}`,
         );
-        record(
-          "unflaggedCampYearUpdate",
-          await step(
-            () => tx`UPDATE public.camp_years SET status = 'finalized' WHERE org_id = ${ids.org} AND year = ${YEAR}`,
-          ),
+        outcomes.profileCascade = await attempt((sp) => sp`DELETE FROM public.profiles WHERE id = ${ids.deleted}`);
+        rows.profileCascade = await mcyRows(ids.deleted);
+        outcomes.directDelete = await attempt(
+          (sp) => sp`DELETE FROM public.member_camp_years WHERE org_id = ${ids.org} AND user_id = ${ids.kept}`,
         );
-        record("profileCascade", await step(() => tx`DELETE FROM public.profiles WHERE id = ${ids.deleted}`));
-        record(
-          "directDelete",
-          await step(
-            () => tx`DELETE FROM public.member_camp_years WHERE org_id = ${ids.org} AND user_id = ${ids.kept}`,
-          ),
+        rows.directDelete = await mcyRows(ids.kept);
+        outcomes.unflaggedRollover = await attempt(
+          (sp) => sp`SELECT public.rollover_year_into_event(${ids.rolloverOrg}::uuid, ${YEAR}, ${YEAR + 1}, NULL)`,
         );
-        record(
-          "legacyRolloverWrapper",
-          await step(() => tx`SELECT public.rollover_year(${ids.rolloverOrg}::uuid, ${YEAR}, ${YEAR + 1})`),
-        );
+        rows.unflaggedRolloverVendors = await count(tx<{ n: number }[]>`SELECT count(*)::int AS n FROM public.vendors
+          WHERE org_id = ${ids.rolloverOrg} AND year = ${YEAR + 1}`);
+        outcomes.orgDelete = await attempt((sp) => sp`DELETE FROM public.organizations WHERE id = ${ids.campOnlyOrg}`);
+        const rejectAuditRows = (await auditCount()) - auditBefore;
 
-        let orgDeleteError: Observed["orgDeleteError"] = null;
-        const before = await lastAuditId();
-        try {
-          await tx.savepoint((sp) => sp`DELETE FROM public.organizations WHERE id = ${ids.campOnlyOrg}`);
-        } catch (err) {
-          orgDeleteError = { code: (err as { code?: string }).code };
-        }
-        audit.orgDelete = await auditSince(before);
+        // Rollback (a): merge 1's LOG-mode function. The unflagged write lands and is audited.
+        let rollbackLog: Observed["rollbackLog"] = { written: -1, audited: [] };
+        await tx
+          .savepoint(async (sp) => {
+            await sp.unsafe(logModeFunction());
+            await sp`INSERT INTO public.member_camp_years (org_id, user_id, year) VALUES (${ids.org}, ${ids.asService}, ${YEAR})`;
+            const audited = await sp<{ op: string; table_name: string }[]>`SELECT op, table_name
+              FROM public.legacy_annual_write_audit WHERE org_id = ${ids.org} ORDER BY id`;
+            rollbackLog = { written: await mcyRows(ids.asService), audited };
+            throw new Error(ROLLBACK);
+          })
+          .catch((err) => {
+            if (!(err instanceof Error && err.message === ROLLBACK)) throw err;
+          });
 
-        // Last, because the failing constraint locks the audit table until this transaction rolls back.
-        // A CHECK that no row passes makes the audit insert fail; the write it observes must still land.
-        record(
-          "auditFailure",
-          await step(async () => {
-            await tx`ALTER TABLE public.legacy_annual_write_audit ADD CONSTRAINT zz_fail CHECK (false) NOT VALID`;
-            await tx`INSERT INTO public.member_camp_years (org_id, user_id, year) VALUES (${ids.org}, ${ids.flagged}, ${YEAR + 1})`;
-            await tx`ALTER TABLE public.legacy_annual_write_audit DROP CONSTRAINT zz_fail`;
-          }),
-        );
-        const [written] = await tx<{ n: number }[]>`SELECT count(*)::int AS n FROM public.member_camp_years
-          WHERE org_id = ${ids.org} AND user_id = ${ids.flagged} AND year = ${YEAR + 1}`;
+        // Rollback (b): drop the four triggers under a short lock_timeout. The write lands unaudited.
+        let rollbackDrop: Observed["rollbackDrop"] = { written: -1, audited: -1 };
+        await tx
+          .savepoint(async (sp) => {
+            await sp`SET LOCAL lock_timeout = '2s'`;
+            for (const table of ["member_camp_years", "camp_years"]) {
+              for (const trigger of ["zz_legacy_annual_write_audit", "zz_legacy_annual_delete_audit"]) {
+                await sp.unsafe(`DROP TRIGGER ${trigger} ON public.${table}`);
+              }
+            }
+            await sp`INSERT INTO public.member_camp_years (org_id, user_id, year) VALUES (${ids.org}, ${ids.asService}, ${YEAR})`;
+            rollbackDrop = { written: await mcyRows(ids.asService), audited: await auditCount() };
+            throw new Error(ROLLBACK);
+          })
+          .catch((err) => {
+            if (!(err instanceof Error && err.message === ROLLBACK)) throw err;
+          });
 
-        const LEGACY = ["public.camp_years", "public.member_camp_years"];
-        const foreignKeys = await tx<Observed["foreignKeys"]>`
-          SELECT conrelid::regclass::text AS child, conname::text AS name, confrelid::regclass::text AS parent,
-                 confdeltype::text AS on_delete, confupdtype::text AS on_update
-            FROM pg_constraint
-           WHERE contype = 'f'
-             AND (conrelid = ANY(${LEGACY}::regclass[]) OR confrelid = ANY(${LEGACY}::regclass[]))
-           ORDER BY 1, 2`;
-
-        const triggers = await tx<Observed["triggers"]>`
-          SELECT event_object_table::text AS table, trigger_name::text AS name, action_timing::text AS timing,
-                 string_agg(event_manipulation::text, ',' ORDER BY event_manipulation) AS events
-            FROM information_schema.triggers
-           WHERE event_object_schema = 'public' AND trigger_name LIKE 'zz_legacy_annual_%'
-           GROUP BY 1, 2, 3 ORDER BY 1, 2`;
-
-        const columns = (
-          await tx<{ column_name: string }[]>`SELECT column_name FROM information_schema.columns
-            WHERE table_schema = 'public' AND table_name = 'legacy_annual_write_audit' ORDER BY ordinal_position`
-        ).map((r) => r.column_name);
+        const [wrapper] = await tx<{ proc: string | null }[]>`
+          SELECT to_regprocedure('public.rollover_year(uuid, integer, integer)')::text AS proc`;
+        const [security] = await tx<{ definer: boolean }[]>`SELECT prosecdef AS definer FROM pg_proc
+          WHERE oid = 'public.log_legacy_annual_write()'::regprocedure`;
         const [rls] = await tx<{ on: boolean }[]>`SELECT relrowsecurity AS on FROM pg_class
           WHERE oid = 'public.legacy_annual_write_audit'::regclass`;
         const privileges: Record<string, boolean> = {};
@@ -262,21 +268,34 @@ describe.skipIf(!hasDb || !requireRlsTests)("legacy annual write guard, LOG mode
           >`SELECT has_function_privilege(${role}, 'public.log_legacy_annual_write()', 'EXECUTE') AS ok`;
           privileges[`${role}:EXECUTE`] = row?.ok ?? true;
         }
-        const [ctx] = await tx<{ txid: string; app: string }[]>`SELECT txid_current()::text AS txid,
-          current_setting('application_name') AS app`;
+
+        const LEGACY = ["public.camp_years", "public.member_camp_years"];
+        const foreignKeys = await tx<Observed["foreignKeys"]>`
+          SELECT conrelid::regclass::text AS child, conname::text AS name, confrelid::regclass::text AS parent,
+                 confdeltype::text AS on_delete, confupdtype::text AS on_update
+            FROM pg_constraint
+           WHERE contype = 'f'
+             AND (conrelid = ANY(${LEGACY}::regclass[]) OR confrelid = ANY(${LEGACY}::regclass[]))
+           ORDER BY 1, 2`;
+        const triggers = await tx<Observed["triggers"]>`
+          SELECT event_object_table::text AS table, trigger_name::text AS name, action_timing::text AS timing,
+                 string_agg(event_manipulation::text, ',' ORDER BY event_manipulation) AS events
+            FROM information_schema.triggers
+           WHERE event_object_schema = 'public' AND trigger_name LIKE 'zz_legacy_annual_%'
+           GROUP BY 1, 2, 3 ORDER BY 1, 2`;
 
         seen = {
-          columns,
+          outcomes,
+          rows,
+          rejectAuditRows,
+          rolloverWrapper: wrapper?.proc ?? null,
           rlsEnabled: rls?.on ?? false,
           privileges,
-          txid: ctx?.txid ?? "",
-          applicationName: ctx?.app ?? "",
+          security: security ?? null,
           foreignKeys,
-          auditFailureRowWritten: written?.n === 1,
-          audit,
-          deleteDepths,
-          orgDeleteError,
           triggers,
+          rollbackLog,
+          rollbackDrop,
         };
         throw new Error(ROLLBACK);
       });
@@ -289,45 +308,72 @@ describe.skipIf(!hasDb || !requireRlsTests)("legacy annual write guard, LOG mode
     await client.end();
   });
 
-  it("logs one audit row for an unflagged write, with the caller and no row payload", () => {
-    const rows = seen.audit.unflaggedInsert ?? [];
-    expect(rows).toHaveLength(1);
-    expect(rows[0]).toMatchObject({
-      table_name: "member_camp_years",
-      op: "INSERT",
-      org_id: ids.org,
-      db_user: "postgres",
-      application_name: seen.applicationName,
-      trigger_depth: 1,
-      txid: seen.txid,
-      after_tx_start: true,
-    });
-    expect(rows[0]?.row_key).toMatch(/^[0-9a-f-]{36}$/);
-    expect(seen.columns).toEqual([
-      "id",
-      "table_name",
-      "op",
-      "org_id",
-      "row_key",
-      "db_user",
-      "application_name",
-      "trigger_depth",
-      "txid",
-      "logged_at",
-    ]);
+  const rejected = (name: string) => {
+    const error = seen.outcomes[name]?.error;
+    expect(error?.code).toBe("P0001");
+    expect(error?.message).toMatch(REJECTED);
+    return error?.message ?? "";
+  };
+
+  it("rejects an unflagged insert, naming the operation and table, and the row does not land", () => {
+    expect(rejected("unflaggedInsert")).toMatch(/^LEGACY_ANNUAL_WRITE_REJECTED: INSERT on public\.member_camp_years /);
+    expect(seen.rows.unflaggedInsert).toBe(0);
   });
 
-  it("logs an ON CONFLICT DO UPDATE on an existing row as exactly one UPDATE, not a phantom INSERT", () => {
-    expect(seen.audit.upsertExisting).toEqual([
-      expect.objectContaining({ table_name: "member_camp_years", op: "UPDATE", org_id: ids.org }),
-    ]);
+  it("rejects an unflagged multi-row insert whole: no row lands", () => {
+    rejected("unflaggedBatch");
+    expect(seen.rows.unflaggedBatch).toBe(0);
   });
 
-  it("logs nothing for an ON CONFLICT DO NOTHING that writes no row", () => {
-    expect(seen.audit.doNothingExisting).toEqual([]);
+  it("rejects an ON CONFLICT DO UPDATE on an existing row as the UPDATE it writes", () => {
+    expect(rejected("upsertExisting")).toMatch(/^LEGACY_ANNUAL_WRITE_REJECTED: UPDATE on public\.member_camp_years /);
   });
 
-  it("logs INSERT and UPDATE after the write and DELETE before it, for cascade detection", () => {
+  it("lets an ON CONFLICT DO NOTHING that writes no row through", () => {
+    expect(seen.outcomes.doNothingExisting?.error).toBeNull();
+  });
+
+  it("lets a write under playaos.legacy_mirror = 'on' land", () => {
+    expect(seen.outcomes.flaggedInsert?.error).toBeNull();
+    expect(seen.rows.flaggedInsert).toBe(1);
+  });
+
+  it("rejects service_role too: no role is exempt, only the flag", () => {
+    rejected("asServiceRole");
+  });
+
+  it("rejects an unflagged camp_years update", () => {
+    expect(rejected("unflaggedCampYearUpdate")).toMatch(/^LEGACY_ANNUAL_WRITE_REJECTED: UPDATE on public\.camp_years /);
+  });
+
+  it("lets a profile delete's cascade through, which runs at trigger depth 2", () => {
+    expect(seen.outcomes.profileCascade).toEqual({ error: null, depths: [2] });
+    expect(seen.rows.profileCascade).toBe(0);
+  });
+
+  it("rejects a direct unflagged delete, and the row stays", () => {
+    expect(rejected("directDelete")).toMatch(/^LEGACY_ANNUAL_WRITE_REJECTED: DELETE on public\.member_camp_years /);
+    expect(seen.rows.directDelete).toBe(1);
+  });
+
+  it("drops the legacy rollover_year wrapper", () => {
+    expect(seen.rolloverWrapper).toBeNull();
+  });
+
+  it("rejects an unflagged rollover_year_into_event whole: its clones roll back with the camp year", () => {
+    expect(rejected("unflaggedRollover")).toMatch(/^LEGACY_ANNUAL_WRITE_REJECTED: INSERT on public\.camp_years /);
+    expect(seen.rows.unflaggedRolloverVendors).toBe(0);
+  });
+
+  it("refuses an org delete with a foreign-key violation, so no org cascade reaches these tables", () => {
+    expect(seen.outcomes.orgDelete?.error?.code).toBe("23503");
+  });
+
+  it("writes no audit row on any path", () => {
+    expect(seen.rejectAuditRows).toBe(0);
+  });
+
+  it("keeps the four triggers: INSERT and UPDATE after the write, DELETE before it", () => {
     expect(seen.triggers).toEqual(
       ["camp_years", "member_camp_years"].flatMap((table) => [
         { table, name: "zz_legacy_annual_delete_audit", timing: "BEFORE", events: "DELETE" },
@@ -336,35 +382,9 @@ describe.skipIf(!hasDb || !requireRlsTests)("legacy annual write guard, LOG mode
     );
   });
 
-  it("logs nothing for a write under playaos.legacy_mirror = 'on'", () => {
-    expect(seen.audit.flaggedInsert).toEqual([]);
-  });
-
-  it("records the effective role, not the SECURITY DEFINER owner", () => {
-    expect(seen.audit.asServiceRole).toEqual([expect.objectContaining({ db_user: "service_role" })]);
-  });
-
-  it("keys a camp_years row by its year", () => {
-    expect(seen.audit.unflaggedCampYearUpdate).toEqual([
-      expect.objectContaining({ table_name: "camp_years", op: "UPDATE", org_id: ids.org, row_key: String(YEAR) }),
-    ]);
-  });
-
-  it("does not log a profile delete's cascade, which runs at trigger depth 2", () => {
-    expect(seen.deleteDepths.profileCascade).toEqual([2]);
-    expect(seen.audit.profileCascade).toEqual([]);
-  });
-
-  it("logs a direct unflagged delete, which runs at trigger depth 1", () => {
-    expect(seen.deleteDepths.directDelete).toEqual([1]);
-    expect(seen.audit.directDelete).toEqual([
-      expect.objectContaining({ table_name: "member_camp_years", op: "DELETE", trigger_depth: 1 }),
-    ]);
-  });
-
   it("has one RI action into these tables, the profile delete cascade, so no RI-driven UPDATE reaches the trigger", () => {
     // 'a' NO ACTION, 'c' CASCADE. A SET NULL / SET DEFAULT or ON UPDATE CASCADE here would make the
-    // database rewrite rows at depth 2, which the DELETE-only early return would log.
+    // database rewrite rows at depth 2, which the DELETE-only cascade skip would reject.
     expect(seen.foreignKeys).toEqual([
       {
         child: "camp_years",
@@ -397,31 +417,8 @@ describe.skipIf(!hasDb || !requireRlsTests)("legacy annual write guard, LOG mode
     ]);
   });
 
-  it("never breaks the write when the audit insert fails: it lands and a WARNING is raised", () => {
-    expect(seen.auditFailureRowWritten).toBe(true);
-    expect(seen.audit.auditFailure).toEqual([]);
-    expect(notices).toContainEqual(
-      expect.stringMatching(/^legacy_annual_write_audit: INSERT member_camp_years not logged/),
-    );
-  });
-
-  it("refuses an org delete with a foreign-key violation, so no org cascade reaches these tables", () => {
-    expect(seen.orgDeleteError).toEqual({ code: "23503" });
-    expect(seen.audit.orgDelete).toEqual([]);
-  });
-
-  it("logs the unflagged legacy rollover_year wrapper, an expected audit source", () => {
-    expect(seen.audit.legacyRolloverWrapper).toContainEqual(
-      expect.objectContaining({
-        table_name: "camp_years",
-        op: "INSERT",
-        org_id: ids.rolloverOrg,
-        row_key: String(YEAR + 1),
-      }),
-    );
-  });
-
-  it("gives no client role access to the audit table or the trigger function", () => {
+  it("runs the guard as the caller, and gives no client role the audit table or the function", () => {
+    expect(seen.security).toEqual({ definer: false });
     expect(seen.rlsEnabled).toBe(true);
     expect(seen.privileges).toEqual({
       "anon:SELECT": false,
@@ -439,23 +436,25 @@ describe.skipIf(!hasDb || !requireRlsTests)("legacy annual write guard, LOG mode
       "rls_client:EXECUTE": false,
     });
   });
+
+  it("rollback (a): merge 1's LOG function lets an unflagged write land and audits it", () => {
+    expect(seen.rollbackLog).toEqual({
+      written: 1,
+      audited: [{ op: "INSERT", table_name: "member_camp_years" }],
+    });
+  });
+
+  it("rollback (b): dropping the triggers under lock_timeout lets an unflagged write land unaudited", () => {
+    expect(seen.rollbackDrop).toEqual({ written: 1, audited: 0 });
+  });
 });
 
 describe.skipIf(!hasDb || !requireRlsTests)("legacy annual write guard, locked audit table (integration)", () => {
   const lockOrg = "11510000-0000-4000-8000-000000000004";
   const lockProfile = "11510000-0001-4000-8000-000000000005";
-  const notices: string[] = [];
-  const writer = postgres(databaseUrl ?? "", { max: 1, onnotice: (notice) => notices.push(String(notice.message)) });
+  const writer = postgres(databaseUrl ?? "", { max: 1 });
   const locker = postgres(databaseUrl ?? "", { max: 1 });
-  const BATCH = 200;
-  let seen: {
-    elapsedMs: number;
-    batchElapsedMs: number;
-    written: number;
-    batchWritten: number;
-    lockTimeoutAfter: string;
-    auditRows: number;
-  };
+  let seen: { elapsedMs: number; rejection: Rejection | null; flaggedWritten: number; lockTimeoutAfter: string };
 
   beforeAll(async () => {
     let release: () => void = () => undefined;
@@ -474,39 +473,30 @@ describe.skipIf(!hasDb || !requireRlsTests)("legacy annual write guard, locked a
     try {
       await locked;
       await writer.begin(async (tx) => {
-        // A caller-chosen lock_timeout the trigger must neither wait on nor change.
+        // A caller-chosen lock_timeout the reject path must neither wait on nor change.
         await tx`SET LOCAL lock_timeout = '7s'`;
         await tx`SELECT set_config('playaos.legacy_mirror', 'on', true)`;
         await tx`INSERT INTO public.organizations (id, name, slug) VALUES (${lockOrg}, 'Legacy guard lock', 'legacy-guard-it-4')`;
         await tx`INSERT INTO public.profiles (id, org_id, referral_code, role, status)
           VALUES (${lockProfile}, ${lockOrg}, ${lockProfile.slice(-12)}, 'member', 'active')`;
+        await tx`INSERT INTO public.member_camp_years (org_id, user_id, year) VALUES (${lockOrg}, ${lockProfile}, ${YEAR})`;
         await tx`SELECT set_config('playaos.legacy_mirror', 'off', true)`;
 
         const started = Date.now();
-        await tx`INSERT INTO public.member_camp_years (org_id, user_id, year) VALUES (${lockOrg}, ${lockProfile}, ${YEAR})`;
+        let rejection: Rejection | null = null;
+        try {
+          await tx.savepoint(
+            (sp) =>
+              sp`INSERT INTO public.member_camp_years (org_id, user_id, year) VALUES (${lockOrg}, ${lockProfile}, ${YEAR + 1})`,
+          );
+        } catch (err) {
+          rejection = asRejection(err);
+        }
         const elapsedMs = Date.now() - started;
-        const batchStarted = Date.now();
-        await tx`INSERT INTO public.member_camp_years (org_id, user_id, year)
-          SELECT ${lockOrg}, ${lockProfile}, y FROM generate_series(${YEAR + 1}::int, ${YEAR + BATCH}::int) AS y`;
-        const batchElapsedMs = Date.now() - batchStarted;
-        const [written] = await tx<{ n: number }[]>`SELECT count(*)::int AS n FROM public.member_camp_years
+        const [flagged] = await tx<{ n: number }[]>`SELECT count(*)::int AS n FROM public.member_camp_years
           WHERE org_id = ${lockOrg} AND user_id = ${lockProfile} AND year = ${YEAR}`;
-        const [batchWritten] = await tx<{ n: number }[]>`SELECT count(*)::int AS n FROM public.member_camp_years
-          WHERE org_id = ${lockOrg} AND user_id = ${lockProfile} AND year > ${YEAR}`;
         const [timeout] = await tx<{ value: string }[]>`SELECT current_setting('lock_timeout') AS value`;
-
-        release();
-        await holding;
-        const [audit] = await tx<{ n: number }[]>`SELECT count(*)::int AS n FROM public.legacy_annual_write_audit
-          WHERE org_id = ${lockOrg}`;
-        seen = {
-          elapsedMs,
-          batchElapsedMs,
-          written: written?.n ?? 0,
-          batchWritten: batchWritten?.n ?? 0,
-          lockTimeoutAfter: timeout?.value ?? "",
-          auditRows: audit?.n ?? -1,
-        };
+        seen = { elapsedMs, rejection, flaggedWritten: flagged?.n ?? 0, lockTimeoutAfter: timeout?.value ?? "" };
         throw new Error(ROLLBACK);
       });
     } catch (err) {
@@ -521,21 +511,12 @@ describe.skipIf(!hasDb || !requireRlsTests)("legacy annual write guard, locked a
     await Promise.all([writer.end(), locker.end()]);
   });
 
-  it("fails the audit insert at once instead of waiting on the lock, and the write still lands", () => {
-    // NOWAIT, not the caller's 7s lock_timeout and not statement_timeout.
+  it("rejects at once without touching the locked audit table, and a flagged write still lands", () => {
+    // The reject path takes no audit lock, so it neither waits out the caller's 7s nor fails with 55P03.
     expect(seen.elapsedMs).toBeLessThan(2000);
-    expect(seen.written).toBe(1);
-    expect(seen.auditRows).toBe(0);
-    expect(notices[0]).toMatch(/^legacy_annual_write_audit: INSERT member_camp_years not logged: .* \(55P03\)$/);
-  });
-
-  it("does not wait per row: an unflagged multi-row insert lands in well under 2s", () => {
-    expect(seen.batchElapsedMs).toBeLessThan(2000);
-    expect(seen.batchWritten).toBe(BATCH);
-    expect(notices).toHaveLength(1 + BATCH);
-    expect(
-      notices.every((n) => /^legacy_annual_write_audit: INSERT member_camp_years not logged: .* \(55P03\)$/.test(n)),
-    ).toBe(true);
+    expect(seen.rejection?.code).toBe("P0001");
+    expect(seen.rejection?.message).toMatch(REJECTED);
+    expect(seen.flaggedWritten).toBe(1);
   });
 
   it("leaves the caller's lock_timeout untouched", () => {

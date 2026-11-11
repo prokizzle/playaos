@@ -17,8 +17,8 @@ export interface LinkedYearDates {
  * dates only through camp-year provenance, which a new event lacks, so the dates vanished from every
  * scoped read. Linking them here keeps every reader correct without widening the scope rule.
  *
- * The rule is rollover_year's: the year's events by `eventInYear` must be exactly one, and it must
- * not be archived. A year shared by two events stays as it is, so no event takes dates another event
+ * The rule is the one the dropped rollover_year wrapper used: the year's events by `eventInYear` must
+ * be exactly one, and it must not be archived. A year shared by two events stays as it is, so no event takes dates another event
  * of the year might own. Rows are never unlinked.
  *
  * Callers hold the org row FOR NO KEY UPDATE (`lockOrgYearOwnership`), which serializes every writer
