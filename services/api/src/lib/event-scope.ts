@@ -220,11 +220,21 @@ function scopeRequiredError() {
   });
 }
 
+/**
+ * The org's configured active camp year, or null when none is configured. Never the server clock
+ * (ADR-128, ADR-132). The single read of the configured-year default for /api/v1: a route whose
+ * unscoped request has its own no-year answer (an empty list, a 409) calls this; every other route
+ * goes through `requireConfiguredCampYear` or the resolvers below.
+ */
+export async function configuredCampYear(orgId: string): Promise<number | null> {
+  return (await getActiveYear(orgId))?.year ?? null;
+}
+
 /** The org's configured active camp year, for a request that sends no scope. Never the server clock (ADR-128, ADR-132). */
 export async function requireConfiguredCampYear(orgId: string): Promise<number> {
-  const active = await getActiveYear(orgId);
-  if (!active) throw new ValidationError("Specify eventId or year: no active camp year is configured");
-  return active.year;
+  const year = await configuredCampYear(orgId);
+  if (year === null) throw new ValidationError("Specify eventId or year: no active camp year is configured");
+  return year;
 }
 
 export type YearedEventScope =
@@ -525,8 +535,8 @@ export async function resolvePaymentWriteScope(
   const scope = await resolveRequestEventScope(orgId, { eventId: params.eventId }, options);
   if (scope.kind === "annual") return { year: scope.year };
   const startYear = scope.event.startDate ? Number(scope.event.startDate.slice(0, 4)) : undefined;
-  const label = startYear ?? (await getActiveYear(orgId))?.year;
-  if (label === undefined) {
+  const label = startYear ?? (await configuredCampYear(orgId));
+  if (label === null) {
     throw new ValidationError("This event has no start date and no camp year is configured. Specify year", {
       year: "Required for an undated event when no camp year is configured",
     });

@@ -4,11 +4,11 @@ import { dbAdmin } from "@playa-os/db/client";
 import { sendMeetingInvitations } from "@playa-os/portal-data/meetings";
 import { cancelMeetingRsvp, MeetingRsvpNotParticipantError, setMeetingRsvp } from "@playa-os/portal-data/meetings/rsvp";
 import { createMeeting, deactivateMeeting } from "@playa-os/portal-data/meetings/write";
-import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
 
 import { decodeCursor, paginate, paginatedResponse, paginationQuery } from "../../lib/cursor";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "../../lib/errors";
 import {
+  configuredCampYear,
   eventReadOnlyOrForbidden403,
   eventRequired409,
   eventScopeBody,
@@ -302,9 +302,11 @@ meetingsRouter.openapi(
     let scopeYear = year;
     if (scopeYear === undefined && !eventId) {
       // Unscoped creates keep their 409 when no camp year is active; never the server clock.
-      const active = await getActiveYear(orgId);
-      if (!active) throw new ConflictError("No active camp year — set one in Bookkeeping before scheduling meetings");
-      scopeYear = active.year;
+      const configured = await configuredCampYear(orgId);
+      if (configured === null) {
+        throw new ConflictError("No active camp year — set one in Bookkeeping before scheduling meetings");
+      }
+      scopeYear = configured;
     }
     const resolved = await resolveYearedEventScope(orgId, { year: scopeYear, eventId });
     const scope =

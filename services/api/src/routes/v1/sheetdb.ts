@@ -1,10 +1,10 @@
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
-import { getActiveYear } from "@playa-os/portal-data/queries/active-year";
 import { SheetdbError, SheetdbNotEnabledError } from "@playa-os/portal-data/sheetdb/errors";
 import { syncGoogleSheets } from "@playa-os/portal-data/sheetdb/service";
 
 import { ValidationError } from "../../lib/errors";
 import {
+  configuredCampYear,
   eventRequired409,
   eventScopeQuery,
   rejectInvalidScopeParams,
@@ -71,16 +71,18 @@ sheetdbRouter.use("*", ...withApiKeyAndMember());
  */
 async function exportScope(orgId: string, params: { year?: number; eventId?: string }) {
   let request = params;
-  let active: { year: number } | null | undefined;
+  let configured: number | null | undefined;
   if (params.year === undefined && params.eventId === undefined) {
-    active = await getActiveYear(orgId);
-    if (!active) throw new SheetdbNotEnabledError("Configure an active camp year before syncing Google Sheets");
-    request = { year: active.year };
+    configured = await configuredCampYear(orgId);
+    if (configured === null) {
+      throw new SheetdbNotEnabledError("Configure an active camp year before syncing Google Sheets");
+    }
+    request = { year: configured };
   }
   const scope = await resolveYearedEventScope(orgId, request);
   if (scope.kind === "event") return { year: scope.year, eventId: scope.event.id };
-  if (active === undefined) active = await getActiveYear(orgId);
-  if (active?.year !== scope.year) {
+  if (configured === undefined) configured = await configuredCampYear(orgId);
+  if (configured !== scope.year) {
     throw new ValidationError(
       `Year ${scope.year} has no event and is not the active camp year; the annual export covers only the active year`,
       { year: "Not the active camp year" },

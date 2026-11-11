@@ -3,8 +3,12 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const validateApiKeyMock = vi.fn();
 const getActiveCampYearMock = vi.fn();
 
+// The configured camp year (null: none configured), read through services/api's configuredCampYear.
 vi.mock("@playa-os/portal-data/queries/active-year", () => ({
-  getActiveCampYear: (...args: unknown[]) => getActiveCampYearMock(...args),
+  getActiveYear: async (orgId: string) => {
+    const year = await getActiveCampYearMock(orgId);
+    return year === null ? null : { year };
+  },
 }));
 const resolveEventScopeMock = vi.fn();
 const getEventCampYearMock = vi.fn();
@@ -138,6 +142,20 @@ describe("GET /packing", () => {
     expect(getActiveCampYearMock).toHaveBeenCalledWith(ORG);
     expect(getResolvedPackingListMock).toHaveBeenCalledWith(expect.objectContaining({ year: 2027 }));
     expect(await res.json()).toMatchObject({ year: 2027 });
+  });
+
+  it("answers 400 with no configured camp year, never the clock's year (playa-0i3qp.11.5.8)", async () => {
+    // Before: the server clock's year (here 2031) and that year's list. Now: 400, read nothing.
+    vi.useFakeTimers({ now: new Date("2031-06-01T12:00:00Z"), toFake: ["Date"] });
+    try {
+      getActiveCampYearMock.mockResolvedValue(null);
+      const res = await packingRouter.request("/packing", { headers: authed() });
+      expect(res.status).toBe(400);
+      expect(await res.json()).toMatchObject({ code: "VALIDATION" });
+      expect(getResolvedPackingListMock).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("401s on an org key alone (ADR-086 fails closed)", async () => {

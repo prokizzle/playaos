@@ -11,7 +11,7 @@ const updateSapAssignmentMock = vi.fn();
 const deleteSapAssignmentMock = vi.fn();
 const updateSapDayAllocationMock = vi.fn();
 const deleteSapDayAllocationMock = vi.fn();
-const requireActiveSapYearMock = vi.fn();
+const configuredYearMock = vi.fn();
 const getSapRosterMock = vi.fn();
 const resolveEventScopeMock = vi.fn();
 
@@ -26,8 +26,15 @@ vi.mock("@playa-os/portal-data/queries/sap", () => ({
   deleteSapAssignment: (...args: unknown[]) => deleteSapAssignmentMock(...args),
   updateSapDayAllocation: (...args: unknown[]) => updateSapDayAllocationMock(...args),
   deleteSapDayAllocation: (...args: unknown[]) => deleteSapDayAllocationMock(...args),
-  requireActiveSapYear: (...args: unknown[]) => requireActiveSapYearMock(...args),
   getSapRoster: (...args: unknown[]) => getSapRosterMock(...args),
+}));
+
+// The configured camp year (null: none configured), read through services/api's configuredCampYear.
+vi.mock("@playa-os/portal-data/queries/active-year", () => ({
+  getActiveYear: async (orgId: string) => {
+    const year = await configuredYearMock(orgId);
+    return year === null ? null : { year };
+  },
 }));
 
 vi.mock("@playa-os/portal-data/org/event-scope", () => ({
@@ -77,8 +84,8 @@ const { ConflictError: PortalConflictError } = await import("@playa-os/portal-in
 
 beforeEach(() => {
   vi.clearAllMocks();
-  requireActiveSapYearMock.mockReset();
-  requireActiveSapYearMock.mockResolvedValue(2026);
+  configuredYearMock.mockReset();
+  configuredYearMock.mockResolvedValue(2026);
   resolveEventScopeMock.mockReset();
   resolveEventScopeMock.mockImplementation(async ({ year }: { year?: number }) => ({ status: "annual", year }));
   validateApiKeyMock.mockResolvedValue({
@@ -101,7 +108,7 @@ describe("GET /sap/allocation", () => {
     const res = await sapRouter.request("/sap/allocation", { headers: adminAuthed() });
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ year: 2026, eventId: null, totalAllocated: 40, notes: null, totalAssigned: 5 });
-    expect(requireActiveSapYearMock).toHaveBeenCalledWith(ORG);
+    expect(configuredYearMock).toHaveBeenCalledWith(ORG);
     expect(resolveEventScopeMock).toHaveBeenCalledWith({ orgId: ORG, year: 2026, eventId: undefined });
     expect(getSapAllocationMock).toHaveBeenCalledWith(ORG, { year: 2026 });
   });
@@ -119,11 +126,10 @@ describe("GET /sap/allocation", () => {
   });
 
   it("409s when there is no active camp year", async () => {
-    requireActiveSapYearMock.mockRejectedValue(
-      new PortalConflictError("No active camp year — set one in Bookkeeping first"),
-    );
+    configuredYearMock.mockResolvedValue(null);
     const res = await sapRouter.request("/sap/allocation", { headers: adminAuthed() });
     expect(res.status).toBe(409);
+    expect(await res.json()).toMatchObject({ error: "No active camp year — set one in Bookkeeping first" });
     expect(getSapAllocationMock).not.toHaveBeenCalled();
   });
 });
@@ -410,7 +416,7 @@ describe("SAP cutover year and day identity", () => {
     });
     const response = await sapRouter.request("/sap/allocation?year=2027", { headers: adminAuthed() });
     expect(response.status).toBe(200);
-    expect(requireActiveSapYearMock).not.toHaveBeenCalled();
+    expect(configuredYearMock).not.toHaveBeenCalled();
     expect(getSapAllocationMock).toHaveBeenCalledWith(ORG, { year: 2027 });
   });
   it("updates a tenant-scoped day id only for admins", async () => {
@@ -449,7 +455,7 @@ describe("SAP event scope (ADR-132)", () => {
     const res = await sapRouter.request(`/sap/allocation?eventId=${EVENT}`, { headers: adminAuthed() });
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual(eventAllocation);
-    expect(requireActiveSapYearMock).not.toHaveBeenCalled();
+    expect(configuredYearMock).not.toHaveBeenCalled();
     expect(resolveEventScopeMock).toHaveBeenCalledWith({ orgId: ORG, year: undefined, eventId: EVENT });
     expect(getSapAllocationMock).toHaveBeenCalledWith(ORG, { year: 2027, eventId: EVENT });
   });

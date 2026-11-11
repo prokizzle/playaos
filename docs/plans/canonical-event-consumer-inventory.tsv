@@ -2035,7 +2035,7 @@ packages/mcp/src/tool-helpers.test.ts	packages/mcp	tests	owned:playa-0i3qp.11.3.
 packages/mcp/src/tool-helpers.ts	packages/mcp	source-candidate	owned:playa-0i3qp.11.3.13	playa-0i3qp.11.3.13	event-aware MCP tools
 packages/mcp/src/tools/__fixtures__/event-scope.ts	packages/mcp	source-candidate	owned:playa-0i3qp.11.3.13	playa-0i3qp.11.3.13	event-aware MCP tools
 packages/mcp/src/tools/annual-dues-status.test.ts	packages/mcp	tests	owned:playa-0i3qp.11.3.13	playa-0i3qp.11.3.13	event-aware MCP tools
-packages/mcp/src/tools/annual-dues-status.ts	packages/mcp	source-candidate	owned:playa-0i3qp.11.3.13	playa-0i3qp.11.3.13	event-aware MCP tools
+packages/mcp/src/tools/annual-dues-status.ts	packages/mcp	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 packages/mcp/src/tools/burning-man.test.ts	packages/mcp	tests	annual-exception	ADR-132	ADR-132 annual-only: Burning Man reference catalog (public dataset years)
 packages/mcp/src/tools/burning-man.ts	packages/mcp	source-candidate	annual-exception	ADR-132	ADR-132 annual-only: Burning Man reference catalog (public dataset years)
 packages/mcp/src/tools/camp-read.test.ts	packages/mcp	tests	owned:playa-0i3qp.11.3.13	playa-0i3qp.11.3.13	event-aware MCP tools
@@ -2053,7 +2053,7 @@ packages/mcp/src/tools/public-write.ts	packages/mcp	source-candidate	owned:playa
 packages/mcp/src/tools/public.test.ts	packages/mcp	tests	owned:playa-0i3qp.11.3.13	playa-0i3qp.11.3.13	event-aware MCP tools
 packages/mcp/src/tools/public.ts	packages/mcp	source-candidate	owned:playa-0i3qp.11.3.13	playa-0i3qp.11.3.13	event-aware MCP tools
 packages/mcp/src/tools/read.test.ts	packages/mcp	tests	owned:playa-0i3qp.11.3.13	playa-0i3qp.11.3.13	event-aware MCP tools
-packages/mcp/src/tools/read.ts	packages/mcp	source-candidate	owned:playa-0i3qp.11.3.13	playa-0i3qp.11.3.13	event-aware MCP tools
+packages/mcp/src/tools/read.ts	packages/mcp	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 packages/mcp/src/tools/widgets.ts	packages/mcp	source-candidate	owned:playa-0i3qp.11.3.13	playa-0i3qp.11.3.13	event-aware MCP tools
 packages/mcp/src/tools/write.test.ts	packages/mcp	tests	owned:playa-0i3qp.11.3.13	playa-0i3qp.11.3.13	event-aware MCP tools
 packages/mcp/src/tools/write.ts	packages/mcp	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
@@ -2884,7 +2884,7 @@ services/api/src/routes/v1/__tests__/photo-exports.test.ts	services/api	tests	an
 services/api/src/routes/v1/__tests__/public-booking.test.ts	services/api	tests	owned:playa-0i3qp.11.3	playa-0i3qp.11.3	published REST contract accepts eventId under ADR-132
 services/api/src/routes/v1/__tests__/realtime.test.ts	services/api	tests	owned:playa-0i3qp.11.3	playa-0i3qp.11.3	published REST contract accepts eventId under ADR-132
 services/api/src/routes/v1/__tests__/reports.test.ts	services/api	tests	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
-services/api/src/routes/v1/__tests__/sap.test.ts	services/api	tests	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
+services/api/src/routes/v1/__tests__/sap.test.ts	services/api	tests	owned:playa-0i3qp.11.3	playa-0i3qp.11.3	published REST contract accepts eventId under ADR-132
 services/api/src/routes/v1/__tests__/scheduling-admin.test.ts	services/api	tests	owned:playa-0i3qp.11.3	playa-0i3qp.11.3	published REST contract accepts eventId under ADR-132
 services/api/src/routes/v1/__tests__/scheduling-booking-lookup.test.ts	services/api	tests	owned:playa-0i3qp.11.3	playa-0i3qp.11.3	published REST contract accepts eventId under ADR-132
 services/api/src/routes/v1/__tests__/scheduling-booking-tokens.test.ts	services/api	tests	owned:playa-0i3qp.11.3	playa-0i3qp.11.3	published REST contract accepts eventId under ADR-132
@@ -2917,7 +2917,7 @@ services/api/src/routes/v1/applications-routes.ts	services/api	source-candidate	
 services/api/src/routes/v1/applications-schemas.ts	services/api	source-candidate	owned:playa-0i3qp.11.3.7	playa-0i3qp.11.3.7	event-aware applications, admin member ops, tickets and vehicle passes (v1)
 services/api/src/routes/v1/applications.ts	services/api	source-candidate	owned:playa-0i3qp.11.3.7	playa-0i3qp.11.3.7	event-aware applications, admin member ops, tickets and vehicle passes (v1)
 services/api/src/routes/v1/bike-interest-admin.test.ts	services/api	tests	owned:playa-0i3qp.11.3.10	playa-0i3qp.11.3.10	event-keyed bikes and camp packing (v1)
-services/api/src/routes/v1/bike-interest-admin.ts	services/api	source-candidate	owned:playa-0i3qp.11.3.10	playa-0i3qp.11.3.10	event-keyed bikes and camp packing (v1)
+services/api/src/routes/v1/bike-interest-admin.ts	services/api	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 services/api/src/routes/v1/bike-rentals.ts	services/api	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 services/api/src/routes/v1/bikes.ts	services/api	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 services/api/src/routes/v1/bookkeeping-admin.ts	services/api	source-candidate	owned:playa-0i3qp.11.3.8	playa-0i3qp.11.3.8	event-aware logistics, reports, bookkeeping summary and sheet sync (v1)
@@ -2927,17 +2927,17 @@ services/api/src/routes/v1/camp-settings-admin.ts	services/api	source-candidate	
 services/api/src/routes/v1/documents-management.ts	services/api	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 services/api/src/routes/v1/documents.ts	services/api	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 services/api/src/routes/v1/dues.ts	services/api	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
-services/api/src/routes/v1/emails-admin.ts	services/api	source-candidate	owned:playa-0i3qp.11.3.11	playa-0i3qp.11.3.11	event-aware documents, meetings, dates, vendors, email and scheduling feed (v1)
+services/api/src/routes/v1/emails-admin.ts	services/api	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 services/api/src/routes/v1/export.ts	services/api	source-candidate	owned:playa-0i3qp.11.3.8	playa-0i3qp.11.3.8	event-aware logistics, reports, bookkeeping summary and sheet sync (v1)
 services/api/src/routes/v1/givebutter-catalog-admin.ts	services/api	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 services/api/src/routes/v1/givebutter-widgets-admin.ts	services/api	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
-services/api/src/routes/v1/important-dates-admin.ts	services/api	source-candidate	owned:playa-0i3qp.11.3.11	playa-0i3qp.11.3.11	event-aware documents, meetings, dates, vendors, email and scheduling feed (v1)
+services/api/src/routes/v1/important-dates-admin.ts	services/api	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 services/api/src/routes/v1/important-dates.ts	services/api	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 services/api/src/routes/v1/index.ts	services/api	source-candidate	owned:playa-0i3qp.11.3	playa-0i3qp.11.3	published REST contract accepts eventId under ADR-132
 services/api/src/routes/v1/inventory.ts	services/api	source-candidate	annual-exception	ADR-132	ADR-132 annual-only: organization-owned inventory
 services/api/src/routes/v1/kitchen.ts	services/api	source-candidate	owned:playa-0i3qp.11.3	playa-0i3qp.11.3	published REST contract accepts eventId under ADR-132
-services/api/src/routes/v1/logistics.ts	services/api	source-candidate	owned:playa-0i3qp.11.3.8	playa-0i3qp.11.3.8	event-aware logistics, reports, bookkeeping summary and sheet sync (v1)
-services/api/src/routes/v1/meetings.ts	services/api	source-candidate	owned:playa-0i3qp.11.3.11	playa-0i3qp.11.3.11	event-aware documents, meetings, dates, vendors, email and scheduling feed (v1)
+services/api/src/routes/v1/logistics.ts	services/api	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
+services/api/src/routes/v1/meetings.ts	services/api	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 services/api/src/routes/v1/member-bikes.ts	services/api	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 services/api/src/routes/v1/member-bootstrap.ts	services/api	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 services/api/src/routes/v1/member-directory-options.ts	services/api	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
@@ -2953,7 +2953,7 @@ services/api/src/routes/v1/onboarding.ts	services/api	source-candidate	migrated	
 services/api/src/routes/v1/org.ts	services/api	source-candidate	owned:playa-0i3qp.11.3	playa-0i3qp.11.3	published REST contract accepts eventId under ADR-132
 services/api/src/routes/v1/packing-organizer.test.ts	services/api	tests	owned:playa-0i3qp.11.3.10	playa-0i3qp.11.3.10	event-keyed bikes and camp packing (v1)
 services/api/src/routes/v1/packing-organizer.ts	services/api	source-candidate	owned:playa-0i3qp.11.3.10	playa-0i3qp.11.3.10	event-keyed bikes and camp packing (v1)
-services/api/src/routes/v1/packing.ts	services/api	source-candidate	owned:playa-0i3qp.11.3.10	playa-0i3qp.11.3.10	event-keyed bikes and camp packing (v1)
+services/api/src/routes/v1/packing.ts	services/api	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 services/api/src/routes/v1/payments-admin.ts	services/api	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 services/api/src/routes/v1/payments.ts	services/api	source-candidate	owned:playa-0i3qp.11.3.4	playa-0i3qp.11.3.4	event-aware dues and payments writes plus ADR-129 config surfaces (v1)
 services/api/src/routes/v1/photo-exports.ts	services/api	source-candidate	annual-exception	ADR-132	ADR-132 annual-only: member photo exports
@@ -2963,7 +2963,7 @@ services/api/src/routes/v1/realtime-channels.ts	services/api	source-candidate	ow
 services/api/src/routes/v1/reports.ts	services/api	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 services/api/src/routes/v1/sap.ts	services/api	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 services/api/src/routes/v1/scheduling-admin.ts	services/api	source-candidate	owned:playa-0i3qp.11.3.11	playa-0i3qp.11.3.11	event-aware documents, meetings, dates, vendors, email and scheduling feed (v1)
-services/api/src/routes/v1/scheduling-feed.ts	services/api	source-candidate	owned:playa-0i3qp.11.3.11	playa-0i3qp.11.3.11	event-aware documents, meetings, dates, vendors, email and scheduling feed (v1)
+services/api/src/routes/v1/scheduling-feed.ts	services/api	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 services/api/src/routes/v1/scheduling.ts	services/api	source-candidate	owned:playa-0i3qp.11.3.11	playa-0i3qp.11.3.11	event-aware documents, meetings, dates, vendors, email and scheduling feed (v1)
 services/api/src/routes/v1/scholarships-admin.ts	services/api	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 services/api/src/routes/v1/scholarships.ts	services/api	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
@@ -2973,8 +2973,8 @@ services/api/src/routes/v1/shared/member-read-scope.ts	services/api	source-candi
 services/api/src/routes/v1/shared/shift-event-writable.ts	services/api	source-candidate	owned:playa-0i3qp.11.3	playa-0i3qp.11.3	published REST contract accepts eventId under ADR-132
 services/api/src/routes/v1/shared/shift-operation-error.ts	services/api	source-candidate	owned:playa-0i3qp.11.3	playa-0i3qp.11.3	published REST contract accepts eventId under ADR-132
 services/api/src/routes/v1/sheetdb.test.ts	services/api	tests	owned:playa-0i3qp.11.3.8	playa-0i3qp.11.3.8	event-aware logistics, reports, bookkeeping summary and sheet sync (v1)
-services/api/src/routes/v1/sheetdb.ts	services/api	source-candidate	owned:playa-0i3qp.11.3.8	playa-0i3qp.11.3.8	event-aware logistics, reports, bookkeeping summary and sheet sync (v1)
-services/api/src/routes/v1/shelter-payer-requests.ts	services/api	source-candidate	owned:playa-0i3qp.11.3.9	playa-0i3qp.11.3.9	event-keyed SAP and shelters (v1)
+services/api/src/routes/v1/sheetdb.ts	services/api	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
+services/api/src/routes/v1/shelter-payer-requests.ts	services/api	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 services/api/src/routes/v1/shelter-self.ts	services/api	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 services/api/src/routes/v1/shelter-social.ts	services/api	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 services/api/src/routes/v1/shelters-admin-operations.ts	services/api	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left

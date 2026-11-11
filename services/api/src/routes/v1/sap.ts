@@ -8,7 +8,6 @@ import {
   getSapRoster,
   listSapAssignments,
   listSapDayAllocations,
-  requireActiveSapYear,
   type SapScope,
   updateSapAllocation,
   updateSapAssignment,
@@ -24,6 +23,7 @@ import type { Context } from "hono";
 
 import { ApiError, ConflictError, ForbiddenError, ValidationError } from "../../lib/errors";
 import {
+  configuredCampYear,
   type EventScopeOptions,
   eventReadOnlyOrForbidden403,
   eventRequired409,
@@ -154,11 +154,9 @@ async function resolveSapRequestScope(
 ): Promise<{ year: number; eventId?: string }> {
   let year = params.year;
   if (year === undefined && !params.eventId) {
-    try {
-      year = await requireActiveSapYear(orgId);
-    } catch (err) {
-      mapPortalError(err);
-    }
+    const configured = await configuredCampYear(orgId);
+    if (configured === null) throw new ConflictError("No active camp year — set one in Bookkeeping first");
+    year = configured;
   }
   const scope = await resolveYearedEventScope(orgId, { year, eventId: params.eventId }, options);
   return scope.kind === "event" ? { year: scope.year, eventId: scope.event.id } : { year: scope.year };
