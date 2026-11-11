@@ -4,12 +4,22 @@ import { dbAdmin } from "@playa-os/db/client";
 import { formatAdminTeamLabel, getAdminTeamNamesByProfile } from "@playa-os/db/queries";
 import { profiles } from "@playa-os/db/schema";
 import { insertProfileSchema } from "@playa-os/db/schemas";
-import { getActiveCampYear } from "@playa-os/portal-data/queries/active-year";
-import { getCampYear, getYearsAttended, upsertCampYear } from "@playa-os/portal-data/queries/camp-years";
+import {
+  type MemberParticipationFields,
+  readMemberEventParticipationFields,
+  readMemberYearParticipationFields,
+} from "@playa-os/portal-data/participation/member-profile-read";
+import type { ParticipationPatch } from "@playa-os/portal-data/participation/write";
+import { getYearsAttended } from "@playa-os/portal-data/queries/camp-years";
 import { apiError, apiSuccess, getAuthenticatedUser } from "@playa-os/portal-infra/api/auth";
+import { EventReadOnlyError, NotFoundError, ValidationError } from "@playa-os/portal-infra/errors";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod/v4";
+
+import { getMemberApiEventScope, isRefusedForArchivedEvent } from "@/lib/member-api-scope";
+import { apiEventScopeError, type RenderableEventScope, type RequestEventScope } from "@/lib/request-event-scope";
+import { writeOwnProfileForScope } from "@/lib/write-own-profile";
 
 // Profile-side fields are derived from the generated schema — column presence is
 // verified at compile time. Camp-year fields (arrival/departure, transport, etc.)
@@ -63,9 +73,55 @@ const updateProfileSchema = insertProfileSchema
     }
   });
 
+/** The participation fields the profile body reads, by their annual (`member_camp_years`) names. */
+type CampFields = Partial<Record<keyof MemberParticipationFields, unknown>>;
+
+/**
+ * The member's participation values for the request scope (ADR-132), never the clock year: the
+ * event's participation (with the main event's annual values carried, as the web profile reads
+ * them), or the configured year's annual row. Null when the member has none in that scope.
+ */
+function readScopeFields(
+  user: { id: string; orgId: string },
+  scope: RenderableEventScope,
+): Promise<MemberParticipationFields | null> {
+  const ids = { orgId: user.orgId, profileId: user.id };
+  return scope.kind === "event"
+    ? // The scope resolves with read_description, which admits a declined or cancelled member:
+      // their retained row is not a participation here, as the writer would reject it too.
+      readMemberEventParticipationFields({ ...ids, eventId: scope.event.id }, scope.year, { memberVisibleOnly: true })
+    : readMemberYearParticipationFields({ ...ids, year: scope.year });
+}
+
+/** The camp no year or event yet: the profile alone, with no participation values. */
+function isUnscopedCamp(scope: RequestEventScope): boolean {
+  return scope.kind === "year_required" && scope.reason === "no_active_year";
+}
+
+/**
+ * Save profile fields alone, as one statement: no participation write follows, so there is no lock
+ * order to keep. drizzle refuses `.set({})`, so an empty body writes nothing.
+ */
+async function saveProfileOnly(
+  user: { id: string; orgId: string },
+  profileData: Partial<typeof profiles.$inferInsert>,
+): Promise<void> {
+  if (Object.keys(profileData).length === 0) return;
+  await dbAdmin
+    .update(profiles)
+    .set(profileData)
+    .where(and(eq(profiles.id, user.id), eq(profiles.orgId, user.orgId)));
+}
+
 /**
  * GET /api/member/profile
  * Returns the full profile for the authenticated member.
+ *
+ * Participation values come from the request scope (playa-0i3qp.11.2.24, ADR-132): `?eventId=`, else
+ * the configured camp year; an ambiguous year is 409 EVENT_REQUIRED. `isAttendingThisYear` means the
+ * member has a participation (event) or an annual row (annual) in that scope, and the admin title
+ * reads the scope's year. A camp with no configured year, or a member not registered for the scope's
+ * published event, gets the profile with no values and `isAttendingThisYear: false`.
  */
 export async function GET(request: NextRequest) {
   const { user, error, status: authStatus } = await getAuthenticatedUser(request);
@@ -75,13 +131,21 @@ export async function GET(request: NextRequest) {
   }
 
   try {
-    const currentYear = new Date().getFullYear();
+    // `read_description`, not the default `read_member_event`: a member not registered for the
+    // published event still loads their profile, with no participation values (#2441 review).
+    const scope = await getMemberApiEventScope(user, "read_description");
+    if (!isUnscopedCamp(scope)) {
+      const scopeError = apiEventScopeError(scope);
+      if (scopeError) return scopeError;
+    }
+    const renderable = scope.kind === "event" || scope.kind === "annual" ? scope : null;
+
     const orgId = user.orgId;
-    const [profile, campYear, yearsAttended] = await Promise.all([
+    const [profile, fields, yearsAttended] = await Promise.all([
       dbAdmin.query.profiles.findFirst({
         where: and(eq(profiles.id, user.id), eq(profiles.orgId, orgId)),
       }),
-      getCampYear(user.id, currentYear, orgId),
+      renderable ? readScopeFields(user, renderable) : Promise.resolve(null),
       getYearsAttended(user.id, orgId),
     ]);
 
@@ -89,9 +153,10 @@ export async function GET(request: NextRequest) {
       return apiError("Profile not found", 404);
     }
 
-    // admin_teams is scoped to the org's active camp year, not the server calendar year.
-    const adminTeamYear = await getActiveCampYear(orgId);
-    const teamNames = await getAdminTeamNamesByProfile(orgId, adminTeamYear, [profile.id]);
+    const campYear: CampFields | null = fields;
+    const teamNames = renderable
+      ? await getAdminTeamNamesByProfile(orgId, renderable.year, [profile.id])
+      : new Map<string, string[]>();
 
     // Transform to camelCase for mobile consumption
     return apiSuccess({
@@ -177,7 +242,7 @@ export async function PATCH(request: NextRequest) {
     const data = validated.data;
     const orgId = user.orgId;
 
-    const profileData: Record<string, unknown> = {};
+    const profileData: Partial<typeof profiles.$inferInsert> = {};
     const campYearData: Record<string, unknown> = {};
 
     // Profile fields (using camelCase Drizzle column names)
@@ -219,20 +284,38 @@ export async function PATCH(request: NextRequest) {
       profileData.lastName = nameParts.slice(1).join(" ");
     }
 
-    await Promise.all([
-      Object.keys(profileData).length > 0
-        ? dbAdmin
-            .update(profiles)
-            .set(profileData)
-            .where(and(eq(profiles.id, user.id), eq(profiles.orgId, orgId)))
-        : Promise.resolve(),
-      Object.keys(campYearData).length > 0
-        ? upsertCampYear(user.id, new Date().getFullYear(), orgId, campYearData)
-        : Promise.resolve(),
-    ]);
+    // `read_description` resolves the published event without a registration check: the shared
+    // writer refuses a member with no visible participation (400) and an archived event (403) in its
+    // transaction. `mutate_own` refused both here, before that documented 400 (#2441 review).
+    const scope = await getMemberApiEventScope(user, "read_description");
+    const hasCampFields = Object.keys(campYearData).length > 0;
+    // A camp with no configured year has no participation to write, and an annual save with no
+    // participation fields must not create the year's row (which marks the member attending).
+    if (isUnscopedCamp(scope) || (scope.kind === "annual" && !hasCampFields)) {
+      if (hasCampFields) return apiError("No active camp year", 400);
+      await saveProfileOnly(user, profileData);
+      return apiSuccess({ success: true });
+    }
+    if (scope.kind !== "event" && scope.kind !== "annual") {
+      // An archived event answers 403 read-only, as a write that reached assertEventWritable does.
+      if (await isRefusedForArchivedEvent(user, scope)) return apiError(EventReadOnlyError.MESSAGE, 403);
+      return apiEventScopeError(scope) ?? apiError("Failed to update profile", 500);
+    }
+
+    // The shared writer (also the web profile and PATCH /api/v1/members/me/profile): the profile row
+    // and the scope's participation in one transaction, never member_camp_years for an event.
+    await writeOwnProfileForScope(
+      { orgId, profileId: user.id },
+      scope,
+      profileData,
+      campYearData as ParticipationPatch,
+    );
 
     return apiSuccess({ success: true });
   } catch (error) {
+    if (error instanceof EventReadOnlyError) return apiError(EventReadOnlyError.MESSAGE, 403);
+    if (error instanceof ValidationError) return apiError(error.message, 400);
+    if (error instanceof NotFoundError) return apiError("Profile not found", 404);
     logError(error, { action: "member/profile" });
     return apiError("Failed to update profile", 500);
   }

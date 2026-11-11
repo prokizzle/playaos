@@ -17,6 +17,7 @@
 import type { Tx } from "@playa-os/db";
 import { dbAdmin } from "@playa-os/db/client";
 import { campParticipationDetails, eventParticipations, memberCampYears } from "@playa-os/db/schema";
+import { MEMBER_VISIBLE_PARTICIPATION_STATUSES } from "@playa-os/db/schema/event-participation";
 import { and, eq } from "drizzle-orm";
 
 import {
@@ -68,6 +69,7 @@ const detailsColumns = {
 
 const participationColumns = {
   id: eventParticipations.id,
+  status: eventParticipations.status,
   attendanceResponse: eventParticipations.attendanceResponse,
   arrivalDate: eventParticipations.arrivalDate,
   departureDate: eventParticipations.departureDate,
@@ -107,6 +109,16 @@ export async function readMemberYearParticipationFields(ids: {
   ) as MemberParticipationFields;
 }
 
+export interface EventParticipationReadOptions {
+  /**
+   * Treat a participation members can't see (declined, cancelled) as absent, as
+   * `MEMBER_VISIBLE_PARTICIPATION_STATUSES` and the own-profile writer do. For a member-facing read
+   * whose scope check admits the event without a participation (`read_description`). Admin reads
+   * leave it off and keep the retained row.
+   */
+  memberVisibleOnly?: boolean;
+}
+
 /**
  * The member's participation in the event, or null when they have none. `year` is the rendered
  * scope's year: the annual fallback applies only when the event is that year's main event.
@@ -114,10 +126,11 @@ export async function readMemberYearParticipationFields(ids: {
 export async function readMemberEventParticipationFields(
   ids: { orgId: string; eventId: string; profileId: string },
   year: number,
+  options: EventParticipationReadOptions = {},
 ): Promise<MemberParticipationFields | null> {
   return dbAdmin.transaction(async (rawTx) => {
     const tx = rawTx as unknown as Tx;
-    const participation = await selectParticipation(tx, ids);
+    const participation = await selectParticipation(tx, ids, options.memberVisibleOnly === true);
     if (!participation) return null;
     const mainYear = await mainEventYear(tx, ids.orgId, ids.eventId);
     const before =
@@ -155,7 +168,11 @@ export async function readReconciledEventParticipationFields(
   return withCarriedAnnualValues(participation, await selectDetails(tx, ids, participation.id), before);
 }
 
-async function selectParticipation(tx: Tx, ids: { orgId: string; eventId: string; profileId: string }) {
+async function selectParticipation(
+  tx: Tx,
+  ids: { orgId: string; eventId: string; profileId: string },
+  memberVisibleOnly = false,
+) {
   const [participation] = await tx
     .select(participationColumns)
     .from(eventParticipations)
@@ -167,7 +184,13 @@ async function selectParticipation(tx: Tx, ids: { orgId: string; eventId: string
       ),
     )
     .limit(1);
-  return participation;
+  if (!participation) return undefined;
+  // One row per (org, event, profile), so checking its status after the read is the same filter.
+  const { status, ...values } = participation;
+  if (memberVisibleOnly && !(MEMBER_VISIBLE_PARTICIPATION_STATUSES as readonly string[]).includes(status)) {
+    return undefined;
+  }
+  return values;
 }
 
 async function selectDetails(
