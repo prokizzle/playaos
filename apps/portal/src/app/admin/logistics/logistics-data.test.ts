@@ -21,7 +21,10 @@ const h = vi.hoisted(() => ({
   wheres: [] as unknown[],
 }));
 
-vi.mock("@playa-os/db", () => h.event);
+vi.mock("@playa-os/db", () => ({
+  ...h.event,
+  annualRows: (table: { year: unknown }, year: number) => ({ annualRows: [table.year, year] }),
+}));
 vi.mock("@playa-os/portal-data/queries/event-logistics", () => ({
   countUnsureDateMembers: h.mockCountUnsure,
   getEventSapDayTotals: h.mockSapDayTotals,
@@ -176,7 +179,10 @@ describe("loadLogisticsData — annual scope", () => {
     expect(data.ticketGapCount).toBe(2);
     expect(h.mockCountUnsure).toHaveBeenCalledWith("org-1", ANNUAL_SCOPE);
     expect(h.mockShelterSummary).toHaveBeenCalledWith("org-1");
-    expect(JSON.stringify(h.wheres)).toContain('"sapAllocations.year",2037');
+    // The SAP tables read the year's annual rows only (playa-0i3qp.11.100).
+    for (const table of ["sapAllocations", "sapAssignments", "sapDayAllocations"]) {
+      expect(JSON.stringify(h.wheres)).toContain(`{"annualRows":["${table}.year",2037]}`);
+    }
     expect(JSON.stringify(h.wheres)).toContain('"memberCampYears.year",2037');
     for (const helper of Object.values(h.event)) expect(helper).not.toHaveBeenCalled();
   });

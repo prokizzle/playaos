@@ -3,7 +3,10 @@ import { beforeEach, expect, it, vi } from "vitest";
 
 const m = vi.hoisted(() => ({ select: vi.fn(), refunds: vi.fn(), paid: vi.fn(), stats: vi.fn(), summary: vi.fn() }));
 vi.mock("@playa-os/db/client", () => ({ dbAdmin: { select: m.select } }));
-vi.mock("@playa-os/db", () => ({ listDuesSummary: m.summary }));
+vi.mock("@playa-os/db", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@playa-os/db")>()),
+  listDuesSummary: m.summary,
+}));
 vi.mock("./admin", () => ({ getUnmatchedRefunds: m.refunds }));
 vi.mock("./succeeded-payments", () => ({ tryUsersWithSucceededPayment: m.paid }));
 vi.mock("../scholarships/admin-read", () => ({ getScholarshipStats: m.stats }));

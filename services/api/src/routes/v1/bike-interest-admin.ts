@@ -83,7 +83,12 @@ bikeInterestAdminRouter.openapi(
   async (c) => {
     const { orgId } = requireApiScope(c, "members:read");
     requireAdminMember(c);
-    const scope = await resolveOptionalEventStorageYear(orgId, c.req.valid("query"));
+    const query = c.req.valid("query");
+    // Neither param: the configured camp year, resolved before choosing a reader so a year with an
+    // event reads that event's shelters and documents, not only the year's annual rows.
+    const params =
+      query.year === undefined && !query.eventId ? { year: await requireConfiguredCampYear(orgId) } : query;
+    const scope = await resolveOptionalEventStorageYear(orgId, params);
     const year = scope.year ?? (await requireConfiguredCampYear(orgId));
     const data = scope.eventId
       ? await listAdminBikeInterestForEvent(orgId, scope.eventId, year)

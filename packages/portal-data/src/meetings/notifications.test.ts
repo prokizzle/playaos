@@ -78,13 +78,14 @@ describe("meeting invitations", () => {
     await sendMeetingInvitations("org-a", { ...meeting, targetGroup: "admins" });
     expect(mocks.wheres).toEqual([{ and: [{ eq: ["org_id", "org-a"] }, { in: ["role", ["admin", "super_admin"]] }] }]);
   });
-  it("requires approved virgin applications and membership in the same meeting year and org", async () => {
+  it("requires approved virgin applications of the meeting year's annual rows and membership in the org", async () => {
     await sendMeetingInvitations("org-a", { ...meeting, targetGroup: "virgin_burners" });
     expect(mocks.wheres).toContainEqual({ and: [{ eq: ["org_id", "org-a"] }, { eq: ["year", 2032] }] });
     expect(mocks.wheres).toContainEqual({
       and: [
         { eq: ["org_id", "org-a"] },
-        { eq: ["year", 2032] },
+        // Annual applications only: a same-year event's applications never match (playa-0i3qp.11.100).
+        { and: [{ eq: ["year", 2032] }, expect.objectContaining({ queryChunks: expect.any(Array) })] },
         { eq: ["status", "approved"] },
         { eq: ["burning_man_before", false] },
       ],

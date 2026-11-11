@@ -1,5 +1,6 @@
 import type { NextRequest } from "next/server";
 
+import { annualRows } from "@playa-os/db";
 import { dbAdmin } from "@playa-os/db/client";
 import {
   importantDates,
@@ -92,7 +93,7 @@ export async function GET(request: NextRequest) {
                   eq(shelterAssignments.orgId, orgId),
                   eventId
                     ? and(eq(shelters.eventId, eventId), eq(shelterAssignments.eventId, eventId))
-                    : eq(shelters.year, readScope.year),
+                    : annualRows(shelters, readScope.year),
                 ),
               )
               .limit(1),

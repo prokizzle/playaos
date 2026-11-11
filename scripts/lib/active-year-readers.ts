@@ -95,10 +95,6 @@ export const ACTIVE_YEAR_READERS: readonly ActiveYearReader[] = [
     "services/api/src/routes/v1/logistics.ts",
     "services/api/src/routes/v1/meetings.ts",
   ]),
-  ...readers(
-    "New (playa-0i3qp.11.5.8): an unscoped member fleet read or reserve defaults to the configured camp year (400 when none); the request's year wins. portal-data no longer defaults it.",
-    ["services/api/src/routes/v1/member-bikes.ts"],
-  ),
   ...readers(API_CONFIGURED_YEAR, ["services/api/src/routes/v1/member-directory-options.ts"]),
   ...readers(
     "New (playa-0i3qp.11.5.8): an onboarding PATCH without a year writes the configured camp year; with none, yearly fields fail validation in portal-data. The request's year wins.",

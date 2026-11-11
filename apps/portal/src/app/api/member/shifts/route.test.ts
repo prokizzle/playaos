@@ -314,6 +314,19 @@ describe("GET /api/member/shifts", () => {
     expect(mockLoadShiftEventParticipation).not.toHaveBeenCalled();
   });
 
+  it("reads no draft event's shifts when the year resolves to annual", async () => {
+    // A draft event of 2026 is hidden from members, so the year resolves to the annual path. The
+    // draft's shifts carry year 2026 too; the annual read must still exclude them (playa-0i3qp.11.100).
+    selectResults.push([AVAILABLE_SHIFT], []);
+
+    const res = await GET(makeRequest("GET", "/api/member/shifts?date=2026-08-01"));
+
+    expect(res.status).toBe(200);
+    const year = compiledConditions().find(({ sql }) => sql.includes('"shifts"."year"'));
+    expect(year?.sql).toContain('"shifts"."event_id" is null');
+    expect(year?.params).toContain(2026);
+  });
+
   it("keeps an empty list when no camp year is configured", async () => {
     mockGetActiveYear.mockResolvedValue(null);
 

@@ -1,3 +1,4 @@
+import { annualRows } from "@playa-os/db";
 import { type DbSchema, dbAdmin } from "@playa-os/db/client";
 import { legacyCampYearDetails } from "@playa-os/db/schema";
 import { bikeInventory, bikeRentals, bikeTypes } from "@playa-os/db/schema/bikes";
@@ -67,7 +68,7 @@ async function waiverStatus(db: PostgresJsDatabase<DbSchema>, input: Actor, year
     columns: { id: true },
     where: and(
       eq(documents.orgId, input.orgId),
-      eq(documents.year, year),
+      annualRows(documents, year),
       eq(documents.documentType, "bike_waiver"),
       eq(documents.isActive, true),
       isNotNull(documents.publishedAt),
@@ -159,7 +160,7 @@ export async function reserveMemberFleetBike(input: Actor & { bikeTypeId: string
       where: and(
         eq(bikeRentals.memberId, input.profileId),
         eq(bikeRentals.orgId, input.orgId),
-        eq(bikeRentals.year, year),
+        annualRows(bikeRentals, year),
         notInArray(bikeRentals.status, ["returned", "cancelled"]),
       ),
     });

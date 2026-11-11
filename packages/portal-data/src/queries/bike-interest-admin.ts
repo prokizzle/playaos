@@ -1,3 +1,4 @@
+import { annualRows } from "@playa-os/db";
 import { dbAdmin } from "@playa-os/db/client";
 import {
   documentSignatures,
@@ -87,7 +88,7 @@ export async function listAdminBikeInterest(orgId: string, year: number): Promis
       .from(shelterAssignments)
       .innerJoin(
         shelters,
-        and(eq(shelters.id, shelterAssignments.shelterId), eq(shelters.orgId, orgId), eq(shelters.year, year)),
+        and(eq(shelters.id, shelterAssignments.shelterId), eq(shelters.orgId, orgId), annualRows(shelters, year)),
       )
       .where(and(eq(shelterAssignments.orgId, orgId), eq(shelterAssignments.status, "confirmed"))),
     dbAdmin
@@ -101,7 +102,7 @@ export async function listAdminBikeInterest(orgId: string, year: number): Promis
       .where(
         and(
           eq(documents.orgId, orgId),
-          eq(documents.year, year),
+          annualRows(documents, year),
           eq(documents.isActive, true),
           isNotNull(documents.publishedAt),
           eq(documents.documentType, "required"),

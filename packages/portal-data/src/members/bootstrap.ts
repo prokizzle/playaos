@@ -1,3 +1,4 @@
+import { annualRows } from "@playa-os/db";
 import { dbAdmin } from "@playa-os/db/client";
 import {
   campParticipationDetails,
@@ -125,7 +126,7 @@ async function assignedShelters(
   const shelterScope: SQL | undefined =
     scope.kind === "event"
       ? and(eq(shelters.eventId, scope.eventId), eq(shelterAssignments.eventId, scope.eventId))
-      : eq(shelters.year, scope.year);
+      : annualRows(shelters, scope.year);
   const [assignment] = await dbAdmin
     .select({ id: shelterAssignments.id })
     .from(shelterAssignments)

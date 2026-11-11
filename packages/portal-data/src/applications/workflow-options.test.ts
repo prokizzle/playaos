@@ -57,5 +57,15 @@ it("does not run referrer search for short queries", async () => {
 it("counts workload for the caller's event when one is selected (playa-0i3qp.11.5.8)", async () => {
   await getApplicationWorkflowOptions("org", { year: 2027, eventId: "event-1" }, {});
   const join = new PgDialect().sqlToQuery(mocks.join.mock.calls[0][0]);
-  expect(join.params).toEqual(["org", 2027, "event-1"]);
+  expect(join.params).toEqual(["org", "event-1"]);
+});
+
+it("counts an event's applications whose stored year differs from the event's start year", async () => {
+  // An event mapped from camp year 2026 but starting in 2027 resolves year 2027 from ?eventId=,
+  // while its applications keep year 2026. The year must not filter the event branch.
+  await getApplicationWorkflowOptions("org", { year: 2027, eventId: "event-1" }, {});
+  const join = new PgDialect().sqlToQuery(mocks.join.mock.calls[0][0]);
+  expect(join.params).not.toContain(2027);
+  expect(join.sql).not.toMatch(/"applications"\."year"/);
+  expect(join.sql).toMatch(/"applications"\."event_id" = \$\d+/);
 });
