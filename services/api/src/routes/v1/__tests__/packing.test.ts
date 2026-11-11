@@ -596,12 +596,17 @@ describe("event scope (ADR-132, playa-0i3qp.11.3.10)", () => {
     expect(listPackingCampAdminMock).not.toHaveBeenCalled();
   });
 
-  it("rejects a foreign eventId with 404 and a disagreeing year with 400", async () => {
+  it("rejects a foreign eventId with 404, and a disagreeing year with 404 for a member but 400 for an admin", async () => {
     resolveEventScopeMock.mockResolvedValue({ status: "event_not_found", eventId: EVENT_A });
     expect((await packingRouter.request(`/packing?eventId=${EVENT_A}`, { headers: authed() })).status).toBe(404);
     resolveEventScopeMock.mockResolvedValue({ status: "year_mismatch", eventId: EVENT_A, year: 2030 });
+    // A member's 400 would confirm an event they cannot see exists (ADR-128, playa-0i3qp.11.3.18).
     const mismatch = await packingRouter.request(`/packing?eventId=${EVENT_A}&year=2030`, { headers: authed() });
-    expect(mismatch.status).toBe(400);
+    expect(mismatch.status).toBe(404);
+    const adminMismatch = await packingRouter.request(`/packing?eventId=${EVENT_A}&year=2030`, {
+      headers: { ...ORG_KEY_ONLY, ...asAdmin() },
+    });
+    expect(adminMismatch.status).toBe(400);
     expect(getResolvedPackingListMock).not.toHaveBeenCalled();
   });
 
@@ -732,5 +737,146 @@ describe("POST /packing/unpack-all (playa-0i3qp.11.64)", () => {
     });
     expect((await unpack({ year: 2026 })).status).toBe(403);
     expect(unpackAllForYearMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("member packing routes hide a draft eventId (ADR-128, playa-0i3qp.11.3.18)", () => {
+  const DRAFT_ID = "44444444-4444-4444-8444-444444444444";
+  const draft = { id: DRAFT_ID, name: "Next", slug: "next", status: "draft", startDate: "2027-08-24" };
+  const json = (headers: Record<string, string>) => ({ ...headers, "Content-Type": "application/json" });
+
+  beforeEach(() => {
+    resolveEventScopeMock.mockResolvedValue({ status: "event", event: draft });
+    getResolvedPackingListMock.mockResolvedValue([]);
+  });
+
+  it("answers a member's draft eventId with 404 on read, status write and unpack-all, touching nothing", async () => {
+    expect((await packingRouter.request(`/packing?eventId=${DRAFT_ID}`, { headers: authed() })).status).toBe(404);
+    const status = await packingRouter.request("/packing/items/status", {
+      method: "PUT",
+      headers: json(authed()),
+      body: JSON.stringify({ slug: "water/1-5-gal-person-day", status: "packed", eventId: DRAFT_ID }),
+    });
+    expect(status.status).toBe(404);
+    const unpack = await packingRouter.request("/packing/unpack-all", {
+      method: "POST",
+      headers: json(authed()),
+      body: JSON.stringify({ eventId: DRAFT_ID }),
+    });
+    expect(unpack.status).toBe(404);
+    expect(getResolvedPackingListMock).not.toHaveBeenCalled();
+    expect(isKnownPackingSlugMock).not.toHaveBeenCalled();
+    expect(setPackingItemStatusMock).not.toHaveBeenCalled();
+    expect(unpackAllForYearMock).not.toHaveBeenCalled();
+  });
+
+  const PUBLISHED_ID = "55555555-5555-4555-8555-555555555555";
+  const published = { ...draft, id: PUBLISHED_ID, slug: "main", status: "published" };
+
+  it("reads a member's year-only list on a draft-only year as annual, never the draft's shelters", async () => {
+    const res = await packingRouter.request("/packing?year=2027", { headers: authed() });
+    expect(res.status).toBe(200);
+    expect(getResolvedPackingListMock).toHaveBeenCalledWith(
+      expect.objectContaining({ year: 2027, shelterScope: { kind: "annual", year: 2027 } }),
+    );
+    expect(JSON.stringify(getResolvedPackingListMock.mock.calls)).not.toContain(DRAFT_ID);
+  });
+
+  it("scopes a member's year-only list to the published event when the year also has a draft", async () => {
+    resolveEventScopeMock.mockResolvedValue({ status: "event_required", year: 2027, candidates: [published, draft] });
+    const res = await packingRouter.request("/packing?year=2027", { headers: authed() });
+    expect(res.status).toBe(200);
+    expect(getResolvedPackingListMock).toHaveBeenCalledWith(
+      expect.objectContaining({ year: 2027, shelterScope: { kind: "event", eventId: PUBLISHED_ID } }),
+    );
+  });
+
+  const archived = { ...published, status: "archived" };
+  const archivedB = { ...archived, id: "66666666-6666-4666-8666-666666666666", slug: "retreat" };
+  const statusWrite = (year: number) =>
+    packingRouter.request("/packing/items/status", {
+      method: "PUT",
+      headers: json(authed()),
+      body: JSON.stringify({ slug: "water/1-5-gal-person-day", status: "packed", year }),
+    });
+  const unpackYear = (year: number) =>
+    packingRouter.request("/packing/unpack-all", {
+      method: "POST",
+      headers: json(authed()),
+      body: JSON.stringify({ year }),
+    });
+
+  it.each([
+    ["two archived events", { status: "event_required", year: 2027, candidates: [archived, archivedB] }],
+    ["one archived event", { status: "event", event: archived }],
+    ["one archived event and a draft", { status: "event_required", year: 2027, candidates: [archived, draft] }],
+  ])("refuses a member's year-only writes on a year with %s with 403, writing nothing", async (_label, resolution) => {
+    resolveEventScopeMock.mockResolvedValue(resolution);
+    const unpack = await unpackYear(2027);
+    expect(unpack.status).toBe(403);
+    expect(await unpack.json()).toMatchObject({ code: "EVENT_READ_ONLY" });
+    expect((await statusWrite(2027)).status).toBe(403);
+    expect(unpackAllForYearMock).not.toHaveBeenCalled();
+    expect(setPackingItemStatusMock).not.toHaveBeenCalled();
+  });
+
+  it("refuses a status write on an archived eventId with 403, writing nothing", async () => {
+    resolveEventScopeMock.mockResolvedValue({ status: "event", event: archived });
+    const res = await packingRouter.request("/packing/items/status", {
+      method: "PUT",
+      headers: json(authed()),
+      body: JSON.stringify({ slug: "water/1-5-gal-person-day", status: "packed", eventId: PUBLISHED_ID }),
+    });
+    expect(res.status).toBe(403);
+    expect(await res.json()).toMatchObject({ code: "EVENT_READ_ONLY" });
+    expect(setPackingItemStatusMock).not.toHaveBeenCalled();
+  });
+
+  it("keeps a member's year-only read of an all-archived year as 409, listing both events", async () => {
+    resolveEventScopeMock.mockResolvedValue({
+      status: "event_required",
+      year: 2027,
+      candidates: [archived, archivedB],
+    });
+    const res = await packingRouter.request("/packing?year=2027", { headers: authed() });
+    expect(res.status).toBe(409);
+    const body = JSON.stringify(await res.json());
+    expect(body).toContain(PUBLISHED_ID);
+    expect(body).toContain(archivedB.id);
+    expect(getResolvedPackingListMock).not.toHaveBeenCalled();
+  });
+
+  it("unpacks a member's draft-only year as the annual year", async () => {
+    resolveEventScopeMock.mockResolvedValue({
+      status: "event_required",
+      year: 2027,
+      candidates: [draft, { ...draft, id: "77777777-7777-4777-8777-777777777777", slug: "later" }],
+    });
+    unpackAllForYearMock.mockResolvedValue({ unpacked: 1, unplaced: 0 });
+    const res = await unpackYear(2027);
+    expect(res.status).toBe(200);
+    expect(unpackAllForYearMock).toHaveBeenCalledWith(SELF_SUB, 2027);
+  });
+
+  it("keeps an admin's year-only behaviour: a draft-only year scopes to the draft, a mixed year is 409", async () => {
+    const admin = { ...ORG_KEY_ONLY, ...asAdmin() };
+    expect((await packingRouter.request("/packing?year=2027", { headers: admin })).status).toBe(200);
+    expect(getResolvedPackingListMock).toHaveBeenCalledWith(
+      expect.objectContaining({ shelterScope: { kind: "event", eventId: DRAFT_ID } }),
+    );
+    resolveEventScopeMock.mockResolvedValue({ status: "event_required", year: 2027, candidates: [published, draft] });
+    const mixed = await packingRouter.request("/packing?year=2027", { headers: admin });
+    expect(mixed.status).toBe(409);
+    expect(JSON.stringify(await mixed.json())).toContain(DRAFT_ID);
+  });
+
+  it("lets an active admin read their packing list on a draft event", async () => {
+    const res = await packingRouter.request(`/packing?eventId=${DRAFT_ID}`, {
+      headers: { ...ORG_KEY_ONLY, ...asAdmin() },
+    });
+    expect(res.status).toBe(200);
+    expect(getResolvedPackingListMock).toHaveBeenCalledWith(
+      expect.objectContaining({ year: 2027, shelterScope: { kind: "event", eventId: DRAFT_ID } }),
+    );
   });
 });

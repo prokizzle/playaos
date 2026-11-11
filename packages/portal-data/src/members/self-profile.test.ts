@@ -37,6 +37,7 @@ vi.mock("../queries/camp-years", () => ({
 vi.mock("../notifications/logistics", () => ({ notifyAdminsOfMemberChange: mocks.notify }));
 vi.mock("../shifts/release-event-seats", () => ({ releaseEventShiftSeats: mocks.release }));
 
+import { eventParticipations } from "@playa-os/db/schema";
 import { profiles } from "@playa-os/db/schema/profiles";
 
 import { buildMemberGatePlan } from "./onboarding-gates";
@@ -318,7 +319,9 @@ describe("member profile event read (ADR-132, playa-0i3qp.11.3.6)", () => {
     readProfileAndHistory();
     mocks.eventFields.mockResolvedValue({ arrivalDate: "2027-08-20", attendanceResponse: "attending" });
     const result = await getMemberSelfProfile(org, member, { year: 2027, eventId });
-    expect(mocks.eventFields).toHaveBeenCalledWith({ orgId: org, eventId, profileId: member }, 2027);
+    expect(mocks.eventFields).toHaveBeenCalledWith({ orgId: org, eventId, profileId: member }, 2027, {
+      memberVisibleOnly: true,
+    });
     expect(mocks.camp).not.toHaveBeenCalled();
     expect(result?.yearsAttended).toEqual([2025]);
     expect(result?.campYear).toMatchObject({ year: 2027, arrivalDate: "2027-08-20", attendanceResponse: "attending" });
@@ -349,6 +352,32 @@ describe("member profile event read (ADR-132, playa-0i3qp.11.3.6)", () => {
     mocks.eventFields.mockResolvedValue(null);
     expect((await getMemberSelfProfile(org, member, { year: 2027, eventId }))?.campYear).toBeNull();
   });
+  it.each(["declined", "cancelled"])(
+    "reads a %s participation as a non-participant, not its retained travel values (playa-0i3qp.11.3.18)",
+    async (status) => {
+      // The real reader, over a transaction whose participation lookup finds the retained row.
+      const { readMemberEventParticipationFields: actual } = await vi.importActual<
+        typeof import("../participation/member-profile-read")
+      >("../participation/member-profile-read");
+      mocks.eventFields.mockImplementation(actual);
+      mocks.transaction.mockImplementation((fn: (tx: unknown) => unknown) =>
+        fn({
+          select: () => ({
+            from: (table: unknown) => ({
+              where: () => ({
+                limit: async () =>
+                  table === eventParticipations
+                    ? [{ id: "p-1", status, attendanceResponse: "attending", arrivalDate: "2027-08-20" }]
+                    : [],
+              }),
+            }),
+          }),
+        }),
+      );
+      readProfileAndHistory();
+      expect((await getMemberSelfProfile(org, member, { year: 2027, eventId }))?.campYear).toBeNull();
+    },
+  );
 });
 
 /** The required-profile gate with every field set except the dietary answer under test. */

@@ -28,6 +28,7 @@ import {
 
 import { ApiError, ConflictError, NotFoundError, ValidationError } from "../../lib/errors";
 import {
+  type EventStorageScopeOptions,
   eventRequired409,
   eventScopeBody,
   eventScopeQuery,
@@ -35,7 +36,7 @@ import {
   resolveOptionalEventStorageYear,
 } from "../../lib/event-scope";
 import { requireApiScope } from "../../middleware/api-key-auth";
-import { requireMember } from "../../middleware/member-auth";
+import { isActiveAdminMember, type MemberContext, requireMember } from "../../middleware/member-auth";
 import { requireAdminMember } from "../../middleware/require-admin-member";
 import { withApiKeyAndMember } from "../../middleware/with-api-key";
 import { registerPackingOrganizerRoutes } from "./packing-organizer";
@@ -61,13 +62,25 @@ async function packingYear(orgId: string, params: { year?: number; eventId?: str
 async function packingScope(
   orgId: string,
   params: { year?: number; eventId?: string },
+  options: EventStorageScopeOptions = {},
 ): Promise<{ year: number; shelterScope: PackingShelterScope }> {
-  const scope = await resolveOptionalEventStorageYear(orgId, params);
+  const scope = await resolveOptionalEventStorageYear(orgId, params, options);
   if (scope.eventId && scope.year !== undefined) {
     return { year: scope.year, shelterScope: { kind: "event", eventId: scope.eventId } };
   }
   if (scope.year !== undefined) return { year: scope.year, shelterScope: { kind: "annual", year: scope.year } };
   return { year: await getActiveCampYear(orgId), shelterScope: { kind: "none" } };
+}
+
+/**
+ * Drafts are admin-only (ADR-128, playa-0i3qp.11.3.18). A non-admin naming a draft `eventId` on a
+ * member packing route gets 404 rather than reading or writing under the draft's year. A year-only
+ * request leaves drafts out of the year's events, so the shelter filter never reads the member's
+ * assignment in a draft: a draft-only year reads as annual.
+ */
+function memberDraftVisibility(member: MemberContext, eventId: string | undefined): EventStorageScopeOptions {
+  if (isActiveAdminMember(member)) return {};
+  return eventId === undefined ? { hideDraftCandidates: true } : { seesDrafts: false };
 }
 
 function mapPortalError(err: unknown): never {
@@ -171,6 +184,12 @@ const PackingCampItemListResponseSchema = z
   })
   .openapi("PackingCampItemListResponse");
 
+/** A member write route's 403: the key's scope, or an archived event (ADR-132: archived is read-only). */
+const readOnly403 = {
+  content: { "application/json": { schema: ErrorSchema } },
+  description: "Insufficient scope, or EVENT_READ_ONLY: the event, or every event in the year, is archived",
+};
+
 const memberAuthResponses = {
   401: { content: { "application/json": { schema: ErrorSchema } }, description: "Unauthorized" },
   403: { content: { "application/json": { schema: ErrorSchema } }, description: "Insufficient scope" },
@@ -182,6 +201,20 @@ const scopeResponses = {
   400: { content: { "application/json": { schema: ErrorSchema } }, description: "Invalid scope params" },
   404: { content: { "application/json": { schema: ErrorSchema } }, description: "Event not found" },
   409: eventRequired409,
+};
+
+/** {@link scopeResponses} for a member route, where drafts are admin-only (playa-0i3qp.11.3.18). */
+const memberScopeResponses = {
+  ...scopeResponses,
+  400: {
+    content: { "application/json": { schema: ErrorSchema } },
+    description: "Invalid scope params (for an admin, an `eventId` that disagrees with `year`)",
+  },
+  404: {
+    content: { "application/json": { schema: ErrorSchema } },
+    description:
+      "Event not found. For a non-admin member also a draft event, or an `eventId` that disagrees with `year` (a 400 would confirm a hidden event, ADR-128)",
+  },
 };
 
 const listCampItemsRoute = createRoute({
@@ -336,7 +369,7 @@ const listRoute = createRoute({
   },
   responses: {
     200: { content: { "application/json": { schema: PackingListResponseSchema } }, description: "Resolved list" },
-    ...scopeResponses,
+    ...memberScopeResponses,
     ...memberAuthResponses,
   },
 });
@@ -373,10 +406,12 @@ const setStatusRoute = createRoute({
     },
     404: {
       content: { "application/json": { schema: ErrorSchema } },
-      description: "Packing item no longer exists (deleted concurrently), or event not found",
+      description:
+        "Packing item no longer exists (deleted concurrently), or event not found. For a non-admin member also a draft event, or an `eventId` that disagrees with `year` (ADR-128)",
     },
     409: eventRequired409,
     ...memberAuthResponses,
+    403: readOnly403,
   },
 });
 
@@ -401,12 +436,13 @@ const unpackAllRoute = createRoute({
   },
   responses: {
     200: { content: { "application/json": { schema: UnpackAllResponseSchema } }, description: "Year unpacked" },
-    ...scopeResponses,
+    ...memberScopeResponses,
     400: {
       content: { "application/json": { schema: ErrorSchema } },
       description: "Neither year nor eventId given, or invalid scope params",
     },
     ...memberAuthResponses,
+    403: readOnly403,
   },
 });
 
@@ -567,9 +603,14 @@ packingRouter.openapi(
   listRoute,
   async (c) => {
     const { orgId } = requireApiScope(c, "members:read");
-    const { supabaseUserId } = requireMember(c);
+    const member = requireMember(c);
+    const { supabaseUserId } = member;
     const { year, eventId, shelter } = c.req.valid("query");
-    const { year: resolvedYear, shelterScope } = await packingScope(orgId, { year, eventId });
+    const { year: resolvedYear, shelterScope } = await packingScope(
+      orgId,
+      { year, eventId },
+      memberDraftVisibility(member, eventId),
+    );
     const items = await getResolvedPackingList({ supabaseUserId, orgId, year: resolvedYear, shelterScope, shelter });
     return c.json({ items, year: resolvedYear }, 200);
   },
@@ -580,9 +621,15 @@ packingRouter.openapi(
   setStatusRoute,
   async (c) => {
     const { orgId } = requireApiScope(c, "members:write");
-    const { supabaseUserId } = requireMember(c);
+    const member = requireMember(c);
+    const { supabaseUserId } = member;
     const { slug, status, year, eventId, shelter } = c.req.valid("json");
-    const { year: resolvedYear, shelterScope } = await packingScope(orgId, { year, eventId });
+    // A status change is a write, so an archived event is read-only (403), as on unpack-all.
+    const { year: resolvedYear, shelterScope } = await packingScope(
+      orgId,
+      { year, eventId },
+      { ...memberDraftVisibility(member, eventId), access: "write" },
+    );
     // `setPackingItemStatus` upserts whatever slug it is handed — it carries no FK and
     // no org check. Unvalidated, that writes orphan rows for any typo, and for a
     // synthetic `camp:<uuid>` slug it would let a member holding one camp's key set
@@ -606,7 +653,8 @@ packingRouter.openapi(
   unpackAllRoute,
   async (c) => {
     const { orgId } = requireApiScope(c, "members:write");
-    const { supabaseUserId } = requireMember(c);
+    const member = requireMember(c);
+    const { supabaseUserId } = member;
     const { year, eventId } = c.req.valid("json");
     // A bulk reset must name its year. Falling back to the active year (as reads do) would let a
     // stale client unpack a year it never showed the member.
@@ -615,7 +663,14 @@ packingRouter.openapi(
     }
     // A reset is a write: an archived event (or a year whose only event is archived) is read-only
     // (ADR-132), so it answers 403 EVENT_READ_ONLY like the portal action instead of resetting.
-    const scope = await resolveOptionalEventStorageYear(orgId, { year, eventId }, { access: "write" });
+    const scope = await resolveOptionalEventStorageYear(
+      orgId,
+      { year, eventId },
+      {
+        access: "write",
+        ...memberDraftVisibility(member, eventId),
+      },
+    );
     if (scope.year === undefined) throw new ValidationError("year or eventId is required");
     const result = await unpackAllForYear(supabaseUserId, scope.year);
     return c.json({ ok: true as const, year: scope.year, ...result }, 200);

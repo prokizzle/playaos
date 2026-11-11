@@ -11,6 +11,7 @@ import { updateMemberSelfProfileForEvent } from "@playa-os/portal-data/members/s
 
 import { NotFoundError, ValidationError } from "../../lib/errors";
 import {
+  type EventStorageScopeOptions,
   eventIdField,
   eventRequired409,
   eventScopeQuery,
@@ -18,7 +19,7 @@ import {
   resolveOptionalEventStorageYear,
 } from "../../lib/event-scope";
 import { requireApiScope } from "../../middleware/api-key-auth";
-import { requireMember } from "../../middleware/member-auth";
+import { isActiveAdminMember, type MemberContext, requireMember } from "../../middleware/member-auth";
 import { withApiKeyAndMember } from "../../middleware/with-api-key";
 import { rateLimit429 } from "./shared/rate-limit-response";
 
@@ -36,7 +37,16 @@ const scopeErrors = {
     content: { "application/json": { schema: errorSchema } },
     description: "Insufficient scope, or EVENT_READ_ONLY: the event is archived",
   },
-  404: { content: { "application/json": { schema: errorSchema } }, description: "Member or event not found" },
+  400: {
+    content: { "application/json": { schema: errorSchema } },
+    description:
+      "Invalid profile fields, or invalid scope params (for an admin, an `eventId` that disagrees with `year`)",
+  },
+  404: {
+    content: { "application/json": { schema: errorSchema } },
+    description:
+      "Member not found, or event not found. For a non-admin member also a draft event, or an `eventId` that disagrees with `year` (a 400 would confirm a hidden event, ADR-128)",
+  },
   409: eventRequired409,
 };
 const scopeDescription =
@@ -48,7 +58,7 @@ const getRoute = createRoute({
   path: "/members/me/profile",
   tags: ["Members"],
   summary: "Read the acting member's editable profile and travel state",
-  description: `${scopeDescription} With an explicit \`eventId\`, \`campYear\` holds that event's travel state, or null for a non-participant; a \`year\` alone reads the annual row, the one a year-only PATCH writes, even when that year resolves to one event. \`yearsAttended\` stays annual.`,
+  description: `${scopeDescription} With an explicit \`eventId\`, \`campYear\` holds that event's travel state, or null for a non-participant (no participation, or a declined or cancelled one); a draft event is 404 unless the member is an active admin. A \`year\` alone reads the annual row, the one a year-only PATCH writes, even when that year resolves to one event. \`yearsAttended\` stays annual.`,
   security,
   request: { query: z.object(eventScopeQuery) },
   responses: {
@@ -61,7 +71,7 @@ const patchRoute = createRoute({
   path: "/members/me/profile",
   tags: ["Members"],
   summary: "Atomically update the acting member's profile, attendance history and camp-year travel fields",
-  description: `${scopeDescription} With an explicit \`eventId\` the travel fields write that event's participation; a \`year\` alone writes the annual row, even when that year resolves to one event. Refused with 400 rather than dropped: \`yearsAttended\` (annual only), camp-detail fields on an event without camp logistics, and a member with no participation in the event. An archived event answers 403 EVENT_READ_ONLY.`,
+  description: `${scopeDescription} With an explicit \`eventId\` the travel fields write that event's participation, and a draft event is 404 unless the member is an active admin; a \`year\` alone writes the annual row, even when that year resolves to one event. Refused with 400 rather than dropped: \`yearsAttended\` (annual only), camp-detail fields on an event without camp logistics, and a member with no participation in the event. An archived event answers 403 EVENT_READ_ONLY.`,
   security,
   request: { body: { required: true, content: { "application/json": { schema: memberSelfProfilePatchSchema } } } },
   responses: {
@@ -104,6 +114,17 @@ const referrerRoute = createRoute({
     ...errors,
   },
 });
+/**
+ * Drafts are admin-only (ADR-128, playa-0i3qp.11.3.18). A non-admin naming a draft `eventId` gets
+ * 404, as on the other member-facing v1 routes. Only the `eventId` path reads or writes the event,
+ * so a year-only request still resolves (it reads the annual row either way), but its 409 lists
+ * published events only.
+ */
+function eventVisibility(member: MemberContext, eventId: string | undefined): EventStorageScopeOptions {
+  if (isActiveAdminMember(member)) return {};
+  return eventId === undefined ? { hideDraftCandidates: true } : { seesDrafts: false };
+}
+
 export const memberSelfProfileRouter = new OpenAPIHono();
 memberSelfProfileRouter.use("*", ...withApiKeyAndMember());
 memberSelfProfileRouter.openapi(
@@ -116,7 +137,7 @@ memberSelfProfileRouter.openapi(
     // ambiguous year 409, mismatch 400). An event's year is its storage camp year, the year the
     // writer carries annual values from, not its start year (#2366 review).
     const query = c.req.valid("query");
-    const resolved = await resolveOptionalEventStorageYear(orgId, query);
+    const resolved = await resolveOptionalEventStorageYear(orgId, query, eventVisibility(member, query.eventId));
     // Only an explicit `eventId` reads event participation. A year alone reads the annual row, the
     // row a year-only PATCH writes, even when the year resolves to one event; otherwise a year-only
     // save to an unmapped event would never read back (ADR-132, #2366 review).
@@ -136,7 +157,7 @@ memberSelfProfileRouter.openapi(patchRoute, async (c) => {
   const scope = await resolveOptionalEventStorageYear(
     orgId,
     { year: body.year, eventId: body.eventId },
-    { access: "write" },
+    { access: "write", ...eventVisibility(member, body.eventId) },
   );
   // The event path only for an explicit `eventId` (ADR-132: a year never upgrades into event
   // scope). A year-only PATCH still resolves, so an ambiguous year stays 409, but writes the annual
