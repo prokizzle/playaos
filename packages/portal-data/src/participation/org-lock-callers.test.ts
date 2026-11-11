@@ -104,7 +104,6 @@ const EXCLUDED: Record<string, string> = {
   // event_participations). Fragile: trigger names follow constraint oids, so dropping and re-adding
   // an FK can flip the order. These are the legacy clock-year writers (`.11.34`).
   "apps/portal/src/app/admin/members/actions.ts:inviteUser": "single-statement upsert, no transaction",
-  "apps/portal/src/app/api/member/profile/route.ts:PATCH": "single-statement upsert, no transaction",
   "services/api/src/routes/v1/tickets.ts:writeEventTicket": "single-statement upsert, no transaction",
   "services/api/src/routes/v1/vehicle-passes.ts:writeEventVehiclePass": "single-statement upsert, no transaction",
   // Internal: the helpers themselves, called only from the writers above.

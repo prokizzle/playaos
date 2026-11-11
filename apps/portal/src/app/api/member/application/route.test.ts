@@ -444,6 +444,26 @@ describe("application event scope (ADR-132)", () => {
     expect(mockInsertValues).toHaveBeenCalledWith(expect.objectContaining({ year: ACTIVE_YEAR, eventId: EVENT_ID }));
   });
 
+  it("stamps the scoped event and year, not the clock year (playa-0i3qp.11.2.24)", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.setSystemTime(new Date("2034-03-01T12:00:00Z"));
+    try {
+      mockResolveApplicationScope.mockResolvedValue({
+        status: "resolved",
+        year: ACTIVE_YEAR,
+        eventId: EVENT_ID,
+        eventStatus: "published",
+      });
+      const res = await POST(makePostRequest({ ...validApplication, eventId: EVENT_ID }));
+      expect(res.status).toBe(200);
+      expect(mockResolveApplicationScope).toHaveBeenCalledWith("org-1", EVENT_ID);
+      expect(mockInsertValues).toHaveBeenCalledWith(expect.objectContaining({ year: ACTIVE_YEAR, eventId: EVENT_ID }));
+    } finally {
+      vi.clearAllTimers();
+      vi.useRealTimers();
+    }
+  });
+
   it("keeps event_id null on the annual path", async () => {
     const res = await POST(makePostRequest(validApplication));
     expect(res.status).toBe(200);
