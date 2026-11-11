@@ -34,7 +34,6 @@ export const OPEN_OWNERS: ReadonlySet<string> = new Set([
   "playa-0i3qp.11.4",
   "playa-0i3qp.11.4.20",
   "playa-0i3qp.11.4.21",
-  "playa-0i3qp.11.4.23",
   "playa-0i3qp.11.99",
 ]);
 
