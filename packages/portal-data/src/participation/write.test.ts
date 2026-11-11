@@ -608,8 +608,10 @@ describe("writeParticipation — year scope", () => {
     await writeParticipation(tx, { orgId: ORG, profileId: PROFILE, scope }, { ticketNotes: "x" }, { create: false });
     expect(calls.selects[1]?.table).toBe("member_camp_years");
     expect(render(calls.selects[1]?.where).params).toEqual([ORG, PROFILE, 2030]);
-    expect(calls.executes.map((lock) => lock.afterSelects)).toEqual([1]);
+    // The member-year lock, then the legacy-mirror flag right before the annual write (playa-0i3qp.11.5.10).
+    expect(calls.executes.map((lock) => lock.afterSelects)).toEqual([1, 3]);
     expect(render(calls.executes[0]?.query).params).toEqual([`participation:${ORG}:${PROFILE}:2030`]);
+    expect(render(calls.executes[1]?.query).params).toEqual(["playaos.legacy_mirror"]);
   });
 
   it("writes only the annual row and reports no mirror when two events map to the year", async () => {

@@ -1,5 +1,6 @@
 import "server-only";
 
+import { flagLegacyMirrorWrite } from "@playa-os/db";
 import { dbAdmin } from "@playa-os/db/client";
 import { profiles } from "@playa-os/db/schema/profiles";
 import { ConflictError, ValidationError } from "@playa-os/portal-infra/errors/errors";
@@ -168,6 +169,8 @@ export async function deleteOwnAccount(verifiedSupabaseUserId: string) {
 
     await dbAdmin.transaction(async (tx) => {
       await tx.execute(sql`SELECT set_config('playaos.deleting_account', ${verifiedSupabaseUserId}, true)`);
+      // PERSONAL_TABLES deletes this account's member_camp_years rows.
+      await flagLegacyMirrorWrite(tx);
       // Retained signed documents are camp records; detach any human Storage ownership
       // without deleting metadata rows/blobs so GoTrue can remove the Auth user.
       await tx.execute(sql`UPDATE storage.objects SET owner = NULL, owner_id = NULL

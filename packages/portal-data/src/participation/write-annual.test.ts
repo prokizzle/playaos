@@ -11,21 +11,28 @@ describe("writeAnnualMirror (playa-0i3qp.11.5.9)", () => {
   function insertTx() {
     const inserts: Record<string, unknown>[] = [];
     const sets: Record<string, unknown>[] = [];
+    const order: string[] = [];
     const tx = {
+      // flagLegacyMirrorWrite: set_config('playaos.legacy_mirror', 'on', true).
+      execute: async () => {
+        order.push("flag");
+        return [];
+      },
       insert: () => ({
         values: (values: Record<string, unknown>) => ({
           onConflictDoUpdate: async ({ set }: { set: Record<string, unknown> }) => {
+            order.push("upsert");
             inserts.push(values);
             sets.push(set);
           },
         }),
       }),
     };
-    return { tx, inserts, sets };
+    return { tx, inserts, sets, order };
   }
 
   it("upserts the member's annual row for the year with the fields and a fresh updatedAt", async () => {
-    const { tx, inserts, sets } = insertTx();
+    const { tx, inserts, sets, order } = insertTx();
     await writeAnnualMirror(
       tx as never,
       { orgId: "org-1", profileId: "u1", year: 2026 },
@@ -37,6 +44,8 @@ describe("writeAnnualMirror (playa-0i3qp.11.5.9)", () => {
       { userId: "u1", year: 2026, orgId: "org-1", attendanceResponse: "attending", updatedAt: expect.any(String) },
     ]);
     expect(sets).toEqual([{ attendanceResponse: "attending", updatedAt: expect.any(String) }]);
+    // playa-0i3qp.11.5.10: the legacy annual write guard sees a flagged transaction.
+    expect(order).toEqual(["flag", "upsert"]);
   });
 
   it("refuses a non-ISO date before writing", async () => {
@@ -108,8 +117,10 @@ describe("setAttendedYears (playa-0i3qp.11.5.4)", () => {
       { year: 2025, attendanceResponse: "undecided" },
     ]);
     await setAttendedYears(tx as never, target, [2024, 2025], 2026);
-    expect(updates).toEqual([{ attendanceResponse: "not_attending", updatedAt: expect.any(String) }]);
+    // Both changes go through writeAnnualMirror (playa-0i3qp.11.5.10): the un-tick first, then the tick.
+    expect(updates).toEqual([]);
     expect(inserts).toEqual([
+      expect.objectContaining({ userId: "member-1", year: 2023, orgId: "org-1", attendanceResponse: "not_attending" }),
       expect.objectContaining({ userId: "member-1", year: 2025, orgId: "org-1", attendanceResponse: "attending" }),
     ]);
   });
