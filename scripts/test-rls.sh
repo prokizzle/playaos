@@ -290,6 +290,7 @@ pnpm --filter @playa-os/portal-data exec vitest run \
   src/scheduling/archived-booking.integration.test.ts \
   src/applications/next-interviewer.integration.test.ts \
   src/documents/event-signature.integration.test.ts \
+  src/documents/past-resources.integration.test.ts \
   src/documents/signing-lock-order.integration.test.ts \
   src/notifications/event-admin-push.integration.test.ts \
   src/scholarships/reassign-provider-sync.integration.test.ts \

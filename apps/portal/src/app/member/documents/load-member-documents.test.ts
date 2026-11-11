@@ -9,7 +9,8 @@ import type { RenderableEventScope } from "@/lib/request-event-scope";
  * - event A returns A's documents, reusable A-year documents and legacy A-year required documents,
  *   never event B's or another year's;
  * - the annual path binds the scope's year, never the server clock;
- * - past resources exclude event-owned rows on both paths;
+ * - past resources come from `listMemberPastResources` with the scope's year and current event, and
+ *   are grouped by year with their event (playa-0i3qp.11.2.68);
  * - on event A, an event-less document is signed only by a signature for A, as event readiness reads
  *   it: a legacy signature asks for a re-sign, and with no application to A the row cannot be signed
  *   (playa-0i3qp.11.49). The annual path and A's own documents match any signature.
@@ -22,8 +23,7 @@ const h = vi.hoisted(() => ({
   signatures: vi.fn(),
   application: vi.fn(),
   profile: vi.fn(),
-  pastWhere: vi.fn(),
-  pastOrderBy: vi.fn(),
+  past: vi.fn(),
 }));
 
 vi.mock("@playa-os/db/client", () => ({
@@ -34,9 +34,9 @@ vi.mock("@playa-os/db/client", () => ({
       documentSignatures: { findMany: h.signatures },
       profiles: { findFirst: h.profile },
     },
-    select: () => ({ from: () => ({ where: h.pastWhere }) }),
   },
 }));
+vi.mock("@playa-os/portal-data/documents/member-past-resources", () => ({ listMemberPastResources: h.past }));
 
 import { getMemberDocumentsData } from "./load-member-documents";
 
@@ -47,21 +47,30 @@ const toQuery = (condition: unknown, what: string) => {
   return new PgDialect().sqlToQuery(condition as SqlArg);
 };
 const docsWhere = () => toQuery(h.docs.mock.calls[0]?.[0]?.where, "documents");
-const pastWhere = () => toQuery(h.pastWhere.mock.calls[0]?.[0], "past documents");
 const signaturesWhere = () => toQuery(h.signatures.mock.calls[0]?.[0]?.where, "document_signatures");
+
+const past = (id: string, name: string, filePath: string | null, eventId: string | null, eventName: string | null) => ({
+  id,
+  name,
+  description: null,
+  file_path: filePath,
+  external_url: null,
+  content: null,
+  event_id: eventId,
+  event_name: eventName,
+});
 
 function docRow(id: string, documentType: string) {
   return { id, name: id, description: null, documentType, deadline: null, filePath: null };
 }
 
 beforeEach(() => {
-  for (const mock of [h.docs, h.signatures, h.application, h.profile, h.pastWhere, h.pastOrderBy]) mock.mockReset();
+  for (const mock of [h.docs, h.signatures, h.application, h.profile, h.past]) mock.mockReset();
   h.application.mockResolvedValue(undefined);
   h.docs.mockResolvedValue([]);
   h.signatures.mockResolvedValue([]);
   h.profile.mockResolvedValue({ name: "Member" });
-  h.pastOrderBy.mockResolvedValue([]);
-  h.pastWhere.mockReturnValue({ orderBy: h.pastOrderBy });
+  h.past.mockResolvedValue([]);
 });
 
 afterEach(() => {
@@ -104,36 +113,58 @@ describe("getMemberDocumentsData", () => {
     expect(data.year).toBe(2026);
   });
 
-  it.each<[string, RenderableEventScope]>([
-    ["event", EVENT_A],
-    ["annual", { kind: "annual", year: 2026 }],
-  ])("past resources on the %s path exclude event-owned rows and stay before the scope year", async (_kind, scope) => {
+  it.each<[string, RenderableEventScope, string | null]>([
+    ["event", EVENT_A, "event-a"],
+    ["annual", { kind: "annual", year: 2026 }, null],
+  ])("reads past resources before the scope year, excluding the %s path's own event", async (_kind, scope, current) => {
     // Arrange
-    h.pastOrderBy.mockResolvedValue([
-      { id: "old-1", name: "Map", description: null, filePath: "map.pdf", year: 2024 },
-      { id: "old-2", name: "Guide", description: null, filePath: "guide.pdf", year: 2024 },
+    h.past.mockResolvedValue([
+      {
+        id: "old-1",
+        name: "Map",
+        description: null,
+        filePath: "map.pdf",
+        externalUrl: null,
+        year: 2024,
+        eventId: null,
+        eventName: null,
+      },
+      {
+        id: "old-2",
+        name: "Guide",
+        description: null,
+        filePath: "guide.pdf",
+        externalUrl: null,
+        year: 2024,
+        eventId: "ev-2024",
+        eventName: "Burn 2024",
+      },
+      {
+        id: "old-3",
+        name: "Plan",
+        description: null,
+        filePath: null,
+        externalUrl: null,
+        year: 2023,
+        eventId: null,
+        eventName: null,
+      },
     ]);
 
     // Act
     const data = await getMemberDocumentsData("org-1", "member-1", scope);
 
     // Assert
-    const { sql, params } = pastWhere();
-    expect(sql).toContain('"documents"."event_id" is null');
-    expect(sql).toMatch(/"documents"\."document_type" = \$\d+/);
-    expect(sql).toMatch(/"documents"\."year" < \$\d+/);
-    expect(sql).toContain('"documents"."org_id" = $');
-    expect(sql).toContain('"documents"."published_at" is not null');
-    expect(params).toEqual(expect.arrayContaining(["resource", 2026, "org-1"]));
-    expect(params).not.toContain("event-a");
+    expect(h.past).toHaveBeenCalledWith("org-1", "member-1", { year: 2026, currentEventId: current });
     expect(data.pastYearGroups).toEqual([
       {
         year: 2024,
         documents: [
-          { id: "old-1", name: "Map", description: null, file_path: "map.pdf" },
-          { id: "old-2", name: "Guide", description: null, file_path: "guide.pdf" },
+          past("old-1", "Map", "map.pdf", null, null),
+          past("old-2", "Guide", "guide.pdf", "ev-2024", "Burn 2024"),
         ],
       },
+      { year: 2023, documents: [past("old-3", "Plan", null, null, null)] },
     ]);
   });
 

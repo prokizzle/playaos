@@ -26,7 +26,20 @@ export interface MemberDocument {
 /** Past-year resource documents grouped by year (read-only, no signatures). */
 export interface PastYearGroup {
   year: number;
-  documents: { id: string; name: string; description: string | null; file_path: string | null }[];
+  documents: {
+    id: string;
+    name: string;
+    description: string | null;
+    file_path: string | null;
+    /** A link-only resource's URL, opened in a new tab when it is http(s); null otherwise. */
+    external_url: string | null;
+    /** The body of a content-only resource, previewed read-only; null for a file. */
+    content: WaiverContent | null;
+    /** The past event the resource belongs to; null for an annual resource. Sections key on it. */
+    event_id: string | null;
+    /** That event's name, a label only: two events of a year may share one. */
+    event_name: string | null;
+  }[];
 }
 
 /** Everything the member documents page needs to render DocumentList. */

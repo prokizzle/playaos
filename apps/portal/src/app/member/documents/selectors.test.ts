@@ -93,9 +93,28 @@ describe("selectRequiredDocuments / selectResourceDocuments", () => {
 describe("groupPastDocumentsByYear", () => {
   it("groups rows by year preserving input order", () => {
     const rows: PastDocumentRow[] = [
-      { id: "1", name: "A", description: null, filePath: "/a", year: 2025 },
-      { id: "2", name: "B", description: "desc", filePath: null, year: 2024 },
-      { id: "3", name: "C", description: null, filePath: "/c", year: 2025 },
+      { id: "1", name: "A", description: null, filePath: "/a", year: 2025, eventId: null, eventName: null },
+      {
+        id: "2",
+        name: "B",
+        description: "desc",
+        filePath: null,
+        content: { title: "Rules", sections: [] },
+        year: 2024,
+        eventId: "ev-1",
+        eventName: "Burn",
+      },
+      { id: "3", name: "C", description: null, filePath: "/c", year: 2025, eventId: null, eventName: null },
+      {
+        id: "4",
+        name: "Guide",
+        description: null,
+        filePath: null,
+        externalUrl: "https://example.org/guide",
+        year: 2024,
+        eventId: null,
+        eventName: null,
+      },
     ];
 
     const groups = groupPastDocumentsByYear(rows);
@@ -104,15 +123,94 @@ describe("groupPastDocumentsByYear", () => {
       {
         year: 2025,
         documents: [
-          { id: "1", name: "A", description: null, file_path: "/a" },
-          { id: "3", name: "C", description: null, file_path: "/c" },
+          {
+            id: "1",
+            name: "A",
+            description: null,
+            file_path: "/a",
+            external_url: null,
+            content: null,
+            event_id: null,
+            event_name: null,
+          },
+          {
+            id: "3",
+            name: "C",
+            description: null,
+            file_path: "/c",
+            external_url: null,
+            content: null,
+            event_id: null,
+            event_name: null,
+          },
         ],
       },
-      { year: 2024, documents: [{ id: "2", name: "B", description: "desc", file_path: null }] },
+      {
+        year: 2024,
+        documents: [
+          {
+            id: "2",
+            name: "B",
+            description: "desc",
+            file_path: null,
+            external_url: null,
+            content: { title: "Rules", sections: [] },
+            event_id: "ev-1",
+            event_name: "Burn",
+          },
+          {
+            id: "4",
+            name: "Guide",
+            description: null,
+            file_path: null,
+            external_url: "https://example.org/guide",
+            content: null,
+            event_id: null,
+            event_name: null,
+          },
+        ],
+      },
     ]);
   });
 
   it("returns an empty array for no rows", () => {
     expect(groupPastDocumentsByYear([])).toEqual([]);
+  });
+
+  it("turns a raw HTML string body into one HTML-format section for the preview", () => {
+    const rows: PastDocumentRow[] = [
+      {
+        id: "4",
+        name: "Map",
+        description: null,
+        filePath: null,
+        content: "<p>Meet at {{campName}}</p>",
+        year: 2025,
+        eventId: null,
+        eventName: null,
+      },
+      {
+        id: "5",
+        name: "Blank",
+        description: null,
+        filePath: null,
+        content: "  ",
+        year: 2025,
+        eventId: null,
+        eventName: null,
+      },
+    ];
+
+    const [group] = groupPastDocumentsByYear(rows);
+
+    expect(group?.documents.map((doc) => doc.content)).toEqual([
+      {
+        title: "Map",
+        sections: [
+          { id: "4-body", heading: "Map", body: "<p>Meet at {{campName}}</p>", format: "html", required: false },
+        ],
+      },
+      null,
+    ]);
   });
 });

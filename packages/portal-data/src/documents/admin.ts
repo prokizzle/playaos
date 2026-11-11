@@ -3,15 +3,17 @@ import { dbAdmin } from "@playa-os/db/client";
 import { documentSignatures, documents, organizations, profiles } from "@playa-os/db/schema";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import { createSignedUploadUrl, deleteFile, getSignedDownloadUrl } from "@playa-os/portal-infra/storage/client";
-import { and, countDistinct, desc, eq, inArray, isNotNull, isNull, lt, or, sql } from "drizzle-orm";
+import { and, countDistinct, desc, eq, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
 import { z } from "zod";
 
 import { documentWaiverScope } from "../waivers/document-scope";
-import { interpolateWaiverContent, interpolateWaiverString } from "../waivers/interpolate";
+import { interpolateWaiverContent, interpolateWaiverString, type WaiverVars } from "../waivers/interpolate";
 import { parseWaiverContent, type WaiverContent } from "../waivers/types";
-import { getWaiverVars } from "../waivers/vars";
+import { getWaiverVars, waiverVarsFor } from "../waivers/vars";
 import { renderContractHtml } from "./contract-template";
 import { documentReadableByMember } from "./member-event-access";
+import { listMemberPastResources, pastResourceReadableByMember } from "./member-past-resources";
+import { groupPastResources } from "./past-resource-groups";
 import { randomUUID } from "node:crypto";
 
 export class DocumentOperationError extends Error {
@@ -111,59 +113,97 @@ export async function saveContractSections(orgId: string, id: string, sections: 
   });
 }
 
-export async function renderDocumentContract(orgId: string, id: string) {
+export interface RenderDocumentOptions {
+  /**
+   * The year {{eventYear}} shows, over the document's own scope. A past resource passes the year its
+   * group is listed under (its placement year), so the hub and the portal preview agree.
+   */
+  eventYear?: number;
+}
+
+async function contractVars(
+  orgId: string,
+  document: Parameters<typeof documentWaiverScope>[1],
+  options: RenderDocumentOptions,
+): Promise<WaiverVars> {
+  const vars = await getWaiverVars(orgId, await documentWaiverScope(orgId, document));
+  return options.eventYear === undefined ? vars : { ...vars, eventYear: options.eventYear };
+}
+
+export async function renderDocumentContract(orgId: string, id: string, options: RenderDocumentOptions = {}) {
   const document = await dbAdmin.query.documents.findFirst({
     where: and(eq(documents.id, id), eq(documents.orgId, orgId)),
   });
   if (!document) throw new DocumentOperationError("not_found", "Document not found");
   if (typeof document.content === "string") {
-    return {
-      html: interpolateWaiverString(
-        document.content,
-        await getWaiverVars(orgId, await documentWaiverScope(orgId, document)),
-      ),
-    };
+    return { html: interpolateWaiverString(document.content, await contractVars(orgId, document, options)) };
   }
-  const org = await dbAdmin.query.organizations.findFirst({ where: eq(organizations.id, orgId) });
-  const settings = z
-    .object({
-      contractTemplate: z
-        .object({
-          campName: z.string().optional(),
-          legalEntity: z.string().optional(),
-          logoUrl: z.string().nullable().optional(),
-          addressLines: z.array(z.string()).optional(),
-          footerText: z.string().nullable().optional(),
-        })
-        .optional(),
-    })
-    .safeParse(org?.settings);
-  const branding = settings.success ? settings.data.contractTemplate : undefined;
+  const org = await loadContractOrg(orgId);
   const parsed = parseWaiverContent(document.content);
   if (!parsed.success && document.content !== null) {
     throw new DocumentOperationError("validation", "Invalid document content");
   }
-  const sections = parsed.success
-    ? contractSectionsFromContent(
-        interpolateWaiverContent(parsed.data, await getWaiverVars(orgId, await documentWaiverScope(orgId, document))),
-      )
-    : [];
-  return {
-    html: renderContractHtml({
-      documentName: document.name,
-      sections: sections.map((section) => ({
-        ...section,
-        id: section.id ?? randomUUID(),
-      })),
-      template: {
-        campName: branding?.campName ?? org?.name ?? "Camp",
-        legalEntity: branding?.legalEntity ?? org?.name ?? "Camp",
-        addressLines: branding?.addressLines ?? [],
-        footerText: branding?.footerText ?? null,
-        logoUrl: branding?.logoUrl ?? null,
-      },
-    }),
-  };
+  const content = parsed.success
+    ? interpolateWaiverContent(parsed.data, await contractVars(orgId, document, options))
+    : null;
+  return { html: renderContractBody(document.name, content, org) };
+}
+
+/** The org fields a rendered contract shows: its name and its `contractTemplate` branding. */
+interface ContractOrg {
+  name: string;
+  settings: unknown;
+}
+
+function loadContractOrg(orgId: string): Promise<ContractOrg | undefined> {
+  return dbAdmin.query.organizations.findFirst({
+    columns: { name: true, settings: true },
+    where: eq(organizations.id, orgId),
+  });
+}
+
+const contractBranding = z.object({
+  contractTemplate: z
+    .object({
+      campName: z.string().optional(),
+      legalEntity: z.string().optional(),
+      logoUrl: z.string().nullable().optional(),
+      addressLines: z.array(z.string()).optional(),
+      footerText: z.string().nullable().optional(),
+    })
+    .optional(),
+});
+
+function renderContractBody(documentName: string, content: WaiverContent | null, org: ContractOrg | undefined) {
+  const settings = contractBranding.safeParse(org?.settings);
+  const branding = settings.success ? settings.data.contractTemplate : undefined;
+  const sections = content ? contractSectionsFromContent(content) : [];
+  return renderContractHtml({
+    documentName,
+    sections: sections.map((section) => ({ ...section, id: section.id ?? randomUUID() })),
+    template: {
+      campName: branding?.campName ?? org?.name ?? "Camp",
+      legalEntity: branding?.legalEntity ?? org?.name ?? "Camp",
+      addressLines: branding?.addressLines ?? [],
+      footerText: branding?.footerText ?? null,
+      logoUrl: branding?.logoUrl ?? null,
+    },
+  });
+}
+
+/**
+ * A body already loaded with its row, rendered with an org and placeholder values the caller read
+ * once for the whole page, so a page of many bodies costs no query per body.
+ */
+function renderLoadedContract(
+  document: { name: string; content: unknown },
+  org: ContractOrg | undefined,
+  vars: WaiverVars,
+): string {
+  if (typeof document.content === "string") return interpolateWaiverString(document.content, vars);
+  const parsed = parseWaiverContent(document.content);
+  if (!parsed.success) throw new DocumentOperationError("validation", "Invalid document content");
+  return renderContractBody(document.name, interpolateWaiverContent(parsed.data, vars), org);
 }
 
 /**
@@ -203,7 +243,10 @@ export async function sourceDocumentDownloadUrl(
         : and(
             isNotNull(documents.publishedAt),
             eq(documents.isActive, true),
-            documentReadableByMember(input.orgId, input.profileId),
+            or(
+              documentReadableByMember(input.orgId, input.profileId),
+              pastResourceReadableByMember(input.orgId, input.profileId),
+            ),
           ),
     ),
   });
@@ -304,9 +347,11 @@ function pickSignatures<T extends SignatureMatch & { document: { id: string } }>
  * Member documents for a camp year or, with `eventId`, for one canonical event (ADR-132). The event
  * path lists that event's documents plus the year's unscoped (`event_id IS NULL`) ones: legacy and
  * shared documents no backfill attributed to an event. Another event's documents never match, so
- * two same-year events never mix, and earlier years' resources are limited the same way. The caller
- * checks the member may read the event. `readableEventIds` (a non-admin member's visible events)
- * keeps an annual read from showing documents of events the member does not take part in.
+ * two same-year events never mix. Past resources follow `listMemberPastResources`: earlier annual
+ * resources, and those of earlier published or archived events the member took part in
+ * (playa-0i3qp.11.2.68). The caller checks the member may read the event. `readableEventIds` (a
+ * non-admin member's visible events) keeps an annual read from showing current documents of events
+ * the member does not take part in.
  */
 export async function memberDocumentPage(
   orgId: string,
@@ -349,44 +394,28 @@ export async function memberDocumentPage(
       )
       // Newest signature first: `pickSignatures` keeps the first of equally ranked signatures.
       .orderBy(desc(documents.documentType), sql`${documentSignatures.signedAt} desc nulls last`),
-    dbAdmin.query.documents.findMany({
-      where: and(
-        eq(documents.orgId, orgId),
-        lt(documents.year, year),
-        eq(documents.documentType, "resource"),
-        eq(documents.isActive, true),
-        isNotNull(documents.publishedAt),
-        visibility,
-      ),
-      orderBy: [desc(documents.year)],
-    }),
+    listMemberPastResources(orgId, profileId, { year, currentEventId: eventId ?? null }),
   ]);
   const current = pickSignatures(currentRows, eventId);
   if (!profile) throw new DocumentOperationError("not_found", "Member not found");
-  const pastYearGroups: {
-    year: number;
-    documents: {
-      id: string;
-      name: string;
-      description: string | null;
-      filePath: string | null;
-      externalUrl: string | null;
-    }[];
-  }[] = [];
-  for (const doc of past) {
-    let group = pastYearGroups.find((entry) => entry.year === doc.year);
-    if (!group) {
-      group = { year: doc.year, documents: [] };
-      pastYearGroups.push(group);
-    }
-    group.documents.push({
-      id: doc.id,
-      name: doc.name,
-      description: doc.description,
-      filePath: doc.filePath,
-      externalUrl: doc.externalUrl,
-    });
-  }
+  // Bodies render from the rows above, with the org read once for the page.
+  const hasBody = past.some((row) => row.content) || current.some(({ document: doc }) => doc.content);
+  const org = hasBody ? await loadContractOrg(orgId) : undefined;
+  const pastYearGroups = groupPastResources(past).map((group) => ({
+    year: group.year,
+    documents: group.documents.map(({ id, name, description, filePath, externalUrl, content, eventId, eventName }) => ({
+      id,
+      name,
+      description,
+      filePath,
+      externalUrl,
+      // A content-only resource is read through its rendered body, as a current one is.
+      // {{eventYear}} is the group's placement year, as in the portal's past-resource preview.
+      htmlContent: content ? renderLoadedContract({ name, content }, org, waiverVarsFor(org?.name, group.year)) : null,
+      eventId,
+      eventName,
+    })),
+  }));
   return {
     defaultLegalName: [profile.firstName, profile.lastName].filter(Boolean).join(" "),
     documents: await Promise.all(
@@ -398,7 +427,9 @@ export async function memberDocumentPage(
         deadline: doc.deadline,
         filePath: doc.filePath,
         externalUrl: doc.externalUrl,
-        htmlContent: doc.content ? (await renderDocumentContract(orgId, doc.id)).html : null,
+        htmlContent: doc.content
+          ? renderLoadedContract(doc, org, waiverVarsFor(org?.name, (await documentWaiverScope(orgId, doc)).year))
+          : null,
         signatureId,
         isSigned: Boolean(signatureId),
         signedAt,

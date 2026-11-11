@@ -830,6 +830,7 @@ apps/portal/src/components/documents/document-list.tsx	apps/portal	source-candid
 apps/portal/src/components/documents/document-preview.ts	apps/portal	source-candidate	owned:playa-0i3qp.11.2	playa-0i3qp.11.2	portal route and onboarding cutover to explicit event context
 apps/portal/src/components/documents/document-selectors.test.ts	apps/portal	tests	owned:playa-0i3qp.11.2	playa-0i3qp.11.2	portal route and onboarding cutover to explicit event context
 apps/portal/src/components/documents/document-viewer-dialog.tsx	apps/portal	source-candidate	owned:playa-0i3qp.11.2	playa-0i3qp.11.2	portal route and onboarding cutover to explicit event context
+apps/portal/src/components/documents/past-year-groups-section.test.tsx	apps/portal	tests	owned:playa-0i3qp.11.2	playa-0i3qp.11.2	portal route and onboarding cutover to explicit event context
 apps/portal/src/components/documents/past-year-groups-section.tsx	apps/portal	source-candidate	owned:playa-0i3qp.11.2	playa-0i3qp.11.2	portal route and onboarding cutover to explicit event context
 apps/portal/src/components/documents/required-documents-section.tsx	apps/portal	source-candidate	owned:playa-0i3qp.11.2	playa-0i3qp.11.2	portal route and onboarding cutover to explicit event context
 apps/portal/src/components/documents/resource-documents-section.tsx	apps/portal	source-candidate	owned:playa-0i3qp.11.2	playa-0i3qp.11.2	portal route and onboarding cutover to explicit event context
@@ -879,8 +880,8 @@ apps/portal/src/lib/finance-event-scope.ts	apps/portal	source-candidate	not-annu
 apps/portal/src/lib/finance-payments-scope.test.ts	apps/portal	tests	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 apps/portal/src/lib/finance-payments-scope.ts	apps/portal	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 apps/portal/src/lib/member-api-scope.ts	apps/portal	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
-apps/portal/src/lib/member-document-scope.test.ts	apps/portal	tests	owned:playa-0i3qp.11.2.68	playa-0i3qp.11.2.68	past events' resource documents list as past
-apps/portal/src/lib/member-document-scope.ts	apps/portal	source-candidate	owned:playa-0i3qp.11.2.68	playa-0i3qp.11.2.68	past events' resource documents list as past
+apps/portal/src/lib/member-document-scope.test.ts	apps/portal	tests	not-annual	-	no legacy-context word, year predicate, clock year or active-year/camp-years import
+apps/portal/src/lib/member-document-scope.ts	apps/portal	source-candidate	not-annual	-	no legacy-context word, year predicate, clock year or active-year/camp-years import
 apps/portal/src/lib/operations-event-scope.ts	apps/portal	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 apps/portal/src/lib/packing-shelter-scope.ts	apps/portal	source-candidate	not-annual	-	no legacy-context word, year predicate, clock year or active-year/camp-years import
 apps/portal/src/lib/participation-scope.ts	apps/portal	source-candidate	not-annual	-	no legacy-context word, year predicate, clock year or active-year/camp-years import
@@ -2241,8 +2242,13 @@ packages/portal-data/src/documents/member-document-scope.ts	packages/portal-data
 packages/portal-data/src/documents/member-event-access.test.ts	packages/portal-data	tests	not-annual	-	no legacy-context word, year predicate, clock year or active-year/camp-years import
 packages/portal-data/src/documents/member-event-access.ts	packages/portal-data	source-candidate	not-annual	-	no legacy-context word, year predicate, clock year or active-year/camp-years import
 packages/portal-data/src/documents/member-page.test.ts	packages/portal-data	tests	not-annual	-	no legacy-context word, year predicate, clock year or active-year/camp-years import
+packages/portal-data/src/documents/member-past-resources.test.ts	packages/portal-data	tests	not-annual	-	no legacy-context word, year predicate, clock year or active-year/camp-years import
+packages/portal-data/src/documents/member-past-resources.ts	packages/portal-data	source-candidate	reviewed-exception	ADR-132	earlier years' archive: rows placed before the scope's year (annual by year, events by their comparison year); the current scope is never read. a member's past resource documents (playa-0i3qp.11.2.68), two arms. Line 47, annual: event_id IS NULL and year < the scope's year. Line 43, events: the member's participated published or archived events, other than the current one (line 41), placed by comparison year (line 27: legacy source year, else start-date year, else the document's year) before the scope's year. The current scope is never read.
 packages/portal-data/src/documents/member-signing.test.ts	packages/portal-data	tests	not-annual	-	no legacy-context word, year predicate, clock year or active-year/camp-years import
 packages/portal-data/src/documents/member-signing.ts	packages/portal-data	source-candidate	not-annual	-	no legacy-context word, year predicate, clock year or active-year/camp-years import
+packages/portal-data/src/documents/past-resource-groups.test.ts	packages/portal-data	tests	not-annual	-	no legacy-context word, year predicate, clock year or active-year/camp-years import
+packages/portal-data/src/documents/past-resource-groups.ts	packages/portal-data	source-candidate	not-annual	-	no legacy-context word, year predicate, clock year or active-year/camp-years import
+packages/portal-data/src/documents/past-resources.integration.test.ts	packages/portal-data	tests	not-annual	-	no legacy-context word, year predicate, clock year or active-year/camp-years import
 packages/portal-data/src/documents/signed-pdf-sources.test.ts	packages/portal-data	tests	not-annual	-	no legacy-context word, year predicate, clock year or active-year/camp-years import
 packages/portal-data/src/documents/signed-pdf-sources.ts	packages/portal-data	source-candidate	not-annual	-	no legacy-context word, year predicate, clock year or active-year/camp-years import
 packages/portal-data/src/documents/signed-pdf-types.ts	packages/portal-data	source-candidate	not-annual	-	no legacy-context word, year predicate, clock year or active-year/camp-years import

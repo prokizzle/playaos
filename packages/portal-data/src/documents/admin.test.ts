@@ -58,6 +58,22 @@ describe("document tenant and ownership boundaries", () => {
     expect(where.params).not.toContain("cancelled");
     expect(mocks.signed).toHaveBeenCalledWith("documents", "path", 3600, { download: true });
   });
+  it("also lets a member download a past resource of an event they took part in, with no year bound", async () => {
+    mocks.document.mockResolvedValue({ id: "doc" });
+    await sourceDocumentDownloadUrl({ orgId: "org", filePath: "path", admin: false, profileId: "member" });
+    const where = dialect.sqlToQuery(mocks.document.mock.calls[0][0].where);
+    // The Past list's rule, so a listed past resource always downloads (playa-0i3qp.11.2.68).
+    expect(where.sql).toContain("past_ev.status in ('published', 'archived')");
+    expect(where.params).toContain("resource");
+    expect(where.sql).not.toContain("past_ev.id <>");
+  });
+  it("refuses a member download the rule does not cover without signing a URL", async () => {
+    mocks.document.mockResolvedValue(undefined);
+    await expect(
+      sourceDocumentDownloadUrl({ orgId: "org", filePath: "path", admin: false, profileId: "outsider" }),
+    ).rejects.toThrow("Document not found");
+    expect(mocks.signed).not.toHaveBeenCalled();
+  });
   it("scopes signature lookup to the member and camp before signing any path", async () => {
     mocks.signature.mockResolvedValue(undefined);
     await expect(
@@ -123,6 +139,19 @@ it.each([
   expect(html).toContain("2027");
   expect(html).not.toContain("{{");
   expect(mocks.vars).toHaveBeenCalledWith("org", { kind: "annual", year: 2027 });
+});
+
+it.each([
+  "<p>{{campName}} for {{eventYear}}</p>",
+  { title: "Rules", sections: [{ id: "a", heading: "Rules", body: "{{campName}} for {{eventYear}}" }] },
+])("renders {{eventYear}} as the given placement year, over the stored year (%j)", async (content) => {
+  mocks.document.mockResolvedValue({ name: "Rules", year: 2024, content });
+  mocks.org.mockResolvedValue({ name: "Camp", settings: {} });
+  mocks.vars.mockResolvedValue({ campName: "Canonical Camp", eventYear: 2024 });
+  const { html } = await renderDocumentContract("org", "doc", { eventYear: 2026 });
+  expect(html).toContain("2026");
+  expect(html).not.toContain("2024");
+  expect(html).toContain("Canonical Camp");
 });
 
 it("preserves template placeholders when loading editable contract sections", async () => {

@@ -32,6 +32,28 @@ type Document = MemberDocumentPage["documents"][number];
 type Resource = Pick<Document, "id" | "name" | "description" | "filePath" | "externalUrl"> & {
   htmlContent?: string | null;
 };
+type PastResource = MemberDocumentPage["pastYearGroups"][number]["documents"][number];
+
+/**
+ * A past year's resources split by event, in order. A year with one source needs no sub-heading;
+ * with several each is headed by its event, or "General" for annual resources. Sections key on the
+ * event id, so two same-named events of a year stay apart.
+ */
+function pastSections(documents: PastResource[]): { key: string; label: string; documents: PastResource[] }[] {
+  const sections: { eventId: string | null; eventName: string | null; documents: PastResource[] }[] = [];
+  for (const document of documents) {
+    const eventId = document.eventId ?? null;
+    const section = sections.find((entry) => entry.eventId === eventId);
+    if (section) section.documents.push(document);
+    else sections.push({ eventId, eventName: document.eventName ?? null, documents: [document] });
+  }
+  return sections.map((section) => ({
+    key: section.eventId ?? "",
+    label: section.eventName ?? "General",
+    documents: section.documents,
+  }));
+}
+
 function DocumentIcon({ document, signed = false }: { document: Resource; signed?: boolean }) {
   const Icon = signed
     ? CheckCircle
@@ -389,7 +411,12 @@ export function MemberDocumentHub({
                 snapshot.pastYearGroups.map((group) => (
                   <div key={group.year}>
                     <h3 className="my-2 font-medium">{group.year}</h3>
-                    <div className="grid gap-2">{group.documents.map(resourceCard)}</div>
+                    {pastSections(group.documents).map((section, _, sections) => (
+                      <div key={section.key} className={sections.length > 1 ? "mb-3" : undefined}>
+                        {sections.length > 1 && <h4 className="mb-1 text-base-content/60 text-sm">{section.label}</h4>}
+                        <div className="grid gap-2">{section.documents.map(resourceCard)}</div>
+                      </div>
+                    ))}
                   </div>
                 ))}
             </section>

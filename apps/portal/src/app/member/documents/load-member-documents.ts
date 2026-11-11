@@ -1,9 +1,10 @@
 import { dbAdmin } from "@playa-os/db/client";
 import { documentSignatures, documents, profiles } from "@playa-os/db/schema";
 import { memberOwnsSignature, resolveSigningTarget } from "@playa-os/portal-data/documents/event-signature";
+import { listMemberPastResources } from "@playa-os/portal-data/documents/member-past-resources";
 import { and, desc, eq, inArray, isNotNull } from "drizzle-orm";
 
-import { memberDocumentScope, memberPastResourceScope } from "@/lib/member-document-scope";
+import { memberDocumentScope } from "@/lib/member-document-scope";
 import type { RenderableEventScope } from "@/lib/request-event-scope";
 
 import {
@@ -18,7 +19,8 @@ import type { MemberDocument, MemberDocumentsData } from "./types";
 /**
  * Load and shape every document the member documents page renders for a rendered scope (ADR-132):
  * the scope's current required + resource documents (with the member's signatures), read-only
- * past-year resource groups, and the signer's name.
+ * past-year resource groups (`listMemberPastResources`: earlier annual resources and those of
+ * earlier events the member took part in), and the signer's name.
  *
  * Signatures are read by the loaded document ids, with their event: the member's own, and an embed
  * signature on their application. Each row carries the signature it shows, so the viewer and the
@@ -40,24 +42,10 @@ export async function getMemberDocumentsData(
     }),
     getMemberScopeDocuments(orgId, profileId, scope),
     // Past resources are read-only, so they need no signatures.
-    dbAdmin
-      .select({
-        id: documents.id,
-        name: documents.name,
-        description: documents.description,
-        filePath: documents.filePath,
-        year: documents.year,
-      })
-      .from(documents)
-      .where(
-        and(
-          memberPastResourceScope(scope),
-          eq(documents.isActive, true),
-          isNotNull(documents.publishedAt),
-          eq(documents.orgId, orgId),
-        ),
-      )
-      .orderBy(desc(documents.year)),
+    listMemberPastResources(orgId, profileId, {
+      year: scope.year,
+      currentEventId: scope.kind === "event" ? scope.event.id : null,
+    }),
   ]);
   const signerName = profileData?.name ?? "";
   const requiredDocuments = selectRequiredDocuments(transformedDocuments);

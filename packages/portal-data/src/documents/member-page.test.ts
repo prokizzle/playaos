@@ -7,10 +7,16 @@ const queries = vi.hoisted(() => ({
   join: vi.fn(),
   where: vi.fn(),
   orderBy: vi.fn().mockResolvedValue([]),
+  org: vi.fn().mockResolvedValue({ name: "Camp Waffle", settings: {} }),
+  document: vi.fn(),
 }));
 vi.mock("@playa-os/db/client", () => ({
   dbAdmin: {
-    query: { profiles: { findFirst: queries.profile }, documents: { findMany: queries.past } },
+    query: {
+      profiles: { findFirst: queries.profile },
+      organizations: { findFirst: queries.org },
+      documents: { findFirst: queries.document },
+    },
     select: () => ({
       from: () => ({
         leftJoin: (...args: unknown[]) => {
@@ -27,6 +33,11 @@ vi.mock("@playa-os/db/client", () => ({
   },
 }));
 
+vi.mock("./member-past-resources", () => ({
+  listMemberPastResources: queries.past,
+  pastResourceReadableByMember: vi.fn(),
+}));
+
 import { memberDocumentPage } from "./admin";
 
 it("excludes drafts and inactive documents in current and historic member reads", async () => {
@@ -37,13 +48,11 @@ it("excludes drafts and inactive documents in current and historic member reads"
   });
   const dialect = new PgDialect();
   const current = dialect.sqlToQuery(queries.where.mock.calls[0][0]);
-  const past = dialect.sqlToQuery(queries.past.mock.calls[0][0].where);
-  for (const query of [current, past]) {
-    expect(query.sql).toContain('"published_at" is not null');
-    expect(query.sql).toContain('"is_active" =');
-    expect(query.params).toEqual(expect.arrayContaining(["camp-id", 2027, true]));
-  }
-  expect(past.params).toContain("resource");
+  expect(current.sql).toContain('"published_at" is not null');
+  expect(current.sql).toContain('"is_active" =');
+  expect(current.params).toEqual(expect.arrayContaining(["camp-id", 2027, true]));
+  // Past resources: the shared rule, on the annual path with no current event (playa-0i3qp.11.2.68).
+  expect(queries.past).toHaveBeenCalledWith("camp-id", "member-id", { year: 2027, currentEventId: null });
   const signatureJoin = dialect.sqlToQuery(queries.join.mock.calls[0][1]);
   expect(signatureJoin.params).toEqual(expect.arrayContaining(["camp-id", "member-id"]));
 });
@@ -59,10 +68,8 @@ it("reads the selected event's documents plus the year's unscoped ones on the ev
     '("documents"."event_id" = $2 or ("documents"."event_id" is null and "documents"."year" = $3))',
   );
   expect(current.params.slice(0, 3)).toEqual(["camp-id", EVENT, 2027]);
-  // Earlier years' resources follow the same rule, and only this event's or legacy signatures count.
-  const past = dialect.sqlToQuery(queries.past.mock.calls.at(-1)?.[0].where);
-  expect(past.sql).toContain('("documents"."event_id" is null or "documents"."event_id" in');
-  expect(past.params).toContain(EVENT);
+  // Earlier years' resources exclude this event's own; only this event's or legacy signatures count.
+  expect(queries.past).toHaveBeenLastCalledWith("camp-id", "member-id", { year: 2027, currentEventId: EVENT });
   const signatureJoin = dialect.sqlToQuery(queries.join.mock.calls.at(-1)?.[1]);
   expect(signatureJoin.sql).toContain(
     '("document_signatures"."event_id" = $3 or "document_signatures"."event_id" is null)',
@@ -102,4 +109,81 @@ it("keeps one signature per document, preferring the selected event's", async ()
   const page = await memberDocumentPage("camp-id", "member-id", 2027, EVENT);
   expect(page.documents).toHaveLength(1);
   expect(page.documents[0]).toMatchObject({ signatureId: "event", isSigned: true });
+});
+
+it("returns past resources grouped by year with their event id and name", async () => {
+  const row = (id: string, year: number, eventId: string | null, eventName: string | null, extra = {}) => ({
+    id,
+    name: `Doc ${id}`,
+    description: null,
+    filePath: `${id}.pdf`,
+    externalUrl: null,
+    content: null,
+    year,
+    eventId,
+    eventName,
+    ...extra,
+  });
+  queries.past.mockResolvedValueOnce([
+    row("a", 2026, "ev-1", "Burn"),
+    row("b", 2026, null, null, { filePath: null, externalUrl: "https://x" }),
+    row("c", 2025, "ev-2", "Regional"),
+  ]);
+  const page = await memberDocumentPage("camp-id", "member-id", 2027);
+  const shaped = (id: string, eventId: string | null, eventName: string | null, extra = {}) => ({
+    id,
+    name: `Doc ${id}`,
+    description: null,
+    filePath: `${id}.pdf`,
+    externalUrl: null,
+    htmlContent: null,
+    eventId,
+    eventName,
+    ...extra,
+  });
+  expect(page.pastYearGroups).toEqual([
+    {
+      year: 2026,
+      documents: [shaped("a", "ev-1", "Burn"), shaped("b", null, null, { filePath: null, externalUrl: "https://x" })],
+    },
+    { year: 2025, documents: [shaped("c", "ev-2", "Regional")] },
+  ]);
+});
+
+it("renders every past body from the loaded rows, reading the org once however many there are", async () => {
+  const body = (id: string, year: number) => ({
+    id,
+    name: `Rules ${id}`,
+    description: null,
+    filePath: null,
+    externalUrl: null,
+    content: {
+      title: `Rules ${id}`,
+      sections: [
+        { id: `s-${id}`, heading: "Year", body: "{{campName}} {{eventYear}}", format: "html", required: true },
+      ],
+    },
+    year,
+    eventId: null,
+    eventName: null,
+  });
+  const reads = async (rows: ReturnType<typeof body>[]) => {
+    queries.org.mockClear();
+    queries.document.mockClear();
+    queries.past.mockResolvedValueOnce(rows);
+    const page = await memberDocumentPage("camp-id", "member-id", 2027);
+    return { page, org: queries.org.mock.calls.length, documents: queries.document.mock.calls.length };
+  };
+  const one = await reads([body("a", 2026)]);
+  const many = await reads([body("a", 2026), body("b", 2026), body("c", 2025), body("d", 2024)]);
+  expect(one).toMatchObject({ org: 1, documents: 0 });
+  expect(many).toMatchObject({ org: 1, documents: 0 });
+  const html = many.page.pastYearGroups.flatMap((group) => group.documents.map((doc) => doc.htmlContent));
+  expect(html[2]).toContain("Camp Waffle 2025");
+});
+
+it("reads no org when the page has no body to render", async () => {
+  queries.org.mockClear();
+  await memberDocumentPage("camp-id", "member-id", 2027);
+  expect(queries.org).not.toHaveBeenCalled();
 });
