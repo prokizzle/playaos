@@ -1,9 +1,9 @@
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
 import {
+  getAnnualYearFinanceSummary,
   getEventExportPreviewCounts,
   getEventFinanceSummary,
   getExportPreviewCounts,
-  getYearFinanceSummary,
   listCampYearsWithCounts,
 } from "@playa-os/db";
 import { getActiveYear, getPlanningYear } from "@playa-os/portal-data/settings/camp-year-lifecycle-reads";
@@ -155,7 +155,8 @@ bookkeepingRouter.openapi(
         200,
       );
     }
-    const summary = await getYearFinanceSummary(orgId, scope.year);
+    // Annual scope: the year has no event, so only rows with no event count (playa-0i3qp.11.3.22).
+    const summary = await getAnnualYearFinanceSummary(orgId, scope.year);
     return c.json(
       {
         ...summary,

@@ -37,7 +37,7 @@ vi.mock("@playa-os/portal-data/settings/camp-year-lifecycle-reads", () => ({
 }));
 
 vi.mock("@playa-os/portal-data/queries/year-financial-summary", () => ({
-  getYearFinancialSummary: vi.fn(),
+  getCampYearFinanceSummary: vi.fn(),
 }));
 
 const BANNER_TAG = Symbol("no-active-year-banner");

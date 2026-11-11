@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const validateApiKeyMock = vi.fn();
-const getYearFinanceSummaryMock = vi.fn();
+const getAnnualYearFinanceSummaryMock = vi.fn();
 const listCampYearsWithCountsMock = vi.fn();
 const getExportPreviewCountsMock = vi.fn();
 const getActiveYearMock = vi.fn();
@@ -24,7 +24,7 @@ vi.mock("@playa-os/db", async () => {
     ...actual,
     validateApiKey: validateApiKeyMock,
     checkRateLimit: vi.fn().mockResolvedValue({ allowed: true, count: 1, limit: 100, retryAfter: null }),
-    getYearFinanceSummary: getYearFinanceSummaryMock,
+    getAnnualYearFinanceSummary: getAnnualYearFinanceSummaryMock,
     listCampYearsWithCounts: listCampYearsWithCountsMock,
     getExportPreviewCounts: getExportPreviewCountsMock,
   };
@@ -50,7 +50,7 @@ beforeEach(() => {
 
 describe("GET /bookkeeping/summary", () => {
   it("returns the year's financial summary scoped to the key's org", async () => {
-    getYearFinanceSummaryMock.mockResolvedValueOnce({
+    getAnnualYearFinanceSummaryMock.mockResolvedValueOnce({
       year: 2026,
       revenue: 12000,
       paymentCount: 40,
@@ -66,14 +66,14 @@ describe("GET /bookkeeping/summary", () => {
     const body = (await res.json()) as { year: number; revenue: string };
     expect(body.year).toBe(2026);
     expect(body.revenue).toBe("12000");
-    expect(getYearFinanceSummaryMock).toHaveBeenCalledWith(ORG, 2026);
+    expect(getAnnualYearFinanceSummaryMock).toHaveBeenCalledWith(ORG, 2026);
   });
 
   it("returns 403 when the key lacks bookkeeping:read", async () => {
     validateApiKeyMock.mockResolvedValueOnce({ orgId: ORG, keyId: "k", scopes: [], plan: "free" });
     const res = await bookkeepingRouter.request("/bookkeeping/summary?year=2026", { headers: AUTH_HEADER });
     expect(res.status).toBe(403);
-    expect(getYearFinanceSummaryMock).not.toHaveBeenCalled();
+    expect(getAnnualYearFinanceSummaryMock).not.toHaveBeenCalled();
   });
 });
 
