@@ -168,6 +168,7 @@ src/__tests__/kitchen-allergy-alerts-year.integration.test.ts \
   src/__tests__/pla1185-scheduled-job-path.integration.test.ts \
   src/__tests__/pla1295-org-scope-rollover-year.integration.test.ts \
   src/__tests__/rollover-year-important-dates-event.integration.test.ts \
+  src/__tests__/legacy-annual-write-guard.integration.test.ts \
   src/__tests__/member-tags-count.integration.test.ts \
   src/__tests__/member-name-search.integration.test.ts \
   src/__tests__/dues-summary-discount-codes-rls.integration.test.ts \
@@ -271,6 +272,7 @@ pnpm --filter @playa-os/portal-data exec vitest run \
   src/shelters/wizard-done-lock-upgrade.integration.test.ts \
   src/onboarding/member-checklist-lock-order.integration.test.ts \
   src/members/annual-bike-year.integration.test.ts \
+  src/members/admin-import-legacy-audit.integration.test.ts \
   src/kitchen/archived-kitchen-shopping-write.integration.test.ts \
   src/bikes/archived-bike-write.integration.test.ts \
   src/bikes/same-year-bike-events.integration.test.ts \

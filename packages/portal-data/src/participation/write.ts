@@ -17,10 +17,10 @@
  * `ambiguous_main_event`.
  */
 
-import type { Tx } from "@playa-os/db";
+import { flagLegacyMirrorWrite, type Tx } from "@playa-os/db";
 import { legacyCampYearDetails, memberCampYears, profiles } from "@playa-os/db/schema";
 import { ValidationError } from "@playa-os/portal-infra/errors";
-import { and, eq, inArray, lte } from "drizzle-orm";
+import { and, eq, lte } from "drizzle-orm";
 
 import { MAX_EVENT_SCOPE_YEAR, MIN_EVENT_SCOPE_YEAR } from "../org/event-scope";
 import { assertEventWritable } from "../org/event-writable";
@@ -317,6 +317,7 @@ export async function writeAnnualMirror(
   // member_camp_years has no date constraint, and Postgres accepts noncanonical date text.
   assertParticipationDates(fields);
   const updatedAt = new Date().toISOString();
+  await flagLegacyMirrorWrite(tx);
   await tx
     .insert(memberCampYears)
     .values({
@@ -376,17 +377,8 @@ export async function setAttendedYears(
     existing.filter((row) => row.attendanceResponse === "attending" && !owned.has(row.year)).map((row) => row.year),
   );
   const removed = [...attending].filter((year) => !selected.has(year));
-  if (removed.length)
-    await tx
-      .update(memberCampYears)
-      .set({ attendanceResponse: "not_attending", updatedAt: new Date().toISOString() })
-      .where(
-        and(
-          eq(memberCampYears.orgId, orgId),
-          eq(memberCampYears.userId, profileId),
-          inArray(memberCampYears.year, removed),
-        ),
-      );
+  for (const year of removed.sort((a, b) => a - b))
+    await writeAnnualMirror(tx, { orgId, profileId, year }, { attendanceResponse: "not_attending" });
   for (const year of [...selected].filter((y) => !attending.has(y)).sort((a, b) => a - b))
     await writeAnnualMirror(tx, { orgId, profileId, year }, { attendanceResponse: "attending" });
 }

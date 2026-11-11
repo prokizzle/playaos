@@ -12,6 +12,7 @@ const values = vi.fn((chunk: { id?: unknown }[]) => {
   return { onConflictDoNothing, returning };
 });
 const findFeeTier = vi.fn();
+const flagLegacyMirrorWrite = vi.fn(async (_tx: unknown) => undefined);
 txInsert.mockReturnValue({ values });
 const txExecute = vi.fn(async (_query: unknown) => undefined);
 const fakeTx = { insert: txInsert, execute: txExecute };
@@ -23,6 +24,7 @@ vi.mock("@playa-os/db", () => {
       transaction: vi.fn(async (cb: (tx: unknown) => unknown) => cb(fakeTx)),
       query: { feeTiers: { findFirst: (...args: unknown[]) => findFeeTier(...args) } },
     },
+    flagLegacyMirrorWrite: (tx: unknown) => flagLegacyMirrorWrite(tx),
     profiles: table("profiles"),
     organizations: table("organizations"),
     applications: table("applications"),
@@ -266,6 +268,19 @@ describe("writeRows", () => {
     const ids = await ports.writeRows("profiles", [{ id: "1" }, { id: "2" }, { id: "3" }]);
 
     expect(ids).toEqual(["1", "3"]);
+  });
+
+  it("flags only a member_camp_years write as a sanctioned legacy annual write (playa-0i3qp.11.5.10)", async () => {
+    const ports = createRunnerPorts(CONFIG);
+
+    await ports.writeRows("profiles", [{ id: "1" }]);
+    expect(flagLegacyMirrorWrite).not.toHaveBeenCalled();
+
+    await ports.writeRows("member_camp_years", [{ id: "2" }]);
+    expect(flagLegacyMirrorWrite).toHaveBeenCalledExactlyOnceWith(fakeTx);
+    expect(flagLegacyMirrorWrite.mock.invocationCallOrder[0]).toBeLessThan(
+      txInsert.mock.invocationCallOrder.at(-1) ?? 0,
+    );
   });
 });
 

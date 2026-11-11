@@ -1,3 +1,4 @@
+import { flagLegacyMirrorWrite } from "@playa-os/db";
 import { dbAdmin } from "@playa-os/db/client";
 import { accountMergeLogs, profiles } from "@playa-os/db/schema";
 import { ConflictError, NotFoundError, ValidationError } from "@playa-os/portal-infra/errors";
@@ -55,6 +56,7 @@ export async function mergeCampProfiles(orgId: string, actorId: string, primaryI
           throw new ConflictError(
             `Resolve the duplicate's ${reference.table_name} records before merging; their history cannot be discarded.`,
           );
+        if (reference.table_name === "member_camp_years") await flagLegacyMirrorWrite(tx);
         await tx.execute(
           sql`update ${table} set ${column} = ${primaryId}::uuid where ${column} = ${duplicateId}::uuid and org_id = ${orgId}::uuid`,
         );
