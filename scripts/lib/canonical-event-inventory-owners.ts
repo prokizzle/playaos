@@ -21,6 +21,9 @@ export const OWNER_RULES: readonly OwnerRule[] = [
     "upsertCampYear annual participation writer retires behind the shared event-participation writer",
     ["packages/portal-data/src/queries/camp-years"],
   ),
+  ...group("playa-0i3qp.11.5.16", "imported camp years open as drafts and complete to their source status", [
+    "packages/portal-data/src/settings/camp-year-import",
+  ]),
   ...group("playa-0i3qp.11.5.8", "active-year helpers retire as operational read authority", [
     "packages/portal-data/src/settings/camp-year-lifecycle-reads",
   ]),

@@ -1,6 +1,6 @@
 import { flagLegacyMirrorWrite, type Tx } from "@playa-os/db";
 import { dbAdmin } from "@playa-os/db/client";
-import { campYears, eventMigrationMappings } from "@playa-os/db/schema";
+import { campYears, eventMigrationMappings, events } from "@playa-os/db/schema";
 import { and, eq, sql } from "drizzle-orm";
 
 import { sameUuid } from "../org/uuid";
@@ -208,6 +208,163 @@ export async function transitionLifecycleYearEvent<T>(
     await syncYearEvent(tx, orgId, year, { link: "adopted", eventId: mapped, blocker: null });
     return { value };
   });
+}
+
+/** A source camp year the platform importer brings in (playa-0i3qp.11.5.16). */
+export interface ImportedCampYear {
+  year: number;
+  /** The status the year ends in once the import has written its rows. */
+  status: "planning" | "active" | "finalized";
+  startedAt: string | null;
+  finalizedAt: string | null;
+  rolledFromYear: number | null;
+  lessonsLearned: string | null;
+}
+
+/** Why an imported year's rows cannot be written to its event. */
+export type ImportedYearRefusal = "year_finalized" | "event_unresolved" | "event_not_draft";
+
+export interface ImportedYearOpen {
+  year: number;
+  /** True when this call created the camp_years row (as planning, with a draft event). */
+  created: boolean;
+  /** The event the year's rows are written to, or null when they must not be written. */
+  eventId: string | null;
+  refusal: ImportedYearRefusal | null;
+  /** The year's event link, or null for a finalized year, which is never re-synced. */
+  event: YearEventSync | null;
+}
+
+/**
+ * Open an imported year for writing. A year the org lacks is created as planning, so its event is
+ * minted (or adopted) as a draft: drafts are admin-only (ADR-128), so members never see it as an
+ * open event while the import writes into it. `completeImportedCampYear` later moves it to its
+ * source status, which archives a finalized year's event.
+ *
+ * A year the org already has keeps its status. A planning or active one is re-linked as
+ * `resyncCampYear` does. A finalized one is refused (`year_finalized`) and not synced, because its
+ * event is archived and read-only and reopening it is not a lifecycle transition.
+ *
+ * A refusal writes nothing: a year with no usable event (`event_unresolved`: several events claim
+ * it, or its only one is blocked) rolls the whole transaction back, the camp_years insert included.
+ * So does a year this call would create whose event is not a draft (`event_not_draft`): the org
+ * already runs that event for members, and the import must not write into it while it is visible.
+ */
+export async function openImportedCampYear(orgId: string, source: ImportedCampYear): Promise<ImportedYearOpen> {
+  try {
+    return await openImportedYearInTransaction(orgId, source);
+  } catch (err) {
+    if (err instanceof ImportedYearRefused) return err.result;
+    throw err;
+  }
+}
+
+/** Thrown inside the transaction to roll back a refused open, then returned as its result. */
+class ImportedYearRefused extends Error {
+  constructor(readonly result: ImportedYearOpen) {
+    super(`Camp year ${result.year} import refused: ${result.refusal}`);
+  }
+}
+
+function openImportedYearInTransaction(orgId: string, source: ImportedCampYear): Promise<ImportedYearOpen> {
+  return inLifecycle(orgId, async (tx) => {
+    const { year } = source;
+    const [existing] = await tx
+      .select({ status: campYears.status, rolledFromYear: campYears.rolledFromYear })
+      .from(campYears)
+      .where(and(eq(campYears.orgId, orgId), eq(campYears.year, year)))
+      .limit(1)
+      .for("update");
+    if (existing?.status === "finalized") {
+      return { year, created: false, eventId: null, refusal: "year_finalized", event: null };
+    }
+    const rolledFromYear = existing ? existing.rolledFromYear : await importedPredecessor(tx, orgId, source);
+    if (!existing) {
+      // A sanctioned camp_years write, as startCampYear's: the legacy annual audit skips it.
+      await flagLegacyMirrorWrite(tx);
+      await tx.insert(campYears).values({
+        orgId,
+        year,
+        status: "planning",
+        rolledFromYear,
+        lessonsLearned: source.lessonsLearned,
+      });
+    }
+    await lockYearEventSet(tx, orgId, [year], predecessorOf(rolledFromYear));
+    const event = await syncYear(tx, orgId, year);
+    // A rollover blocker leaves the event usable; an ambiguous or blocked link has no usable event.
+    const usable = event.eventId !== null && event.link !== "ambiguous" && event.link !== "blocked";
+    // A refused year leaves nothing behind: no planning row, minted event or mapping (playa-0i3qp.11.5.16).
+    if (!usable) {
+      throw new ImportedYearRefused({ year, created: false, eventId: null, refusal: "event_unresolved", event });
+    }
+    // A new year is written while its event is admin-only. An adopted live event is not; leave it as is.
+    if (!existing && event.eventId && !(await isDraftEvent(tx, orgId, event.eventId))) {
+      throw new ImportedYearRefused({ year, created: false, eventId: null, refusal: "event_not_draft", event });
+    }
+    return { year, created: !existing, eventId: event.eventId, refusal: null, event };
+  });
+}
+
+async function isDraftEvent(tx: Tx, orgId: string, eventId: string): Promise<boolean> {
+  const [row] = await tx
+    .select({ status: events.status })
+    .from(events)
+    .where(and(eq(events.orgId, orgId), eq(events.id, eventId)))
+    .limit(1);
+  return row?.status === "draft";
+}
+
+/**
+ * Move a year `openImportedCampYear` created to its source status once its rows are written: active
+ * publishes a dated event (else it stays a draft, `needs_dates`), finalized archives it with the
+ * source's finalized_at. Idempotent: a year already at `source.status` changes nothing, so a rerun
+ * after a crash between the archive and the session update is a no-op.
+ *
+ * Only a planning year completes. This is the import's planning → finalized step, which the admin
+ * lifecycle never takes (a finalize needs an active year).
+ */
+export async function completeImportedCampYear(
+  orgId: string,
+  source: ImportedCampYear,
+): Promise<CampYearTransition | null> {
+  return inLifecycle(orgId, async (tx) => {
+    const { year } = source;
+    const { status, rolledFromYear } = await lockCampYear(tx, orgId, year);
+    if (status === source.status) return null;
+    if (status !== "planning") {
+      throw new SettingsError("conflict", `Camp year ${year} is ${status}; only an imported planning year completes.`);
+    }
+    if (source.status === "active") {
+      const [active] = await tx
+        .select({ year: campYears.year })
+        .from(campYears)
+        .where(and(eq(campYears.orgId, orgId), eq(campYears.status, "active")))
+        .limit(1);
+      if (active) throw new SettingsError("conflict", `Year ${active.year} is already active.`);
+    }
+    await lockYearEventSet(tx, orgId, [year], predecessorOf(rolledFromYear));
+    const now = new Date().toISOString();
+    await updateCampYear(tx, orgId, year, {
+      status: source.status,
+      // A source year with no start keeps none: the import time would put the start after a
+      // historical finalization. camp_years.started_at is nullable.
+      startedAt: source.startedAt,
+      ...(source.status === "finalized" ? { finalizedAt: source.finalizedAt ?? now } : {}),
+    });
+    return { year, event: await syncYear(tx, orgId, year) };
+  });
+}
+
+/** The source's rolled-from year when the org has that year, else null (its FK needs the row). */
+async function importedPredecessor(tx: Tx, orgId: string, source: ImportedCampYear): Promise<number | null> {
+  if (source.rolledFromYear === null) return null;
+  const [row] = await tx
+    .select({ year: campYears.year })
+    .from(campYears)
+    .where(and(eq(campYears.orgId, orgId), eq(campYears.year, source.rolledFromYear)))
+    .limit(1);
+  return row ? source.rolledFromYear : null;
 }
 
 /**

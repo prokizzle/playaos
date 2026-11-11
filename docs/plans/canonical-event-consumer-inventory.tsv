@@ -2598,6 +2598,7 @@ packages/portal-data/src/settings/bookkeeping-admin.test.ts	packages/portal-data
 packages/portal-data/src/settings/bookkeeping-admin.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.4.9	playa-0i3qp.11.4.9	portal-data settings reads drop active-year defaults
 packages/portal-data/src/settings/camp-year-event-id.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.4.9	playa-0i3qp.11.4.9	portal-data settings reads drop active-year defaults
 packages/portal-data/src/settings/camp-year-event-sync.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.4.9	playa-0i3qp.11.4.9	portal-data settings reads drop active-year defaults
+packages/portal-data/src/settings/camp-year-import.integration.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5.16	playa-0i3qp.11.5.16	imported camp years open as drafts and complete to their source status
 packages/portal-data/src/settings/camp-year-lifecycle-reads.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.5.8	playa-0i3qp.11.5.8	active-year helpers retire as operational read authority
 packages/portal-data/src/settings/camp-year-lifecycle-reads.ts	packages/portal-data	source-candidate	owned:playa-0i3qp.11.5.8	playa-0i3qp.11.5.8	active-year helpers retire as operational read authority
 packages/portal-data/src/settings/camp-year-lifecycle.integration.test.ts	packages/portal-data	tests	owned:playa-0i3qp.11.4.9	playa-0i3qp.11.4.9	portal-data settings reads drop active-year defaults
