@@ -12,7 +12,9 @@ import {
   mappedYearEventId,
   mirrorYearProvenance,
   syncYearEvent,
+  YEAR_EVENT_ARCHIVED,
   type YearEventSync,
+  type YearEventTarget,
 } from "./camp-year-event-sync";
 
 /**
@@ -73,14 +75,39 @@ export async function activateCampYear(orgId: string, year: number): Promise<Cam
     }
     const { status, rolledFromYear } = await lockCampYear(tx, orgId, year);
     await lockYearEventSet(tx, orgId, [year], predecessorOf(rolledFromYear));
-    if (status !== "active") {
-      if (status !== "planning") {
-        throw new SettingsError("conflict", `Camp year ${year} is ${status}; only a planning year can be activated.`);
-      }
+    if (status !== "active" && status !== "planning") {
+      throw new SettingsError("conflict", `Camp year ${year} is ${status}; only a planning year can be activated.`);
+    }
+    const target = await linkYearEvent(tx, orgId, year);
+    if (status === "planning") {
+      await refuseArchivedTarget(tx, orgId, year, target);
       await updateCampYear(tx, orgId, year, { status: "active", startedAt: new Date().toISOString() });
     }
-    return { year, event: await syncYear(tx, orgId, year) };
+    return { year, event: await syncYearEvent(tx, orgId, year, target) };
   });
+}
+
+/**
+ * An archived event is read-only and archiving is terminal, so a year whose target is archived could
+ * never publish: activating it would leave the year active with a blocked event. Refuse before the
+ * status changes, so the transaction rolls back whole (playa-0i3qp.11.2.65). An already active year
+ * re-run is not refused; it reports the archived event as blocked.
+ */
+async function refuseArchivedTarget(tx: Tx, orgId: string, year: number, target: YearEventTarget): Promise<void> {
+  let archived = target.blocker === YEAR_EVENT_ARCHIVED;
+  if (!archived && target.eventId) {
+    const [event] = await tx
+      .select({ status: events.status })
+      .from(events)
+      .where(and(eq(events.orgId, orgId), eq(events.id, target.eventId)));
+    archived = event?.status === "archived";
+  }
+  if (archived) {
+    throw new SettingsError(
+      "conflict",
+      `Camp year ${year}'s event is archived. Archived events are read-only, so the year cannot be activated.`,
+    );
+  }
 }
 
 /** active → finalized, archiving the year's event; with `rollover`, also start the next year. */

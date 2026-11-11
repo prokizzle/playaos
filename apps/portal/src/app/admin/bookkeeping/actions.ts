@@ -71,7 +71,8 @@ export async function activateYear(year: number): Promise<Result<CampYearEventOu
 
 /**
  * Close the active year (active → finalized, archiving its event), then start next year in planning
- * with rolled-over fee tiers, pricing windows and its own event, in one transaction.
+ * with its own event and the rolled-over vendors, inventory and important dates, in one transaction.
+ * Fee tiers and pricing windows are not copied; they are set up for the new year's event.
  */
 export async function closeYear(year: number): Promise<Result<CampYearEventOutcome[]>> {
   return withErrorHandling(
