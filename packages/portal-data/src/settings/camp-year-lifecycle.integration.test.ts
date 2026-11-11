@@ -57,6 +57,7 @@ const orgs = {
   finalizeRace: randomUUID(),
   archivedMapped: randomUUID(),
   foreignProvenance: randomUUID(),
+  provenanceAdopt: randomUUID(),
   publishTarget: randomUUID(),
   archiveTarget: randomUUID(),
   publishRace: randomUUID(),
@@ -189,7 +190,7 @@ describe.skipIf(!client)("camp-year lifecycle mints and mirrors the main event (
       { id: eventId, status: "archived", slug: "burn", source_event_id: null },
       { id: nextId, status: "draft", slug: `camp-year-${YEAR + 1}`, source_event_id: eventId },
     ]);
-    // rollover_year saw the minted event as the next year's owner, so the cloned date joined it.
+    // The rollover passed the minted event to rollover_year_into_event, so the cloned date joined it.
     const clones = await sql()<{ event_id: string | null }[]>`
       SELECT event_id FROM public.important_dates WHERE org_id = ${orgId} AND year = ${YEAR + 1}`;
     expect(clones).toEqual([{ event_id: nextId }]);
@@ -227,10 +228,33 @@ describe.skipIf(!client)("camp-year lifecycle mints and mirrors the main event (
       publication: null,
       blocker: "camp_year_event_mapped_to_other_year",
     });
-    // rollover_year alone would pick the event by its start date; the lifecycle passes no target.
+    // The year-only rule would pick the event by its start date; the lifecycle refuses it and passes no target.
     const clones = await sql()<{ event_id: string | null }[]>`
       SELECT event_id FROM public.important_dates WHERE org_id = ${orgId} AND year = ${YEAR + 1}`;
     expect(clones).toEqual([{ event_id: null }]);
+  });
+
+  it("a rollover adopts an undated event that only provenance puts in the next year, and the clones join it", async () => {
+    const orgId = orgs.provenanceAdopt;
+    // Finalized through the lifecycle, so this year has the mapped event the rollover links from.
+    await insertYear(orgId, YEAR, "active");
+    await sql()`INSERT INTO public.important_dates (org_id, title, date, year, category)
+      VALUES (${orgId}, 'Build week', ${`${YEAR}-08-20`}, ${YEAR}, 'event')`;
+    await lifecycle.finalizeCampYear(orgId, YEAR, { rollover: false });
+    // No start date: only its legacy camp-year provenance places it in the next year.
+    const nextId = await insertEvent(orgId, "next-burn", null);
+    await sql()`INSERT INTO public.legacy_camp_year_details (org_id, event_id, source_year, source_status)
+      VALUES (${orgId}, ${nextId}, ${YEAR + 1}, 'planning')`;
+
+    const next = await lifecycle.rolloverCampYear(orgId, YEAR);
+
+    expect(next.event).toEqual({ eventId: nextId, link: "adopted", publication: null, blocker: null });
+    expect((await eventsOf(orgId)).find((row) => row.id === nextId)?.source_event_id).toBe(
+      campYearEventId(orgId, YEAR),
+    );
+    const clones = await sql()<{ event_id: string | null }[]>`
+      SELECT event_id FROM public.important_dates WHERE org_id = ${orgId} AND year = ${YEAR + 1}`;
+    expect(clones).toEqual([{ event_id: nextId }]);
   });
 
   it("a backfilled org keeps every id, and the mapping fingerprint tracks the camp_years row", async () => {

@@ -1,6 +1,8 @@
 /**
- * PLA-1295 — runtime check that rollover_year is org-scoped, idempotent and
- * leap-day safe.
+ * PLA-1295 — runtime check that the rollover clone is org-scoped, idempotent and
+ * leap-day safe. The clone lives in rollover_year_into_event since the rollover_year wrapper
+ * was dropped (playa-0i3qp.11.5.10 merge 2); the camp-year lifecycle calls it flagged, so this
+ * calls it the same way, with no event (an event id only changes which event the dates join).
  *
  * The RPC is SECURITY DEFINER and clones camp config rows (vendors, inventory,
  * important dates) from one year into the next. It read and wrote every table
@@ -38,7 +40,7 @@ const LOC_A = "12951295-0003-4000-8000-00000000000a";
 const FROM_YEAR = 2024; // leap year, so a Feb-29 source date exists
 const TO_YEAR = 2025; // non-leap, so the clamp must fire
 
-// Seeds in a flagged savepoint, so the rollover_year calls under test stay unflagged.
+// Seeds in a flagged savepoint.
 const seed = (tx: postgres.TransactionSql) =>
   withLegacyAnnualSeed(tx, (s) =>
     s.unsafe(`
@@ -69,6 +71,13 @@ const seed = (tx: postgres.TransactionSql) =>
 `),
   );
 
+// Flagged as the lifecycle flags it: the camp_years insert inside is a legacy annual write.
+const rollover = (tx: postgres.TransactionSql) =>
+  withLegacyAnnualSeed(
+    tx,
+    (s) => s`SELECT public.rollover_year_into_event(${ORG_A}::uuid, ${FROM_YEAR}, ${TO_YEAR}, NULL)`,
+  );
+
 interface Captured {
   aYears: number[];
   bYears: number[];
@@ -82,7 +91,7 @@ interface Captured {
   aVendorsAfterRerun: number;
 }
 
-describe.skipIf(!hasDb || !requireRlsTests)("PLA-1295 rollover_year is org-scoped (integration)", () => {
+describe.skipIf(!hasDb || !requireRlsTests)("PLA-1295 rollover_year_into_event is org-scoped (integration)", () => {
   const client = postgres(databaseUrl ?? "", { max: 1 });
   const captured: Captured = {
     aYears: [],
@@ -106,7 +115,7 @@ describe.skipIf(!hasDb || !requireRlsTests)("PLA-1295 rollover_year is org-scope
 
         await seed(tx);
         // Roll only Camp A over; Camp B must be untouched.
-        await tx`SELECT public.rollover_year(${ORG_A}::uuid, ${FROM_YEAR}, ${TO_YEAR})`;
+        await rollover(tx);
 
         captured.aYears = (await col(
           tx`SELECT year FROM camp_years WHERE org_id = ${ORG_A} ORDER BY year`,
@@ -142,7 +151,7 @@ describe.skipIf(!hasDb || !requireRlsTests)("PLA-1295 rollover_year is org-scope
         )) as string[];
 
         // Re-running must be a no-op, not duplicate the clones.
-        await tx`SELECT public.rollover_year(${ORG_A}::uuid, ${FROM_YEAR}, ${TO_YEAR})`;
+        await rollover(tx);
         captured.aYearRowsAfterRerun = await count(
           tx`SELECT count(*)::text AS n FROM camp_years WHERE org_id = ${ORG_A} AND year = ${TO_YEAR}`,
         );

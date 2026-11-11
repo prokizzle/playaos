@@ -19,8 +19,8 @@ import { dirname, join, relative, sep } from "node:path";
  * `campYears`. It counts as flagged only inside a function passed to a call of the helper, and
  * only in a file that imports the helper, so a local look-alike cannot satisfy it.
  *
- * Writes through a SQL function (`rollover_year`, ...) are not visible here; the local REJECT
- * run of `pnpm test:rls` covers those.
+ * Writes through a SQL function (`rollover_year_into_event`, ...) are not visible here; the guard,
+ * in REJECT mode since merge 2, fails any unflagged one under `pnpm test:rls`.
  *
  * It also keeps the flag itself confined, in every non-test source file (anything but
  * `*.test.ts(x)`, `__tests__/`, `__mocks__/`, `test/` setup dirs and `vitest.setup.*`):

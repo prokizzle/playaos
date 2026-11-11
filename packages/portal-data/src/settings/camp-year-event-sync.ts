@@ -119,7 +119,7 @@ export async function lockYearEventSet(
  * meanwhile. The chosen event is locked FOR UPDATE until commit.
  *
  * Order: an existing mapping wins; else exactly one event in the year (`eventInYear`'s rule, every
- * status, as rollover_year and linkYearDates count it) is adopted; else none mints and several are
+ * status, as linkYearDates counts it) is adopted; else none mints and several are
  * ambiguous. Never mint beside another event.
  */
 export async function linkYearEvent(tx: Executor, orgId: string, year: number): Promise<YearEventTarget> {
