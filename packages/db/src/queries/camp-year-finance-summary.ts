@@ -181,3 +181,9 @@ export async function getCampYearFinanceSummary(orgId: string, year: number): Pr
   if (!summary) throw new Error(`No camp-year finance summary for ${year}`);
   return summary;
 }
+
+/** The events of a camp year by the same placement as the year summary, with their names. */
+export async function getCampYearEvents(orgId: string, year: number): Promise<UnplacedEvent[]> {
+  const placed = await eventYears(orgId);
+  return placed.filter((row) => row.year === year).map(({ id, name }) => ({ id, name }));
+}

@@ -85,6 +85,45 @@ export function eventDuesPaymentIds(orgId: string, eventIds: string[]) {
     .groupBy(duesPayments.eventId);
 }
 
+/** One dues line of a camp year, with whether the year's revenue counts it. */
+export interface YearDuesLine
+  extends Pick<
+    typeof duesPayments.$inferSelect,
+    "id" | "userId" | "eventId" | "description" | "duesType" | "total" | "createdAt" | "refunded"
+  > {
+  /** Counted in the year's revenue: the same rule as the summary cards' revenue (collectedDuesLine). */
+  collected: boolean;
+}
+
+/**
+ * Every dues line of a camp year: the year's annual lines (event_id IS NULL) and the lines of the
+ * given events, each once (playa-0i3qp.11.3.23). `collected` applies the revenue rule of the line's
+ * own half, so summing the collected lines gives the camp-year revenue.
+ */
+export function listYearDuesLines(orgId: string, year: number, eventIds: string[]): Promise<YearDuesLine[]> {
+  const annualLine = and(eq(duesPayments.year, year), isNull(duesPayments.eventId));
+  const inYear = eventIds.length > 0 ? or(annualLine, inArray(duesPayments.eventId, eventIds)) : annualLine;
+  const collected = sql<boolean>`coalesce(CASE WHEN ${duesPayments.eventId} IS NULL
+    THEN ${collectedDuesLine(ANNUAL_TIER_EXISTS)}
+    ELSE ${collectedDuesLine(EVENT_TIER_EXISTS)} END, false)`;
+  return dbAdmin
+    .select({
+      id: duesPayments.id,
+      userId: duesPayments.userId,
+      eventId: duesPayments.eventId,
+      description: duesPayments.description,
+      duesType: duesPayments.duesType,
+      total: duesPayments.total,
+      createdAt: duesPayments.createdAt,
+      refunded: duesPayments.refunded,
+      collected,
+    })
+    .from(duesPayments)
+    .innerJoin(payments, paymentJoin)
+    .where(and(eq(duesPayments.orgId, orgId), inYear))
+    .orderBy(duesPayments.createdAt, duesPayments.id);
+}
+
 function annualDues(orgId: string, years: number[]) {
   return dbAdmin
     .select({
