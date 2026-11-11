@@ -468,20 +468,24 @@ describe("google-token-health run status", () => {
     expect(runGivebutterCatalogSync).toHaveBeenCalledWith({ deadlineAt });
   });
 
-  it("givebutter-tier-drift-check sends one Sentry warning per camp and drift kind", async () => {
+  it("givebutter-tier-drift-check sends one Sentry warning per camp, event and drift kind", async () => {
+    const finding = {
+      orgId: "org-a",
+      year: 2030,
+      kind: "campaign_inactive",
+      message: "Base Dues campaign is not active",
+      campaignId: 42,
+      itemId: 17,
+    };
     runGivebutterTierDriftCheck.mockResolvedValue({
       orgs: 1,
       checked: 1,
       orgErrors: 0,
       deadlineHit: false,
       findings: [
-        {
-          orgId: "org-a",
-          kind: "campaign_inactive",
-          message: "Base Dues campaign is not active",
-          campaignId: 42,
-          itemId: 17,
-        },
+        { ...finding, eventId: "burn" },
+        { ...finding, eventId: "work-weekend" },
+        { ...finding, kind: "no_tier_configured", message: "No active Base Dues tier configured" },
       ],
     });
 
@@ -489,13 +493,18 @@ describe("google-token-health run status", () => {
       scheduledJobs["givebutter-tier-drift-check"].run({ deadlineAt: Date.now() + 60_000 }),
     ).resolves.toEqual({
       status: "success",
-      stats: { orgs: 1, checked: 1, orgErrors: 0, deadlineHit: false, findings: 1 },
+      stats: { orgs: 1, checked: 1, orgErrors: 0, deadlineHit: false, findings: 3 },
     });
+    expect(vi.mocked(captureMessage).mock.calls.map(([, options]) => options?.fingerprint)).toEqual([
+      ["cron-givebutter-tier-drift", "org-a", "burn", "campaign_inactive"],
+      ["cron-givebutter-tier-drift", "org-a", "work-weekend", "campaign_inactive"],
+      ["cron-givebutter-tier-drift", "org-a", "annual", "no_tier_configured"],
+    ]);
     expect(captureMessage).toHaveBeenCalledWith("Base Dues campaign is not active", {
       level: "warning",
       tags: { area: "cron", job: "givebutter-tier-drift-check", orgId: "org-a", kind: "campaign_inactive" },
-      fingerprint: ["cron-givebutter-tier-drift", "org-a", "campaign_inactive"],
-      extra: { campaignId: 42, itemId: 17 },
+      fingerprint: ["cron-givebutter-tier-drift", "org-a", "burn", "campaign_inactive"],
+      extra: { year: 2030, eventId: "burn", campaignId: 42, itemId: 17 },
     });
   });
 });

@@ -28,9 +28,6 @@ export const OWNER_RULES: readonly OwnerRule[] = [
     "apps/wafflecamp-mobile/lib/queries/profiles.",
     "apps/wafflecamp-mobile/types/application.",
   ]),
-  ...group("playa-0i3qp.11.4.23", "Givebutter catalog job syncs every event's catalog, not only the configured year", [
-    "services/api/src/jobs/givebutter-catalog.",
-  ]),
   ...group("playa-0i3qp.11.2.64", "member bike rental route reads and writes the request's event", [
     "apps/portal/src/app/api/member/bikes/route.",
   ]),

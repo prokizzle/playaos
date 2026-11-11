@@ -2885,8 +2885,9 @@ services/api/src/__tests__/archived-event-write-route-coverage.test.ts	services/
 services/api/src/__tests__/event-read-only-not-forbidden.test.ts	services/api	tests	owned:playa-0i3qp.11.3	playa-0i3qp.11.3	published REST contract accepts eventId under ADR-132
 services/api/src/__tests__/index-wiring.test.ts	services/api	tests	owned:playa-0i3qp.11.3	playa-0i3qp.11.3	published REST contract accepts eventId under ADR-132
 services/api/src/index.ts	services/api	source-candidate	owned:playa-0i3qp.11.3	playa-0i3qp.11.3	published REST contract accepts eventId under ADR-132
-services/api/src/jobs/givebutter-catalog.test.ts	services/api	tests	owned:playa-0i3qp.11.4.23	playa-0i3qp.11.4.23	Givebutter catalog job syncs every event's catalog, not only the configured year
-services/api/src/jobs/givebutter-catalog.ts	services/api	source-candidate	owned:playa-0i3qp.11.4.23	playa-0i3qp.11.4.23	Givebutter catalog job syncs every event's catalog, not only the configured year
+services/api/src/jobs/givebutter-catalog.test.ts	services/api	tests	owned:playa-0i3qp.11.3	playa-0i3qp.11.3	published REST contract accepts eventId under ADR-132
+services/api/src/jobs/givebutter-catalog.ts	services/api	source-candidate	owned:playa-0i3qp.11.3	playa-0i3qp.11.3	published REST contract accepts eventId under ADR-132
+services/api/src/jobs/registry.test.ts	services/api	tests	owned:playa-0i3qp.11.3	playa-0i3qp.11.3	published REST contract accepts eventId under ADR-132
 services/api/src/jobs/registry.ts	services/api	source-candidate	owned:playa-0i3qp.11.3	playa-0i3qp.11.3	published REST contract accepts eventId under ADR-132
 services/api/src/lib/application-event-writable.test.ts	services/api	tests	owned:playa-0i3qp.11.3	playa-0i3qp.11.3	published REST contract accepts eventId under ADR-132
 services/api/src/lib/application-event-writable.ts	services/api	source-candidate	owned:playa-0i3qp.11.3	playa-0i3qp.11.3	published REST contract accepts eventId under ADR-132

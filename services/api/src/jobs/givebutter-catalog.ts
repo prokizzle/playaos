@@ -1,3 +1,4 @@
+import { getCampYearEvents } from "@playa-os/db";
 import { dbAdmin } from "@playa-os/db/client";
 import { campSettings, givebutterIntegrations } from "@playa-os/db/schema";
 import {
@@ -7,7 +8,7 @@ import {
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import { and, asc, eq, sql } from "drizzle-orm";
 
-import { resolvePaymentScope } from "../lib/event-scope";
+import { requireConfiguredCampYear } from "../lib/event-scope";
 
 /**
  * Waffles `givebutter-catalog-sync` / `givebutter-tier-drift-check` crons on the ADR-089 Node path.
@@ -89,6 +90,10 @@ export type TierDriftKind = "no_tier_configured" | "campaign_inactive" | "item_i
 
 export interface TierDriftFinding {
   orgId: string;
+  /** The configured camp year checked. */
+  year: number;
+  /** The event whose tier drifted; absent for the annual tier of a year without events. */
+  eventId?: string;
   kind: TierDriftKind;
   message: string;
   campaignId?: number;
@@ -103,7 +108,46 @@ export interface TierDriftStats {
   findings: TierDriftFinding[];
 }
 
-/** Compares each camp's Base Dues tier mapping with its cached catalog; the job reports findings to Sentry. */
+type DriftScope = { year: number; eventId?: string };
+
+/**
+ * Every finance scope of the camp's configured year: one per event of the year, or the annual
+ * scope when the year has no events (ADR-132). Never an implicit scope, which fails as soon as
+ * the year has two events.
+ */
+async function configuredYearScopes(orgId: string): Promise<DriftScope[]> {
+  const year = await requireConfiguredCampYear(orgId);
+  const events = await getCampYearEvents(orgId, year);
+  return events.length > 0 ? events.map((event) => ({ year, eventId: event.id })) : [{ year }];
+}
+
+/** The drift finding for one scope's Base Dues tier, or null when its campaign, item and catalog are healthy. */
+async function scopeDrift(orgId: string, scope: DriftScope, now: number): Promise<TierDriftFinding | null> {
+  const catalog = await getAdminGivebutterCatalog(orgId, scope);
+  const finding = (kind: TierDriftKind, message: string, ids = {}): TierDriftFinding => ({
+    orgId,
+    ...scope,
+    kind,
+    message,
+    ...ids,
+  });
+  const tier = catalog.activeTier;
+  if (!tier) return finding("no_tier_configured", "No active Base Dues tier configured");
+  const ids = { campaignId: tier.campaignId, itemId: tier.itemId };
+  const campaign = catalog.campaigns.find((row) => row.id === tier.campaignId);
+  const item = catalog.items.find((row) => row.id === tier.itemId && row.campaignId === tier.campaignId);
+  const syncedAt = campaign ? Date.parse(campaign.lastSyncedAt) : Number.NaN;
+  if (campaign?.status !== "active") return finding("campaign_inactive", "Base Dues campaign is not active", ids);
+  if (!item?.active) return finding("item_inactive", "Base Dues item is missing or inactive", ids);
+  if (!(now - syncedAt <= CATALOG_STALE_MS))
+    return finding("catalog_stale", "Givebutter catalog is more than 48h old", ids);
+  return null;
+}
+
+/**
+ * Compares the Base Dues tier mapping of every event of each camp's configured year (or its annual
+ * tier when the year has none) with the cached catalog; the job reports findings to Sentry.
+ */
 export async function runGivebutterTierDriftCheck({ deadlineAt, nowMs }: RunOptions): Promise<TierDriftStats> {
   const orgIds = await activeGivebutterOrgs(TIER_DRIFT_CHECKED_KEY);
   const stats: TierDriftStats = { orgs: orgIds.length, checked: 0, orgErrors: 0, deadlineHit: false, findings: [] };
@@ -114,29 +158,13 @@ export async function runGivebutterTierDriftCheck({ deadlineAt, nowMs }: RunOpti
       break;
     }
     try {
-      // The tier configured for the active camp year's scope: its event when one matches (ADR-132).
-      const catalog = await getAdminGivebutterCatalog(orgId, await resolvePaymentScope(orgId, {}));
-      stats.checked++;
-      const tier = catalog.activeTier;
-      if (!tier) {
-        stats.findings.push({ orgId, kind: "no_tier_configured", message: "No active Base Dues tier configured" });
-        continue;
+      const findings: TierDriftFinding[] = [];
+      for (const scope of await configuredYearScopes(orgId)) {
+        const finding = await scopeDrift(orgId, scope, now);
+        if (finding) findings.push(finding);
       }
-      const ids = { campaignId: tier.campaignId, itemId: tier.itemId };
-      const campaign = catalog.campaigns.find((row) => row.id === tier.campaignId);
-      const item = catalog.items.find((row) => row.id === tier.itemId && row.campaignId === tier.campaignId);
-      const syncedAt = campaign ? Date.parse(campaign.lastSyncedAt) : Number.NaN;
-      if (campaign?.status !== "active")
-        stats.findings.push({ orgId, kind: "campaign_inactive", message: "Base Dues campaign is not active", ...ids });
-      else if (!item?.active)
-        stats.findings.push({ orgId, kind: "item_inactive", message: "Base Dues item is missing or inactive", ...ids });
-      else if (!(now - syncedAt <= CATALOG_STALE_MS))
-        stats.findings.push({
-          orgId,
-          kind: "catalog_stale",
-          message: "Givebutter catalog is more than 48h old",
-          ...ids,
-        });
+      stats.checked++;
+      stats.findings.push(...findings);
     } catch (error) {
       stats.orgErrors++;
       logError(error, { action: "cron:givebutter-tier-drift-check", extra: { orgId } });

@@ -169,8 +169,14 @@ export const scheduledJobs = {
         captureMessage(finding.message, {
           level: "warning",
           tags: { area: "cron", job: "givebutter-tier-drift-check", orgId: finding.orgId, kind: finding.kind },
-          fingerprint: ["cron-givebutter-tier-drift", finding.orgId, finding.kind],
-          extra: { campaignId: finding.campaignId, itemId: finding.itemId },
+          // One issue per event (or the annual tier), so two drifting events of a year never merge.
+          fingerprint: ["cron-givebutter-tier-drift", finding.orgId, finding.eventId ?? "annual", finding.kind],
+          extra: {
+            year: finding.year,
+            eventId: finding.eventId,
+            campaignId: finding.campaignId,
+            itemId: finding.itemId,
+          },
         });
       }
       const partial = stats.orgErrors > 0 || stats.deadlineHit;
