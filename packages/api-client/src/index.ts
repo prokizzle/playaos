@@ -95,6 +95,7 @@ export type {
   BikeRentalWaiver,
   BookkeepingAdminOperation,
   BookkeepingExportPreview,
+  BookkeepingOperationResult,
   BookkeepingSummary,
   BuildStrikeReportRow,
   CampDocumentDownloadUrl,

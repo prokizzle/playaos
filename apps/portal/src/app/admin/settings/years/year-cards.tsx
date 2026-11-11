@@ -2,9 +2,13 @@
 
 import { type ReactNode, useCallback, useRef, useState, useTransition } from "react";
 
+import { usePathname, useRouter } from "next/navigation";
+
 import { Button } from "@playaos/ui-kit";
 
-import { beginNewYear, finalizeYear, saveLessonsLearned } from "./actions";
+import { withCampYearEventParam } from "@/lib/camp-year-event-param";
+
+import { beginNewYear, finalizeYear, resyncYear, saveLessonsLearned } from "./actions";
 
 interface YearData {
   year: number;
@@ -14,6 +18,8 @@ interface YearData {
   rolled_from_year: number | null;
   lessons_learned: string | null;
   hasNextYear: boolean;
+  /** The year's event mapping is unresolved, so the card offers "Re-check event link". */
+  eventLinkUnresolved: boolean;
   stats: {
     vendors: number;
     inventory: number;
@@ -50,32 +56,52 @@ function YearCard({ year }: { year: YearData }) {
   const [confirmAction, setConfirmAction] = useState<"finalize" | "begin" | null>(null);
   const [lessonsText, setLessonsText] = useState(year.lessons_learned ?? "");
   const [saveStatus, setSaveStatus] = useState<"idle" | "saving" | "saved">("idle");
+  const router = useRouter();
+  const pathname = usePathname();
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const badge = statusBadge[year.status] ?? { className: "badge-ghost", label: year.status };
 
   const canFinalize = year.status === "planning" || year.status === "active";
   const canBeginNext = year.status === "finalized" && !year.hasNextYear;
+  // Only open years: a finalized year's re-check would archive its event, so it is refused.
+  const canRecheck = year.eventLinkUnresolved && (year.status === "planning" || year.status === "active");
 
   const handleFinalize = useCallback(() => {
     startTransition(async () => {
       const result = await finalizeYear(year.year);
       if (!result.success) {
         alert(result.error);
+      } else {
+        // The notice rides in the URL: the re-rendered list may not keep this card's state.
+        router.replace(withCampYearEventParam(pathname, result.data), { scroll: false });
       }
       setConfirmAction(null);
     });
-  }, [year.year]);
+  }, [year.year, router, pathname]);
 
   const handleBeginNext = useCallback(() => {
     startTransition(async () => {
       const result = await beginNewYear(year.year);
       if (!result.success) {
         alert(result.error);
+      } else {
+        router.replace(withCampYearEventParam(pathname, result.data), { scroll: false });
       }
       setConfirmAction(null);
     });
-  }, [year.year]);
+  }, [year.year, router, pathname]);
+
+  const handleRecheck = useCallback(() => {
+    startTransition(async () => {
+      const result = await resyncYear(year.year);
+      if (!result.success) {
+        alert(result.error);
+      } else {
+        router.replace(withCampYearEventParam(pathname, result.data), { scroll: false });
+      }
+    });
+  }, [year.year, router, pathname]);
 
   const handleLessonsChange = useCallback(
     (text: string) => {
@@ -101,6 +127,11 @@ function YearCard({ year }: { year: YearData }) {
           <span className={`badge whitespace-nowrap ${badge.className}`}>{badge.label}</span>
         </div>
         <div className="flex flex-wrap gap-2">
+          {canRecheck && (
+            <Button variant="ghost" size="sm" loading={isPending} onClick={handleRecheck}>
+              Re-check event link
+            </Button>
+          )}
           {canFinalize && (
             <Button variant="warning" size="sm" onClick={() => setConfirmAction("finalize")}>
               Finalize {year.year}

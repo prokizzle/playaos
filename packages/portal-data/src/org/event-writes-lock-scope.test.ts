@@ -26,22 +26,43 @@ function tablesTouched(text: string): string[] {
 }
 
 describe("archiving locks only the event row (playa-0i3qp.11.2.33)", () => {
-  const transition = body("async function transitionOrgEvent(", "\nfunction scope(");
+  // The one-row path. A lifecycle-owned camp-year target goes through the lifecycle's org-first
+  // order instead (`transitionLifecycleYearEvent`, playa-0i3qp.11.5.6); nothing else leaves it.
+  const transition = body("async function transitionOrgEvent(", "\n/** One rerun after");
+  const unlessTarget = body("async function transitionUnlessLifecycleTarget(", "\nconst staleTarget");
+  const oneRow = body("async function transitionOneRow(", "\n/**\n * The camp year whose");
+  const targetRead = body("async function lifecycleTargetYear(", "\nfunction scope(");
   const lock = body("async function lockOrgEvent(", "\nfunction parseConfiguration(");
 
-  it("touches no table but events", () => {
-    expect([...tablesTouched(transition), ...tablesTouched(lock)].every((table) => table === "events")).toBe(true);
+  it("touches no table but events, apart from an unlocked read of the camp-year mapping", () => {
+    expect([...tablesTouched(oneRow), ...tablesTouched(lock)].every((table) => table === "events")).toBe(true);
     expect(tablesTouched(lock)).toEqual(["events"]);
+    expect(tablesTouched(targetRead)).toEqual(["eventMigrationMappings"]);
+    expect(tablesTouched(transition)).toEqual([]);
+    expect(tablesTouched(unlessTarget)).toEqual([]);
   });
 
   it("takes its only row lock through lockOrgEvent", () => {
-    expect(transition).not.toMatch(/\.for\(/);
-    expect(transition).toContain("lockOrgEvent(tx");
+    for (const text of [transition, unlessTarget, oneRow, targetRead]) expect(text).not.toMatch(/\.for\(/);
+    expect(oneRow).toContain("lockOrgEvent(tx");
     expect(lock.match(/\.for\("update"\)/g)).toHaveLength(1);
   });
 
-  it("calls no helper that could lock another table", () => {
-    const calls = [...transition.matchAll(/await\s+(\w+)\(/g)].map((match) => match[1]);
-    expect(calls.every((name) => name === "lockOrgEvent" || name === "withWriteErrors")).toBe(true);
+  it("calls no helper that could lock another table on the one-row path", () => {
+    const calls = (text: string) => [...text.matchAll(/await\s+(\w+)\(/g)].map((match) => match[1]);
+    expect(calls(oneRow).every((name) => name === "lockOrgEvent")).toBe(true);
+    expect(calls(unlessTarget).every((name) => name === "transitionOneRow" || name === "lifecycleTargetYear")).toBe(
+      true,
+    );
+    expect(
+      calls(transition).every((name) =>
+        [
+          "withWriteErrors",
+          "lifecycleTargetYear",
+          "transitionUnlessLifecycleTarget",
+          "transitionLifecycleYearEvent",
+        ].includes(name ?? ""),
+      ),
+    ).toBe(true);
   });
 });

@@ -54242,7 +54242,8 @@
     "/admin/bookkeeping/operations": {
       "post": {
         "tags": ["Bookkeeping"],
-        "summary": "Close a camp year, start the next planning year, or save lessons",
+        "summary": "Close a camp year, start the next planning year, re-check a year's event link, or save lessons",
+        "description": "`resync` re-runs a camp year's event link without changing its status: the way back for a year whose event mapping is unresolved, for example after several events claimed the year and the extras were re-dated or archived. Only planning and active years: `resync` on a finalized year answers 409 and changes nothing, because its sync would archive the event.",
         "security": [
           {
             "apiKey": [],
@@ -54292,6 +54293,22 @@
                     "properties": {
                       "action": {
                         "type": "string",
+                        "enum": ["resync"]
+                      },
+                      "year": {
+                        "type": "integer",
+                        "minimum": 2000,
+                        "maximum": 2100
+                      }
+                    },
+                    "required": ["action", "year"],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "action": {
+                        "type": "string",
                         "enum": ["lessons"]
                       },
                       "year": {
@@ -54314,7 +54331,7 @@
         },
         "responses": {
           "200": {
-            "description": "Saved",
+            "description": "Saved. `event` is the year's main event afterwards: `publication` is `needs_dates` when an active year's event still needs dates and a timezone to be public, and `link` is `ambiguous` when several events claim the year.",
             "content": {
               "application/json": {
                 "schema": {
@@ -54323,9 +54340,37 @@
                     "success": {
                       "type": "boolean",
                       "enum": [true]
+                    },
+                    "year": {
+                      "type": "integer"
+                    },
+                    "event": {
+                      "type": "object",
+                      "nullable": true,
+                      "properties": {
+                        "eventId": {
+                          "type": "string",
+                          "nullable": true,
+                          "format": "uuid"
+                        },
+                        "link": {
+                          "type": "string",
+                          "enum": ["minted", "adopted", "ambiguous", "blocked"]
+                        },
+                        "publication": {
+                          "type": "string",
+                          "nullable": true,
+                          "enum": ["published", "needs_dates", null]
+                        },
+                        "blocker": {
+                          "type": "string",
+                          "nullable": true
+                        }
+                      },
+                      "required": ["eventId", "link", "publication", "blocker"]
                     }
                   },
-                  "required": ["success"]
+                  "required": ["success", "year", "event"]
                 }
               }
             }

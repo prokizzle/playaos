@@ -1,14 +1,20 @@
+import { Suspense } from "react";
+
 import Link from "next/link";
 import { redirect } from "next/navigation";
 
 import { dbAdmin } from "@playa-os/db/client";
 import { campYears, discountCodes, importantDates, inventoryItems, vendors } from "@playa-os/db/schema";
 import { requireOrgContext } from "@playa-os/portal-auth/context";
+import { campYearsWithUnresolvedEvent } from "@playa-os/portal-data/settings/camp-year-lifecycle";
 import { and, count, desc, eq } from "drizzle-orm";
 import type { Metadata } from "next";
 
+import { CampYearEventParamNotices } from "@/components/camp-year-event-param-notices";
+
 import { startCampYear } from "../../bookkeeping/actions";
 import { StartCampYearButton } from "../../bookkeeping/components/start-camp-year-button";
+import { resyncYear } from "./actions";
 import { YearCards } from "./year-cards";
 
 export const metadata: Metadata = {
@@ -66,6 +72,7 @@ export default async function YearsSettingsPage() {
 
   // Check which years have a "next year" already
   const yearSet = new Set(yearNumbers);
+  const unresolvedEventYears = new Set(await campYearsWithUnresolvedEvent(orgId));
 
   const yearsWithContext = yearList.map((y) => ({
     year: y.year,
@@ -75,6 +82,7 @@ export default async function YearsSettingsPage() {
     rolled_from_year: y.rolledFromYear,
     lessons_learned: y.lessonsLearned,
     hasNextYear: yearSet.has(y.year + 1),
+    eventLinkUnresolved: unresolvedEventYears.has(y.year),
     stats: stats[y.year] ?? { vendors: 0, inventory: 0, discounts: 0, dates: 0 },
   }));
 
@@ -96,6 +104,13 @@ export default async function YearsSettingsPage() {
           .
         </span>
       </div>
+
+      <Suspense>
+        <CampYearEventParamNotices
+          actions={{ resyncYear }}
+          recheckableYears={yearList.filter((y) => y.status === "planning" || y.status === "active").map((y) => y.year)}
+        />
+      </Suspense>
 
       <YearCards years={yearsWithContext} emptyAction={<StartCampYearButton actions={{ startCampYear }} />} />
     </div>

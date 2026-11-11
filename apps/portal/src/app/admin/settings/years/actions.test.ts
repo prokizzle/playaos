@@ -1,190 +1,171 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 /**
- * Tier 2 coverage (PLA-211): camp-year transitions are contract-gated and run on
- * `dbAdmin`. The contract helpers are stubbed so the action's own behaviour
- * (lookup → gate → write, and org scoping) is what the tests pin.
+ * The camp-years settings actions are thin adapters over the camp-year lifecycle
+ * (playa-0i3qp.11.5.6): admin gate, org pass-through, refusal mapping, outcomes returned.
  */
 
-interface Condition {
-  type: string;
-  left?: unknown;
-  right?: unknown;
-  conditions?: Condition[];
-  strings?: readonly string[];
-  values?: unknown[];
-}
+const h = vi.hoisted(() => ({
+  requireAdminContext: vi.fn(),
+  finalize: vi.fn(),
+  rollover: vi.fn(),
+  lessons: vi.fn(),
+  resync: vi.fn(),
+  settingsYears: vi.fn(),
+  adminBookkeeping: vi.fn(),
+  profile: { role: "admin", adminRoles: [] as string[], isDeveloper: false },
+}));
 
-const h = vi.hoisted(() => {
-  const state = {
-    campYearFindFirst: vi.fn(),
-    executeArgs: [] as unknown[],
-    updateWhere: [] as unknown[],
-  };
-  return {
-    state,
-    mockUpdateSet: vi.fn(() => ({ where: h.mockUpdateWhere })),
-    mockUpdateWhere: vi.fn().mockResolvedValue(undefined),
-    mockExecute: vi.fn((arg: unknown) => {
-      state.executeArgs.push(arg);
-      return Promise.resolve(undefined);
-    }),
-    mockRequireAdminContext: vi.fn(),
-    mockSettingsYears: vi.fn(),
-    mockAssertTransition: vi.fn(),
-  };
+vi.mock("server-only", () => ({}));
+vi.mock("@playa-os/portal-auth/context", () => ({ requireAdminContext: h.requireAdminContext }));
+// The real finance rule, over the caller's profile: finalize and resync go through the finance gate.
+vi.mock("@playa-os/portal-auth/roles", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@playa-os/portal-auth/roles")>();
+  return { ...actual, hasAdminRole: async (role: "finance") => actual.profileHasAdminRole(h.profile, role) };
 });
-
-vi.mock("drizzle-orm", () => ({
-  and: (...conditions: Condition[]): Condition => ({ type: "and", conditions }),
-  eq: (left: unknown, right: unknown): Condition => ({ type: "eq", left, right }),
-  sql: Object.assign(
-    (strings: readonly string[], ...values: unknown[]): Condition => ({ type: "sql", strings, values }),
-    {
-      raw: (v: string) => v,
-    },
-  ),
+vi.mock("@/lib/request-event-scope", () => ({}));
+vi.mock("@/lib/finance-event-scope", () => ({}));
+vi.mock("@playa-os/portal-data/settings/camp-year-lifecycle", () => ({
+  finalizeCampYear: h.finalize,
+  rolloverCampYear: h.rollover,
+  saveCampYearLessons: h.lessons,
+  resyncCampYear: h.resync,
 }));
-
-const schema = vi.hoisted(
-  () =>
-    new Proxy({} as Record<string, unknown>, {
-      get: (target, prop: string | symbol) => {
-        if (typeof prop !== "string" || prop === "__esModule") return undefined;
-        if (!target[prop]) {
-          target[prop] = new Proxy(
-            { __table: prop },
-            { get: (_t, col: string | symbol) => (col === "__table" ? prop : `${prop}.${String(col)}`) },
-          );
-        }
-        return target[prop];
-      },
-      has: () => true,
-    }),
-);
-
-vi.mock("@playa-os/db/schema", () => schema);
-vi.mock("@playa-os/db/client", () => ({
-  dbAdmin: {
-    query: { campYears: { findFirst: (...a: unknown[]) => h.state.campYearFindFirst(...a) } },
-    update: () => ({ set: h.mockUpdateSet }),
-    execute: h.mockExecute,
-  },
+vi.mock("@playa-os/portal-infra/cache", () => ({
+  invalidate: { settingsYears: h.settingsYears, adminBookkeeping: h.adminBookkeeping },
 }));
+vi.mock("@playa-os/portal-infra/errors/logger", () => ({ logError: vi.fn(), logWarning: vi.fn(), logInfo: vi.fn() }));
 
-vi.mock("@playa-os/portal-auth/context", () => ({ requireAdminContext: h.mockRequireAdminContext }));
-vi.mock("@playa-os/portal-data/contracts", () => ({
-  assertValidCampYearTransition: h.mockAssertTransition,
-  requires: (cond: boolean, msg: string) => {
-    if (!cond) throw new Error(msg);
-  },
-}));
-vi.mock("@playa-os/portal-infra/cache", () => ({ invalidate: { settingsYears: h.mockSettingsYears } }));
-vi.mock("@playa-os/portal-infra/errors/logger", () => ({
-  logError: vi.fn(),
-  logWarning: vi.fn(),
-  logInfo: vi.fn(),
-}));
-
+import { SettingsError } from "@playa-os/portal-data/settings/admin";
 import { ForbiddenError } from "@playa-os/portal-infra/errors/errors";
 
-import { beginNewYear, finalizeYear, saveLessonsLearned } from "./actions";
+import { beginNewYear, finalizeYear, resyncYear, saveLessonsLearned } from "./actions";
 
-/** True when the condition tree contains exactly `eq(left, right)` — proves the
- *  value is bound to the intended COLUMN, not merely present somewhere. */
-function hasEq(condition: unknown, left: string, right: unknown): boolean {
-  const c = condition as Condition | undefined;
-  if (!c || typeof c !== "object") return false;
-  if (c.type === "and") return (c.conditions ?? []).some((sub) => hasEq(sub, left, right));
-  return c.type === "eq" && c.left === left && c.right === right;
-}
+const event = { eventId: "11111111-1111-4111-8111-111111111111", link: "adopted", publication: null, blocker: null };
 
 beforeEach(() => {
-  vi.clearAllMocks();
-  h.state.executeArgs.length = 0;
-  h.state.updateWhere.length = 0;
-  h.mockRequireAdminContext.mockResolvedValue({ orgId: "org-1", profileId: "admin-1", role: "admin" });
-  h.mockUpdateSet.mockReturnValue({ where: h.mockUpdateWhere });
-  h.mockUpdateWhere.mockResolvedValue(undefined);
-  h.state.campYearFindFirst.mockResolvedValue({ status: "active" });
+  vi.resetAllMocks();
+  h.requireAdminContext.mockResolvedValue({ orgId: "org-1", profileId: "admin-1", role: "admin" });
+  h.profile = { role: "admin", adminRoles: [], isDeveloper: false };
+});
+
+/** A delegate with only the scholarship sub-role: requireAdminContext admits them, finance does not. */
+function asScholarshipOnly() {
+  h.requireAdminContext.mockResolvedValue({ orgId: "org-1", profileId: "delegate-1", role: "member" });
+  h.profile = { role: "member", adminRoles: ["scholarship"], isDeveloper: false };
+}
+
+describe("finance gate on the actions that can publish or archive an event (Copilot 4534549889)", () => {
+  it("refuses a scholarship-only admin on finalizeYear without reaching the lifecycle", async () => {
+    asScholarshipOnly();
+    await expect(finalizeYear(2030)).resolves.toMatchObject({ success: false });
+    expect(h.finalize).not.toHaveBeenCalled();
+  });
+
+  it("refuses a scholarship-only admin on resyncYear without reaching the lifecycle", async () => {
+    asScholarshipOnly();
+    await expect(resyncYear(2030)).resolves.toMatchObject({ success: false });
+    expect(h.resync).not.toHaveBeenCalled();
+  });
+
+  it("admits a finance delegate on finalizeYear and resyncYear", async () => {
+    h.requireAdminContext.mockResolvedValue({ orgId: "org-1", profileId: "delegate-1", role: "member" });
+    h.profile = { role: "member", adminRoles: ["finance"], isDeveloper: false };
+    h.finalize.mockResolvedValue({ year: 2030, event, next: null });
+    h.resync.mockResolvedValue({ year: 2030, event });
+    await expect(finalizeYear(2030)).resolves.toMatchObject({ success: true });
+    await expect(resyncYear(2030)).resolves.toMatchObject({ success: true });
+  });
+
+  // Neither publishes nor archives: their gate stays requireAdminContext, as on main.
+  it("keeps beginNewYear and saveLessonsLearned on the admin gate", async () => {
+    asScholarshipOnly();
+    h.rollover.mockResolvedValue({ year: 2031, event });
+    h.lessons.mockResolvedValue({ year: 2030, event: null });
+    await expect(beginNewYear(2030)).resolves.toMatchObject({ success: true });
+    await expect(saveLessonsLearned(2030, "shade")).resolves.toMatchObject({ success: true });
+  });
 });
 
 describe("finalizeYear", () => {
-  it("looks the year up org-scoped, runs the contract, and finalizes", async () => {
-    const result = await finalizeYear(2026);
+  it("finalizes without rolling over and returns the year's event outcome", async () => {
+    h.finalize.mockResolvedValue({ year: 2030, event, next: null });
 
-    expect(result.success).toBe(true);
-    expect(
-      hasEq((h.state.campYearFindFirst.mock.calls[0][0] as { where: unknown }).where, "campYears.year", 2026),
-    ).toBe(true);
-    expect(
-      hasEq((h.state.campYearFindFirst.mock.calls[0][0] as { where: unknown }).where, "campYears.orgId", "org-1"),
-    ).toBe(true);
-    // The contract must be asked to validate active → finalized (a no-op mock
-    // would otherwise hide a wrong target).
-    expect(h.mockAssertTransition).toHaveBeenCalledWith("active", "finalized");
-    expect(h.mockUpdateSet).toHaveBeenCalledWith(expect.objectContaining({ status: "finalized" }));
-    expect(hasEq(h.mockUpdateWhere.mock.calls[0][0], "campYears.year", 2026)).toBe(true);
-    expect(hasEq(h.mockUpdateWhere.mock.calls[0][0], "campYears.orgId", "org-1")).toBe(true);
-    expect(h.mockSettingsYears).toHaveBeenCalledOnce();
+    const result = await finalizeYear(2030);
+
+    expect(h.finalize).toHaveBeenCalledWith("org-1", 2030, { rollover: false });
+    expect(result).toEqual({ success: true, data: [{ year: 2030, event }] });
+    expect(h.settingsYears).toHaveBeenCalled();
   });
 
-  it("surfaces an invalid transition from the contract", async () => {
-    h.mockAssertTransition.mockImplementationOnce(() => {
-      throw new Error("Invalid camp year transition");
-    });
+  it("surfaces the lifecycle's refusal", async () => {
+    h.finalize.mockRejectedValue(new SettingsError("conflict", "Camp year 2030 is planning, not active."));
 
-    const result = await finalizeYear(2026);
+    const result = await finalizeYear(2030);
 
-    expect(result.success).toBe(false);
-    expect(h.mockUpdateSet).not.toHaveBeenCalled();
-  });
-
-  it("fails when the year does not exist", async () => {
-    h.state.campYearFindFirst.mockResolvedValue(null);
-    const result = await finalizeYear(2026);
-    expect(result.success).toBe(false);
-    if (!result.success) expect(result.code).toBe("NOT_FOUND");
+    expect(result).toMatchObject({ success: false, error: "Camp year 2030 is planning, not active." });
+    expect(h.settingsYears).not.toHaveBeenCalled();
   });
 });
 
 describe("beginNewYear", () => {
-  it("rolls over once the source year is finalized, passing org + years to the RPC", async () => {
-    h.state.campYearFindFirst.mockResolvedValue({ status: "finalized" });
+  it("rolls over through the lifecycle and returns the new year's event outcome", async () => {
+    const next = { year: 2031, event: { ...event, link: "minted" } };
+    h.rollover.mockResolvedValue(next);
 
-    const result = await beginNewYear(2026);
+    const result = await beginNewYear(2030);
 
-    expect(result.success).toBe(true);
-    expect(h.mockExecute).toHaveBeenCalledOnce();
-    // The RPC is org-scoped (PLA-1295) and must roll this year into the next.
-    expect((h.state.executeArgs[0] as { values: unknown[] }).values).toEqual(["org-1", 2026, 2027]);
-    expect(h.mockSettingsYears).toHaveBeenCalledOnce();
+    expect(h.rollover).toHaveBeenCalledWith("org-1", 2030);
+    expect(result).toEqual({ success: true, data: [next] });
   });
 
   it("refuses to roll over a year that is not finalized", async () => {
-    h.state.campYearFindFirst.mockResolvedValue({ status: "active" });
+    h.rollover.mockRejectedValue(new SettingsError("conflict", "Finalize the current year before starting the next"));
 
-    const result = await beginNewYear(2026);
+    const result = await beginNewYear(2030);
 
-    expect(result.success).toBe(false);
-    expect(h.mockExecute).not.toHaveBeenCalled();
+    expect(result).toMatchObject({ success: false, error: "Finalize the current year before starting the next" });
   });
 });
 
 describe("saveLessonsLearned", () => {
-  it("scopes the write to the year AND the session org", async () => {
-    const result = await saveLessonsLearned(2026, "More shade");
+  it("saves through the lifecycle for the session org", async () => {
+    h.lessons.mockResolvedValue({ year: 2030, event: null });
 
-    expect(result.success).toBe(true);
-    expect(h.mockUpdateSet).toHaveBeenCalledWith({ lessonsLearned: "More shade" });
-    expect(hasEq(h.mockUpdateWhere.mock.calls[0][0], "campYears.year", 2026)).toBe(true);
-    expect(hasEq(h.mockUpdateWhere.mock.calls[0][0], "campYears.orgId", "org-1")).toBe(true);
+    const result = await saveLessonsLearned(2030, "More shade");
+
+    expect(h.lessons).toHaveBeenCalledWith("org-1", 2030, "More shade");
+    expect(result).toEqual({ success: true, data: undefined });
   });
 
   it("is admin-gated", async () => {
-    h.mockRequireAdminContext.mockRejectedValueOnce(new ForbiddenError());
-    const result = await saveLessonsLearned(2026, "x");
+    h.requireAdminContext.mockRejectedValue(new ForbiddenError("Admin role required"));
+
+    const result = await saveLessonsLearned(2030, "x");
+
     expect(result.success).toBe(false);
-    expect(h.mockUpdateSet).not.toHaveBeenCalled();
+    expect(h.lessons).not.toHaveBeenCalled();
+  });
+});
+
+describe("resyncYear", () => {
+  it("re-checks the year's event link for the session org and returns its outcome", async () => {
+    h.resync.mockResolvedValue({ year: 2030, event });
+
+    const result = await resyncYear(2030);
+
+    expect(h.resync).toHaveBeenCalledWith("org-1", 2030);
+    expect(result).toEqual({ success: true, data: [{ year: 2030, event }] });
+    expect(h.settingsYears).toHaveBeenCalled();
+    expect(h.adminBookkeeping).toHaveBeenCalled();
+  });
+
+  it("is admin-gated", async () => {
+    h.requireAdminContext.mockRejectedValue(new ForbiddenError("Admin required"));
+
+    const result = await resyncYear(2030);
+
+    expect(result).toMatchObject({ success: false });
+    expect(h.resync).not.toHaveBeenCalled();
   });
 });

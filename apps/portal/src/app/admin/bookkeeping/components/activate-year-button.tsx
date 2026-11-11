@@ -9,8 +9,11 @@ import type { Result } from "@playa-os/portal-infra/errors/result";
 import { Button } from "@playaos/ui-kit";
 import { ArrowRight, Loader2 } from "lucide-react";
 
+import type { CampYearEventOutcome } from "@/lib/camp-year-event-notice";
+import { withCampYearEventParam } from "@/lib/camp-year-event-param";
+
 interface ActivateYearButtonActions {
-  activateYear: (year: number) => Promise<Result<void>>;
+  activateYear: (year: number) => Promise<Result<CampYearEventOutcome[]>>;
 }
 
 interface ActivateYearButtonProps {
@@ -34,7 +37,8 @@ export function ActivateYearButton({ year, actions }: ActivateYearButtonProps) {
         return;
       }
 
-      router.push("/admin/bookkeeping");
+      // The notice rides in the URL, so it survives the navigation to bookkeeping.
+      router.push(withCampYearEventParam("/admin/bookkeeping", result.data));
     } catch (error) {
       logError(error, { action: "bookkeeping.activateYear" });
       setError("Failed to activate year. Please try again.");

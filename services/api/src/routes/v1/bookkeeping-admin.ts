@@ -1,6 +1,10 @@
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
 import { SettingsError } from "@playa-os/portal-data/settings/admin";
-import { bookkeepingOperationSchema, runBookkeepingOperation } from "@playa-os/portal-data/settings/bookkeeping-admin";
+import {
+  bookkeepingOperationResultSchema,
+  bookkeepingOperationSchema,
+  runBookkeepingOperation,
+} from "@playa-os/portal-data/settings/bookkeeping-admin";
 
 import { ConflictError, NotFoundError } from "../../lib/errors";
 import { requireApiScope } from "../../middleware/api-key-auth";
@@ -14,11 +18,17 @@ const route = createRoute({
   method: "post",
   path: "/admin/bookkeeping/operations",
   tags: ["Bookkeeping"],
-  summary: "Close a camp year, start the next planning year, or save lessons",
+  summary: "Close a camp year, start the next planning year, re-check a year's event link, or save lessons",
+  description:
+    "`resync` re-runs a camp year's event link without changing its status: the way back for a year whose event mapping is unresolved, for example after several events claimed the year and the extras were re-dated or archived. Only planning and active years: `resync` on a finalized year answers 409 and changes nothing, because its sync would archive the event.",
   security: [{ apiKey: [], memberToken: [] }],
   request: { body: { required: true, content: { "application/json": { schema: bookkeepingOperationSchema } } } },
   responses: {
-    200: { description: "Saved", content: { "application/json": { schema: z.object({ success: z.literal(true) }) } } },
+    200: {
+      description:
+        "Saved. `event` is the year's main event afterwards: `publication` is `needs_dates` when an active year's event still needs dates and a timezone to be public, and `link` is `ambiguous` when several events claim the year.",
+      content: { "application/json": { schema: bookkeepingOperationResultSchema } },
+    },
     400: rejected,
     401: rejected,
     403: rejected,
