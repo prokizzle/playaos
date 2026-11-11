@@ -28,7 +28,7 @@ vi.mock("@playa-os/db/client", () => ({
   },
 }));
 vi.mock("../email/client", () => ({ sendEmail: mocks.email }));
-vi.mock("../queries/camp-years", () => ({ upsertCampYear: mocks.upsert }));
+vi.mock("../participation/write", () => ({ writeParticipation: mocks.upsert }));
 vi.mock("@playa-os/portal-infra/errors/logger", () => ({ logError: vi.fn() }));
 vi.mock("./event-eligibility", () => ({ hasEventShelterEligibility: mocks.eligible }));
 vi.mock("../org/event-writable", () => ({ assertEventWritable: mocks.writable }));
@@ -98,6 +98,7 @@ beforeEach(() => {
   mocks.insert.mockReturnValue({ values: () => ({ returning: () => Promise.resolve([{ id: "assignment-1" }]) }) });
   mocks.update.mockReturnValue({ set: () => ({ where: () => Promise.resolve() }) });
   mocks.remove.mockReturnValue({ where: () => Promise.resolve() });
+  mocks.upsert.mockReset().mockResolvedValue({ event: { status: "written" } });
 });
 
 describe("shelter social workflows", () => {
@@ -141,7 +142,12 @@ describe("shelter social workflows", () => {
       ownerUserId: shelter.ownerUserId,
       orgId: actor.orgId,
     });
-    expect(mocks.upsert).toHaveBeenCalledWith(actor.userId, 2027, actor.orgId, { shelterWizardDone: true }, tx);
+    expect(mocks.upsert).toHaveBeenCalledWith(
+      tx,
+      { orgId: actor.orgId, profileId: actor.userId, scope: { year: 2027 } },
+      { shelterWizardDone: true },
+      { create: false },
+    );
   });
   it("rejects capacity before inserting or emailing", async () => {
     selections = [[shelter], [{ userId: "owner-1" }, { userId: "other" }]];

@@ -1,13 +1,5 @@
 import { dbAdmin } from "@playa-os/db/client";
-import {
-  events,
-  feeAssignments,
-  feeTiers,
-  memberCampYears,
-  profiles,
-  shelterAssignments,
-  shelters,
-} from "@playa-os/db/schema";
+import { events, feeAssignments, feeTiers, profiles, shelterAssignments, shelters } from "@playa-os/db/schema";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import { and, eq, inArray, isNotNull, isNull, type SQL, sql } from "drizzle-orm";
 
@@ -20,7 +12,6 @@ import {
   resolveRvAddonFeePayerUserId,
   type ShelterType,
 } from "../contracts/shelters";
-import { updateMemberCampParticipationDetails } from "../members/event-readiness";
 import { notifyAdminsOfMemberChange } from "../notifications/logistics";
 import { assertEventWritable } from "../org/event-writable";
 import { lockOrgKeyShare } from "../participation/org-lock";
@@ -29,7 +20,7 @@ import { feeTierNotFoundMessage } from "../services/fee-scope";
 import { eligibleEventShelterProfileIds } from "./event-eligibility";
 import { lockShelterProfiles, shelterRvPayer } from "./profile-lock";
 import { createShelterShareListing } from "./share-listing";
-import { logWizardDoneFailure } from "./wizard-done";
+import { logWizardDoneFailure, writeShelterWizardDone } from "./wizard-done";
 
 export interface OwnerShelterPatch {
   name?: string | null;
@@ -255,7 +246,12 @@ export async function createOwnedShelter(actor: Actor, data: OwnerShelterCreate)
     const inviteIds = [
       ...new Set([...(data.mateUserIds ?? []), ...(data.payerUserId ? [data.payerUserId] : [])]),
     ].filter((id) => id !== actor.userId);
-    await lockShelterProfiles(tx, actor.orgId, [actor.userId, ...inviteIds]);
+    // A legacy wizard create writes the owner's participation in this transaction, and that writer
+    // locks the owner FOR UPDATE. Take that mode now, in id order, so it is not an upgrade later.
+    const writesWizardInTx = data.completeWizard && year !== null;
+    await lockShelterProfiles(tx, actor.orgId, [actor.userId, ...inviteIds], {
+      forUpdate: writesWizardInTx ? [actor.userId] : [],
+    });
     const owner = await lockOwner(tx, actor);
     // ADR-132 and the lock order (context/knowledge/patterns/event-row-lock-order.md): the event
     // FOR SHARE comes before the eligibility query. That query locks the invitees' participations,
@@ -340,14 +336,15 @@ export async function createOwnedShelter(actor: Actor, data: OwnerShelterCreate)
         invitedBy: actor.userId,
       })),
     ]);
-    if (data.completeWizard && year !== null) {
-      await tx
-        .insert(memberCampYears)
-        .values({ orgId: actor.orgId, userId: actor.userId, year, shelterWizardDone: true })
-        .onConflictDoUpdate({
-          target: [memberCampYears.userId, memberCampYears.year, memberCampYears.orgId],
-          set: { shelterWizardDone: true },
-        });
+    if (writesWizardInTx && year !== null) {
+      // Legacy shelter: atomic with the create, as before. The owner is already held FOR UPDATE
+      // above, so the writer's own profile lock takes nothing new (playa-0i3qp.11.5.5).
+      await writeShelterWizardDone(
+        tx,
+        { orgId: actor.orgId, profileId: actor.userId, scope: { year } },
+        "createOwnedShelter.wizardDone",
+        {},
+      );
     } else if (!data.completeWizard && isRvType(data.shelterType) && data.rvAmperage) {
       await assignShelterAddon(
         tx,
@@ -360,13 +357,20 @@ export async function createOwnedShelter(actor: Actor, data: OwnerShelterCreate)
     return { shelterId: shelter.id, name: owner.name };
   });
   // The event wizard flag lives on the participation; the shelter is committed either way.
+  // After commit, in its own transaction: inside the create it would take the event participation
+  // after the shelter inserts, out of the lock order.
   if (data.completeWizard && eventId) {
-    await updateMemberCampParticipationDetails({
-      orgId: actor.orgId,
-      eventId,
-      profileId: actor.userId,
-      details: { shelterWizardDone: true },
-    }).catch(logWizardDoneFailure("createOwnedShelter.wizardDone", { shelterId: result.shelterId }));
+    const extra = { shelterId: result.shelterId };
+    await dbAdmin
+      .transaction((tx) =>
+        writeShelterWizardDone(
+          tx,
+          { orgId: actor.orgId, profileId: actor.userId, scope: { eventId } },
+          "createOwnedShelter.wizardDone",
+          extra,
+        ),
+      )
+      .catch(logWizardDoneFailure("createOwnedShelter.wizardDone", extra));
   }
   notifyAdminsOfMemberChange({
     orgId: actor.orgId,

@@ -302,8 +302,6 @@ const CAMP_YEAR_HELPERS: readonly string[] = [
   "packages/portal-data/src/members/main-event-sync.ts",
   "packages/portal-data/src/participation/write.ts",
   "packages/portal-data/src/queries/index.ts",
-  "packages/portal-data/src/shelters/payer-requests.ts",
-  "packages/portal-data/src/shelters/social.ts",
   "services/api/src/routes/v1/tickets.ts",
   "services/api/src/routes/v1/vehicle-passes.ts",
 ];
@@ -387,7 +385,6 @@ const ACTIVE_YEAR_READERS: readonly string[] = [
   "packages/portal-data/src/settings/important-dates-admin.ts",
   "packages/portal-data/src/sheetdb/service.ts",
   "packages/portal-data/src/shelters/member-page.ts",
-  "packages/portal-data/src/shelters/owner.ts",
   "packages/portal-data/src/shifts/admin-workflow.ts",
   "packages/portal-data/src/shifts/member-mobile.ts",
   "packages/portal-data/src/shifts/member-view.ts",
@@ -452,7 +449,6 @@ const CAMP_YEAR_WRITERS: readonly string[] = [
   "packages/db/src/queries/tickets.ts",
   "packages/portal-data/src/queries/camp-years.ts",
   "packages/portal-data/src/settings/bookkeeping-admin.ts",
-  "packages/portal-data/src/shelters/owner.ts",
 ];
 
 interface WorkspaceFile {

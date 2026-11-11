@@ -10,14 +10,12 @@ import { and, eq, ilike, inArray, isNull, ne, notInArray } from "drizzle-orm";
 
 import { sendEmail } from "../email/client";
 import { ShelterJoinRequestEmail } from "../email/templates/shelter-join-request";
-import { updateMemberCampParticipationDetails } from "../members/event-readiness";
 import { assertEventWritable } from "../org/event-writable";
 import { lockOrgKeyShare } from "../participation/org-lock";
-import { upsertCampYear } from "../queries/camp-years";
 import { hasEventShelterEligibility } from "./event-eligibility";
 import { signShelterJoinToken, verifyShelterJoinToken } from "./join-token";
 import { lockShelterProfiles } from "./profile-lock";
-import { logWizardDoneFailure } from "./wizard-done";
+import { logWizardDoneFailure, writeShelterWizardDone } from "./wizard-done";
 
 export class ShelterSocialError extends Error {
   constructor(
@@ -231,21 +229,25 @@ export async function requestShelterJoin(input: {
   }
   // The request is committed and the owner already has the link, so a failure to mark the wizard
   // done must not fail the request (a retry would hit "Already assigned") or undo the reservation.
-  let wizardDone: Promise<unknown>;
+  // An event shelter marks that event; a legacy shelter its year (playa-0i3qp.11.5.5).
+  let scope: { eventId: string } | { year: number };
   if (eventId) {
-    wizardDone = updateMemberCampParticipationDetails({
-      orgId: input.orgId,
-      eventId,
-      profileId: input.userId,
-      details: { shelterWizardDone: true },
-    });
+    scope = { eventId };
   } else {
     if (shelterYear === null) throw new ShelterSocialError("validation", "Legacy shelter is missing its year");
-    wizardDone = dbAdmin.transaction((tx) =>
-      upsertCampYear(input.userId, shelterYear, input.orgId, { shelterWizardDone: true }, tx),
-    );
+    scope = { year: shelterYear };
   }
-  await wizardDone.catch(logWizardDoneFailure("requestShelterJoin.wizardDone", { orgId: input.orgId, assignmentId }));
+  const extra = { orgId: input.orgId, assignmentId };
+  await dbAdmin
+    .transaction((tx) =>
+      writeShelterWizardDone(
+        tx,
+        { orgId: input.orgId, profileId: input.userId, scope },
+        "requestShelterJoin.wizardDone",
+        extra,
+      ),
+    )
+    .catch(logWizardDoneFailure("requestShelterJoin.wizardDone", extra));
   return { id: assignmentId };
 }
 

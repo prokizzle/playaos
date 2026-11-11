@@ -5,6 +5,8 @@ const m = vi.hoisted(() => ({
   existing: new Set<string>(),
   /** The id list each lock query received. */
   queried: [] as string[][],
+  /** The lock mode each query asked for, in order. */
+  modes: [] as string[],
 }));
 vi.mock("@playa-os/db/schema", () => ({
   profiles: { id: "id", orgId: "org_id" },
@@ -37,7 +39,12 @@ const tx = {
         const list = parts.find((part) => Array.isArray(part.values));
         const ids = list?.values ?? [String(parts.find((part) => part.column === "id")?.value)];
         m.queried.push([...ids]);
-        const locked = { for: async () => rowsFor(ids) };
+        const locked = {
+          for: async (mode: string) => {
+            m.modes.push(mode);
+            return rowsFor(ids);
+          },
+        };
         return { ...locked, orderBy: () => locked };
       },
     }),
@@ -50,9 +57,23 @@ const B = "bbbbbbbb-0000-4000-8000-000000000000";
 beforeEach(() => {
   m.existing = new Set([A, B]);
   m.queried = [];
+  m.modes = [];
 });
 
 describe("lockShelterProfiles (playa-0i3qp.11.2.55)", () => {
+  it("takes a forUpdate profile FOR UPDATE in the same ascending id pass (#2440 review)", async () => {
+    const locked = await lockShelterProfiles(tx, "org-1", [B, A.toUpperCase()], { forUpdate: [A.toUpperCase()] });
+    expect(m.queried).toEqual([[A], [B]]);
+    expect(m.modes).toEqual(["update", "no key update"]);
+    expect([...locked]).toEqual([A, B]);
+  });
+
+  it("keeps one NO KEY UPDATE query when no listed profile needs FOR UPDATE", async () => {
+    await lockShelterProfiles(tx, "org-1", [A, B], { forUpdate: [] });
+    expect(m.queried).toEqual([[A, B]]);
+    expect(m.modes).toEqual(["no key update"]);
+  });
+
   it("finds a profile sent as an uppercase uuid among the lowercase ids Postgres returns", async () => {
     const locked = await lockShelterProfiles(tx, "org-1", [A.toUpperCase()]);
     expect(locked.has(A.toUpperCase())).toBe(true);
