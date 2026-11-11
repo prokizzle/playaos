@@ -1,6 +1,7 @@
 import type { NextRequest } from "next/server";
 
 import type { AuthenticatedUserResult } from "@playa-os/portal-infra/api/auth";
+import { PgDialect } from "drizzle-orm/pg-core";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 /** Off-contract auth result: the route must still answer 401 if the helper ever returns neither a user nor an error. */
@@ -27,10 +28,40 @@ vi.mock("@sentry/nextjs", () => ({
   addBreadcrumb: vi.fn(),
 }));
 
-// The portal's configured camp year (ADR-132); the route never falls back to the clock.
-const mockConfiguredCampYear = vi.fn();
+// The request's event scope (ADR-132): an event, or the configured year's annual rentals. Never the clock.
+const mockScope = vi.fn();
+const mockRefusedForArchived = vi.fn();
+vi.mock("@/lib/member-api-scope", () => ({
+  getMemberApiEventScope: (...args: unknown[]) => mockScope(...args),
+  isRefusedForArchivedEvent: (...args: unknown[]) => mockRefusedForArchived(...args),
+}));
 vi.mock("@/lib/request-event-scope", () => ({
-  configuredCampYear: (...args: unknown[]) => mockConfiguredCampYear(...args),
+  apiEventScopeError: (scope: { kind: string }) => {
+    if (scope.kind === "event_required") return Response.json({ code: "EVENT_REQUIRED" }, { status: 409 });
+    if (scope.kind === "event_not_found") return Response.json({ code: "NOT_FOUND" }, { status: 404 });
+    return null;
+  },
+}));
+
+const ANNUAL = { kind: "annual", year: 2026 } as const;
+const EVENT_ID = "6f1c0d6a-0000-4000-8000-000000000001";
+const EVENT = { kind: "event", event: { id: EVENT_ID, status: "published" }, year: 2026 } as const;
+const AMBIGUOUS = { kind: "event_required", year: 2026, candidates: [{ id: "e1" }, { id: "e2" }] } as const;
+
+const scopeCondition = vi.hoisted(() => ({ spy: vi.fn() }));
+vi.mock("@playa-os/portal-data/members/bike-rental-scope", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@playa-os/portal-data/members/bike-rental-scope")>();
+  scopeCondition.spy.mockImplementation(actual.bikeRentalScopeCondition);
+  return { ...actual, bikeRentalScopeCondition: scopeCondition.spy };
+});
+
+const mockLoadWaiver = vi.fn();
+vi.mock("@playa-os/portal-data/bikes/waiver-scope", () => ({
+  loadBikeWaiverStatus: (...args: unknown[]) => mockLoadWaiver(...args),
+}));
+const mockReserveEventBike = vi.fn();
+vi.mock("@playa-os/portal-data/bikes/writers", () => ({
+  reserveEventBike: (...args: unknown[]) => mockReserveEventBike(...args),
 }));
 
 const mockAssertAnnualBikeYearOpen = vi.fn();
@@ -137,8 +168,21 @@ const bikeTypes = [
 ];
 
 beforeEach(() => {
-  mockConfiguredCampYear.mockReset().mockResolvedValue(2026);
+  mockScope.mockReset().mockResolvedValue(ANNUAL);
+  mockRefusedForArchived.mockReset().mockResolvedValue(false);
+  mockLoadWaiver.mockReset().mockResolvedValue({ documentId: null, signed: false });
+  mockReserveEventBike.mockReset();
 });
+
+/** The GET rental query chain: select().from().leftJoin().leftJoin().where().limit(). */
+function mockRentalQuery(rows: unknown[] = []) {
+  const limitMock = vi.fn().mockResolvedValue(rows);
+  const whereMock = vi.fn(() => ({ limit: limitMock }));
+  const leftJoinMock2 = vi.fn(() => ({ where: whereMock }));
+  const leftJoinMock1 = vi.fn(() => ({ leftJoin: leftJoinMock2 }));
+  mockSelectChain.mockReturnValue({ from: vi.fn(() => ({ leftJoin: leftJoinMock1 })) });
+  return whereMock;
+}
 
 describe("without a configured camp year", () => {
   it("refuses GET and POST with 400 instead of using the clock year", async () => {
@@ -146,7 +190,7 @@ describe("without a configured camp year", () => {
       user: { id: "user-1", orgId: "org-1", role: "member" } as never,
       error: null,
     });
-    mockConfiguredCampYear.mockResolvedValue(null);
+    mockScope.mockResolvedValue({ kind: "year_required", reason: "no_active_year" });
     for (const res of [await GET(makeGetRequest()), await POST(makePostRequest({ bikeTypeId: crypto.randomUUID() }))]) {
       expect(res.status).toBe(400);
       expect(await res.json()).toMatchObject({ error: "Bike rentals are unavailable until a camp year is configured" });
@@ -331,6 +375,21 @@ describe("POST /api/member/bikes", () => {
     expect(body.error).toContain("Bike type not found");
   });
 
+  it("looks up only an active bike type on the annual path (playa-0i3qp.11.2.64)", async () => {
+    mockMemberAuth();
+    mockFindFirstBikeType.mockResolvedValue(null);
+
+    const res = await POST(makePostRequest({ bikeTypeId: "550e8400-e29b-41d4-a716-446655440000" }));
+    expect(res.status).toBe(404);
+    const args = mockFindFirstBikeType.mock.calls[0]?.[0] as
+      | { where: Parameters<PgDialect["sqlToQuery"]>[0] }
+      | undefined;
+    if (!args) throw new Error("bike type lookup was not called");
+    const query = new PgDialect().sqlToQuery(args.where);
+    expect(query.sql).toContain('"bike_types"."is_active" = $');
+    expect(query.params).toContain(true);
+  });
+
   it("creates reservation without waiver doc (no waiver required)", async () => {
     mockMemberAuth();
     mockFindFirstBikeType.mockResolvedValue({ depositAmount: 50 });
@@ -355,6 +414,110 @@ describe("POST /api/member/bikes", () => {
     expect(res.status).toBe(500);
     const body = await res.json();
     expect(body.error).toBe("Failed to reserve bike");
+  });
+});
+
+// =============================================================================
+// Event scope (playa-0i3qp.11.2.64)
+// =============================================================================
+
+describe("the request's event scope", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockLockOrg.mockReset();
+  });
+
+  it("GET in a single-event year reads the event's rental and waiver", async () => {
+    mockMemberAuth();
+    mockScope.mockResolvedValue(EVENT);
+    mockFindManyBikeTypes.mockResolvedValue(bikeTypes);
+    mockFindFirstDocument.mockResolvedValue({ id: "annual-waiver" });
+    mockLoadWaiver.mockResolvedValue({ documentId: "event-waiver", signed: true });
+    mockRentalQuery();
+
+    const res = await GET(makeGetRequest());
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ hasSignedWaiver: true, year: 2026, eventId: EVENT_ID });
+    expect(mockScope).toHaveBeenCalledWith(expect.objectContaining({ id: "user-1" }), "read_member_event");
+    expect(mockLoadWaiver).toHaveBeenCalledWith("org-1", "user-1", { kind: "event", event: { id: EVENT_ID } });
+    // The annual waiver's signature is never read on the event path.
+    expect(mockFindFirstDocumentSignature).not.toHaveBeenCalled();
+    expect(scopeCondition.spy).toHaveBeenCalledWith("org-1", { kind: "event", event: { id: EVENT_ID } });
+  });
+
+  it("GET on the annual path keeps the configured year's event-less rentals", async () => {
+    mockMemberAuth();
+    mockFindManyBikeTypes.mockResolvedValue(bikeTypes);
+    mockFindFirstDocument.mockResolvedValue(null);
+    mockRentalQuery();
+
+    const res = await GET(makeGetRequest());
+    expect(await res.json()).toMatchObject({ year: 2026, eventId: null });
+    expect(scopeCondition.spy).toHaveBeenCalledWith("org-1", { kind: "annual", year: 2026 });
+    expect(mockLoadWaiver).not.toHaveBeenCalled();
+  });
+
+  it("GET in a multi-event year with no event selected is 409 EVENT_REQUIRED", async () => {
+    mockMemberAuth();
+    mockScope.mockResolvedValue(AMBIGUOUS);
+    const res = await GET(makeGetRequest());
+    expect(res.status).toBe(409);
+    expect((await res.json()).code).toBe("EVENT_REQUIRED");
+    expect(mockFindManyBikeTypes).not.toHaveBeenCalled();
+  });
+
+  it("POST in a single-event year reserves through the event writer", async () => {
+    mockMemberAuth();
+    mockScope.mockResolvedValue(EVENT);
+    mockLoadWaiver.mockResolvedValue({ documentId: "event-waiver", signed: true });
+    mockReserveEventBike.mockResolvedValue({ id: "rental-e", status: "pending_payment", depositAmount: "50.00" });
+    const bikeTypeId = "550e8400-e29b-41d4-a716-446655440000";
+
+    const res = await POST(makePostRequest({ bikeTypeId }));
+    expect(res.status).toBe(201);
+    expect(await res.json()).toEqual({
+      id: "rental-e",
+      status: "pending_payment",
+      depositAmount: "50.00",
+      waiverSigned: true,
+    });
+    expect(mockScope).toHaveBeenCalledWith(expect.objectContaining({ id: "user-1" }), "mutate_own");
+    const reserveScope = { kind: "event", event: { id: EVENT_ID }, year: 2026 };
+    expect(mockReserveEventBike).toHaveBeenCalledWith("org-1", reserveScope, "user-1", bikeTypeId, {
+      documentId: "event-waiver",
+      signed: true,
+    });
+    // The annual transaction never runs on the event path.
+    expect(mockLockOrg).not.toHaveBeenCalled();
+    expect(mockAssertAnnualBikeYearOpen).not.toHaveBeenCalled();
+  });
+
+  it("POST maps the event writer's conflict to 409", async () => {
+    mockMemberAuth();
+    mockScope.mockResolvedValue(EVENT);
+    const { ConflictError } = await import("@playa-os/portal-infra/errors");
+    mockReserveEventBike.mockRejectedValue(new ConflictError("You already have an active bike reservation"));
+    const res = await POST(makePostRequest({ bikeTypeId: "550e8400-e29b-41d4-a716-446655440000" }));
+    expect(res.status).toBe(409);
+  });
+
+  it("POST in a multi-event year with no event selected is 409 EVENT_REQUIRED and writes nothing", async () => {
+    mockMemberAuth();
+    mockScope.mockResolvedValue(AMBIGUOUS);
+    const res = await POST(makePostRequest({ bikeTypeId: "550e8400-e29b-41d4-a716-446655440000" }));
+    expect(res.status).toBe(409);
+    expect((await res.json()).code).toBe("EVENT_REQUIRED");
+    expect(mockReserveEventBike).not.toHaveBeenCalled();
+    expect(mockInsertChain).not.toHaveBeenCalled();
+  });
+
+  it("POST for an archived event is 403 read-only", async () => {
+    mockMemberAuth();
+    mockScope.mockResolvedValue({ kind: "event_not_found" });
+    mockRefusedForArchived.mockResolvedValue(true);
+    const res = await POST(makePostRequest({ bikeTypeId: "550e8400-e29b-41d4-a716-446655440000" }));
+    expect(res.status).toBe(403);
+    expect(mockReserveEventBike).not.toHaveBeenCalled();
   });
 });
 
