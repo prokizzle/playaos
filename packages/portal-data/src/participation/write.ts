@@ -1,13 +1,15 @@
 /**
- * Shared event-participation writer (ADR-128, ADR-132). Replaces `upsertCampYear` as the one place
- * that writes a member's participation, so annual and event storage cannot disagree.
+ * Shared event-participation writer (ADR-128, ADR-132): the one place that writes a member's
+ * participation, and the only module that writes `member_camp_years`. Event participation is the
+ * authority; the annual row is a temporary derived mirror (`writeAnnualMirror`), so annual and
+ * event storage cannot disagree.
  *
  * - `{ eventId }` scope writes the event's participation and camp details. When the event is the
  *   year's single legacy-mapped main event it also writes `member_camp_years`: the event first takes
  *   the winning pre-edit annual values, then the annual row takes the event's resulting values.
- * - `{ year }` scope (legacy callers) writes `member_camp_years` as `upsertCampYear` does, then
- *   mirrors onto the year's main event. With no main event, or more than one, it mirrors nothing,
- *   logs, and reports why: it never chooses an event.
+ * - `{ year }` scope (legacy callers) writes the year's main event first, then refreshes
+ *   `member_camp_years` from the event's resulting values. With no main event, or more than one, it
+ *   writes only the annual row, logs, and reports why: it never chooses an event.
  *
  * Callers that need one event resolve it first (`resolveEventScope`) and reject a year that maps to
  * several events with EVENT_REQUIRED before calling this with `{ eventId }`. A legacy `{ year }`
@@ -18,11 +20,11 @@
 import type { Tx } from "@playa-os/db";
 import { legacyCampYearDetails, memberCampYears, profiles } from "@playa-os/db/schema";
 import { ValidationError } from "@playa-os/portal-infra/errors";
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray, lte } from "drizzle-orm";
 
 import { MAX_EVENT_SCOPE_YEAR, MIN_EVENT_SCOPE_YEAR } from "../org/event-scope";
 import { assertEventWritable } from "../org/event-writable";
-import { upsertCampYear } from "../queries/camp-years";
+import { eventOwnedYears } from "../queries/camp-years";
 import { releaseEventShiftSeats } from "../shifts/release-event-seats";
 import { assertParticipationDates, datesInOrder } from "./dates";
 import {
@@ -135,7 +137,7 @@ async function writeYearScope(
   patch: ParticipationPatch,
   options: WriteParticipationOptions,
 ): Promise<WriteParticipationResult> {
-  const { orgId, profileId, year } = target;
+  const { orgId, year } = target;
   if (!Number.isInteger(year) || year < MIN_EVENT_SCOPE_YEAR || year > MAX_EVENT_SCOPE_YEAR) {
     throw new ValidationError(`year must be an integer from ${MIN_EVENT_SCOPE_YEAR} to ${MAX_EVENT_SCOPE_YEAR}`);
   }
@@ -154,7 +156,7 @@ async function writeYearScope(
   // The annual row takes the event's resulting values under the patch, so an untouched stale annual
   // value never gets a fresh updated_at that would let it win over the event on the next write.
   assertAnnualDatePair(patch, { ...annualFieldsOf(before), ...snapshot, ...patch });
-  await upsertCampYear(profileId, year, orgId, { ...snapshot, ...patch }, tx);
+  await writeAnnualMirror(tx, target, { ...snapshot, ...patch });
   return { annualYear: year, event, ...preEdit };
 }
 
@@ -211,7 +213,7 @@ async function writeEventScope(
   // so its newer updated_at never makes a stale annual value win over the event.
   const ids = { orgId, profileId, eventId, participationId: row.id };
   const snapshot = await writeMainEventAndSnapshot(tx, ids, row, patch, before);
-  await upsertCampYear(profileId, year, orgId, snapshot, tx);
+  await writeAnnualMirror(tx, { orgId, profileId, year }, snapshot);
   return { annualYear: year, event: written, ...preEdit };
 }
 
@@ -291,4 +293,100 @@ async function lockAnnualRow(
     .for("update")
     .limit(1);
   return row as PreEditYearRow | undefined;
+}
+
+/**
+ * Upsert the member's annual row (`member_camp_years`) for one year with `fields`.
+ *
+ * TEMPORARY derived mirror (playa-0i3qp.11.5.9). Event participation is the authority: a write
+ * lands on the year's main event first, then this copy follows for the annual-only readers that
+ * remain (`getYearsAttended`, the no-event branches of the shift and directory reads, wafflecamp).
+ * Remove it, with the table, when ADR-132's annual-fallback retirement criteria 1-3 hold, the
+ * `member_current_year` consumers have moved per `docs/plans/canonical-event-consumer-inventory.tsv`,
+ * and the contraction migration (playa-0i3qp.11.5.10) guards the table. This module is the only
+ * writer: `src/__tests__/legacy-camp-year-authority.test.ts` fails on any other file.
+ *
+ * The caller holds the member-year lock. DB unique index:
+ * `member_camp_years_user_id_year_org_id_key (user_id, year, org_id)`.
+ */
+export async function writeAnnualMirror(
+  tx: Tx,
+  target: { orgId: string; profileId: string; year: number },
+  fields: Record<string, unknown>,
+): Promise<void> {
+  // member_camp_years has no date constraint, and Postgres accepts noncanonical date text.
+  assertParticipationDates(fields);
+  const updatedAt = new Date().toISOString();
+  await tx
+    .insert(memberCampYears)
+    .values({
+      userId: target.profileId,
+      year: target.year,
+      orgId: target.orgId,
+      ...fields,
+      updatedAt,
+    } as typeof memberCampYears.$inferInsert)
+    .onConflictDoUpdate({
+      target: [memberCampYears.userId, memberCampYears.year, memberCampYears.orgId],
+      set: { ...fields, updatedAt } as Partial<typeof memberCampYears.$inferInsert>,
+    });
+}
+
+/**
+ * Replace a member's attended-years history up to `throughYear` (playa-0i3qp.11.5.4). The history
+ * is annual-only (ADR-132): this writes `member_camp_years` and nothing else. It never creates or
+ * mirrors an event participation, so toggling a past year leaves that year's main event untouched.
+ *
+ * Only real changes are written: a year un-ticked while it read as attended becomes
+ * `not_attending`, a newly ticked year becomes `attending`. Rewriting other years would bump their
+ * `updatedAt` and let a stale annual answer outrank a newer event-side answer on a later mirror.
+ *
+ * Locks: the member-year lock on every touched year in ascending order (the lock
+ * `writeParticipation` takes before the annual row), then the history rows FOR UPDATE. Run it on the
+ * caller's transaction after the org and profile locks.
+ */
+export async function setAttendedYears(
+  tx: Tx,
+  target: { orgId: string; profileId: string },
+  years: readonly number[],
+  throughYear: number,
+): Promise<void> {
+  const { orgId, profileId } = target;
+  // A year an event owns is not history: its attendance is the event participation, edited there.
+  // Writing it here would stamp the annual row newer and let the mirror carry it onto the event.
+  const owned = await eventOwnedYears(tx, orgId);
+  const history = and(
+    eq(memberCampYears.orgId, orgId),
+    eq(memberCampYears.userId, profileId),
+    lte(memberCampYears.year, throughYear),
+  );
+  const prior = await tx.select({ year: memberCampYears.year }).from(memberCampYears).where(history);
+  const touched = [...new Set([...prior.map((row) => row.year), ...years])]
+    .filter((year) => !owned.has(year))
+    .sort((a, b) => a - b);
+  if (touched.length === 0) return;
+  for (const year of touched) await lockMemberYear(tx, { orgId, profileId, year });
+  const existing = await tx
+    .select({ year: memberCampYears.year, attendanceResponse: memberCampYears.attendanceResponse })
+    .from(memberCampYears)
+    .where(history)
+    .for("update");
+  const selected = new Set(years.filter((year) => !owned.has(year)));
+  const attending = new Set(
+    existing.filter((row) => row.attendanceResponse === "attending" && !owned.has(row.year)).map((row) => row.year),
+  );
+  const removed = [...attending].filter((year) => !selected.has(year));
+  if (removed.length)
+    await tx
+      .update(memberCampYears)
+      .set({ attendanceResponse: "not_attending", updatedAt: new Date().toISOString() })
+      .where(
+        and(
+          eq(memberCampYears.orgId, orgId),
+          eq(memberCampYears.userId, profileId),
+          inArray(memberCampYears.year, removed),
+        ),
+      );
+  for (const year of [...selected].filter((y) => !attending.has(y)).sort((a, b) => a - b))
+    await writeAnnualMirror(tx, { orgId, profileId, year }, { attendanceResponse: "attending" });
 }

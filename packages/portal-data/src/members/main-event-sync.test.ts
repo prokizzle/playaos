@@ -3,8 +3,8 @@ import { getTableName, type SQL, type Table } from "drizzle-orm";
 import { PgDialect } from "drizzle-orm/pg-core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const upsertCampYear = vi.hoisted(() => vi.fn());
-vi.mock("../queries/camp-years", () => ({ upsertCampYear }));
+const writeAnnualMirror = vi.hoisted(() => vi.fn());
+vi.mock("../participation/write", () => ({ writeAnnualMirror }));
 const releaseSeats = vi.hoisted(() => vi.fn());
 vi.mock("../shifts/release-event-seats", () => ({ releaseEventShiftSeats: releaseSeats }));
 
@@ -94,7 +94,7 @@ beforeEach(() => {
   calls.locks = [];
   calls.updates = [];
   calls.inserts = [];
-  upsertCampYear.mockReset();
+  writeAnnualMirror.mockReset();
   warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
 });
 
@@ -366,9 +366,9 @@ describe("syncMainEventParticipation (playa-0i3qp.24)", () => {
       { attendanceResponse: "attending" },
       yearRow({ transportMode: "car", updatedAt: MID }),
     );
-    expect(upsertCampYear).toHaveBeenCalledTimes(1);
-    const [profileId, year, orgId, values, txArg] = upsertCampYear.mock.calls[0] ?? [];
-    expect([profileId, year, orgId, txArg]).toEqual([PROFILE, 2030, ORG, tx]);
+    expect(writeAnnualMirror).toHaveBeenCalledTimes(1);
+    const [txArg, target, values] = writeAnnualMirror.mock.calls[0] ?? [];
+    expect([txArg, target]).toEqual([tx, { orgId: ORG, profileId: PROFILE, year: 2030 }]);
     // The member's newer event transport replaces the stale annual one; the patch stays on top.
     expect(values).toMatchObject({ attendanceResponse: "attending", transportMode: "bus", shelterWizardDone: false });
   });
@@ -376,7 +376,7 @@ describe("syncMainEventParticipation (playa-0i3qp.24)", () => {
   it("leaves the annual row alone when no main event was written", async () => {
     calls.selectResults = [[]];
     await syncMainEventParticipation(tx, ORG, PROFILE, 2030, { attendanceResponse: "attending" });
-    expect(upsertCampYear).not.toHaveBeenCalled();
+    expect(writeAnnualMirror).not.toHaveBeenCalled();
   });
 
   it("leaves updated_at to the database triggers", async () => {

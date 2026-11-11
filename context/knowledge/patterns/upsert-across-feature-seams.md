@@ -43,7 +43,7 @@ The helper owns the conflict target:
 
 ## Files Using This Pattern
 
-- `packages/portal-data/src/queries/camp-years.ts` — `upsertCampYear`
+- `packages/portal-data/src/participation/write.ts` — `writeAnnualMirror` (replaced `upsertCampYear`, playa-0i3qp.11.5.9)
 - `packages/portal-data/src/queries/member-groups-edit.ts` — consumer
 - `packages/portal-data/src/queries/member-groups-ingest.ts` — `onConflictDoUpdate` on re-add
 

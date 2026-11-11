@@ -37,7 +37,8 @@ const CALLS = [
   "writeShelterWizardDone(",
   "syncMainEventParticipation(",
   "lockAnnualYearRow(",
-  "upsertCampYear(",
+  // participation/write.ts: the temporary member_camp_years mirror (playa-0i3qp.11.5.9).
+  "writeAnnualMirror(",
 ];
 const ORG_TOKENS = [
   "lockOrgKeyShare(",
@@ -113,7 +114,7 @@ const EXCLUDED: Record<string, string> = {
     "internal: the annual mirror, called only from the ORG_FIRST writers",
   // The annual history writer, called only from updateMemberSelfProfile (ORG_FIRST), which takes the
   // org before lockEditProfiles. Annual-only: it reaches no event (playa-0i3qp.11.5.4).
-  "packages/portal-data/src/queries/camp-years.ts:setAttendedYears":
+  "packages/portal-data/src/participation/write.ts:setAttendedYears":
     "internal: called only from updateMemberSelfProfile, which locks the org before the profiles",
   // Called only from transitionApplicationForOrg (transition.ts), which takes the org FOR UPDATE
   // (approval) before lockApplicationProfiles; the entry is in another file, so it is listed here.

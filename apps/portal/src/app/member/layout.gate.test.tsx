@@ -5,21 +5,14 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { renderServerComponent } from "../../test/server-component";
 
-const {
-  mockRequireOrgContext,
-  mockGetActiveYear,
-  mockLoadMemberContext,
-  mockGetFeatureAccess,
-  mockUpsertCampYear,
-  mockListMemberEvents,
-} = vi.hoisted(() => ({
-  mockRequireOrgContext: vi.fn(),
-  mockGetActiveYear: vi.fn(),
-  mockLoadMemberContext: vi.fn(),
-  mockGetFeatureAccess: vi.fn(),
-  mockUpsertCampYear: vi.fn(),
-  mockListMemberEvents: vi.fn(),
-}));
+const { mockRequireOrgContext, mockGetActiveYear, mockLoadMemberContext, mockGetFeatureAccess, mockListMemberEvents } =
+  vi.hoisted(() => ({
+    mockRequireOrgContext: vi.fn(),
+    mockGetActiveYear: vi.fn(),
+    mockLoadMemberContext: vi.fn(),
+    mockGetFeatureAccess: vi.fn(),
+    mockListMemberEvents: vi.fn(),
+  }));
 
 vi.mock("next/headers", () => ({
   headers: vi.fn(async () => new Headers({ "x-pathname": "/member/dashboard", "x-playaos-event-id": "event-1" })),
@@ -45,7 +38,6 @@ vi.mock("@/lib/event-features", async () => {
   return { getRequestEventFeatures: vi.fn().mockResolvedValue(Object.fromEntries(ORG_FEATURES.map((f) => [f, true]))) };
 });
 vi.mock("@playa-os/portal-data/queries/active-year", () => ({ getActiveYear: mockGetActiveYear }));
-vi.mock("@playa-os/portal-data/queries/camp-years", () => ({ upsertCampYear: mockUpsertCampYear }));
 // The layout resolves group leadership for the leader-only "My Group" nav item (PLA-970).
 // member-groups pulls in dbAdmin at module load, so it must be mocked like the other queries.
 vi.mock("@playa-os/portal-data/queries/member-groups", () => ({ getLeadGroup: () => Promise.resolve(null) }));
@@ -233,7 +225,6 @@ describe("MemberLayout not-attending gate skip", () => {
 
     const view = await renderServerComponent(MemberLayout({ children: <div>CHILDREN</div> }));
 
-    expect(mockUpsertCampYear).not.toHaveBeenCalled();
     expect(view.container.textContent).toContain("Refresh the page to try again.");
     expect(view.container.textContent).not.toContain("CHILDREN");
   });

@@ -296,19 +296,10 @@ function staleVerdict(stale: readonly string[], strict: boolean): "ok" | "report
  * getCampYearsForUsers, isAttending). Cut each over to event participation, then drop it.
  */
 const CAMP_YEAR_HELPERS: readonly string[] = [
-  "apps/portal/src/app/admin/tickets/actions.ts",
-  "apps/portal/src/app/admin/vehicle-passes/actions.ts",
-  "apps/portal/src/app/api/admin/applications/[id]/route.ts",
-  "apps/portal/src/app/api/admin/members/[id]/route.ts",
-  "apps/portal/src/app/member/directory/[id]/page.tsx",
+  // Barrels only: their `export *` still reaches the module, though playa-0i3qp.11.5.9 deleted every
+  // helper the ratchet names. A file importing one again fails here before it fails to compile.
   "packages/db/src/index.ts",
   "packages/db/src/queries/index.ts",
-  // Moved, not new: net-neutral in intent (the same writer in a new file). updateProfileFull's legacy
-  // annual write, extracted from admin/members/actions.ts so it can take the org lock first
-  // (playa-0i3qp.11.2.33). Removal is tracked by .11.34.
-  "packages/portal-data/src/members/admin-full-profile-write.ts",
-  "packages/portal-data/src/members/main-event-sync.ts",
-  "packages/portal-data/src/participation/write.ts",
   "packages/portal-data/src/queries/index.ts",
 ];
 
@@ -460,9 +451,13 @@ const ACTIVE_YEAR_READERS: readonly string[] = [
   "services/api/src/routes/v1/vehicle-passes.ts",
 ];
 
-/** Files writing `member_camp_years` or `camp_years` through Drizzle. */
+/**
+ * Files writing `member_camp_years` or `camp_years` through Drizzle. `member_camp_years` has one
+ * writer, the participation writer, whose annual row is a temporary mirror of event participation
+ * (playa-0i3qp.11.5.9); `camp_years` has one, the camp-year lifecycle (playa-0i3qp.11.5.6).
+ */
 const CAMP_YEAR_WRITERS: readonly string[] = [
-  "packages/portal-data/src/queries/camp-years.ts",
+  "packages/portal-data/src/participation/write.ts",
   "packages/portal-data/src/settings/camp-year-lifecycle.ts",
 ];
 

@@ -24,7 +24,6 @@ const m = vi.hoisted(() => ({
   findFirst: vi.fn(),
   findMany: vi.fn(),
   updateWhere: vi.fn(),
-  upsertCampYear: vi.fn(),
   setMemberEventAttendance: vi.fn(),
   updateMemberCampParticipationDetails: vi.fn(),
   updateMemberEventAttendanceWindow: vi.fn(),
@@ -67,9 +66,6 @@ vi.mock("@playa-os/portal-data/members/event-requirement-status", () => ({
   isEventCampLogisticsEnabled: (...args: unknown[]) => m.logisticsEnabled(...args),
 }));
 // The legacy annual and per-event writers must stay unused by the profile save.
-vi.mock("@playa-os/portal-data/queries/camp-years", () => ({
-  upsertCampYear: (...args: unknown[]) => m.upsertCampYear(...args),
-}));
 vi.mock("@playa-os/portal-data/members/event-readiness", () => ({
   setMemberEventAttendance: (...args: unknown[]) => m.setMemberEventAttendance(...args),
   updateMemberCampParticipationDetails: (...args: unknown[]) => m.updateMemberCampParticipationDetails(...args),
@@ -199,7 +195,6 @@ describe("updateProfile: scope", () => {
         attendanceResponse: "attending",
       }),
     );
-    expect(m.upsertCampYear).not.toHaveBeenCalled();
     expect(m.updateMemberEventAttendanceWindow).not.toHaveBeenCalled();
     expect(m.updateMemberCampParticipationDetails).not.toHaveBeenCalled();
     expect(m.setMemberEventAttendance).not.toHaveBeenCalled();
@@ -215,7 +210,6 @@ describe("updateProfile: scope", () => {
     // Assert
     expect(m.writeOwn.mock.calls[0]?.[1]).toBe(MAIN_EVENT);
     expect(writtenPatch()).toMatchObject({ arrivalDate: "2026-08-24", attendanceResponse: "not_attending" });
-    expect(m.upsertCampYear).not.toHaveBeenCalled();
   });
 
   it("keeps a value the page showed from the annual row on the main event (it is sent back, not blanked)", async () => {
