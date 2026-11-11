@@ -8,13 +8,11 @@ import { and, eq, inArray, isNotNull, isNull } from "drizzle-orm";
 
 import { sendEmail } from "../email/client";
 import { ShelterPayerRequestEmail } from "../email/templates/shelter-payer-request";
-import { updateMemberCampParticipationDetails } from "../members/event-readiness";
 import { assertEventWritable } from "../org/event-writable";
 import { lockOrgKeyShare } from "../participation/org-lock";
-import { upsertCampYear } from "../queries/camp-years";
 import { eligibleEventShelterProfileIds, hasEventShelterEligibility } from "./event-eligibility";
 import { lockShelterProfiles, payerRequestRequesterIds } from "./profile-lock";
-import { logWizardDoneFailure } from "./wizard-done";
+import { logWizardDoneFailure, writeShelterWizardDone } from "./wizard-done";
 
 interface Actor {
   orgId: string;
@@ -82,7 +80,13 @@ export async function requestPayerShelter(input: Actor & PayerScope & { payerUse
         requester: members.find((member) => member.id === input.userId)?.name ?? "A member",
         year: year.year,
       };
-    await upsertCampYear(input.userId, year.year, input.orgId, { shelterWizardDone: true }, tx);
+    // Legacy shelter: the year scope, mirrored onto the year's main event (playa-0i3qp.11.5.5).
+    await writeShelterWizardDone(
+      tx,
+      { orgId: input.orgId, profileId: input.userId, scope: { year: year.year } },
+      "shelter-payer-request/wizard-done",
+      {},
+    );
     return { ok: true as const, value: { existingShelterId: null } };
   });
   if (result.ok && notification) await notifyPayer(input, notification);
@@ -137,12 +141,16 @@ async function requestEventPayerShelter(
   });
   if (result.ok && result.value.existingShelterId === null) {
     // The request is committed; a failure to mark the wizard done must not undo it.
-    await updateMemberCampParticipationDetails({
-      orgId,
-      eventId,
-      profileId: input.userId,
-      details: { shelterWizardDone: true },
-    }).catch(logWizardDoneFailure("shelter-payer-request/wizard-done", { orgId, eventId }));
+    await dbAdmin
+      .transaction((tx) =>
+        writeShelterWizardDone(
+          tx,
+          { orgId, profileId: input.userId, scope: { eventId } },
+          "shelter-payer-request/wizard-done",
+          {},
+        ),
+      )
+      .catch(logWizardDoneFailure("shelter-payer-request/wizard-done", { orgId, eventId }));
   }
   if (result.ok && notification) await notifyPayer(input, notification);
   return result;

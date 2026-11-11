@@ -15,6 +15,7 @@ const mocks = vi.hoisted(() => ({
   eligibleIds: vi.fn(),
   event: vi.fn(),
   assertWritable: vi.fn(),
+  writeParticipation: vi.fn(),
 }));
 vi.mock("@playa-os/db/client", () => ({ dbAdmin: { transaction: mocks.transaction } }));
 vi.mock("../notifications/logistics", () => ({ notifyAdminsOfMemberChange: mocks.notify }));
@@ -22,6 +23,7 @@ vi.mock("./share-listing", () => ({ createShelterShareListing: mocks.share }));
 vi.mock("@playa-os/portal-infra/errors/logger", () => ({ logError: mocks.log }));
 vi.mock("./event-eligibility", () => ({ eligibleEventShelterProfileIds: mocks.eligibleIds }));
 vi.mock("../org/event-writable", () => ({ assertEventWritable: mocks.assertWritable }));
+vi.mock("../participation/write", () => ({ writeParticipation: mocks.writeParticipation }));
 const lockOrg = vi.hoisted(() => vi.fn().mockResolvedValue(undefined));
 vi.mock("../participation/org-lock", () => ({ lockOrgKeyShare: lockOrg }));
 const profileLocks = vi.hoisted(() => ({
@@ -74,6 +76,7 @@ beforeEach(() => {
   mocks.remove.mockReturnValue({ where: vi.fn().mockResolvedValue(undefined) });
   mocks.share.mockResolvedValue("https://camp-list.example.com/housing/listing");
   mocks.assertWritable.mockReset().mockResolvedValue(undefined);
+  mocks.writeParticipation.mockReset().mockResolvedValue({ event: { status: "written" } });
 });
 describe("shelter owner writes", () => {
   it("creates shelter, owner assignment and wizard completion together for the given year", async () => {
@@ -90,8 +93,12 @@ describe("shelter owner writes", () => {
     expect(values).toHaveBeenCalledWith([
       expect.objectContaining({ userId: "self", isOwner: true, status: "confirmed" }),
     ]);
-    expect(values).toHaveBeenCalledWith(
-      expect.objectContaining({ userId: "self", year: 2027, shelterWizardDone: true }),
+    // A legacy shelter marks the wizard in the create's own transaction, through the shared writer.
+    expect(mocks.writeParticipation).toHaveBeenCalledWith(
+      tx,
+      { orgId: "org-a", profileId: "self", scope: { year: 2027 } },
+      { shelterWizardDone: true },
+      { create: false },
     );
     const params = new PgDialect().sqlToQuery(mocks.existing.mock.calls[0][0].where).params;
     expect(params).toEqual(expect.arrayContaining(["org-a", "self", 2027]));
@@ -143,6 +150,33 @@ describe("shelter owner writes", () => {
       profileIds: ["self", "mate-a", "mate-b"],
     });
     expect(mocks.insert).not.toHaveBeenCalled();
+  });
+  it("marks only the event's participation after an event create commits (playa-0i3qp.11.5.5)", async () => {
+    mocks.eligibleIds.mockResolvedValue(new Set(["self"]));
+    await createOwnedShelter(actor, { eventId: "event-1", shelterType: "tent", maxOccupants: 1, completeWizard: true });
+    expect(mocks.transaction).toHaveBeenCalledTimes(2);
+    expect(mocks.writeParticipation).toHaveBeenCalledOnce();
+    expect(mocks.writeParticipation).toHaveBeenCalledWith(
+      tx,
+      { orgId: "org-a", profileId: "self", scope: { eventId: "event-1" } },
+      { shelterWizardDone: true },
+      { create: false },
+    );
+    const [createTx, wizardTx] = mocks.transaction.mock.invocationCallOrder;
+    const [write] = mocks.writeParticipation.mock.invocationCallOrder;
+    expect(write).toBeGreaterThan(wizardTx);
+    expect(wizardTx).toBeGreaterThan(createTx);
+  });
+  it("keeps an event shelter when marking the wizard fails after commit", async () => {
+    mocks.eligibleIds.mockResolvedValue(new Set(["self"]));
+    mocks.writeParticipation.mockRejectedValue(new Error("connection dropped"));
+    await expect(
+      createOwnedShelter(actor, { eventId: "event-1", shelterType: "tent", maxOccupants: 1, completeWizard: true }),
+    ).resolves.toMatchObject({ shelterId: "shelter" });
+    expect(mocks.log).toHaveBeenCalledWith(expect.any(Error), {
+      action: "createOwnedShelter.wizardDone",
+      extra: { shelterId: "shelter" },
+    });
   });
   it("refuses an event create when the owner is not attending", async () => {
     mocks.eligibleIds.mockResolvedValue(new Set());

@@ -33,6 +33,8 @@ const CALLS = [
   "writeParticipation(",
   // approval-participation.ts: writeParticipation plus pending → confirmed. Listed so its callers stay pinned.
   "writeConfirmedParticipation(",
+  // shelters/wizard-done.ts: writeParticipation for the shelter wizard flag. Listed so its callers stay pinned.
+  "writeShelterWizardDone(",
   "syncMainEventParticipation(",
   "lockAnnualYearRow(",
   "upsertCampYear(",
@@ -68,6 +70,9 @@ const ORG_FIRST: Record<string, string> = {
   "packages/portal-data/src/members/admin-full-profile-write.ts:writeAdminFullProfile": "writeAdminFullProfile",
   "packages/portal-data/src/shelters/payer-requests.ts:requestPayerShelter": "requestPayerShelter",
   "packages/portal-data/src/shelters/social.ts:requestShelterJoin": "requestShelterJoin",
+  // playa-0i3qp.11.5.5: these reach writeParticipation through writeShelterWizardDone.
+  "packages/portal-data/src/shelters/payer-requests.ts:requestEventPayerShelter": "requestEventPayerShelter",
+  "packages/portal-data/src/shelters/owner.ts:createOwnedShelter": "createOwnedShelter",
   "packages/portal-data/src/members/admin-operations.ts:runAdminMemberOperation": "runAdminMemberOperation",
   "packages/portal-data/src/members/admin-import.ts:createAdminMember": "createAdminMember",
   "packages/portal-data/src/members/event-registration.ts:createParticipation": "registerForEvent",
@@ -121,6 +126,9 @@ const EXCLUDED: Record<string, string> = {
     "lockApplicationProfilesForWrite locks the org before the profiles, before writeParticipation",
   "packages/portal-data/src/applications/approval-participation.ts:writeConfirmedParticipation":
     "internal: its callers take the org first; it takes no lock before writeParticipation",
+  // playa-0i3qp.11.5.5: the shelter writers' wizard flag. Its callers are pinned through CALLS.
+  "packages/portal-data/src/shelters/wizard-done.ts:writeShelterWizardDone":
+    "internal: its callers take the org first; it takes no lock before writeParticipation",
 };
 
 /**
@@ -128,8 +136,6 @@ const EXCLUDED: Record<string, string> = {
  * profile. Listed by hand: `file:function` → the entry function that must take the org first.
  */
 const ORG_FIRST_DIRECT: Record<string, string> = {
-  "packages/portal-data/src/shelters/payer-requests.ts:requestEventPayerShelter": "requestEventPayerShelter",
-  "packages/portal-data/src/shelters/owner.ts:createOwnedShelter": "createOwnedShelter",
   "packages/portal-data/src/shelters/owner.ts:updateOwnedShelter": "updateOwnedShelter",
   "packages/portal-data/src/shelters/membership.ts:joinShelter": "joinShelter",
   "packages/portal-data/src/shelters/membership.ts:inviteToShelter": "inviteToShelter",

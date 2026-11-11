@@ -14,7 +14,7 @@ const mocks = vi.hoisted(() => ({
   lockOrg: vi.fn(),
 }));
 vi.mock("@playa-os/db/client", () => ({ dbAdmin: { transaction: mocks.transaction } }));
-vi.mock("../queries/camp-years", () => ({ upsertCampYear: mocks.upsert }));
+vi.mock("../participation/write", () => ({ writeParticipation: mocks.upsert }));
 vi.mock("../participation/org-lock", () => ({ lockOrgKeyShare: mocks.lockOrg }));
 vi.mock("../email/client", () => ({ sendEmail: mocks.email }));
 vi.mock("@playa-os/portal-infra/errors/logger", () => ({ logError: vi.fn() }));
@@ -58,6 +58,7 @@ beforeEach(() => {
   mocks.year.mockResolvedValue({ year: 2027 });
   mocks.shelter.mockResolvedValue(undefined);
   mocks.email.mockResolvedValue({ success: true });
+  mocks.upsert.mockResolvedValue({ event: { status: "written" } });
   mocks.select.mockImplementation(() => {
     const rows = selections.shift() ?? [];
     const chain = {
@@ -118,7 +119,12 @@ describe("pre-shelter payer requests", () => {
       value: { existingShelterId: null },
     });
     expect(insertValues).toEqual([{ orgId: actor.orgId, requesterId: actor.userId, payerId: "payer", year: 2027 }]);
-    expect(mocks.upsert).toHaveBeenCalledWith(actor.userId, 2027, actor.orgId, { shelterWizardDone: true }, tx);
+    expect(mocks.upsert).toHaveBeenCalledWith(
+      tx,
+      { orgId: actor.orgId, profileId: actor.userId, scope: { year: 2027 } },
+      { shelterWizardDone: true },
+      { create: false },
+    );
     // The org first, in the same transaction, before the profiles FOR UPDATE (lock lattice).
     expect(mocks.lockOrg).toHaveBeenCalledWith(tx, actor.orgId);
     expect(mocks.lockOrg.mock.invocationCallOrder[0]).toBeLessThan(mocks.select.mock.invocationCallOrder[0]);
