@@ -142,6 +142,7 @@ export async function fetchAllMemberReadiness(orgId: string, year: number): Prom
           AND dsig.org_id = ${orgId}
           AND doc.org_id = ${orgId}
           AND doc.year = ${year}
+          AND doc.event_id IS NULL
           AND doc.is_active = true
           AND doc.published_at IS NOT NULL
           AND (
@@ -168,12 +169,12 @@ export async function fetchAllMemberReadiness(orgId: string, year: number): Prom
       ${annualDuesLinesFor(year)}
     ) ds ON true
     LEFT JOIN LATERAL (
-      -- Comma-joined admin_teams names for this profile in the active year (PLA-1127
-      -- — replaces the old free-text profiles.admin_title).
+      -- Comma-joined admin_teams names for this profile in the year's annual teams (PLA-1127
+      -- — replaces the old free-text profiles.admin_title). An event's teams stay out (ADR-132).
       SELECT string_agg(t.name, ', ' ORDER BY t.name) AS admin_title
       FROM admin_team_members atm
       JOIN admin_teams t ON t.id = atm.team_id AND t.org_id = ${orgId}
-      WHERE atm.user_id = p.id AND atm.org_id = ${orgId} AND t.year = ${year}
+      WHERE atm.user_id = p.id AND atm.org_id = ${orgId} AND t.year = ${year} AND t.event_id IS NULL
     ) at ON true
     LEFT JOIN LATERAL (
       SELECT s.owner_user_id, s.rv_length_ft, s.rv_amperage
@@ -181,6 +182,7 @@ export async function fetchAllMemberReadiness(orgId: string, year: number): Prom
       WHERE (s.owner_user_id = p.id OR s.rv_dues_payer_user_id = p.id)
         AND s.shelter_type IN ('rv', 'trailer')
         AND s.year = ${year}
+        AND s.event_id IS NULL
         AND s.org_id = ${orgId}
       LIMIT 1
     ) rv ON true
