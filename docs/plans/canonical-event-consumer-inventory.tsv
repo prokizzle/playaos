@@ -1816,6 +1816,7 @@ e2e/apply.spec.ts	e2e	tests	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	nightly E2E 
 e2e/fixtures/auth-fixtures.ts	e2e	tests	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	nightly E2E fixtures follow their routes' cutover
 e2e/fixtures/test-data.ts	e2e	tests	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	nightly E2E fixtures follow their routes' cutover
 e2e/helpers/annual-mirror-seed.ts	e2e	tests	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	nightly E2E fixtures follow their routes' cutover
+e2e/helpers/main-event-seed.ts	e2e	tests	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	nightly E2E fixtures follow their routes' cutover
 e2e/member.spec.ts	e2e	tests	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	nightly E2E fixtures follow their routes' cutover
 e2e/scripts/seed-supabase-users.ts	e2e	tests	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	nightly E2E fixtures follow their routes' cutover
 e2e/smoke/admin-finance.spec.ts	e2e	tests	owned:playa-0i3qp.11.5	playa-0i3qp.11.5	nightly E2E fixtures follow their routes' cutover
