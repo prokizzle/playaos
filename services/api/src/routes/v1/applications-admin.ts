@@ -26,6 +26,7 @@ import {
   requireConfiguredCampYear,
   resolveOptionalListScope,
   resolveRequestEventScope,
+  resolveYearedEventScope,
 } from "../../lib/event-scope";
 import { getApiKey, requireApiScope } from "../../middleware/api-key-auth";
 import { requireAdminMember } from "../../middleware/require-admin-member";
@@ -335,8 +336,16 @@ const workflowOptionsRoute = createRoute({
   path: "/admin/applications/workflow-options",
   tags: ["Applications"],
   summary: "List application admin selectors",
+  description:
+    "Admin users, interviewer workload and matching referrers. Workload is scoped with `eventId` or `year` (ADR-132); with neither, the configured camp year. A year matching several events is 409 EVENT_REQUIRED; retry with `eventId`.",
   security: [{ apiKey: [], memberToken: [] }],
-  request: { query: z.object({ q: z.string().max(200).optional(), excludeUserId: z.string().uuid().optional() }) },
+  request: {
+    query: z.object({
+      q: z.string().max(200).optional(),
+      excludeUserId: z.string().uuid().optional(),
+      ...eventScopeQuery,
+    }),
+  },
   responses: {
     200: {
       content: {
@@ -361,18 +370,28 @@ const workflowOptionsRoute = createRoute({
       },
       description: "Admin users, workload and matching referrers",
     },
+    ...scopeResponses,
     ...authResponses,
   },
 });
-applicationsAdminRouter.openapi(workflowOptionsRoute, async (c) => {
-  const { orgId } = requireApiScope(c, "applications:read");
-  requireApiScope(c, "members:read");
-  requireAdminMember(c);
-  // Workload counts the configured camp year; with none configured the request is 400, as for the
-  // other unscoped admin reads (playa-0i3qp.11.5.8).
-  const scope = { year: await requireConfiguredCampYear(orgId) };
-  return c.json(await getApplicationWorkflowOptions(orgId, scope, c.req.valid("query")), 200);
-});
+applicationsAdminRouter.openapi(
+  workflowOptionsRoute,
+  async (c) => {
+    const { orgId } = requireApiScope(c, "applications:read");
+    requireApiScope(c, "members:read");
+    requireAdminMember(c);
+    // Workload counts the requested event or year; with neither, the configured camp year (400 when
+    // none is configured, as for the other unscoped admin reads, playa-0i3qp.11.5.8). A year resolves
+    // like any year-only request: its event when it has one, else its annual rows. A year with several
+    // events is 409 EVENT_REQUIRED, which a retry with `eventId` answers.
+    const { year, eventId, ...input } = c.req.valid("query");
+    const resolved = await resolveYearedEventScope(orgId, { year, eventId });
+    const scope =
+      resolved.kind === "event" ? { year: resolved.year, eventId: resolved.event.id } : { year: resolved.year };
+    return c.json(await getApplicationWorkflowOptions(orgId, scope, input), 200);
+  },
+  rejectInvalidScopeParams,
+);
 
 applicationsAdminRouter.openapi(getDetailRoute, async (c) => {
   const { orgId } = requireApiScope(c, "applications:read");

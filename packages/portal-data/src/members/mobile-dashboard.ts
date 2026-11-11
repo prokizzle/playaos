@@ -1,3 +1,4 @@
+import { annualRows } from "@playa-os/db";
 import { dbAdmin } from "@playa-os/db/client";
 import {
   documentSignatures,
@@ -128,7 +129,7 @@ export async function getMobileMemberDashboard(
           eq(shelterAssignments.userId, profileId),
           eventId
             ? and(eq(shelters.eventId, eventId), eq(shelterAssignments.eventId, eventId))
-            : eq(shelters.year, year),
+            : annualRows(shelters, year),
           eq(shelterAssignments.status, "confirmed"),
         ),
       )

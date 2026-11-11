@@ -2558,7 +2558,7 @@ export class PlayaOSClient {
           opts?.signal,
         ),
       workflowOptions: (
-        params?: { q?: string; excludeUserId?: string },
+        params?: { q?: string; excludeUserId?: string } & EventScopeParams,
         opts?: { signal?: AbortSignal },
       ): Promise<ApplicationWorkflowOptions> =>
         request(buildUrl(this.baseUrl, "/admin/applications/workflow-options", params), this.auth, opts?.signal),

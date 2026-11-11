@@ -4,6 +4,7 @@ import { dbAdmin } from "../client";
 import { menuItems } from "../schema/kitchen";
 import { campYears, importantDates, memberCampYears } from "../schema/schema";
 import { shelters } from "../schema/shelters";
+import { annualRows } from "./annual-rows";
 
 /**
  * Get all years a member has attended (replaces years_attended array).
@@ -54,7 +55,10 @@ export async function listCampYearsWithCounts(orgId: string) {
   }));
 }
 
-/** Preview counts for the ops-binder export page (PLA-1345). */
+/**
+ * Preview counts for the ops-binder export page (PLA-1345), annual path: menu items and shelters are
+ * the year's event-less rows (playa-0i3qp.11.100). An event reads `getEventExportPreviewCounts`.
+ */
 export async function getExportPreviewCounts(orgId: string, year: number) {
   const [members, menus, shelterRows] = await Promise.all([
     dbAdmin
@@ -64,11 +68,11 @@ export async function getExportPreviewCounts(orgId: string, year: number) {
     dbAdmin
       .select({ count: count() })
       .from(menuItems)
-      .where(and(eq(menuItems.orgId, orgId), eq(menuItems.year, year))),
+      .where(and(eq(menuItems.orgId, orgId), annualRows(menuItems, year))),
     dbAdmin
       .select({ count: count() })
       .from(shelters)
-      .where(and(eq(shelters.orgId, orgId), eq(shelters.year, year))),
+      .where(and(eq(shelters.orgId, orgId), annualRows(shelters, year))),
   ]);
 
   return {

@@ -1,4 +1,4 @@
-import { listDuesSummary } from "@playa-os/db";
+import { annualRows, listDuesSummary } from "@playa-os/db";
 import { dbAdmin } from "@playa-os/db/client";
 import { duesPayments, eventParticipations, payments, profiles, scholarships } from "@playa-os/db/schema";
 import { and, asc, desc, eq, gt, inArray, isNull, ne } from "drizzle-orm";
@@ -42,7 +42,7 @@ export async function getAdminPaymentsPage(orgId: string, scope: PaymentReadScop
       .where(
         and(
           eq(duesPayments.orgId, orgId),
-          eventId ? eq(duesPayments.eventId, eventId) : eq(duesPayments.year, year),
+          eventId ? eq(duesPayments.eventId, eventId) : annualRows(duesPayments, year),
           ne(duesPayments.duesType, "other"),
         ),
       )

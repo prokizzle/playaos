@@ -1,3 +1,4 @@
+import { annualRows } from "@playa-os/db";
 import { dbAdmin } from "@playa-os/db/client";
 import {
   dailyHeadcount,
@@ -413,7 +414,7 @@ export function withParticipationDietary(
   return profiles.map((p) => (byProfile.has(p.id) ? { ...p, dietaryRestrictions: byProfile.get(p.id) ?? null } : p));
 }
 
-/** The camp year's rows, keyed by `year` (the annual path). */
+/** The camp year's annual rows: `year` with no event (the annual path, playa-0i3qp.11.100). */
 async function readAnnualExportSources(orgId: string, year: number): Promise<ScopedExportSources> {
   const [campYearRows, assignmentRows, signupRows, duesRows, headcountRows, menuRows, shelterRows] = await Promise.all([
     dbAdmin
@@ -462,7 +463,11 @@ async function readAnnualExportSources(orgId: string, year: number): Promise<Sco
         and(eq(shelterAssignments.userId, profiles.id), eq(shelterAssignments.orgId, profiles.orgId)),
       )
       .where(
-        and(eq(shelterAssignments.orgId, orgId), eq(shelterAssignments.status, "confirmed"), eq(shelters.year, year)),
+        and(
+          eq(shelterAssignments.orgId, orgId),
+          eq(shelterAssignments.status, "confirmed"),
+          annualRows(shelters, year),
+        ),
       ),
 
     dbAdmin
@@ -479,7 +484,7 @@ async function readAnnualExportSources(orgId: string, year: number): Promise<Sco
       .innerJoin(shifts, and(eq(shiftSignups.shiftId, shifts.id), eq(shiftSignups.orgId, shifts.orgId)))
       .innerJoin(shiftTypes, and(eq(shifts.shiftTypeId, shiftTypes.id), eq(shifts.orgId, shiftTypes.orgId)))
       .innerJoin(profiles, and(eq(shiftSignups.userId, profiles.id), eq(shiftSignups.orgId, profiles.orgId)))
-      .where(and(eq(shiftSignups.orgId, orgId), eq(shiftSignups.status, "confirmed"), eq(shifts.year, year))),
+      .where(and(eq(shiftSignups.orgId, orgId), eq(shiftSignups.status, "confirmed"), annualRows(shifts, year))),
 
     dbAdmin
       .select({
@@ -523,7 +528,7 @@ async function readAnnualExportSources(orgId: string, year: number): Promise<Sco
         perCapitaQuantity: menuItems.perCapitaQuantity,
       })
       .from(menuItems)
-      .where(and(eq(menuItems.orgId, orgId), eq(menuItems.year, year)))
+      .where(and(eq(menuItems.orgId, orgId), annualRows(menuItems, year)))
       .orderBy(asc(menuItems.date), asc(menuItems.mealType)),
 
     dbAdmin
@@ -536,7 +541,7 @@ async function readAnnualExportSources(orgId: string, year: number): Promise<Sco
         maxOccupants: shelters.maxOccupants,
       })
       .from(shelters)
-      .where(and(eq(shelters.orgId, orgId), eq(shelters.year, year)))
+      .where(and(eq(shelters.orgId, orgId), annualRows(shelters, year)))
       .orderBy(asc(shelters.shelterType), asc(shelters.name)),
   ]);
 

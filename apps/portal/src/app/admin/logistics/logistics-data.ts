@@ -1,6 +1,7 @@
 import "server-only";
 
 import {
+  annualRows,
   getEventBuildWeekHeadcount,
   getEventDailyHeadcount,
   getEventRvAmperageTotals,
@@ -176,12 +177,12 @@ async function loadAnnualLogistics(orgId: string, scope: RenderableEventScope): 
     dbAdmin
       .select({ totalAllocated: sapAllocations.totalAllocated })
       .from(sapAllocations)
-      .where(and(eq(sapAllocations.orgId, orgId), eq(sapAllocations.year, year)))
+      .where(and(eq(sapAllocations.orgId, orgId), annualRows(sapAllocations, year)))
       .limit(1),
     dbAdmin
       .select({ count: sql<number>`count(*)::int` })
       .from(sapAssignments)
-      .where(and(eq(sapAssignments.orgId, orgId), eq(sapAssignments.year, year))),
+      .where(and(eq(sapAssignments.orgId, orgId), annualRows(sapAssignments, year))),
     // Ticket gap: members still needing a ticket (need_ticket OR unset).
     dbAdmin
       .select({ count: sql<number>`count(*)::int` })
@@ -200,7 +201,7 @@ async function loadAnnualLogistics(orgId: string, scope: RenderableEventScope): 
         totalSlots: sql<number>`coalesce(sum(${sapDayAllocations.slotsAvailable}), 0)::int`,
       })
       .from(sapDayAllocations)
-      .where(and(eq(sapDayAllocations.orgId, orgId), eq(sapDayAllocations.year, year))),
+      .where(and(eq(sapDayAllocations.orgId, orgId), annualRows(sapDayAllocations, year))),
     getShelterOccupancySummaryByType(orgId),
   ]);
 

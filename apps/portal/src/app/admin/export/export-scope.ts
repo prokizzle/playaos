@@ -1,3 +1,4 @@
+import { annualRows } from "@playa-os/db";
 import { dbAdmin } from "@playa-os/db/client";
 import { dailyHeadcount, eventDailyHeadcount, inventoryItems, menuItems, tasks, vendors } from "@playa-os/db/schema";
 import { and, asc, eq, isNull, type SQL } from "drizzle-orm";
@@ -19,7 +20,7 @@ export function menuScopeWhere(orgId: string, scope: RenderableEventScope): SQL 
   return (
     scope.kind === "event"
       ? and(eq(menuItems.orgId, orgId), eq(menuItems.eventId, scope.event.id))
-      : and(eq(menuItems.orgId, orgId), eq(menuItems.year, scope.year))
+      : and(eq(menuItems.orgId, orgId), annualRows(menuItems, scope.year))
   ) as SQL;
 }
 

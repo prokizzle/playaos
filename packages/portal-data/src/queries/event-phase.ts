@@ -1,3 +1,4 @@
+import { annualRows } from "@playa-os/db";
 import { dbAdmin } from "@playa-os/db/client";
 import { importantDates } from "@playa-os/db/schema";
 import { and, eq } from "drizzle-orm";
@@ -45,7 +46,7 @@ export async function getEventPhaseBounds(orgId: string, year: number): Promise<
   const rows = await dbAdmin
     .select({ date: importantDates.date, endDate: importantDates.endDate, category: importantDates.category })
     .from(importantDates)
-    .where(and(eq(importantDates.orgId, orgId), eq(importantDates.year, year)));
+    .where(and(eq(importantDates.orgId, orgId), annualRows(importantDates, year)));
 
   const { start, end } = getEventDateBounds(rows);
   return start && end ? { start, end } : defaultEventPhaseBounds(year);
