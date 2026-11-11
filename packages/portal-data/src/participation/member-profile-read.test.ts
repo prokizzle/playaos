@@ -173,6 +173,37 @@ describe("readMemberEventParticipationFields", () => {
     expect(m.selected).not.toContain(memberCampYears);
   });
 
+  it.each(["declined", "cancelled"])(
+    "treats a %s participation as none for a member-facing read (#2441 review)",
+    async (status) => {
+      // Arrange
+      m.rows.set(eventParticipations, [{ ...participation, status }]);
+
+      // Act
+      const fields = await readMemberEventParticipationFields(ids, 2026, { memberVisibleOnly: true });
+
+      // Assert
+      expect(fields).toBeNull();
+      expect(m.mainEventYear).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(["pending", "confirmed", "waitlisted", "legacy_unknown"])(
+    "reads a %s participation for a member-facing read",
+    async (status) => {
+      m.rows.set(eventParticipations, [{ ...participation, status }]);
+      const fields = await readMemberEventParticipationFields(ids, 2026, { memberVisibleOnly: true });
+      expect(fields?.arrivalDate).toBe("2026-08-24");
+      expect(fields).not.toHaveProperty("status");
+    },
+  );
+
+  it("keeps a declined participation for an admin read, which leaves the option off", async () => {
+    m.rows.set(eventParticipations, [{ ...participation, status: "declined" }]);
+    const fields = await readMemberEventParticipationFields(ids, 2026);
+    expect(fields?.arrivalDate).toBe("2026-08-24");
+  });
+
   it("returns null when the member has no participation in the event", async () => {
     // Act
     const fields = await readMemberEventParticipationFields(ids, 2026);

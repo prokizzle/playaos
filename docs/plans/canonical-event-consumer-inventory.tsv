@@ -596,12 +596,14 @@ apps/portal/src/app/api/member/dues/route.test.ts	apps/portal	tests	owned:playa-
 apps/portal/src/app/api/member/dues/route.ts	apps/portal	source-candidate	owned:playa-0i3qp.11.2.25	playa-0i3qp.11.2.25	member operational API routes accept eventId
 apps/portal/src/app/api/member/gates/route.test.ts	apps/portal	tests	owned:playa-0i3qp.11.2.24	playa-0i3qp.11.2.24	member onboarding API routes accept eventId
 apps/portal/src/app/api/member/gates/route.ts	apps/portal	source-candidate	owned:playa-0i3qp.11.2.24	playa-0i3qp.11.2.24	member onboarding API routes accept eventId
+apps/portal/src/app/api/member/onboarding-routes-scope.test.ts	apps/portal	tests	owned:playa-0i3qp.11.2.24	playa-0i3qp.11.2.24	member onboarding API routes accept eventId
 apps/portal/src/app/api/member/packing/route.test.ts	apps/portal	tests	owned:playa-0i3qp.11.2.25	playa-0i3qp.11.2.25	member operational API routes accept eventId
 apps/portal/src/app/api/member/packing/route.ts	apps/portal	source-candidate	owned:playa-0i3qp.11.2.25	playa-0i3qp.11.2.25	member operational API routes accept eventId
 apps/portal/src/app/api/member/payments/route.test.ts	apps/portal	tests	owned:playa-0i3qp.11.2.25	playa-0i3qp.11.2.25	member operational API routes accept eventId
 apps/portal/src/app/api/member/payments/route.ts	apps/portal	source-candidate	owned:playa-0i3qp.11.2.25	playa-0i3qp.11.2.25	member operational API routes accept eventId
 apps/portal/src/app/api/member/preferences/route.test.ts	apps/portal	tests	owned:playa-0i3qp.11.2.25	playa-0i3qp.11.2.25	member operational API routes accept eventId
 apps/portal/src/app/api/member/preferences/route.ts	apps/portal	source-candidate	owned:playa-0i3qp.11.2.25	playa-0i3qp.11.2.25	member operational API routes accept eventId
+apps/portal/src/app/api/member/profile/route-scope.test.ts	apps/portal	tests	owned:playa-0i3qp.11.2.24	playa-0i3qp.11.2.24	member onboarding API routes accept eventId
 apps/portal/src/app/api/member/profile/route.test.ts	apps/portal	tests	owned:playa-0i3qp.11.2.24	playa-0i3qp.11.2.24	member onboarding API routes accept eventId
 apps/portal/src/app/api/member/profile/route.ts	apps/portal	source-candidate	owned:playa-0i3qp.11.2.24	playa-0i3qp.11.2.24	member onboarding API routes accept eventId
 apps/portal/src/app/api/member/shelter/invite/route.test.ts	apps/portal	tests	owned:playa-0i3qp.11.2.25	playa-0i3qp.11.2.25	member operational API routes accept eventId
