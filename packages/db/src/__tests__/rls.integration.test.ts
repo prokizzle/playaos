@@ -30,13 +30,15 @@
  * `pnpm --filter @playa-os/db exec vitest run src/__tests__/rls.integration.test.ts`.
  */
 
-import { sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { dbAdmin } from "../client";
+import { dbAdmin, dbRls } from "../client";
 import { getApplicationByIdRls } from "../queries/applications";
-import { getPaymentByIdRls, listDuesPaymentsRls, listPaymentsRls } from "../queries/payments";
+import { getPaymentByIdRls, listPaymentsRls } from "../queries/payments";
 import { getProfileByIdRls } from "../queries/profiles";
+import { buildRlsToken } from "../rls";
+import { duesPayments } from "../schema/payments";
 import { randomUUID } from "node:crypto";
 
 const hasRls = !!process.env.DATABASE_URL_RLS;
@@ -329,19 +331,27 @@ describe.skipIf(!hasRls)("RLS — cross-org reads (integration)", () => {
   });
 
   // ---------------------------------------------------------------------------
-  // dues_payments (PLA-475 sub-PR 3)
+  // dues_payments (PLA-475 sub-PR 3). The listDuesPaymentsRls helper had no caller and was removed
+  // (playa-0i3qp.11.5.11); the policy is still evaluated here through the same RLS-scoped query.
   // ---------------------------------------------------------------------------
 
-  it("listDuesPaymentsRls returns only same-org rows with the eager-loaded payment", async () => {
-    const result = await listDuesPaymentsRls({ supabaseUserId: supabaseUserA, orgId: orgAId }, { userId: profileAId });
+  const duesPaymentsRls = (userId: string) =>
+    dbRls.rls(buildRlsToken({ supabaseUserId: supabaseUserA, orgId: orgAId }), (tx) =>
+      tx.query.duesPayments.findMany({
+        where: eq(duesPayments.userId, userId),
+        with: { payment: { columns: { id: true } } },
+      }),
+    );
+
+  it("dues_payments RLS returns only same-org rows with the eager-loaded payment", async () => {
+    const result = await duesPaymentsRls(profileAId);
     expect(result.map((r) => r.id)).toEqual([duesPaymentAId]);
     // Pin the with: { payment } contract — if someone drops the relation,
     // this fails instead of silently returning undefined.
     expect(result[0]?.payment?.id).toBe(paymentAId);
   });
 
-  it("listDuesPaymentsRls under one org cannot see another org's dues via filter", async () => {
-    const result = await listDuesPaymentsRls({ supabaseUserId: supabaseUserA, orgId: orgAId }, { userId: profileBId });
-    expect(result).toEqual([]);
+  it("dues_payments RLS under one org cannot see another org's dues via filter", async () => {
+    expect(await duesPaymentsRls(profileBId)).toEqual([]);
   });
 });

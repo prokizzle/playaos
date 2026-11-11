@@ -8,14 +8,6 @@ import {
 } from "@playa-os/db/schema";
 import { and, eq, type SQL } from "drizzle-orm";
 
-type ShelterType = "rv" | "shiftpod" | "tent" | "hexayurt" | "other";
-
-type ShelterFilters = {
-  ownerId?: string;
-  shelterType?: ShelterType;
-  year?: number;
-};
-
 type ShelterAssignmentFilters = {
   shelterId?: string;
   userId?: string;
@@ -27,47 +19,6 @@ type ShelterAssignmentFilters = {
 export async function getShelterById(id: string, orgId: string) {
   return dbAdmin.query.shelters.findFirst({
     where: and(eq(shelters.id, id), eq(shelters.orgId, orgId)),
-    with: {
-      profile_ownerUserId: {
-        columns: { id: true, name: true, email: true },
-      },
-    },
-  });
-}
-
-/**
- * Get a shelter by owner user ID.
- */
-export async function getShelterByOwnerId(ownerId: string, orgId: string, year?: number) {
-  const conditions: SQL[] = [eq(shelters.ownerUserId, ownerId), eq(shelters.orgId, orgId)];
-
-  if (year) {
-    conditions.push(eq(shelters.year, year));
-  }
-
-  return dbAdmin.query.shelters.findFirst({
-    where: and(...conditions),
-  });
-}
-
-/**
- * List shelters with optional filters.
- */
-export async function listShelters(orgId: string, filters: ShelterFilters = {}) {
-  const conditions: SQL[] = [eq(shelters.orgId, orgId)];
-
-  if (filters.ownerId) {
-    conditions.push(eq(shelters.ownerUserId, filters.ownerId));
-  }
-  if (filters.shelterType) {
-    conditions.push(eq(shelters.shelterType, filters.shelterType));
-  }
-  if (filters.year) {
-    conditions.push(eq(shelters.year, filters.year));
-  }
-
-  return dbAdmin.query.shelters.findMany({
-    where: and(...conditions),
     with: {
       profile_ownerUserId: {
         columns: { id: true, name: true, email: true },

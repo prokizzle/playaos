@@ -10,7 +10,6 @@ import {
   eventDuesSummary,
   eventMemberDuesStatus,
   eventUserPaymentStatus,
-  feeAssignments,
   memberDuesStatus,
   payments,
   profiles,
@@ -74,12 +73,6 @@ export async function listPaymentLedger(orgId: string, filters: PaymentLedgerFil
     offset: filters.offset ?? 0,
   });
 }
-
-type FeeAssignmentFilters = {
-  userId?: string;
-  year?: number;
-  feeTierId?: string;
-};
 
 /**
  * Get a payment by ID.
@@ -148,62 +141,6 @@ export async function sumPaymentsForUser(userId: string, orgId: string) {
   });
 }
 
-/**
- * Get fee assignment for a user in a given year.
- */
-export async function getFeeAssignment(userId: string, year: number, orgId: string) {
-  return dbAdmin.query.feeAssignments.findFirst({
-    where: and(eq(feeAssignments.userId, userId), eq(feeAssignments.year, year), eq(feeAssignments.orgId, orgId)),
-    with: {
-      feeTier: true,
-    },
-  });
-}
-
-/**
- * List fee assignments with optional filters.
- */
-export async function listFeeAssignments(orgId: string, filters: FeeAssignmentFilters = {}) {
-  const conditions: SQL[] = [eq(feeAssignments.orgId, orgId)];
-
-  if (filters.userId) {
-    conditions.push(eq(feeAssignments.userId, filters.userId));
-  }
-  if (filters.year) {
-    conditions.push(eq(feeAssignments.year, filters.year));
-  }
-  if (filters.feeTierId) {
-    conditions.push(eq(feeAssignments.feeTierId, filters.feeTierId));
-  }
-
-  return dbAdmin.query.feeAssignments.findMany({
-    where: and(...conditions),
-    with: {
-      feeTier: true,
-    },
-  });
-}
-
-/**
- * Get user payment status view data.
- * This view combines fee assignments, payments, and calculates balance.
- */
-export async function getUserPaymentStatus(orgId: string, userId?: string, year?: number) {
-  const conditions: SQL[] = [eq(userPaymentStatus.orgId, orgId)];
-
-  if (userId) {
-    conditions.push(eq(userPaymentStatus.userId, userId));
-  }
-  if (year) {
-    conditions.push(eq(userPaymentStatus.year, year));
-  }
-
-  return dbAdmin
-    .select()
-    .from(userPaymentStatus)
-    .where(and(...conditions));
-}
-
 type DuesPaymentFilters = {
   userId?: string;
   year?: number;
@@ -236,33 +173,6 @@ export async function listDuesPayments(orgId: string, filters: DuesPaymentFilter
       },
     },
   });
-}
-
-/**
- * List dues_payments rows via the RLS client. The org boundary is
- * enforced by Postgres RLS, so only the caller's org's rows are
- * returned. The eager-loaded `payment` relation hits `payments`, which
- * also has RLS active — same org boundary applies, so the join
- * resolves for in-org rows.
- */
-export async function listDuesPaymentsRls(
-  ctx: { supabaseUserId: string; orgId: string },
-  filters: DuesPaymentFilters = {},
-) {
-  const conditions: SQL[] = [];
-  if (filters.userId !== undefined) conditions.push(eq(duesPayments.userId, filters.userId));
-  if (filters.year !== undefined) conditions.push(eq(duesPayments.year, filters.year));
-
-  return dbRls.rls(buildRlsToken(ctx), (tx) =>
-    tx.query.duesPayments.findMany({
-      where: conditions.length > 0 ? and(...conditions) : undefined,
-      with: {
-        payment: {
-          columns: { id: true, paymentStatus: true, amount: true, paymentDate: true, paymentMethod: true },
-        },
-      },
-    }),
-  );
 }
 
 type DuesStatusFilters = {

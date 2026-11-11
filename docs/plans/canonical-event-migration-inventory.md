@@ -49,11 +49,13 @@ Each row also gets a `disposition`, `owner` and `reason`. Rules apply in this or
 | `removed` | The file was in the previous manifest but no longer exists or matches a signal |
 | `historical` | A migration path or `scripts/backfill-*`; never edited to implement the cutover |
 | `legacy-backend` | `apps/wafflecamp`, behind the ADR-103 backend guard |
-| `migrated` | Uses the event resolver (`resolveEventScope`, `resolveRequestEventScope`, `getRequestEventContext`, `getRequestEventScope`, event-scope query/body helpers, event context selection) or an event-keyed `getEvent*`/`listEvent*` query outside comments, and has no legacy-context signal left. It also has no migration blocker: a `new Date().getFullYear()`/`getUTCFullYear()` clock-year fallback, an annual `eq(table.year, …)` predicate, or an import/re-export of the `active-year`/`camp-years` modules. Year words and `year: number` resolver inputs may remain, since ADR-132 still accepts `year` |
+| `migrated` | Uses the event resolver (`resolveEventScope`, `resolveRequestEventScope`, `getRequestEventContext`, `getRequestEventScope`, event-scope query/body helpers, event context selection) or an event-keyed `getEvent*`/`listEvent*` query outside comments, and has no legacy-context signal left. It also has no migration blocker: a `new Date().getFullYear()`/`getUTCFullYear()` clock-year fallback, an annual drizzle comparison on a year column (`eq`, `ne`, `gt`/`gte`/`lt`/`lte`, `inArray`/`notInArray`, `between`), a year comparison in SQL text (`dp.year = ${year}`, `"year" = $1`, `year IN`, `= ANY`, `>=`, `BETWEEN`) or with an interpolated column on either side (`${view.year} = ${scope.year}`; on the value side only symbolic operators, so prose such as `fall in ${scope.year}` does not count; a line that also says `event_id IS NULL` is a guarded annual arm and does not count), or an import/re-export of the `active-year`/`camp-years` modules. Year words and `year: number` resolver inputs may remain, since ADR-132 still accepts `year` |
 | `annual-exception` | An ADR-132 annual-only surface: bookkeeping years/close/rollover, inventory, photo export, the Burning Man catalog, personal packing or the directory `yearsAttended` card |
 | `external-id` | Every event-id word is a provider, Google Calendar, Burning Man catalog or outbound-webhook delivery id (or the path is a webhook/calendar/catalog module), and the file has no year, legacy or event-affected-table signal |
-| `owned:<bead>` | The longest path prefix in `scripts/lib/canonical-event-inventory-owners.ts`: `.11.2.*` portal, `.11.3.*` REST/SDK/embed/MCP, `.11.4.*` jobs and integrations, `.11.5.*` writers and residual hard cases |
-| `unclassified` | None of the above. Not allowed for a source candidate |
+| `owned:<bead>` | The longest path prefix in `scripts/lib/canonical-event-inventory-owners.ts` whose bead is in `OPEN_OWNERS` (`scripts/lib/canonical-event-inventory-exceptions.ts`). A prefix whose bead is in `CLOSED_OWNERS` no longer owns anything; its files fall through to the rules below (playa-0i3qp.11.5.11) |
+| `reviewed-exception` | The exact path is an `ACTIVE_YEAR_READERS` entry (its ratchet reason) or a `REVIEWED_EXCEPTIONS` entry (`scripts/lib/canonical-event-inventory-reviewed.ts`). Each entry names an ADR-132 rule and says what the file does with the annual data. A test whose subject is one inherits the subject's classification. `--check` fails an entry the file no longer needs: it classifies the file with the map left out, and the entry stays only if the file would otherwise be unclassified |
+| `not-annual` | No open owner, no legacy-context word in code, and no migration blocker |
+| `unclassified` | None of the above. Not allowed for any discovered file |
 
 At `cc46265d9` the manifest has 2,450 rows: 2,448 discovered and 2 removed (the deleted member attendance gate and its test). The 1,486 source candidates break down as follows:
 
@@ -68,7 +70,7 @@ At `cc46265d9` the manifest has 2,450 rows: 2,448 discovered and 2 removed (the 
 | removed | 1 |
 | unclassified | 0 |
 
-The 964 test rows use the same rules (owned 655, legacy-backend 267, migrated 26, annual-exception 12, external-id 3, removed 1). A test row may stay unclassified; none does today. Of the owned source candidates, 202 still have a legacy-context signal.
+The 964 test rows use the same rules (owned 655, legacy-backend 267, migrated 26, annual-exception 12, external-id 3, removed 1). Since the closure (playa-0i3qp.11.5.11) a test row may not stay unclassified either. Of the owned source candidates, 202 still have a legacy-context signal.
 
 `pnpm tsx scripts/canonical-event-consumer-inventory.ts` regenerates the manifest. `--check` and the root test `src/__tests__/canonical-event-consumer-inventory.test.ts` fail in these cases:
 
@@ -182,6 +184,50 @@ The preflight/migration issues must test interrupted/repeated runs, source/targe
 The authoritative sequence, writer quiescence and recovery boundary are in [ADR-128](../decisions/128-canonical-organization-events-and-participation.md#migration-and-source-of-truth-sequence). The concrete migration issues are `.10.1` through `.10.3`; consumer closure/contraction is `.11.5`. Do not mark these complete from lexical scan counts or from the sales UI working.
 
 Inventory closure requires every strong legacy-context candidate to be migrated or justified as a historical/public/personal/fiscal exception; broader domain candidates are inspected by their owner. Public clients have event-aware versions, identified legacy adapters have documented removal conditions, queued jobs are drained/versioned, and no annual operational writer remains authoritative. A compatibility mapping that silently chooses one festival is not closure.
+
+## Inventory closure (`playa-0i3qp.11.5.11`)
+
+The consumer inventory is closed. `.11.5` and its closed children own no rows. Every discovered file is `migrated`, `not-annual`, `historical`, `external-id`, `annual-exception`, `legacy-backend`, a `reviewed-exception` with a named rule, or owned by an open cutover bead. `--check` fails on an unclassified row and on a `REVIEWED_EXCEPTIONS` entry that no longer classifies as one. `scripts/canonical-event-inventory-close.test.ts` pins the owner sets and the exception list.
+
+`REVIEWED_EXCEPTIONS` holds 157 entries under 12 rules: `annual-scope-branch` (75), `test-fixture` (23), `schema-type` (11), `camp-year-lifecycle` (11), `no-event-id-table` (9), `display-only` (8), `account-wide` (8), `mirror-writer` (7), `attendance-history` (2), `historical` (1), `year-wide-guard` (1) and `reusable-document` (1). `reusable-document` covers one event-less document serving every event of its year, each event keeping its own signatures (the embed waiver scope). The rules and reasons live in `scripts/lib/canonical-event-inventory-reviewed.ts`.
+
+Open cutover owners after closure:
+
+| Bead | Owns |
+|---|---|
+| `.11.2`, `.11.2.62`, `.11.2.64`, `.11.2.66`, `.11.2.68`, `.11.2.69` | remaining portal pages and member routes (`.11.2.62`: the admin readiness report's bulk reader; `.11.2.66`: the admin-team name readers, member directory and profile routes, feature gates; `.11.2.68`: `memberPastResourceScope`, which lists past annual resources but no past event's; `.11.2.69`: `getMemberListEnrichment`, whose event branch replaces only attendance and still copies `shelterWizardDone` and the other camp-year fields from `member_camp_years`) |
+| `.11.3`, `.11.3.14`, `.11.3.21` | REST, SDK, embed and MCP readers |
+| `.11.3.23` | the bookkeeping year export (`export-actions.ts`), which filters dues by year and so omits event dues lines, whose year is NULL |
+| `.11.4`, `.11.4.20`, `.11.4.21` | jobs and integrations |
+| `.11.99` | annual dues paid flags (`annualDuesLinesFor`) that count event-attributed dues lines |
+| `.11.100` | tasks, budget, member dashboard route, application workflow options, and every annual arm that filters an `event_id` table by year alone (17 files found in the #2465 audit: dashboard, logistics, kitchen, onboarding, payments and shelters queries; bike interest, event phase, meeting invitations, member bikes, bootstrap, mobile dashboard, admin payment pages, the unified sheet export; the Ops Binder export scope, admin logistics data, the member shifts route; later, the annual export preview counts in `queries/camp-years.ts`; `shiftScopeCondition` and the v1 export route that calls it with neither `eventId` nor `annualOnly`; and, from the round-5 re-read of the reviewed exceptions: tickets and vehicle-pass queries whose year filter is optional, member payment history, member onboarding update, member self profile, the admin dashboard's `duesSummary` read, and legacy shelter social). Today a request reaches those arms only when its year has no event, so they are correct only by how rows are written |
+| `.11.101` | event views that still read the year's unscoped rows for every event of the year: event scope rows, documents (`documents/admin.ts` `memberDocumentPage`), calendar feed, event bike interest; and, from the round-5 re-read, the scope helpers whose event arm also returns event-less rows of the year (teams, important dates, meetings, bike rentals and `bikes.ts`, member documents, broadcasts), the vendors pages (vendors has no `event_id`, so the event path lists the year roster), and the main-event carry in `member-profile-read.ts` with its readers (approval participation, member profile, scope participation, Dust Junkie interest), and the event sheet export and event bike interest fallbacks, which never check that the selected event is the year's only mapped event |
+| `.11.102` | summer camp RSVPs on the year-keyed `summer_camp_events` table |
+
+### Known limits of the scanner
+
+The blockers are line-level regexes, so the inventory cannot see an annual read that never names a year column at the comparison:
+
+- a year passed into a helper that does the filtering (`getFoo(orgId, year)`): the caller is judged by its own text, the helper by its own;
+- a year column under another name (`startYear`, `sourceYear`, `cycle_year`), or compared through an expression (`extract(year from …)`, `date_part`);
+- a column chosen at runtime (`table[column]`, `sql.raw`, `sql.identifier`), or a predicate built in one file and applied in another;
+- a relational-query object filter (`where: { year }`);
+- a guard that is not on the same line as the predicate (`event_id IS NULL` one line up does not exempt it, and an `isNull(t.eventId)` beside it is not read as a guard).
+
+A file that hides its annual read this way classifies as `not-annual` or `migrated`. Review is the only check for those.
+
+### `apps/wafflecamp` (legacy backend)
+
+Its rows stay `legacy-backend` (ADR-103). The code is frozen legacy code behind the waffles-admin backend guard, which fails any route, page or action that reaches Supabase without a backend check unless it is on the legacy-only allowlist. [ADR-120](../decisions/120-camp-sites-in-the-workspace.md) forbids reactivating legacy Supabase access or operational jobs. Live camp-site reads go through the `@playaos/*` public contracts, which are event-aware. These rows leave the inventory when that frozen code is deleted. They do not block closure, because none of them is an operational reader.
+
+### Compatibility adapters still in place, and when each goes
+
+| Adapter | What it does | Removal condition |
+|---|---|---|
+| `writeAnnualMirror` (`packages/portal-data/src/participation/write.ts`) | Copies a main-event participation write into `member_camp_years` for the annual-only readers | ADR-132's annual-fallback retirement criteria hold and the open owners above have closed; then it is deleted with the table |
+| Guard triggers `zz_legacy_annual_write_audit` / `zz_legacy_annual_delete_audit` on `camp_years` and `member_camp_years` (`20261111100000`, REJECT mode `20261111200000`) | Reject any write not flagged `playaos.legacy_mirror`, except the profile-delete cascade. The flagged writers are the shared participation writer (`writeAnnualMirror`), the camp-year lifecycle (`camp-year-lifecycle.ts`), the platform migration importer, and account deletion and merge | Dropped with the two tables |
+| `legacy_annual_write_audit` | Read-only history of the log-only period, and the target of the REJECT migration's rollback (a). A reject writes no row | Dropped with the triggers and tables |
+| `REVIEWED_EXCEPTIONS` rule `annual-scope-branch` | Annual reads that run only when the scope has no event | Each entry is removed when its file stops reading the annual table; the mirror cannot be dropped while any remain |
 
 ## Related
 
