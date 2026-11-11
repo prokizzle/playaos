@@ -153,6 +153,10 @@ apps/platform/src/lib/wafw-default-mapping.ts	apps/platform	source-candidate	own
 apps/portal/src/__tests__/admin-action-auth-guard.test.ts	apps/portal	tests	owned:playa-0i3qp.11.2	playa-0i3qp.11.2	portal route and onboarding cutover to explicit event context
 apps/portal/src/__tests__/event-scope-fixture.ts	apps/portal	tests	owned:playa-0i3qp.11.2	playa-0i3qp.11.2	portal route and onboarding cutover to explicit event context
 apps/portal/src/__tests__/member-alert-live-regions.test.ts	apps/portal	tests	owned:playa-0i3qp.11.2	playa-0i3qp.11.2	portal route and onboarding cutover to explicit event context
+apps/portal/src/__tests__/no-clock-year-scope-functions.ts	apps/portal	tests	owned:playa-0i3qp.11.2	playa-0i3qp.11.2	portal route and onboarding cutover to explicit event context
+apps/portal/src/__tests__/no-clock-year-scope-rules.ts	apps/portal	tests	owned:playa-0i3qp.11.2	playa-0i3qp.11.2	portal route and onboarding cutover to explicit event context
+apps/portal/src/__tests__/no-clock-year-scope-tokens.ts	apps/portal	tests	owned:playa-0i3qp.11.2	playa-0i3qp.11.2	portal route and onboarding cutover to explicit event context
+apps/portal/src/__tests__/no-clock-year-scope.test.ts	apps/portal	tests	owned:playa-0i3qp.11.2	playa-0i3qp.11.2	portal route and onboarding cutover to explicit event context
 apps/portal/src/app/admin/accounts/detect-duplicates.test.ts	apps/portal	tests	owned:playa-0i3qp.11.2.16	playa-0i3qp.11.2.16	admin dashboard, export, email and contacts read the selected event
 apps/portal/src/app/admin/accounts/detect-duplicates.ts	apps/portal	source-candidate	owned:playa-0i3qp.11.2.16	playa-0i3qp.11.2.16	admin dashboard, export, email and contacts read the selected event
 apps/portal/src/app/admin/accounts/duplicates-tab.test.tsx	apps/portal	tests	owned:playa-0i3qp.11.2.16	playa-0i3qp.11.2.16	admin dashboard, export, email and contacts read the selected event
@@ -316,7 +320,10 @@ apps/portal/src/app/admin/important-dates/page.test.tsx	apps/portal	tests	migrat
 apps/portal/src/app/admin/important-dates/page.tsx	apps/portal	source-candidate	owned:playa-0i3qp.11.2.11	playa-0i3qp.11.2.11	admin tasks, meetings, calendar and important dates read the selected event
 apps/portal/src/app/admin/inventory/page-auth.test.tsx	apps/portal	tests	annual-exception	ADR-132	ADR-132 annual-only: organization-owned inventory
 apps/portal/src/app/admin/inventory/page.tsx	apps/portal	source-candidate	annual-exception	ADR-132	ADR-132 annual-only: organization-owned inventory
-apps/portal/src/app/admin/inventory/smart-list/page.tsx	apps/portal	source-candidate	annual-exception	ADR-132	ADR-132 annual-only: organization-owned inventory
+apps/portal/src/app/admin/inventory/smart-list/budget-remaining.test.ts	apps/portal	tests	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
+apps/portal/src/app/admin/inventory/smart-list/budget-remaining.ts	apps/portal	source-candidate	annual-exception	ADR-132	ADR-132 annual-only: organization-owned inventory
+apps/portal/src/app/admin/inventory/smart-list/page-gate.test.tsx	apps/portal	tests	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
+apps/portal/src/app/admin/inventory/smart-list/page.tsx	apps/portal	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 apps/portal/src/app/admin/kitchen/actions.test.ts	apps/portal	tests	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 apps/portal/src/app/admin/kitchen/actions.ts	apps/portal	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 apps/portal/src/app/admin/kitchen/briefing/actions.ts	apps/portal	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
