@@ -15,6 +15,8 @@
 
 import { expect, test } from "@playwright/test";
 
+import { configuredCampYearForUser, openSeedDb, setMemberAttendance } from "../helpers/annual-mirror-seed";
+
 test.describe.configure({ mode: "serial" });
 
 test.describe("Member shell layout — kit slots @member", () => {
@@ -64,58 +66,40 @@ test.describe("Member shell layout — kit slots @member", () => {
     ).toBeVisible();
   });
 
-  test("gate shell hides sidebar nav when attendance gate is shown", async ({ page, request }) => {
-    // Seed marks e2e-member attending so shell chrome tests pass. Clear
-    // attendance for this serial test, then restore so later suites stay green.
-    const supabaseUrl = (process.env.SUPABASE_URL ?? process.env.NEXT_PUBLIC_SUPABASE_URL ?? "").replace(/\/$/, "");
-    const serviceKey = process.env.SUPABASE_SECRET_KEY ?? process.env.SUPABASE_SERVICE_ROLE_KEY;
-    test.skip(!supabaseUrl || !serviceKey, "Service role required to clear attendance for gate shell");
+  test("gate shell hides sidebar nav when attendance gate is shown", async ({ page }) => {
+    // Seed marks e2e-member attending so shell chrome tests pass. Clear attendance for this serial
+    // test, then restore so later suites stay green. The gate reads the main event's participation;
+    // setMemberAttendance sets it and keeps the member_camp_years mirror in step in one flagged
+    // transaction (playa-0i3qp.11.5.18). A PostgREST PATCH of the mirror is rejected by the guard.
+    test.skip(!process.env.DATABASE_URL, "DATABASE_URL required to clear attendance for gate shell");
 
-    const headers = {
-      apikey: serviceKey as string,
-      Authorization: `Bearer ${serviceKey}`,
-      "Content-Type": "application/json",
-      Prefer: "return=representation",
-    };
-
-    const profileRes = await request.get(`${supabaseUrl}/rest/v1/profiles?email=eq.e2e-member@playaos.test&select=id`, {
-      headers,
-    });
-    expect(profileRes.ok()).toBeTruthy();
-    const profiles = (await profileRes.json()) as Array<{ id: string }>;
-    expect(profiles[0]?.id).toBeTruthy();
-    const profileId = profiles[0].id;
-    // Seed uses UTC calendar year for the active camp year — scope the PATCH
-    // so we don't clear attendance on every year row for this profile.
-    const campYear = new Date().getUTCFullYear();
-    const mcyFilter = `user_id=eq.${profileId}&year=eq.${campYear}`;
-
-    const clearRes = await request.patch(`${supabaseUrl}/rest/v1/member_camp_years?${mcyFilter}`, {
-      headers,
-      data: { attendance_response: null },
-    });
-    expect(clearRes.ok()).toBeTruthy();
-
+    const sql = openSeedDb();
     try {
-      await page.goto("/member/dashboard");
+      const profiles = await sql<{ id: string }[]>`SELECT id FROM profiles WHERE email = 'e2e-member@playaos.test'`;
+      const profileId = profiles[0]?.id;
+      expect(profileId).toBeTruthy();
+      const year = await configuredCampYearForUser(sql, profileId as string);
 
-      // Attendance gate should be visible (the h1 text from AttendanceGate)
-      await expect(page.getByRole("heading", { name: /welcome back/i })).toBeVisible();
+      await setMemberAttendance(sql, { profileId: profileId as string, year, attendance: null });
+      try {
+        await page.goto("/member/dashboard");
 
-      // GateShellLayout root must be present — confirms the gate shell rendered, not MemberShellLayout
-      await expect(page.locator('[data-testid="gate-shell"]')).toBeVisible();
+        // Attendance gate should be visible (the h1 text from AttendanceGate)
+        await expect(page.getByRole("heading", { name: /welcome back/i })).toBeVisible();
 
-      // No sidebar nav in the DOM at all — GateShellLayout omits the drawer entirely
-      await expect(page.locator(".drawer-side")).not.toBeAttached();
+        // GateShellLayout root must be present — confirms the gate shell rendered, not MemberShellLayout
+        await expect(page.locator('[data-testid="gate-shell"]')).toBeVisible();
 
-      // UserMenu should still be present in the navbar
-      await expect(page.locator(".navbar .dropdown button").first()).toBeVisible();
+        // No sidebar nav in the DOM at all — GateShellLayout omits the drawer entirely
+        await expect(page.locator(".drawer-side")).not.toBeAttached();
+
+        // UserMenu should still be present in the navbar
+        await expect(page.locator(".navbar .dropdown button").first()).toBeVisible();
+      } finally {
+        await setMemberAttendance(sql, { profileId: profileId as string, year, attendance: "attending" });
+      }
     } finally {
-      const restoreRes = await request.patch(`${supabaseUrl}/rest/v1/member_camp_years?${mcyFilter}`, {
-        headers,
-        data: { attendance_response: "attending" },
-      });
-      expect(restoreRes.ok()).toBeTruthy();
+      await sql.end({ timeout: 5 });
     }
   });
 });
