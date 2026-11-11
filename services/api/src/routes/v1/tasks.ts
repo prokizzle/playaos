@@ -3,6 +3,12 @@ import { getTaskById, listTasks } from "@playa-os/db";
 
 import { decodeCursor, paginate, paginatedResponse, paginationQuery } from "../../lib/cursor";
 import { NotFoundError } from "../../lib/errors";
+import {
+  eventRequired409,
+  eventScopeQuery,
+  rejectInvalidScopeParams,
+  resolveOptionalEventIdentity,
+} from "../../lib/event-scope";
 import { requireApiScope } from "../../middleware/api-key-auth";
 import { withApiKey } from "../../middleware/with-api-key";
 import { rateLimit429 } from "./shared/rate-limit-response";
@@ -56,20 +62,23 @@ const listRoute = createRoute({
   path: "/tasks",
   tags: ["Tasks"],
   summary: "List camp tasks",
-  description: "Returns build/burn/strike tasks. Requires the tasks:read scope.",
+  description:
+    "Returns build/burn/strike tasks. Requires the tasks:read scope. Scope with `eventId` or `year` (ADR-132): an event lists its tasks; a year with no event lists that year's annual tasks; a year matching several events is 409 EVENT_REQUIRED. With neither, every task (organization-wide).",
   security: [{ apiKey: [] }],
   request: {
     query: z.object({
       phase: z.enum(TASK_PHASES).optional().openapi({ description: "Filter by build phase" }),
       status: z.enum(TASK_STATUSES).optional().openapi({ description: "Filter by status" }),
       team: z.enum(TASK_TEAMS).optional().openapi({ description: "Filter by team" }),
-      year: z.coerce.number().int().optional().openapi({ description: "Filter by year" }),
-      eventId: z.string().uuid().optional().openapi({ description: "Filter by canonical event ID" }),
+      ...eventScopeQuery,
       ...paginationQuery,
     }),
   },
   responses: {
     200: { content: { "application/json": { schema: TaskListResponseSchema } }, description: "List of tasks" },
+    400: { content: { "application/json": { schema: ErrorSchema } }, description: "Invalid scope" },
+    404: { content: { "application/json": { schema: ErrorSchema } }, description: "Event not found" },
+    409: eventRequired409,
     401: { content: { "application/json": { schema: ErrorSchema } }, description: "Unauthorized" },
     403: { content: { "application/json": { schema: ErrorSchema } }, description: "Insufficient scope" },
     429: rateLimit429(ErrorSchema),
@@ -122,14 +131,19 @@ function serializeTask(row: NonNullable<Awaited<ReturnType<typeof getTaskById>>>
   };
 }
 
-tasksRouter.openapi(listRoute, async (c) => {
-  const { orgId } = requireApiScope(c, "tasks:read");
-  const { phase, status, team, year, eventId, limit, cursor } = c.req.valid("query");
-  const offset = decodeCursor(cursor);
-  const rows = await listTasks(orgId, { phase, status, team, year, eventId, limit: limit + 1, offset });
-  const page = paginate(rows, limit, offset);
-  return c.json({ data: page.data.map(serializeTask), nextCursor: page.nextCursor }, 200);
-});
+tasksRouter.openapi(
+  listRoute,
+  async (c) => {
+    const { orgId } = requireApiScope(c, "tasks:read");
+    const { phase, status, team, year, eventId, limit, cursor } = c.req.valid("query");
+    const offset = decodeCursor(cursor);
+    const scope = await resolveOptionalEventIdentity(orgId, { year, eventId });
+    const rows = await listTasks(orgId, { phase, status, team, ...scope, limit: limit + 1, offset });
+    const page = paginate(rows, limit, offset);
+    return c.json({ data: page.data.map(serializeTask), nextCursor: page.nextCursor }, 200);
+  },
+  rejectInvalidScopeParams,
+);
 
 tasksRouter.openapi(getRoute, async (c) => {
   const { orgId } = requireApiScope(c, "tasks:read");

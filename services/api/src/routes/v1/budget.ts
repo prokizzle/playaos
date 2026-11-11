@@ -3,6 +3,12 @@ import { getBudgetItemById, listBudgetItems } from "@playa-os/db";
 
 import { decodeCursor, paginate, paginatedResponse, paginationQuery } from "../../lib/cursor";
 import { NotFoundError } from "../../lib/errors";
+import {
+  eventRequired409,
+  eventScopeQuery,
+  rejectInvalidScopeParams,
+  resolveOptionalEventIdentity,
+} from "../../lib/event-scope";
 import { requireApiScope } from "../../middleware/api-key-auth";
 import { withApiKey } from "../../middleware/with-api-key";
 import { rateLimit429 } from "./shared/rate-limit-response";
@@ -46,13 +52,13 @@ const listRoute = createRoute({
   path: "/budget/items",
   tags: ["Budget"],
   summary: "List budget items",
-  description: "Returns budget line items (estimated vs actual). Requires the budget:read scope.",
+  description:
+    "Returns budget line items (estimated vs actual). Requires the budget:read scope. Scope with `eventId` or `year` (ADR-132): an event lists its budget items; a year with no event lists that year's annual budget items; a year matching several events is 409 EVENT_REQUIRED. With neither, every budget item (organization-wide).",
   security: [{ apiKey: [] }],
   request: {
     query: z.object({
       category: z.enum(BUDGET_CATEGORIES).optional().openapi({ description: "Filter by category" }),
-      eventId: z.string().uuid().optional().openapi({ description: "Filter by event" }),
-      year: z.coerce.number().int().optional().openapi({ description: "Filter by year" }),
+      ...eventScopeQuery,
       ...paginationQuery,
     }),
   },
@@ -61,6 +67,9 @@ const listRoute = createRoute({
       content: { "application/json": { schema: BudgetItemListResponseSchema } },
       description: "List of budget items",
     },
+    400: { content: { "application/json": { schema: ErrorSchema } }, description: "Invalid scope" },
+    404: { content: { "application/json": { schema: ErrorSchema } }, description: "Event not found" },
+    409: eventRequired409,
     401: { content: { "application/json": { schema: ErrorSchema } }, description: "Unauthorized" },
     403: { content: { "application/json": { schema: ErrorSchema } }, description: "Insufficient scope" },
     429: rateLimit429(ErrorSchema),
@@ -104,14 +113,19 @@ function serializeBudgetItem(row: NonNullable<Awaited<ReturnType<typeof getBudge
   };
 }
 
-budgetRouter.openapi(listRoute, async (c) => {
-  const { orgId } = requireApiScope(c, "budget:read");
-  const { category, year, eventId, limit, cursor } = c.req.valid("query");
-  const offset = decodeCursor(cursor);
-  const rows = await listBudgetItems(orgId, { category, year, eventId, limit: limit + 1, offset });
-  const page = paginate(rows, limit, offset);
-  return c.json({ data: page.data.map(serializeBudgetItem), nextCursor: page.nextCursor }, 200);
-});
+budgetRouter.openapi(
+  listRoute,
+  async (c) => {
+    const { orgId } = requireApiScope(c, "budget:read");
+    const { category, year, eventId, limit, cursor } = c.req.valid("query");
+    const offset = decodeCursor(cursor);
+    const scope = await resolveOptionalEventIdentity(orgId, { year, eventId });
+    const rows = await listBudgetItems(orgId, { category, ...scope, limit: limit + 1, offset });
+    const page = paginate(rows, limit, offset);
+    return c.json({ data: page.data.map(serializeBudgetItem), nextCursor: page.nextCursor }, 200);
+  },
+  rejectInvalidScopeParams,
+);
 
 budgetRouter.openapi(getRoute, async (c) => {
   const { orgId } = requireApiScope(c, "budget:read");

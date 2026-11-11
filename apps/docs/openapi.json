@@ -12188,7 +12188,7 @@
       "get": {
         "tags": ["Budget"],
         "summary": "List budget items",
-        "description": "Returns budget line items (estimated vs actual). Requires the budget:read scope.",
+        "description": "Returns budget line items (estimated vs actual). Requires the budget:read scope. Scope with `eventId` or `year` (ADR-132): an event lists its budget items; a year with no event lists that year's annual budget items; a year matching several events is 409 EVENT_REQUIRED. With neither, every budget item (organization-wide).",
         "security": [
           {
             "apiKey": []
@@ -12219,24 +12219,25 @@
           },
           {
             "schema": {
-              "type": "string",
-              "format": "uuid",
-              "description": "Filter by event"
+              "type": "integer",
+              "minimum": 2000,
+              "maximum": 2100,
+              "description": "Legacy camp year. Accepted when it matches at most one event; when it matches several, the request fails with EVENT_REQUIRED."
             },
             "required": false,
-            "description": "Filter by event",
-            "name": "eventId",
+            "description": "Legacy camp year. Accepted when it matches at most one event; when it matches several, the request fails with EVENT_REQUIRED.",
+            "name": "year",
             "in": "query"
           },
           {
             "schema": {
-              "type": "integer",
-              "nullable": true,
-              "description": "Filter by year"
+              "type": "string",
+              "format": "uuid",
+              "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree."
             },
             "required": false,
-            "description": "Filter by year",
-            "name": "year",
+            "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree.",
+            "name": "eventId",
             "in": "query"
           },
           {
@@ -12274,6 +12275,16 @@
               }
             }
           },
+          "400": {
+            "description": "Invalid scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BudgetError"
+                }
+              }
+            }
+          },
           "401": {
             "description": "Unauthorized",
             "content": {
@@ -12290,6 +12301,26 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/BudgetError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Event not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BudgetError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The year matches more than one event; resend with eventId",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventRequiredError"
                 }
               }
             }
@@ -28437,7 +28468,7 @@
       "get": {
         "tags": ["Kitchen"],
         "summary": "List menu items",
-        "description": "Returns the kitchen menu/schedule with ingredients. Requires the kitchen:read scope.",
+        "description": "Returns the kitchen menu/schedule with ingredients. Requires the kitchen:read scope. Scope with `eventId` or `year` (ADR-132): an event lists its menu items; a year with no event lists that year's annual menu items; a year matching several events is 409 EVENT_REQUIRED. With neither, every menu item (organization-wide).",
         "security": [
           {
             "apiKey": []
@@ -28468,11 +28499,12 @@
           {
             "schema": {
               "type": "integer",
-              "nullable": true,
-              "description": "Filter by year"
+              "minimum": 2000,
+              "maximum": 2100,
+              "description": "Legacy camp year. Accepted when it matches at most one event; when it matches several, the request fails with EVENT_REQUIRED."
             },
             "required": false,
-            "description": "Filter by year",
+            "description": "Legacy camp year. Accepted when it matches at most one event; when it matches several, the request fails with EVENT_REQUIRED.",
             "name": "year",
             "in": "query"
           },
@@ -28480,10 +28512,10 @@
             "schema": {
               "type": "string",
               "format": "uuid",
-              "description": "Filter by canonical event ID"
+              "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree."
             },
             "required": false,
-            "description": "Filter by canonical event ID",
+            "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree.",
             "name": "eventId",
             "in": "query"
           },
@@ -28522,6 +28554,16 @@
               }
             }
           },
+          "400": {
+            "description": "Invalid scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KitchenError"
+                }
+              }
+            }
+          },
           "401": {
             "description": "Unauthorized",
             "content": {
@@ -28538,6 +28580,26 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/KitchenError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Event not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KitchenError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The year matches more than one event; resend with eventId",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventRequiredError"
                 }
               }
             }
@@ -28825,7 +28887,7 @@
       "get": {
         "tags": ["Tasks"],
         "summary": "List camp tasks",
-        "description": "Returns build/burn/strike tasks. Requires the tasks:read scope.",
+        "description": "Returns build/burn/strike tasks. Requires the tasks:read scope. Scope with `eventId` or `year` (ADR-132): an event lists its tasks; a year with no event lists that year's annual tasks; a year matching several events is 409 EVENT_REQUIRED. With neither, every task (organization-wide).",
         "security": [
           {
             "apiKey": []
@@ -28878,11 +28940,12 @@
           {
             "schema": {
               "type": "integer",
-              "nullable": true,
-              "description": "Filter by year"
+              "minimum": 2000,
+              "maximum": 2100,
+              "description": "Legacy camp year. Accepted when it matches at most one event; when it matches several, the request fails with EVENT_REQUIRED."
             },
             "required": false,
-            "description": "Filter by year",
+            "description": "Legacy camp year. Accepted when it matches at most one event; when it matches several, the request fails with EVENT_REQUIRED.",
             "name": "year",
             "in": "query"
           },
@@ -28890,10 +28953,10 @@
             "schema": {
               "type": "string",
               "format": "uuid",
-              "description": "Filter by canonical event ID"
+              "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree."
             },
             "required": false,
-            "description": "Filter by canonical event ID",
+            "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree.",
             "name": "eventId",
             "in": "query"
           },
@@ -28932,6 +28995,16 @@
               }
             }
           },
+          "400": {
+            "description": "Invalid scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskError"
+                }
+              }
+            }
+          },
           "401": {
             "description": "Unauthorized",
             "content": {
@@ -28948,6 +29021,26 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/TaskError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Event not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The year matches more than one event; resend with eventId",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventRequiredError"
                 }
               }
             }

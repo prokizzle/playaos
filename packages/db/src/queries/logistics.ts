@@ -5,6 +5,7 @@ import { memberCampYears } from "../schema/camp-years";
 import { profiles } from "../schema/profiles";
 import { sapAllocations, sapAssignments, sapDayAllocations } from "../schema/sap";
 import { buildWeekHeadcount, dailyHeadcount, strikeCrewHeadcount, tshirtSizeTotals } from "../schema/views";
+import { annualRows } from "./annual-rows";
 
 export interface LogisticsSummary {
   year: number;
@@ -79,12 +80,12 @@ export async function getLogisticsSummary(orgId: string, year: number): Promise<
       dbAdmin
         .select({ totalAllocated: sapAllocations.totalAllocated })
         .from(sapAllocations)
-        .where(and(eq(sapAllocations.orgId, orgId), eq(sapAllocations.year, year)))
+        .where(and(eq(sapAllocations.orgId, orgId), annualRows(sapAllocations, year)))
         .then((r) => r[0] ?? null),
       dbAdmin
         .select({ value: sql<number>`count(*)::int` })
         .from(sapAssignments)
-        .where(and(eq(sapAssignments.orgId, orgId), eq(sapAssignments.year, year)))
+        .where(and(eq(sapAssignments.orgId, orgId), annualRows(sapAssignments, year)))
         .then((r) => r[0]?.value ?? 0),
       dbAdmin
         .select({
@@ -92,7 +93,7 @@ export async function getLogisticsSummary(orgId: string, year: number): Promise<
           totalSlots: sql<number>`coalesce(sum(${sapDayAllocations.slotsAvailable}), 0)::int`,
         })
         .from(sapDayAllocations)
-        .where(and(eq(sapDayAllocations.orgId, orgId), eq(sapDayAllocations.year, year)))
+        .where(and(eq(sapDayAllocations.orgId, orgId), annualRows(sapDayAllocations, year)))
         .then((r) => r[0]),
       dbAdmin
         .select({ value: sql<number>`count(*)::int` })

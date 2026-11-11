@@ -15,8 +15,16 @@ vi.mock("@playa-os/db", async () => {
   };
 });
 
+const resolveScopeMock = vi.fn();
+
+vi.mock("../../../lib/event-scope", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../../lib/event-scope")>()),
+  resolveOptionalEventIdentity: resolveScopeMock,
+}));
+
 const { kitchenRouter } = await import("../kitchen");
 const { errorHandler } = await import("../../../middleware/error-handler");
+const { EventRequiredError } = await import("../../../lib/errors");
 
 kitchenRouter.onError(errorHandler);
 
@@ -50,6 +58,10 @@ function menuItemRow(overrides: Record<string, unknown> = {}) {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  resolveScopeMock.mockReset();
+  resolveScopeMock.mockImplementation(async (_orgId: string, params: { year?: number; eventId?: string }) =>
+    params.eventId ? { eventId: params.eventId } : params.year === undefined ? {} : { year: params.year },
+  );
   validateApiKeyMock.mockResolvedValue({
     orgId: ORG,
     keyId: "22222222-2222-2222-2222-222222222222",
@@ -106,5 +118,42 @@ describe("GET /kitchen/menu-items/:id", () => {
     getMenuItemByIdMock.mockResolvedValueOnce(undefined);
     const res = await kitchenRouter.request(`/kitchen/menu-items/${ITEM_ID}`, { headers: AUTH_HEADER });
     expect(res.status).toBe(404);
+  });
+});
+
+describe("GET /kitchen/menu-items scope (ADR-132)", () => {
+  const SCOPE_EVENT_ID = "55555555-5555-4555-8555-555555555555";
+
+  it("reads the year's only event when the year resolves to one", async () => {
+    resolveScopeMock.mockResolvedValueOnce({ eventId: SCOPE_EVENT_ID, year: 2026 });
+    listMenuItemsMock.mockResolvedValueOnce([]);
+    const res = await kitchenRouter.request("/kitchen/menu-items?year=2026", { headers: AUTH_HEADER });
+    expect(res.status).toBe(200);
+    expect(resolveScopeMock).toHaveBeenCalledWith(ORG, { year: 2026, eventId: undefined });
+    expect(listMenuItemsMock).toHaveBeenCalledWith(ORG, expect.objectContaining({ eventId: SCOPE_EVENT_ID }));
+  });
+
+  it("reads the annual rows when the year has no event", async () => {
+    resolveScopeMock.mockResolvedValueOnce({ year: 2026 });
+    listMenuItemsMock.mockResolvedValueOnce([]);
+    const res = await kitchenRouter.request("/kitchen/menu-items?year=2026", { headers: AUTH_HEADER });
+    expect(res.status).toBe(200);
+    const filters = listMenuItemsMock.mock.calls[0]?.[1] as { year?: number; eventId?: string };
+    expect(filters.year).toBe(2026);
+    expect(filters.eventId).toBeUndefined();
+  });
+
+  it("returns 409 EVENT_REQUIRED when the year matches several events", async () => {
+    resolveScopeMock.mockRejectedValueOnce(new EventRequiredError(2026, []));
+    const res = await kitchenRouter.request("/kitchen/menu-items?year=2026", { headers: AUTH_HEADER });
+    expect(res.status).toBe(409);
+    expect(((await res.json()) as { code: string }).code).toBe("EVENT_REQUIRED");
+    expect(listMenuItemsMock).not.toHaveBeenCalled();
+  });
+
+  it("returns 400 for a year outside the accepted range", async () => {
+    const res = await kitchenRouter.request("/kitchen/menu-items?year=1", { headers: AUTH_HEADER });
+    expect(res.status).toBe(400);
+    expect(listMenuItemsMock).not.toHaveBeenCalled();
   });
 });

@@ -8,6 +8,7 @@ import {
   memberChecklistProgress,
   memberCustomChecklistItems,
 } from "../schema/checklists";
+import { yearOrEventRows } from "./annual-rows";
 
 type ChecklistItemFilters = {
   /** Max rows to return (pagination). */
@@ -49,8 +50,8 @@ export async function listOnboardingProgress(orgId: string, filters: OnboardingP
   const conditions: SQL[] = [eq(memberChecklistProgress.orgId, orgId)];
 
   if (filters.userId !== undefined) conditions.push(eq(memberChecklistProgress.userId, filters.userId));
-  if (filters.year !== undefined) conditions.push(eq(memberChecklistProgress.year, filters.year));
-  if (filters.eventId !== undefined) conditions.push(eq(memberChecklistProgress.eventId, filters.eventId));
+  const scope = yearOrEventRows(memberChecklistProgress, filters);
+  if (scope) conditions.push(scope);
 
   return dbAdmin.query.memberChecklistProgress.findMany({
     where: and(...conditions),
@@ -68,8 +69,8 @@ export async function listMemberCustomChecklistItems(
 ) {
   const conditions: SQL[] = [eq(memberCustomChecklistItems.orgId, orgId)];
   if (filters.userId !== undefined) conditions.push(eq(memberCustomChecklistItems.userId, filters.userId));
-  if (filters.year !== undefined) conditions.push(eq(memberCustomChecklistItems.year, filters.year));
-  if (filters.eventId !== undefined) conditions.push(eq(memberCustomChecklistItems.eventId, filters.eventId));
+  const scope = yearOrEventRows(memberCustomChecklistItems, filters);
+  if (scope) conditions.push(scope);
 
   return (tx ?? dbAdmin).query.memberCustomChecklistItems.findMany({
     where: and(...conditions),
