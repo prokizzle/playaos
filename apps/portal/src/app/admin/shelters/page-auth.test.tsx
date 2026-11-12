@@ -28,6 +28,7 @@ const h = vi.hoisted(() => {
     results,
     select,
     getOperationsPageScope: vi.fn(),
+    listAnnualMemberDuesStatus: vi.fn(),
     requireEventFeatureInScope: vi.fn(),
     SheltersTable: vi.fn((_props: Record<string, unknown>) => null),
   };
@@ -43,6 +44,7 @@ vi.mock("@/components/admin-scope-unavailable", () => ({
   AdminScopeUnavailable: ({ scope }: { scope: { kind: string } }) => `scope-unavailable:${scope.kind}`,
 }));
 vi.mock("@playa-os/db/client", () => ({ dbAdmin: { select: h.select } }));
+vi.mock("@playa-os/db", () => ({ listAnnualMemberDuesStatus: h.listAnnualMemberDuesStatus }));
 vi.mock("@playaos/ui-kit", () => ({
   Badge: ({ children }: { children?: ReactNode }) => children ?? null,
   Button: ({ children }: { children?: ReactNode }) => children ?? null,
@@ -84,6 +86,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   h.whereCalls.length = 0;
   h.results.length = 0;
+  h.listAnnualMemberDuesStatus.mockResolvedValue([]);
   h.getOperationsPageScope.mockResolvedValue({ orgId: "org-1", userId: "u-1", scope: eventScope() });
 });
 
@@ -150,21 +153,23 @@ describe("AdminSheltersPage scope (ADR-132, playa-0i3qp.11.2.12)", () => {
     expect(shelters[0].rv_dues_paid).toBeNull();
     // No camp-year dues query runs for an event.
     expect(h.whereCalls).toHaveLength(2);
+    expect(h.listAnnualMemberDuesStatus).not.toHaveBeenCalled();
   });
 
-  it("reads the annual RV dues for the scope year", async () => {
+  it("reads the annual RV dues for the scope year (playa-0i3qp.11.123)", async () => {
     h.getOperationsPageScope.mockResolvedValue({
       orgId: "org-1",
       userId: "u-1",
       scope: { kind: "annual", year: 2025 },
     });
-    h.results.push([rvShelter], [], [{ userId: "owner-1", hasPaidRvDues: false, ownsRvShelter: true }]);
+    h.results.push([rvShelter], []);
+    h.listAnnualMemberDuesStatus.mockResolvedValue([{ userId: "owner-1", hasPaidRvDues: false, ownsRvShelter: true }]);
 
     await render();
 
     const { shelters } = h.SheltersTable.mock.calls[0][0] as { shelters: Array<{ rv_dues_paid: unknown }> };
     expect(shelters[0].rv_dues_paid).toBe(false);
-    expect(whereOn("member_dues_status").params).toContain(2025);
+    expect(h.listAnnualMemberDuesStatus).toHaveBeenCalledWith("org-1", 2025);
   });
 
   it("reads the same scope when the server clock is in next January", async () => {

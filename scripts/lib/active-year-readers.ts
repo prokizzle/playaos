@@ -62,6 +62,10 @@ export const ACTIVE_YEAR_READERS: readonly ActiveYearReader[] = [
     ["packages/portal-data/src/email/admin-recipients.ts"],
   ),
   ...readers(
+    "Annual-only guard (playa-0i3qp.11.123): Resend contact setup and sync refuse an annual year other than the configured camp year (currentAnnualContactYear), because annual segments and contact properties are not year-scoped and another year would overwrite the current audience. It compares the scope it is given and never picks the year; an event scope has its own segments and is not limited.",
+    ["packages/portal-data/src/email/contact-sync-admin.ts"],
+  ),
+  ...readers(
     `${ANNUAL_LEDGER} Surface: an annual payment reminder links to /member/pay-dues, which reads the active year.`,
     ["packages/portal-data/src/payments/admin.ts"],
   ),

@@ -1,7 +1,8 @@
+import { listAnnualMemberDuesStatus } from "@playa-os/db";
 import { dbAdmin } from "@playa-os/db/client";
 import { campParticipationDetails, eventParticipations, memberCampYears, profiles } from "@playa-os/db/schema";
 import { MEMBER_VISIBLE_PARTICIPATION_STATUSES } from "@playa-os/db/schema/event-participation";
-import { eventMemberDuesStatus, memberDuesStatus } from "@playa-os/db/schema/views";
+import { eventMemberDuesStatus } from "@playa-os/db/schema/views";
 import { and, asc, eq, inArray } from "drizzle-orm";
 
 /** The event a contact sync reads, with the slug that names its Resend properties. */
@@ -74,33 +75,47 @@ function toSyncRows(rows: RawRow[]): SyncRow[] {
     }));
 }
 
-/** The annual read: member_camp_years for the scope's year and the annual dues view. */
+/**
+ * The annual read: member_camp_years for the scope's year and that year's annual dues lines. The
+ * member_dues_status view pins the org's latest active year, so joining it gave a past year the
+ * latest year's flags; listAnnualMemberDuesStatus reads the scope's year (playa-0i3qp.11.123).
+ */
 async function loadAnnualRows(orgId: string, year: number): Promise<SyncRow[]> {
-  const rows = await dbAdmin
-    .select({
-      id: profiles.id,
-      email: profiles.email,
-      name: profiles.name,
-      role: profiles.role,
-      status: profiles.status,
-      hasPaidBaseDues: memberDuesStatus.hasPaidBaseDues,
-      hasPaidRvDues: memberDuesStatus.hasPaidRvDues,
-      ownsRvShelter: memberDuesStatus.ownsRvShelter,
-      campYearId: memberCampYears.id,
-      attendanceResponse: memberCampYears.attendanceResponse,
-      isBuildWeek: memberCampYears.isBuildWeek,
-      ticketStatus: memberCampYears.ticketStatus,
-    })
-    .from(profiles)
-    .leftJoin(memberDuesStatus, and(eq(memberDuesStatus.userId, profiles.id), eq(memberDuesStatus.orgId, orgId)))
-    .leftJoin(
-      memberCampYears,
-      and(eq(memberCampYears.userId, profiles.id), eq(memberCampYears.orgId, orgId), eq(memberCampYears.year, year)),
-    )
-    .where(and(eq(profiles.orgId, orgId), inArray(profiles.status, SYNCED_MEMBER_STATUSES)))
-    .orderBy(asc(profiles.id));
+  const [rows, duesRows] = await Promise.all([
+    dbAdmin
+      .select({
+        id: profiles.id,
+        email: profiles.email,
+        name: profiles.name,
+        role: profiles.role,
+        status: profiles.status,
+        campYearId: memberCampYears.id,
+        attendanceResponse: memberCampYears.attendanceResponse,
+        isBuildWeek: memberCampYears.isBuildWeek,
+        ticketStatus: memberCampYears.ticketStatus,
+      })
+      .from(profiles)
+      .leftJoin(
+        memberCampYears,
+        and(eq(memberCampYears.userId, profiles.id), eq(memberCampYears.orgId, orgId), eq(memberCampYears.year, year)),
+      )
+      .where(and(eq(profiles.orgId, orgId), inArray(profiles.status, SYNCED_MEMBER_STATUSES)))
+      .orderBy(asc(profiles.id)),
+    listAnnualMemberDuesStatus(orgId, year),
+  ]);
+  const duesByMember = new Map(duesRows.map((dues) => [dues.userId, dues]));
   return toSyncRows(
-    rows.map(({ campYearId, ...row }) => ({ ...row, inScope: true, hasScopeRecord: campYearId !== null })),
+    rows.map(({ campYearId, ...row }) => {
+      const dues = duesByMember.get(row.id);
+      return {
+        ...row,
+        hasPaidBaseDues: dues?.hasPaidBaseDues ?? null,
+        hasPaidRvDues: dues?.hasPaidRvDues ?? null,
+        ownsRvShelter: dues?.ownsRvShelter ?? null,
+        inScope: true,
+        hasScopeRecord: campYearId !== null,
+      };
+    }),
   );
 }
 

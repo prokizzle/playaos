@@ -1,9 +1,10 @@
 import { dbAdmin } from "@playa-os/db/client";
-import { campYears, events, orgIntegrations } from "@playa-os/db/schema";
-import { and, desc, eq, sql } from "drizzle-orm";
+import { events, orgIntegrations } from "@playa-os/db/schema";
+import { and, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 
 import { SEGMENT_LABELS } from "../contracts/segments";
+import { getActiveYear } from "../settings/camp-year-lifecycle-reads";
 import { EmailAdminError } from "./admin-delivery";
 import type { EmailAudienceScope } from "./admin-recipients";
 import { marketingContext, marketingMetadataSchema } from "./marketing-context";
@@ -23,37 +24,29 @@ const CONTACT_SYNC_BUDGET_MS = 45_000;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 /**
- * Guard: mirrors member_dues_status's LATERAL; remove when dues become year-scoped.
- *
- * The camp year `member_dues_status` reads: the org's newest `active` camp year, or null without
- * one. The view has no year parameter, so an annual contact sync is correct only for this year.
- * This is a deliberate active-year read (ADR-128/ADR-132): it decides nothing about scope, it only
- * refuses an annual year the view cannot serve. It is inline rather than an import of the camp-year
- * lifecycle reads, so it is not on `ACTIVE_YEAR_READERS`, which tracks their importers (#2374 review).
+ * The configured camp year, the only annual year a contact setup or sync may write. Annual Resend
+ * segments and contact properties are not year-scoped: one set of camp segments and unsuffixed
+ * properties serves the current year's audience. Syncing another year would add and remove contacts
+ * in those segments and overwrite those properties with that year's data.
  */
-async function memberDuesStatusYearGuard(orgId: string): Promise<number | null> {
-  const [row] = await dbAdmin
-    .select({ year: campYears.year })
-    .from(campYears)
-    .where(and(eq(campYears.orgId, orgId), eq(campYears.status, "active")))
-    .orderBy(desc(campYears.year))
-    .limit(1);
-  return row?.year ?? null;
+async function currentAnnualContactYear(orgId: string): Promise<number | null> {
+  return (await getActiveYear(orgId))?.year ?? null;
 }
 
 /**
  * The resolved request scope, with the event's slug and name for its Resend segments and properties.
- * An annual scope must be the configured camp year: its dues and RV properties come from
- * `member_dues_status`, which reads only that year, so another year would sync the wrong year's
- * dues under its own name. Refused before any Resend or database write. An event reads the
- * event-keyed `event_member_dues_status` and has no such limit.
+ * An annual scope must be the configured camp year ({@link currentAnnualContactYear}); another year
+ * is refused before any Resend or database write. Its rows come from that year's member_camp_years
+ * and annual dues lines (listAnnualMemberDuesStatus, playa-0i3qp.11.123). An event has its own
+ * segments and suffixed properties, reads the event-keyed `event_member_dues_status`, and has no
+ * such limit.
  */
 async function contactSyncScope(orgId: string, scope: EmailAudienceScope): Promise<ContactSyncScope> {
   if (!scope.eventId) {
-    if ((await memberDuesStatusYearGuard(orgId)) !== scope.year)
+    if ((await currentAnnualContactYear(orgId)) !== scope.year)
       throw new EmailAdminError(
         "validation",
-        `Contact sync for ${scope.year} is not available: annual contacts sync only for the configured camp year`,
+        `Contact sync for ${scope.year} is not available: annual contact segments and properties hold only the configured camp year's audience`,
       );
     return { year: scope.year };
   }

@@ -24,8 +24,6 @@ const m = vi.hoisted(() => ({
   broadcastsCreate: vi.fn(),
   event: vi.fn(),
   createSegments: vi.fn(),
-  /** The org's newest active camp year, as `member_dues_status` reads it. */
-  duesYear: vi.fn(),
   resendKeys: [] as string[],
 }));
 vi.mock("@playa-os/db/client", () => ({
@@ -36,8 +34,8 @@ vi.mock("@playa-os/db/client", () => ({
       profiles: { findFirst: m.profile },
     },
     update: () => ({ set: (values: unknown) => ({ where: () => ({ returning: () => m.updateSet(values) }) }) }),
-    // Events end in limit(); the dues-view year orders first, then limits.
-    select: () => ({ from: () => ({ where: () => ({ limit: m.event, orderBy: () => ({ limit: m.duesYear }) }) }) }),
+    // Events end in limit().
+    select: () => ({ from: () => ({ where: () => ({ limit: m.event }) }) }),
     transaction: m.transaction,
   },
 }));
@@ -108,7 +106,6 @@ beforeEach(() => {
   m.contactSegmentAdd.mockResolvedValue({ data: {}, error: null });
   m.broadcastsCreate.mockResolvedValue({ data: { id: "b1" }, error: null });
   m.event.mockResolvedValue([BURN]);
-  m.duesYear.mockResolvedValue([{ year: 2030 }]);
   m.createSegments.mockResolvedValue({ segmentIds: {}, failedSegments: [] });
   m.syncAll.mockResolvedValue({ synced: 10, failed: 0, partial: false, resumeAfter: null, removalDone: true });
 });
@@ -126,13 +123,13 @@ describe("camp marketing context", () => {
 });
 
 describe("syncEmailContacts", () => {
-  it("refuses an annual sync for a year other than the configured camp year, before any write (#2374 review)", async () => {
-    // member_dues_status reads only the newest active camp year, so 2029 would get 2030's dues.
+  it("refuses an annual setup or sync for a year other than the configured camp year, before any write (#2374 review)", async () => {
+    // Annual segments and contact properties are not year-scoped, so 2029 would overwrite 2030's audience.
     await expect(syncEmailContacts("org-1", { year: 2029 })).rejects.toMatchObject({
       code: "validation",
-      message: expect.stringContaining("configured camp year"),
+      message: expect.stringContaining("annual contact segments and properties hold only the configured camp year"),
     });
-    m.duesYear.mockResolvedValueOnce([]);
+    m.activeYear.mockResolvedValueOnce(null);
     await expect(syncEmailContacts("org-1", ANNUAL)).rejects.toMatchObject({ code: "validation" });
     await expect(setupEmailContacts("org-1", { year: 2029 })).rejects.toMatchObject({ code: "validation" });
     expect(m.syncAll).not.toHaveBeenCalled();
@@ -141,7 +138,7 @@ describe("syncEmailContacts", () => {
   });
 
   it("syncs an event outside the configured camp year, its dues being the event's own", async () => {
-    m.duesYear.mockResolvedValue([{ year: 2031 }]);
+    m.activeYear.mockResolvedValue({ year: 2031 });
     m.integration.mockResolvedValue({
       ...integration,
       metadata: { ...integration.metadata, segmentIdsByScope: { [`event:${EVENT_ID}`]: { unpaidDues: "seg-e" } } },

@@ -6,11 +6,15 @@ import { eventScopeFixture } from "@/__tests__/event-scope-fixture";
 
 const h = vi.hoisted(() => ({
   getEventParticipationSummary: vi.fn(),
+  countAnnualUnpaidBaseDues: vi.fn(),
   queries: [] as { table: string; joins: string[]; wheres: unknown[] }[],
   results: [] as unknown[][],
 }));
 
-vi.mock("@playa-os/db", () => ({ getEventParticipationSummary: h.getEventParticipationSummary }));
+vi.mock("@playa-os/db", () => ({
+  getEventParticipationSummary: h.getEventParticipationSummary,
+  countAnnualUnpaidBaseDues: h.countAnnualUnpaidBaseDues,
+}));
 vi.mock("@playa-os/db/client", () => {
   function select() {
     const result = h.results.shift() ?? [];
@@ -56,6 +60,7 @@ describe("dashboard scoped counts (ADR-132)", () => {
     h.queries.length = 0;
     h.results = [];
     h.getEventParticipationSummary.mockReset();
+    h.countAnnualUnpaidBaseDues.mockReset().mockResolvedValue(0);
   });
 
   it("sums the event's successful, unrefunded dues lines from every payer, never the year views", async () => {
@@ -89,13 +94,15 @@ describe("dashboard scoped counts (ADR-132)", () => {
     await expect(scopedDues("org-1", EVENT_A)).resolves.toEqual({ totalCollected: 0, unpaidMembers: 0 });
   });
 
-  it("keeps the annual dues on the year-keyed views", async () => {
-    h.results = [[{ totalCollected: "1000" }, { totalCollected: 250.5 }], [{ count: 4 }]];
+  it("sums the year's dues summary and counts the year's annual members without base dues (playa-0i3qp.11.123)", async () => {
+    h.results = [[{ totalCollected: "1000" }, { totalCollected: 250.5 }]];
+    h.countAnnualUnpaidBaseDues.mockResolvedValue(2);
 
-    await expect(scopedDues("org-1", ANNUAL)).resolves.toEqual({ totalCollected: 1250.5, unpaidMembers: 4 });
+    await expect(scopedDues("org-1", ANNUAL)).resolves.toEqual({ totalCollected: 1250.5, unpaidMembers: 2 });
 
-    expect(h.queries.map((q) => q.table)).toEqual(["dues_summary", "member_dues_status"]);
-    for (const query of h.queries) expect(compile(query.wheres[0]).params).toContain(2027);
+    expect(h.queries.map((q) => q.table)).toEqual(["dues_summary"]);
+    expect(compile(h.queries[0]?.wheres[0]).params).toContain(2027);
+    expect(h.countAnnualUnpaidBaseDues).toHaveBeenCalledWith("org-1", 2027);
   });
 
   it("counts the event's crew and attending participants from its participation summary", async () => {

@@ -1,7 +1,8 @@
 import Link from "next/link";
 
+import { listAnnualMemberDuesStatus } from "@playa-os/db";
 import { dbAdmin } from "@playa-os/db/client";
-import { memberDuesStatus, profiles, shelterAssignments, shelters } from "@playa-os/db/schema";
+import { profiles, shelterAssignments, shelters } from "@playa-os/db/schema";
 import { SheltersTable } from "@playa-os/portal-ui/admin/shelters-table";
 import { Badge, Button, Card } from "@playaos/ui-kit";
 import { and, desc, eq, inArray } from "drizzle-orm";
@@ -115,17 +116,10 @@ export default async function AdminSheltersPage() {
   }
 
   // RV dues status is kept per camp year only. An event's RV dues are not known yet, so they are
-  // reported as unknown (null, no badge) rather than as unpaid.
-  const duesStatusRows = shelterScope.eventId
-    ? []
-    : await dbAdmin
-        .select({
-          userId: memberDuesStatus.userId,
-          hasPaidRvDues: memberDuesStatus.hasPaidRvDues,
-          ownsRvShelter: memberDuesStatus.ownsRvShelter,
-        })
-        .from(memberDuesStatus)
-        .where(and(eq(memberDuesStatus.orgId, orgId), eq(memberDuesStatus.year, shelterScope.year)));
+  // reported as unknown (null, no badge) rather than as unpaid. The annual read uses the scope
+  // year's annual dues lines; the member_dues_status view pins the latest active year and has no
+  // row for any other (playa-0i3qp.11.123).
+  const duesStatusRows = shelterScope.eventId ? [] : await listAnnualMemberDuesStatus(orgId, shelterScope.year);
 
   const rvDuesMap = new Map(
     duesStatusRows

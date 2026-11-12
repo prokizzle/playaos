@@ -327,6 +327,7 @@ pnpm --filter @playa-os/portal-data exec vitest run \
   src/scholarships/reassign-provider-sync.integration.test.ts \
   src/crowded/processors/intent-dedupe.integration.test.ts \
   src/gates/signed-waiver-scope.integration.test.ts \
+  src/gates/annual-dues-scope.integration.test.ts \
   src/dates/link-year-dates.integration.test.ts \
   src/dates/year-ownership-races.integration.test.ts \
   src/gates/readiness-dues-year.integration.test.ts \

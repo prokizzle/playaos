@@ -1,7 +1,11 @@
 import type { Resend } from "resend";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const mocks = vi.hoisted(() => ({ rows: [] as unknown[] }));
+const mocks = vi.hoisted(() => ({ rows: [] as unknown[], annualDues: vi.fn() }));
+
+// The annual sync reads the year's dues flags from listAnnualMemberDuesStatus (playa-0i3qp.11.123).
+// By default it echoes the flags on each mocked profile row, as the former view join did.
+vi.mock("@playa-os/db", () => ({ listAnnualMemberDuesStatus: mocks.annualDues }));
 
 vi.mock("@playa-os/db/client", () => ({
   dbAdmin: {
@@ -72,8 +76,18 @@ function fakeResend(segmentMembers: Record<string, { id: string; email: string }
   return { resend, calls };
 }
 
+function duesOf(rows: unknown[]) {
+  return (rows as Record<string, unknown>[]).map((row) => ({
+    userId: row.id,
+    hasPaidBaseDues: row.hasPaidBaseDues,
+    hasPaidRvDues: row.hasPaidRvDues,
+    ownsRvShelter: row.ownsRvShelter,
+  }));
+}
+
 beforeEach(() => {
   mocks.rows = [];
+  mocks.annualDues.mockReset().mockImplementation(async () => duesOf(mocks.rows));
 });
 afterEach(() => {
   vi.restoreAllMocks();
@@ -123,6 +137,39 @@ describe("per-camp Resend contact sync", () => {
     );
     // Paid member is already in seg-all, so no add is needed.
     expect(calls.add).not.toHaveBeenCalled();
+  });
+
+  it("takes annual dues flags from the scope year's annual lines, never the latest-year view (playa-0i3qp.11.123)", async () => {
+    mocks.rows = [
+      member({ id: "listed", email: "listed@example.com" }),
+      member({ id: "absent", email: "absent@example.com" }),
+    ];
+    // The profile rows no longer carry dues; only the year's annual lines do, and "absent" has none.
+    mocks.annualDues.mockResolvedValue([
+      { userId: "listed", hasPaidBaseDues: true, hasPaidRvDues: false, ownsRvShelter: false },
+    ]);
+    const { resend, calls } = fakeResend({});
+
+    await syncAllContacts({
+      orgId: "org",
+      resend,
+      scope: { year: 2024 },
+      segmentIds: { unpaidDues: "seg-unpaid", allMembers: "seg-all" },
+    });
+
+    expect(mocks.annualDues).toHaveBeenCalledWith("org", 2024);
+    expect(calls.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        email: "listed@example.com",
+        properties: expect.objectContaining({ has_paid_base_dues: "true" }),
+      }),
+    );
+    expect(calls.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        email: "absent@example.com",
+        properties: expect.objectContaining({ has_paid_base_dues: "false" }),
+      }),
+    );
   });
 
   it("stops at the deadline and reports a partial run", async () => {

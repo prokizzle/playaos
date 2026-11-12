@@ -435,40 +435,46 @@ export async function getAnnualPaymentStatus(orgId: string, year: number): Promi
   `);
 }
 
-export type AnnualMemberDuesStatusRow = {
+/**
+ * A `member_dues_status` row for an explicit camp year: the view's columns, names and types, so a
+ * reader can swap the view for `listAnnualMemberDuesStatus` without reshaping (playa-0i3qp.11.123).
+ */
+export type AnnualMemberDuesStatusRow = typeof memberDuesStatus.$inferSelect & {
   hasPaidBaseDues: boolean;
   hasPaidRvDues: boolean;
-  rvType: string | null;
   totalPaid: string;
+  totalDonations: string;
   ownsRvShelter: boolean;
-  rvAmperage: number | null;
 };
 
-/**
- * One member's `member_dues_status` dues and RV columns for an explicit camp year, with the views'
- * paid-flag rules (`duesPaidFlagColumns`, playa-0i3qp.11.86). The view pins
- * every row to the org's latest active year; this repeats its rules with `year` as a parameter,
- * including which members get a row (approved/active, or an admin). Undefined when the member
- * would have no row.
- */
-export async function getAnnualMemberDuesStatus(
-  orgId: string,
-  profileId: string,
-  year: number,
-): Promise<AnnualMemberDuesStatusRow | undefined> {
-  const rows = await dbAdmin.execute<AnnualMemberDuesStatusRow>(sql`
+/** Who gets a `member_dues_status` row, over profile alias `p`: approved or active members, and admins. */
+const ANNUAL_DUES_MEMBER = sql`(p.status = ANY (ARRAY['approved', 'active']) OR p.role = ANY (ARRAY['admin', 'super_admin']))`;
+
+function annualMemberDuesStatusSql(orgId: string, year: number, profileId?: string): SQL {
+  const member = profileId === undefined ? sql`` : sql`AND p.id = ${profileId}`;
+  return sql`
     SELECT
+      p.id AS "userId",
+      p.name,
+      p.email,
+      p.status AS "memberStatus",
+      p.org_id AS "orgId",
+      ${year}::int AS "year",
       COALESCE(dp_agg.has_paid_base_dues, false) AS "hasPaidBaseDues",
       COALESCE(dp_agg.has_paid_rv_dues, false) AS "hasPaidRvDues",
       dp_agg.rv_type AS "rvType",
       COALESCE(dp_agg.total_paid, 0)::text AS "totalPaid",
+      COALESCE(dp_agg.total_donations, 0)::text AS "totalDonations",
       COALESCE(s_agg.owns_rv_shelter, false) AS "ownsRvShelter",
-      s_agg.rv_amperage AS "rvAmperage"
+      s_agg.rv_amperage AS "rvAmperage",
+      att.attendance_response AS "attendanceResponse",
+      COALESCE(public.has_user_logged_in(p.supabase_user_id), false) AS "hasLoggedIn"
     FROM public.profiles p
     LEFT JOIN LATERAL (
       SELECT
         ${duesPaidFlagColumns},
-        COALESCE(sum(dp.total) FILTER (WHERE dp.dues_type = ANY (ARRAY['base_dues', 'standard_dues', 'supporter_dues', 'patron_dues', 'rv_30amp', 'rv_50amp']::public.dues_type[])), 0) AS total_paid
+        COALESCE(sum(dp.total) FILTER (WHERE dp.dues_type = ANY (ARRAY['base_dues', 'standard_dues', 'supporter_dues', 'patron_dues', 'rv_30amp', 'rv_50amp']::public.dues_type[])), 0) AS total_paid,
+        COALESCE(sum(dp.total) FILTER (WHERE dp.dues_type = 'donation'::public.dues_type), 0) AS total_donations
       ${annualDuesLinesFor(year)}
     ) dp_agg ON true
     LEFT JOIN LATERAL (
@@ -480,9 +486,57 @@ export async function getAnnualMemberDuesStatus(
         AND s.year = ${year}::int
         AND s.event_id IS NULL
     ) s_agg ON true
+    LEFT JOIN LATERAL (
+      SELECT mcy.attendance_response
+      FROM public.member_camp_years mcy
+      WHERE mcy.user_id = p.id AND mcy.org_id = p.org_id AND mcy.year = ${year}::int
+      LIMIT 1
+    ) att ON true
     WHERE p.org_id = ${orgId}
-      AND p.id = ${profileId}
-      AND (p.status = ANY (ARRAY['approved', 'active']) OR p.role = ANY (ARRAY['admin', 'super_admin']))
+      ${member}
+      AND ${ANNUAL_DUES_MEMBER}
+    ORDER BY p.name, p.id
+  `;
+}
+
+/**
+ * Every member's `member_dues_status` row for an explicit camp year (playa-0i3qp.11.123). The view
+ * pins its rows to the org's latest active year, so an annual reader of any other year found no
+ * row and showed everyone unpaid. This repeats the view's rules with `year` as a parameter: the
+ * paid flags (`duesPaidFlagColumns` over the year's annual lines, playa-0i3qp.11.86), the year's
+ * event-less RV shelters, the year's attendance, and which members get a row (approved/active, or
+ * an admin). Ordered by name, as the view.
+ */
+export async function listAnnualMemberDuesStatus(orgId: string, year: number): Promise<AnnualMemberDuesStatusRow[]> {
+  return dbAdmin.execute<AnnualMemberDuesStatusRow>(annualMemberDuesStatusSql(orgId, year));
+}
+
+/**
+ * How many rows of `listAnnualMemberDuesStatus(orgId, year)` have not paid base dues, counted in
+ * Postgres: the same members (`ANNUAL_DUES_MEMBER`) and the same paid flag over the year's annual
+ * lines (`duesPaidFlagColumns`, `annualDuesLinesFor`), without loading every row.
+ */
+export async function countAnnualUnpaidBaseDues(orgId: string, year: number): Promise<number> {
+  const [row] = await dbAdmin.execute<{ count: number }>(sql`
+    SELECT count(*)::int AS "count"
+    FROM public.profiles p
+    LEFT JOIN LATERAL (
+      SELECT ${duesPaidFlagColumns}
+      ${annualDuesLinesFor(year)}
+    ) dp_agg ON true
+    WHERE p.org_id = ${orgId}
+      AND ${ANNUAL_DUES_MEMBER}
+      AND NOT COALESCE(dp_agg.has_paid_base_dues, false)
   `);
+  return Number(row?.count ?? 0);
+}
+
+/** One member's row of `listAnnualMemberDuesStatus`; undefined when the member would have none. */
+export async function getAnnualMemberDuesStatus(
+  orgId: string,
+  profileId: string,
+  year: number,
+): Promise<AnnualMemberDuesStatusRow | undefined> {
+  const rows = await dbAdmin.execute<AnnualMemberDuesStatusRow>(annualMemberDuesStatusSql(orgId, year, profileId));
   return rows[0];
 }
