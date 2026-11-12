@@ -14,6 +14,8 @@ import { BIKE_TYPES } from "@/lib/queries/bike-interest";
 import { upsertCampYear } from "@/lib/queries/camp-years";
 import { createClient } from "@/lib/supabase/server";
 
+import { type BikeInterestScope, bikeInterestScopeSchema } from "./scope";
+
 const bikeInterestSchema = z
   .object({
     wants_bike_rental: z.boolean(),
@@ -30,26 +32,36 @@ const bikeInterestSchema = z
 
 export type BikeInterestInput = z.infer<typeof bikeInterestSchema>;
 
-export async function submitBikeInterest(input: BikeInterestInput): Promise<Result<{ year: number }>> {
+/** `year` is null when the answer was saved to an event (the API resolves that event's year). */
+export async function submitBikeInterest(
+  input: BikeInterestInput,
+  scope: BikeInterestScope = {},
+): Promise<Result<{ year: number | null }>> {
   return withErrorHandling(
     async () => {
       const parsed = bikeInterestSchema.safeParse(input);
       if (!parsed.success) {
         throw new ActionError(parsed.error.issues[0]?.message ?? "Invalid input", "VALIDATION");
       }
+      const parsedScope = bikeInterestScopeSchema.safeParse(scope);
+      if (!parsedScope.success) throw new ActionError("Invalid bike interest scope", "VALIDATION");
 
       if (globalBackend() === "playaos") {
         const { domains, member } = await requirePlayaosMember();
-        const year = await domains.importantDates.getActiveYear();
+        const target = parsedScope.data;
+        const where: { eventId: string; year?: number } | { year: number } =
+          "eventId" in target
+            ? { eventId: target.eventId, ...(target.year === undefined ? {} : { year: target.year }) }
+            : { year: "year" in target ? target.year : await domains.importantDates.getActiveYear() };
         await domains.members.patchSelfProfile(member.id, {
-          year,
+          ...where,
           campYear: {
             wantsBikeRental: parsed.data.wants_bike_rental,
             bikeTypePreference: parsed.data.wants_bike_rental ? parsed.data.bike_type_preference : null,
           },
         });
         invalidate.bikeInterest();
-        return { year };
+        return { year: "eventId" in where ? null : where.year };
       }
       const year = new Date().getFullYear();
       const user = await requireAuth();

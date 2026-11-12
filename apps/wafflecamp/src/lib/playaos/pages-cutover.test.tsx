@@ -28,6 +28,7 @@ const mocks = vi.hoisted(() => ({
   preferences: vi.fn().mockResolvedValue({ emailMarketingOptIn: false, adminNotifications: {} }),
   packing: vi.fn().mockResolvedValue({ categories: [], items: [] }),
   selfProfile: vi.fn().mockResolvedValue({ burningManBefore: false }),
+  selfProfileDetails: vi.fn().mockResolvedValue({ campYear: null }),
   shelters: vi.fn().mockResolvedValue([]),
   members: vi.fn().mockResolvedValue({ members: [], total: 0 }),
   settings: vi.fn().mockResolvedValue({
@@ -40,6 +41,7 @@ vi.mock("@/lib/supabase/server", () => ({ createClient: mocks.legacy, createServ
 vi.mock("@/lib/playaos/flag", () => ({ globalBackend: () => "playaos", resolveBackend: () => "playaos" }));
 vi.mock("@/lib/playaos/token", () => ({ getMemberToken: async () => "token" }));
 vi.mock("@/lib/playaos", () => ({ getPlayaos: () => domains }));
+const BIKE_EVENT = "11111111-1111-4111-8111-111111111111";
 const domains = {
   documents: { listSignatures: mocks.signatures, listActiveMembers: mocks.activeMembers },
   accounts: { page: mocks.accountsPage, operate: mocks.accountsOperate },
@@ -57,6 +59,7 @@ const domains = {
   members: {
     getById: mocks.selfProfile,
     getSelfProfile: mocks.selfProfile,
+    getSelfProfileDetails: mocks.selfProfileDetails,
     patchSelfProfile: mocks.patch,
     listAdmin: mocks.members,
     listDirectory: mocks.directory,
@@ -200,6 +203,68 @@ describe("member-bound page cutover", () => {
       campYear: { wantsBikeRental: true, bikeTypePreference: "ebike" },
     });
     expect(mocks.legacy).not.toHaveBeenCalled();
+  });
+  it("reads bike interest for the event the nudge link names", async () => {
+    const { default: page } = await import("@/app/(portal)/member/bike-interest/page");
+    mocks.selfProfileDetails.mockResolvedValueOnce({
+      campYear: { wantsBikeRental: true, bikeTypePreference: "pedal" },
+    });
+    await expect(page({ searchParams: Promise.resolve({ eventId: BIKE_EVENT }) })).resolves.toBeTruthy();
+    expect(mocks.selfProfileDetails).toHaveBeenCalledWith(undefined, BIKE_EVENT);
+    expect(mocks.selfProfile).not.toHaveBeenCalledWith("member", 2027);
+  });
+  it("round-trips an unmapped, undated event's nudge year through the read and the save", async () => {
+    // The query nudgeBikeInterest builds for an event with no year of its own, nudged with year 2031.
+    const searchParams = Object.fromEntries(new URLSearchParams(`eventId=${BIKE_EVENT}&year=2031`));
+    const { default: page } = await import("@/app/(portal)/member/bike-interest/page");
+    await expect(page({ searchParams: Promise.resolve(searchParams) })).resolves.toBeTruthy();
+    expect(mocks.selfProfileDetails).toHaveBeenCalledWith(2031, BIKE_EVENT);
+
+    const { parseBikeInterestScope } = await import("@/app/(portal)/member/bike-interest/scope");
+    const { submitBikeInterest } = await import("@/app/(portal)/member/bike-interest/actions");
+    const scope = parseBikeInterestScope(searchParams);
+    await expect(submitBikeInterest({ wants_bike_rental: false }, scope)).resolves.toMatchObject({ success: true });
+    expect(mocks.patch).toHaveBeenCalledWith("member", {
+      eventId: BIKE_EVENT,
+      year: 2031,
+      campYear: { wantsBikeRental: false, bikeTypePreference: null },
+    });
+  });
+  it("reads bike interest for the annual year the nudge link names", async () => {
+    const { default: page } = await import("@/app/(portal)/member/bike-interest/page");
+    await expect(page({ searchParams: Promise.resolve({ year: "2026" }) })).resolves.toBeTruthy();
+    expect(mocks.selfProfile).toHaveBeenCalledWith("member", 2026);
+  });
+  it("ignores a malformed scope and reads the configured year", async () => {
+    const { default: page } = await import("@/app/(portal)/member/bike-interest/page");
+    await expect(page({ searchParams: Promise.resolve({ eventId: "not-a-uuid" }) })).resolves.toBeTruthy();
+    expect(mocks.selfProfile).toHaveBeenCalledWith("member", 2027);
+    expect(mocks.selfProfileDetails).not.toHaveBeenCalled();
+  });
+  it("saves bike interest to the event the nudge link names", async () => {
+    const { submitBikeInterest } = await import("@/app/(portal)/member/bike-interest/actions");
+    await expect(submitBikeInterest({ wants_bike_rental: false }, { eventId: BIKE_EVENT })).resolves.toEqual({
+      success: true,
+      data: { year: null },
+    });
+    expect(mocks.patch).toHaveBeenCalledWith("member", {
+      eventId: BIKE_EVENT,
+      campYear: { wantsBikeRental: false, bikeTypePreference: null },
+    });
+  });
+  it("saves bike interest to the annual year the nudge link names", async () => {
+    const { submitBikeInterest } = await import("@/app/(portal)/member/bike-interest/actions");
+    await expect(submitBikeInterest({ wants_bike_rental: false }, { year: 2026 })).resolves.toEqual({
+      success: true,
+      data: { year: 2026 },
+    });
+    expect(mocks.patch).toHaveBeenCalledWith("member", expect.objectContaining({ year: 2026 }));
+  });
+  it("refuses a malformed bike-interest scope", async () => {
+    const { submitBikeInterest } = await import("@/app/(portal)/member/bike-interest/actions");
+    const bad = { eventId: "x" } as unknown as { eventId: string };
+    await expect(submitBikeInterest({ wants_bike_rental: false }, bad)).resolves.toMatchObject({ success: false });
+    expect(mocks.patch).not.toHaveBeenCalled();
   });
   it("renders notification settings without legacy auth", async () => {
     const { default: page } = await import("@/app/(portal)/admin/settings/notifications/page");

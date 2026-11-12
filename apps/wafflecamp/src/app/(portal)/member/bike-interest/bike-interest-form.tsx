@@ -6,13 +6,16 @@ import type { Result } from "@/lib/errors/result";
 import type { BikeType } from "@/lib/queries/bike-interest";
 
 import type { BikeInterestInput } from "./actions";
+import type { BikeInterestScope } from "./scope";
 
 export interface BikeInterestFormActions {
-  submitBikeInterest: (input: BikeInterestInput) => Promise<Result<{ year: number }>>;
+  submitBikeInterest: (input: BikeInterestInput, scope?: BikeInterestScope) => Promise<Result<{ year: number | null }>>;
 }
 
 interface BikeInterestFormProps {
   initial: { wants_bike_rental: boolean | null; bike_type_preference: string | null } | null;
+  /** The nudge link's scope; omitted, the action saves to the configured camp year. */
+  scope?: BikeInterestScope;
   actions: BikeInterestFormActions;
   onSuccess?: () => void;
 }
@@ -22,7 +25,7 @@ type BikeTypeState = BikeType | null;
 
 const toWants = (v: boolean | null | undefined): Wants => (v === true ? "yes" : v === false ? "no" : null);
 
-export function BikeInterestForm({ initial, actions, onSuccess }: BikeInterestFormProps) {
+export function BikeInterestForm({ initial, scope, actions, onSuccess }: BikeInterestFormProps) {
   const [wants, setWants] = useState<Wants>(toWants(initial?.wants_bike_rental));
   const [type, setType] = useState<BikeTypeState>(
     initial?.wants_bike_rental === true &&
@@ -50,7 +53,7 @@ export function BikeInterestForm({ initial, actions, onSuccess }: BikeInterestFo
         ? { wants_bike_rental: true, bike_type_preference: type as BikeType }
         : { wants_bike_rental: false };
     try {
-      const result = await actions.submitBikeInterest(payload);
+      const result = await (scope ? actions.submitBikeInterest(payload, scope) : actions.submitBikeInterest(payload));
       if (!result.success) {
         setError(result.error);
         return;

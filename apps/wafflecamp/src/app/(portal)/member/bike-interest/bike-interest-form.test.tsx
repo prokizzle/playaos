@@ -52,6 +52,18 @@ describe("BikeInterestForm", () => {
     });
   });
 
+  it("submits with the nudge link's scope", async () => {
+    const submitBikeInterest = vi.fn().mockResolvedValue({ success: true, data: { year: null } });
+    const scope = { eventId: "11111111-1111-4111-8111-111111111111" };
+    render(<BikeInterestForm initial={null} scope={scope} actions={{ submitBikeInterest }} />);
+    fireEvent.click(screen.getByLabelText(/no thanks/i));
+    fireEvent.click(screen.getByRole("button", { name: /save/i }));
+
+    await waitFor(() => {
+      expect(submitBikeInterest).toHaveBeenCalledWith({ wants_bike_rental: false }, scope);
+    });
+  });
+
   it("recovers when submitBikeInterest throws", async () => {
     const submitBikeInterest = vi.fn().mockRejectedValue(new Error("network down"));
     render(<BikeInterestForm initial={null} actions={{ submitBikeInterest }} />);

@@ -24,7 +24,10 @@ export interface MobileSelfProfilePatch extends MemberSelfProfilePatch {
 }
 
 export interface SelfProfileOperations {
-  /** With `eventId`, that event's travel state (ADR-132); `year` is ignored then. */
+  /**
+   * With `eventId`, that event's travel state (ADR-132). `year` is sent with it: the API uses the
+   * event's storage year when it has one, and the given year for an unmapped, undated event.
+   */
   getSelfProfileDetails(year?: number, eventId?: string): Promise<MemberProfileDetails>;
   /**
    * The profile alone, with `campYear: null` and no event resolved (`scope=profile`,
@@ -197,7 +200,13 @@ export function buildSelfProfileOperations(
     };
   return {
     getSelfProfileDetails: (year, eventId) =>
-      getClient().members.selfProfile(eventId !== undefined ? { eventId } : year === undefined ? undefined : { year }),
+      getClient().members.selfProfile(
+        eventId !== undefined
+          ? { eventId, ...(year === undefined ? {} : { year }) }
+          : year === undefined
+            ? undefined
+            : { year },
+      ),
     getSelfProfileOnly: () => getClient().members.selfProfile({ scope: "profile" }),
     async getSelfProfileYear() {
       return (await getClient().org.get()).activeCampYear;

@@ -8,12 +8,25 @@ import { createClient } from "@/lib/supabase/server";
 
 import { submitBikeInterest } from "./actions";
 import { BikeInterestForm, type BikeInterestFormActions } from "./bike-interest-form";
+import { parseBikeInterestScope } from "./scope";
 
-export default async function MemberBikeInterestPage() {
+interface MemberBikeInterestPageProps {
+  searchParams?: Promise<Record<string, string | string[] | undefined>>;
+}
+
+export default async function MemberBikeInterestPage({ searchParams }: MemberBikeInterestPageProps = {}) {
+  // The nudge email links with the scope it was sent for (ADR-132); read and save that scope.
+  const scope = parseBikeInterestScope((await searchParams) ?? {});
   const initial = await (async () => {
     if (globalBackend() === "playaos") {
       const { domains, member } = await requirePlayaosMember();
-      const year = await domains.importantDates.getActiveYear();
+      if ("eventId" in scope) {
+        const { campYear } = await domains.members.getSelfProfileDetails(scope.year, scope.eventId);
+        return campYear
+          ? { wants_bike_rental: campYear.wantsBikeRental, bike_type_preference: campYear.bikeTypePreference }
+          : null;
+      }
+      const year = "year" in scope ? scope.year : await domains.importantDates.getActiveYear();
       const profile = await domains.members.getSelfProfile(member.id, year);
       return profile
         ? {
@@ -38,7 +51,11 @@ export default async function MemberBikeInterestPage() {
       />
       <div className="card bg-base-100 shadow">
         <div className="card-body">
-          <BikeInterestForm initial={initial} actions={{ submitBikeInterest } satisfies BikeInterestFormActions} />
+          <BikeInterestForm
+            initial={initial}
+            scope={scope}
+            actions={{ submitBikeInterest } satisfies BikeInterestFormActions}
+          />
         </div>
       </div>
     </div>
