@@ -9,9 +9,9 @@
  * fell back to false and fully paid members showed as owing. The report now reads the year's dues
  * lines through the fragment it shares with getAnnualMemberDuesStatus, so the two cannot drift.
  *
- * Event-attributed lines: the shared fragment keeps member_dues_status's rule and counts them, like
- * getAnnualMemberDuesStatus. ADR-132's annual ledger functions (get_amount_paid, 20261105120000)
- * count only event_id IS NULL lines; aligning the views and both reads with that is separate work.
+ * Event-attributed lines: the shared fragment, getAnnualMemberDuesStatus and member_dues_status
+ * count only event_id IS NULL lines, as ADR-132's annual ledger functions do (get_amount_paid,
+ * 20261105120000; playa-0i3qp.11.99). An event's dues are that event's readiness.
  */
 
 import { getAnnualMemberDuesStatus } from "@playa-os/db/queries";
@@ -100,11 +100,10 @@ describe.skipIf(!client)("annual readiness dues for a non-active year (integrati
     expect((await readiness(ids.unpaid)).outstandingItems).toContain(DUES);
   });
 
-  it("counts an event-attributed line for that year as paid, like getAnnualMemberDuesStatus", async () => {
-    // Follows the current member_dues_status rule; flips to owing when the ledger-alignment follow-up adds event_id IS NULL.
+  it("does not count an event-attributed line as the year's annual dues (playa-0i3qp.11.99)", async () => {
     await expect(getAnnualMemberDuesStatus(ids.org, ids.eventOnly, PAST)).resolves.toMatchObject({
-      hasPaidBaseDues: true,
+      hasPaidBaseDues: false,
     });
-    expect((await readiness(ids.eventOnly)).outstandingItems).not.toContain(DUES);
+    expect((await readiness(ids.eventOnly)).outstandingItems).toContain(DUES);
   });
 });
