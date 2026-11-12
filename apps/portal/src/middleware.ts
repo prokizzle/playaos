@@ -145,6 +145,19 @@ function clearInternalContextHeaders(requestHeaders: Headers) {
   requestHeaders.delete("x-playaos-event-context-source");
 }
 
+/**
+ * The path a signed-out request returns to after login (playa-0i3qp.11.121): the pathname plus an
+ * `eventId` that appears exactly once and is a UUID, so an event-scoped deep link reopens its event.
+ * Every other parameter, and a malformed or repeated `eventId`, is dropped: the return target stays
+ * a path the login route and the auth app accept, never arbitrary query input.
+ */
+function loginReturnPath(url: URL): string {
+  const eventIds = url.searchParams.getAll("eventId");
+  const eventId = eventIds.length === 1 ? eventIds[0] : undefined;
+  if (eventId === undefined || !EVENT_ID_PATTERN.test(eventId)) return url.pathname;
+  return `${url.pathname}?${new URLSearchParams({ eventId })}`;
+}
+
 function setEventContextHeaders(request: NextRequest, requestHeaders: Headers) {
   const hasQueryEventId = request.nextUrl.searchParams.has("eventId");
   const queryEventId = request.nextUrl.searchParams.get("eventId")?.trim();
@@ -346,7 +359,7 @@ export default async function middleware(request: NextRequest) {
     }
 
     const loginUrl = new URL("/login", request.url);
-    loginUrl.searchParams.set("redirect", request.nextUrl.pathname);
+    loginUrl.searchParams.set("redirect", loginReturnPath(request.nextUrl));
     return redirectWithCookies(loginUrl, authResult.response, authResult.cacheHeaders);
   }
 
