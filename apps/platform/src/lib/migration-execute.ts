@@ -55,7 +55,6 @@ import {
   profileCalendarFeedTokens,
   profiles,
   refundEvents,
-  resolveYearOnlyEvent,
   sapAllocations,
   sapAssignments,
   sapDayAllocations,
@@ -69,21 +68,27 @@ import {
   type Tx,
 } from "@playa-os/db";
 import { assertEventsWritable } from "@playa-os/portal-data/org/event-writable";
-import { lockOrgKeyShare } from "@playa-os/portal-data/participation/org-lock";
+import { lockOrgKeyShare, lockOrgYearOwnership } from "@playa-os/portal-data/participation/org-lock";
+import { campYearEvent } from "@playa-os/portal-data/settings/camp-year-event";
 import { EventReadOnlyError } from "@playa-os/portal-infra/errors/errors";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import { buildSupabaseUserMetadata, isDuplicateSupabaseUserError } from "@playa-os/portal-infra/supabase/admin";
 import { createServiceClient } from "@playa-os/portal-infra/supabase/server";
-import { and, eq, getTableColumns, sql } from "drizzle-orm";
+import { and, eq, getTableColumns, inArray, sql } from "drizzle-orm";
 import type { PgTable } from "drizzle-orm/pg-core";
 
-import { completeProvisionedCampYears, writeImportedCampYearRows } from "./migration-camp-years";
+import {
+  provisionCampYearsForImport,
+  resolveCampYearsForImport,
+  writeImportedCampYearRows,
+} from "./migration-camp-years";
 import { toDrizzleRow } from "./migration-column-remap";
 import { loadLookup as loadIdMap, recordMappings as recordIdMap } from "./migration-id-map";
 import type { TargetTableName } from "./migration-mapping-types";
 import type { OrphanMember, RunnerPorts, SourceRow, TargetRow } from "./migration-runner";
 import type { MigrationSessionPayload } from "./migration-session";
 import { migrationSourceFetch, normalizeSourceUrl, parseContentRangeCount } from "./migration-source";
+import { changedYears, ownsEventColumn } from "./migration-year-event";
 
 /** Targets the dynamic insert never writes: `member_camp_years` goes through the participation writer. */
 type DirectTargetTableName = Exclude<TargetTableName, "member_camp_years">;
@@ -216,7 +221,17 @@ export function createRunnerPorts(session: MigrationSessionPayload, signal?: Abo
         return ids;
       });
     },
-    resolveYearEvent: (year) => resolveYearOnlyEvent(orgId, year),
+    resolveYearEvent: (year) => campYearEvent(dbAdmin, orgId, year),
+    loadFeeTierEvents: async (tierIds) => {
+      const tiers = await dbAdmin
+        .select({ id: feeTiers.id, eventId: feeTiers.eventId })
+        .from(feeTiers)
+        .where(and(eq(feeTiers.orgId, orgId), inArray(feeTiers.id, [...tierIds])));
+      return new Map(tiers.map((tier) => [tier.id, tier.eventId]));
+    },
+    provisionCampYears: () =>
+      provisionCampYearsForImport(orgId, (table) => readSourceRows(baseUrl, serviceRoleKey, table, signal)),
+    resolveCampYears: () => resolveCampYearsForImport(orgId),
     validateBaseDuesTier: async (feeTierId, year) => {
       const tier = await dbAdmin.query.feeTiers.findFirst({
         where: and(
@@ -257,15 +272,23 @@ export function createRunnerPorts(session: MigrationSessionPayload, signal?: Abo
     writeRows: (targetTable, rows) => writeTargetRows(targetTable, rows),
     writeCampYearRows: (rows, mapKey) =>
       writeImportedCampYearRows(orgId, rows, mapKey, (table) => readSourceRows(baseUrl, serviceRoleKey, table, signal)),
-    completeCampYears: (hold) =>
-      completeProvisionedCampYears(orgId, hold, (table) => readSourceRows(baseUrl, serviceRoleKey, table, signal)),
-    writeWidgetRows: async (rows) => {
+    writeYearEventRows: async (table, rows, guards, years) => {
+      const checked = rows.map((row, i) => guards?.[i] ?? [row.event_id]);
       let archivedEventIds: string[] = [];
-      const insertedIds = await writeTargetRows("givebutter_widgets", rows, async (tx) => {
-        archivedEventIds = await lockWidgetEvents(tx, orgId, rows);
-        return rows.filter((row) => !archivedEventIds.includes(String(row.event_id)));
+      let changed: number[] = [];
+      const insertedIds = await writeTargetRows(table, rows, async (tx) => {
+        // Year ownership first: every camp-year mapping writer takes it, so the years re-read here
+        // stay as read until this insert commits.
+        await lockOrgYearOwnership(tx, orgId);
+        changed = await changedYears(years ?? [], (year) => campYearEvent(tx, orgId, year));
+        archivedEventIds = await lockRowEvents(tx, orgId, checked.flat());
+        return rows.filter((_row, i) => {
+          const year = years?.[i]?.year;
+          if (year !== undefined && changed.includes(year)) return false;
+          return !checked[i]?.some((id) => archivedEventIds.includes(String(id)));
+        });
       });
-      return { insertedIds, archivedEventIds };
+      return { insertedIds, archivedEventIds, changedYears: changed };
     },
     recordMappings: (mapKey, entries) =>
       dbAdmin.transaction((tx) =>
@@ -482,13 +505,13 @@ function isUniqueViolation(err: unknown): boolean {
 }
 
 /**
- * Lock the org, then every event the widget rows name in one statement ordered by id (the lock
- * order of givebutter-widgets-admin.ts and context/knowledge/patterns/event-row-lock-order.md), held
- * to commit. Returns the events that are archived now, whose rows must not be written (ADR-132).
+ * Lock the org, then every event the rows are checked against in one statement ordered by id (the lock order of
+ * givebutter-widgets-admin.ts and context/knowledge/patterns/event-row-lock-order.md), held to
+ * commit. Returns the events that are archived now, whose rows must not be written (ADR-132).
  */
-async function lockWidgetEvents(tx: Tx, orgId: string, rows: TargetRow[]): Promise<string[]> {
+async function lockRowEvents(tx: Tx, orgId: string, rowEventIds: readonly unknown[]): Promise<string[]> {
   await lockOrgKeyShare(tx, orgId);
-  const eventIds = [...new Set(rows.map((row) => row.event_id).filter((id): id is string => typeof id === "string"))];
+  const eventIds = [...new Set(rowEventIds.filter((id): id is string => typeof id === "string"))];
   try {
     await assertEventsWritable(tx, orgId, eventIds);
     return [];
@@ -511,9 +534,9 @@ async function writeTargetRows(
 ): Promise<string[]> {
   if (["containers", "packing_item_placements", "personal_items", "packing_item_status"].includes(targetTable))
     throw new Error("Global packing requires the ownership-validated atomic row/id-map writer");
-  // Only writeWidgetRows passes `prepare` (the org lock and event recheck); every other caller is unchecked.
-  if (targetTable === "givebutter_widgets" && !prepare)
-    throw new Error("Givebutter widgets require the event-checked writer");
+  // Only writeYearEventRows passes `prepare` (the org lock and event recheck); every other caller is
+  // unchecked, so a table whose event the importer owns never goes through it.
+  if (ownsEventColumn(targetTable) && !prepare) throw new Error(`${targetTable} requires the event-checked writer`);
   // The annual table is written only by the participation writer, from event participation.
   if (targetTable === "member_camp_years") throw new Error("Camp year rows require the event participation writer");
   if (rows.length === 0) return [];

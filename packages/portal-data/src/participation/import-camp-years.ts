@@ -10,29 +10,21 @@
  *    with no usable event, is refused and its rows are not written.
  * 2. The rows are written in chunks of {@link IMPORT_CHUNK_SIZE}, one transaction each, with their id
  *    mappings in the same transaction.
- * 3. Later, {@link completeImportedCampYears} completes a year the import provisioned to its source
- *    status, which archives a finalized year's event. The caller runs it after every other
- *    event-scoped import, so nothing written after it meets an archived event. A year the org
- *    already had is never completed.
  *
- * The caller's `store` records that the import provisioned a year inside the transaction that
- * creates it, and returns those records on the next run. A rerun after a crash before the completion
- * therefore still completes the year, even with no row left to write.
+ * The import never completes a year it provisioned (playa-0i3qp.11.5.13): the year stays planning
+ * with its event a draft. The caller's `store` records that the import provisioned the year inside
+ * the transaction that creates it (`CAMP_YEAR_INTENT_KEY`), and that record makes the portal and the
+ * API refuse to finalize the year or archive its event (`unverifiedImportedYearBlocker`).
  */
 
 import type { Tx } from "@playa-os/db";
 import { dbAdmin } from "@playa-os/db/client";
-import { applications, campYears } from "@playa-os/db/schema";
+import { applications } from "@playa-os/db/schema";
 import { ValidationError } from "@playa-os/portal-infra/errors";
-import { and, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
+import { and, desc, eq, isNull, or, sql } from "drizzle-orm";
 
-import { SettingsError } from "../settings/admin";
-import {
-  completeImportedCampYear,
-  type ImportedCampYear,
-  type ImportedYearRefusal,
-  openImportedCampYear,
-} from "../settings/camp-year-lifecycle";
+import { campYearEvent } from "../settings/camp-year-event";
+import { type ImportedCampYear, type ImportedYearRefusal, openImportedCampYear } from "../settings/camp-year-lifecycle";
 import { releaseEventShiftSeats } from "../shifts/release-event-seats";
 import {
   ANNUAL_CAMP_DETAILS_FIELDS,
@@ -91,6 +83,49 @@ export async function importMemberCampYears(
   return result;
 }
 
+/**
+ * Open every source camp year before the import writes any year-keyed row (playa-0i3qp.11.5.13), so
+ * a first import's rows find their year's event: planning row, draft event and camp-year mapping,
+ * with the intent recorded in the transaction that creates the year. A year an earlier run
+ * provisioned re-opens to the status it recorded; one the org already has keeps its own, so a rerun
+ * changes nothing. `importMemberCampYears` opens the same years again later, which is a no-op.
+ *
+ * Returns each refused year with why, in ascending order; nothing is written for them.
+ */
+export async function provisionImportedCampYears(
+  orgId: string,
+  sourceYears: readonly ImportedCampYear[],
+  store: Pick<ImportedCampYearStore, "intents" | "recordIntent">,
+): Promise<Map<number, string>> {
+  const refused = new Map<number, string>();
+  for (const source of [...sourceYears].sort((a, b) => a.year - b.year)) {
+    const intent = store.intents.get(source.year);
+    const target: ImportedCampYear = intent ? { ...source, status: intent.status } : source;
+    const opened = await openImportedCampYear(orgId, target, {
+      onCreated: (tx, eventId) => store.recordIntent(tx, source.year, { status: target.status }, eventId),
+    });
+    const reason =
+      opened.refusal || !opened.eventId
+        ? refusalMessage(source.year, opened.refusal)
+        : await unresolvedMapping(orgId, source.year, opened.eventId);
+    if (reason) refused.set(source.year, reason);
+  }
+  return refused;
+}
+
+/**
+ * Why a year that opened is still not writable, or null: the open can succeed on an org's own year
+ * whose camp-year mapping is unresolved (say, its draft event has no dates), and every year-keyed
+ * table resolves its event through that mapping (`campYearEvent`). Its rows are refused and left
+ * unmapped, so a run after the mapping is fixed writes them.
+ */
+async function unresolvedMapping(orgId: string, year: number, eventId: string): Promise<string | null> {
+  const resolution = await campYearEvent(dbAdmin, orgId, year);
+  if (resolution.status === "mapped" && resolution.event.id === eventId) return null;
+  if (resolution.status === "blocked") return `${year}'s camp-year mapping is unresolved (${resolution.reason})`;
+  return `${year}'s camp-year mapping does not name its event`;
+}
+
 async function importYear(
   orgId: string,
   year: number,
@@ -113,50 +148,15 @@ async function importYear(
     if (rows.length > 0) refuse(result, rows.length, refusalMessage(year, opened.refusal));
     return;
   }
+  const unresolved = await unresolvedMapping(orgId, year, opened.eventId);
+  if (unresolved) {
+    if (rows.length > 0) refuse(result, rows.length, unresolved);
+    return;
+  }
   const ordered = [...rows].sort((a, b) => a.profileId.localeCompare(b.profileId));
   for (let offset = 0; offset < ordered.length; offset += IMPORT_CHUNK_SIZE) {
     await writeChunk(orgId, opened.eventId, ordered.slice(offset, offset + IMPORT_CHUNK_SIZE), store, result);
   }
-}
-
-/**
- * Complete every year the import provisioned (`intents`) to its recorded status, in ascending order.
- * With a `hold` reason it completes nothing; the reason comes back as a warning while some
- * provisioned year is still planning, and a later call completes it. A year already completed is
- * left as it is; one the org changed since is reported and stays.
- */
-export async function completeImportedCampYears(
-  orgId: string,
-  input: { sourceYears: readonly ImportedCampYear[]; intents: ReadonlyMap<number, ImportedYearIntent> },
-  hold: string | null,
-): Promise<{ warnings: string[] }> {
-  const years = [...input.intents.keys()].sort((a, b) => a - b);
-  if (years.length === 0) return { warnings: [] };
-  if (hold) return { warnings: (await anyAwaitingCompletion(orgId, input.intents)) ? [hold] : [] };
-  const result: ImportCampYearsResult = { participationIds: [], refused: 0, warnings: [] };
-  const sourceByYear = new Map(input.sourceYears.map((source) => [source.year, source]));
-  for (const year of years) {
-    const source = sourceByYear.get(year);
-    const intent = input.intents.get(year);
-    if (!source || !intent) {
-      result.warnings.push(`Camp year ${year} stays planning: the source has no camp_years row for it.`);
-      continue;
-    }
-    await completeYear(orgId, { ...source, status: intent.status }, result);
-  }
-  return { warnings: result.warnings };
-}
-
-/** Whether a provisioned year is still planning short of its recorded status. */
-async function anyAwaitingCompletion(
-  orgId: string,
-  intents: ReadonlyMap<number, ImportedYearIntent>,
-): Promise<boolean> {
-  const rows = await dbAdmin
-    .select({ year: campYears.year, status: campYears.status })
-    .from(campYears)
-    .where(and(eq(campYears.orgId, orgId), inArray(campYears.year, [...intents.keys()])));
-  return rows.some((row) => row.status === "planning" && intents.get(row.year)?.status !== "planning");
 }
 
 async function writeChunk(
@@ -226,7 +226,10 @@ async function writeRow(
         ensureAnnualRow: true,
       }),
     );
-    return written.event.status === "written" ? written.event.participationId : null;
+    if (written.event.status === "written") return written.event.participationId;
+    // A created write always writes; a skipped one would leave the row out, so it is refused.
+    refuse(result, 1, `${row.year} row ${row.sourceUuid}: not written (${written.event.reason})`);
+    return null;
   } catch (err) {
     if (err instanceof ValidationError) {
       refuse(result, 1, `${row.year} row ${row.sourceUuid}: ${err.message}`);
@@ -274,15 +277,6 @@ async function createModeFor(
     .orderBy(sql`${applications.decisionMadeAt} DESC NULLS LAST`, desc(applications.createdAt))
     .limit(1);
   return createModeFromDecision(latest?.decision);
-}
-
-async function completeYear(orgId: string, target: ImportedCampYear, result: ImportCampYearsResult) {
-  try {
-    await completeImportedCampYear(orgId, target);
-  } catch (err) {
-    if (!(err instanceof SettingsError) || err.code !== "conflict") throw err;
-    result.warnings.push(`Camp year ${target.year} stays planning: ${err.message}`);
-  }
 }
 
 function groupByYear(rows: readonly ImportedMemberYearRow[]): Map<number, ImportedMemberYearRow[]> {

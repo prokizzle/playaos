@@ -304,6 +304,13 @@ export const OWNER_RULES: readonly OwnerRule[] = [
   ]),
   ...group("playa-0i3qp.11.5", "repo scripts reviewed at inventory close", ["scripts/"]),
   ...group("playa-0i3qp.11.5", "nightly E2E fixtures follow their routes' cutover", ["e2e/"]),
+  ...group("playa-0i3qp.11.5.13", "the importer attributes year-keyed rows to their camp year's event", [
+    "apps/platform/src/lib/importer-never-completes.",
+    "apps/platform/src/lib/migration-consumed-columns.",
+    "apps/platform/src/lib/migration-runner-year-tables.",
+    "apps/platform/src/lib/migration-year-event.",
+    "packages/portal-data/src/settings/camp-year-import-intent.",
+  ]),
   ...group("playa-0i3qp.11.5.16", "imported camp years open as drafts and complete to their source status", [
     "packages/portal-data/src/settings/camp-year-import.",
   ]),

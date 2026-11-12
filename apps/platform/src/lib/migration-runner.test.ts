@@ -113,6 +113,12 @@ function fakePorts(
       // Fake DB: every row inserts cleanly, so return each row's key (a feed token row is keyed on its profile).
       return rows.map((r) => String(r.id ?? r.profile_id));
     },
+    // Year-keyed tables go through the event-checked writer; no year maps to an event here.
+    resolveYearEvent: async () => ({ status: "missing" }),
+    writeYearEventRows: async (t, rows) => {
+      writes.push({ table: t, rows });
+      return { insertedIds: rows.map((r) => String(r.id)), archivedEventIds: [], changedYears: [] };
+    },
     recordMappings: async (t, entries) => {
       const m = recorded[t] ?? new Map();
       for (const e of entries) m.set(e.sourceUuid, e.targetId);

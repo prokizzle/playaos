@@ -16,6 +16,7 @@ import {
   type YearEventSync,
   type YearEventTarget,
 } from "./camp-year-event-sync";
+import { unverifiedImportedYearBlocker } from "./camp-year-import-intent";
 
 /**
  * The camp-year lifecycle (playa-0i3qp.11.5.6): planning → active → finalized, then rollover into
@@ -124,6 +125,8 @@ export async function finalizeCampYear(
         `Camp year ${year} is ${status}, not active. Only active years can be closed.`,
       );
     }
+    const imported = await unverifiedImportedYearBlocker(tx, orgId, year);
+    if (imported) throw new SettingsError("conflict", imported);
     // A rollover in the same transaction also touches next year's event: lock both years' events now.
     const years = options.rollover ? [year, year + 1] : [year];
     await lockYearEventSet(tx, orgId, years, predecessorOf(rolledFromYear));
@@ -217,13 +220,15 @@ export async function saveCampYearLessons(
  *
  * Takes the lifecycle lock order (org, camp_years row, the year's events) before `transition` locks
  * the event again. Returns null, writing nothing, when the year's mapping no longer targets
- * `eventId`; the caller re-reads the target and retries.
+ * `eventId`; the caller re-reads the target and retries. An archive of a year the importer
+ * provisioned is refused with `importRefusal`'s error (`unverifiedImportedYearBlocker`).
  */
 export async function transitionLifecycleYearEvent<T>(
   orgId: string,
   year: number,
   eventId: string,
   transition: (tx: Tx) => Promise<T>,
+  options: { archives: boolean; importRefusal: (message: string) => Error },
 ): Promise<{ value: T } | null> {
   return inLifecycle(orgId, async (tx) => {
     const { rolledFromYear } = await lockCampYear(tx, orgId, year);
@@ -231,6 +236,8 @@ export async function transitionLifecycleYearEvent<T>(
     // Postgres matched the caller's id case-insensitively to find this year; compare the same way.
     const mapped = await mappedYearEventId(tx, orgId, year);
     if (!mapped || !sameUuid(mapped, eventId)) return null;
+    const imported = options.archives ? await unverifiedImportedYearBlocker(tx, orgId, year) : null;
+    if (imported) throw options.importRefusal(imported);
     const value = await transition(tx);
     await syncYearEvent(tx, orgId, year, { link: "adopted", eventId: mapped, blocker: null });
     return { value };
@@ -240,7 +247,7 @@ export async function transitionLifecycleYearEvent<T>(
 /** A source camp year the platform importer brings in (playa-0i3qp.11.5.16). */
 export interface ImportedCampYear {
   year: number;
-  /** The status the year ends in once the import has written its rows. */
+  /** The source year's status; the import records it in its intent and leaves the year planning. */
   status: "planning" | "active" | "finalized";
   startedAt: string | null;
   finalizedAt: string | null;
@@ -273,8 +280,10 @@ export interface OpenImportedCampYearOptions {
 /**
  * Open an imported year for writing. A year the org lacks is created as planning, so its event is
  * minted (or adopted) as a draft: drafts are admin-only (ADR-128), so members never see it as an
- * open event while the import writes into it. `completeImportedCampYear` later moves it to its
- * source status, which archives a finalized year's event.
+ * open event while the import writes into it. The import never moves it further
+ * (playa-0i3qp.11.5.13): the portal and the API refuse to finalize it, or archive its event, while
+ * its intent record stands (`unverifiedImportedYearBlocker`). `completeImportedCampYear` is the
+ * operator's later step.
  *
  * A year the org already has keeps its status. A planning or active one is re-linked as
  * `resyncCampYear` does. A finalized one is refused (`year_finalized`) and not synced, because its
@@ -367,6 +376,12 @@ async function isDraftEvent(tx: Tx, orgId: string, eventId: string): Promise<boo
  *
  * Only a planning year completes. This is the import's planning → finalized step, which the admin
  * lifecycle never takes (a finalize needs an active year).
+ *
+ * No caller until the operator finalize under Org > Import (playa-0i3qp.11.5.13 PR 2). The importer
+ * run must never call it: an imported year stays planning until an operator finalizes it. It does not
+ * read the intent record or the import's rows, so call it only after the recompute check that every
+ * source row is mapped, under the import lease. `importer-never-completes.test.ts` in apps/platform
+ * fails if the importer run imports it.
  */
 export async function completeImportedCampYear(
   orgId: string,

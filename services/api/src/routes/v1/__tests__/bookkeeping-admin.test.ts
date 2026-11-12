@@ -78,4 +78,16 @@ describe("POST /admin/bookkeeping/operations gate", () => {
     expect(res.status).toBe(200);
     expect(h.runBookkeepingOperation).toHaveBeenCalledWith(ORG, OPERATIONS[2]);
   });
+
+  it("answers 409 with the refusal when close meets a year the importer provisioned (playa-0i3qp.11.5.13)", async () => {
+    h.member = { role: "admin", status: "active" };
+    const { SettingsError } = await import("@playa-os/portal-data/settings/admin");
+    const { unverifiedImportedYearMessage } = await import("@playa-os/portal-data/settings/camp-year-import-intent");
+    h.runBookkeepingOperation.mockRejectedValue(new SettingsError("conflict", unverifiedImportedYearMessage(2026)));
+
+    const res = await post(OPERATIONS[0]);
+
+    expect(res.status).toBe(409);
+    await expect(res.json()).resolves.toMatchObject({ error: unverifiedImportedYearMessage(2026) });
+  });
 });

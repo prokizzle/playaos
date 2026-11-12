@@ -97,6 +97,18 @@ vi.mock("@playa-os/portal-data/participation/org-lock", () => ({
   lockOrgKeyShare: vi.fn(async (_tx: unknown, orgId: string) => {
     lockCalls.push(`org:${orgId}`);
   }),
+  lockOrgYearOwnership: vi.fn(async (_tx: unknown, orgId: string) => {
+    lockCalls.push(`year-owner:${orgId}`);
+  }),
+}));
+// The camp-year mapping as the writer re-reads it inside the insert transaction.
+const yearEventsNow: { byYear: Record<number, string> } = { byYear: {} };
+vi.mock("@playa-os/portal-data/settings/camp-year-event", () => ({
+  campYearEvent: vi.fn(async (tx: unknown, _orgId: string, year: number) => {
+    lockCalls.push(`year:${year}:${tx === fakeTx ? "tx" : "outside"}`);
+    const id = yearEventsNow.byYear[year];
+    return id ? { status: "mapped", event: { id, name: id, status: "draft" } } : { status: "missing" };
+  }),
 }));
 vi.mock("@playa-os/portal-infra/errors/errors", () => ({
   EventReadOnlyError: class EventReadOnlyError extends Error {
@@ -303,10 +315,11 @@ describe("writeRows", () => {
   });
 });
 
-describe("writeWidgetRows (playa-0i3qp.11.96)", () => {
+describe("writeYearEventRows (playa-0i3qp.11.96, playa-0i3qp.11.5.13)", () => {
   beforeEach(() => {
     lockCalls.length = 0;
     archivedNow.ids = [];
+    yearEventsNow.byYear = {};
   });
 
   it("locks the org, then the rows' events, inside the insert transaction", async () => {
@@ -318,24 +331,67 @@ describe("writeWidgetRows (playa-0i3qp.11.96)", () => {
       { id: "w4", event_id: null },
     ];
 
-    const result = await ports.writeWidgetRows?.(rows);
+    const result = await ports.writeYearEventRows?.("givebutter_widgets", rows);
 
-    expect(lockCalls).toEqual(["org:org-1", "events:event-b,event-a"]);
+    expect(lockCalls).toEqual(["year-owner:org-1", "org:org-1", "events:event-b,event-a"]);
     expect(dbAdmin.transaction).toHaveBeenCalledTimes(1);
-    expect(result).toEqual({ insertedIds: ["w1", "w2", "w3", "w4"], archivedEventIds: [] });
+    expect(result).toEqual({ insertedIds: ["w1", "w2", "w3", "w4"], archivedEventIds: [], changedYears: [] });
   });
 
   it("writes no row of an event archived since the year lookup", async () => {
     archivedNow.ids = ["event-a"];
     const ports = createRunnerPorts(CONFIG);
 
-    const result = await ports.writeWidgetRows?.([
+    const result = await ports.writeYearEventRows?.("applications", [
       { id: "w1", event_id: "event-a" },
       { id: "w2", event_id: null },
     ]);
 
     expect(values).toHaveBeenCalledWith([{ id: "w2", event_id: null }]);
-    expect(result).toEqual({ insertedIds: ["w2"], archivedEventIds: ["event-a"] });
+    expect(result).toEqual({ insertedIds: ["w2"], archivedEventIds: ["event-a"], changedYears: [] });
+  });
+
+  it("rechecks an annual row's year guard under lock and drops it when that event is archived", async () => {
+    archivedNow.ids = ["event-y"];
+    const ports = createRunnerPorts(CONFIG);
+
+    const result = await ports.writeYearEventRows?.(
+      "meetings",
+      [
+        { id: "w1", event_id: null },
+        { id: "w2", event_id: null },
+      ],
+      [[null, "event-y"], [null]],
+    );
+
+    expect(lockCalls).toEqual(["year-owner:org-1", "org:org-1", "events:event-y"]);
+    expect(values).toHaveBeenCalledWith([{ id: "w2", event_id: null }]);
+    expect(result).toEqual({ insertedIds: ["w2"], archivedEventIds: ["event-y"], changedYears: [] });
+  });
+
+  it("re-reads each row's year under the year-ownership lock and writes no row of a year mapped since", async () => {
+    // A second run mapped 2071 after this run's attribution read it as unmapped (event_id NULL).
+    yearEventsNow.byYear = { 2071: "event-new", 2072: "event-2072" };
+    const ports = createRunnerPorts(CONFIG);
+
+    const result = await ports.writeYearEventRows?.(
+      "shifts",
+      [
+        { id: "w1", event_id: null },
+        { id: "w2", event_id: "event-2072" },
+        { id: "w3", event_id: null },
+      ],
+      [[null], ["event-2072"], [null]],
+      [{ year: 2071, eventId: null }, { year: 2072, eventId: "event-2072" }, null],
+    );
+
+    // The year lock comes first and the years are read inside the insert transaction.
+    expect(lockCalls).toEqual(["year-owner:org-1", "year:2071:tx", "year:2072:tx", "org:org-1", "events:event-2072"]);
+    expect(values).toHaveBeenCalledWith([
+      { id: "w2", event_id: "event-2072" },
+      { id: "w3", event_id: null },
+    ]);
+    expect(result).toEqual({ insertedIds: ["w2", "w3"], archivedEventIds: [], changedYears: [2071] });
   });
 });
 
@@ -417,14 +473,17 @@ describe("recordMappings / loadLookup", () => {
   });
 });
 
-describe("givebutter_widgets write boundary (playa-0i3qp.11.96)", () => {
-  it("rejects widget rows through the generic writer before any database mutation", async () => {
-    const ports = createRunnerPorts(CONFIG);
-    await expect(ports.writeRows("givebutter_widgets", [{ id: "w1", event_id: "event-archived" }])).rejects.toThrow(
-      "Givebutter widgets require the event-checked writer",
-    );
-    expect(txInsert).not.toHaveBeenCalled();
-  });
+describe("event-owned table write boundary (playa-0i3qp.11.96, playa-0i3qp.11.5.13)", () => {
+  it.each(["givebutter_widgets", "applications", "shifts", "dues_payments", "meetings"] as const)(
+    "rejects %s rows through the generic writer before any database mutation",
+    async (table) => {
+      const ports = createRunnerPorts(CONFIG);
+      await expect(ports.writeRows(table, [{ id: "r1", event_id: "event-archived" }])).rejects.toThrow(
+        `${table} requires the event-checked writer`,
+      );
+      expect(txInsert).not.toHaveBeenCalled();
+    },
+  );
 });
 
 describe("global packing write boundary", () => {

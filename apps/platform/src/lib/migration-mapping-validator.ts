@@ -19,7 +19,7 @@ import type {
 import { type TargetColumnMeta, targetColumnMeta } from "./migration-target-schema";
 import { requirePayerRequestYear } from "./migration-transforms";
 import type { SourceTableSchema } from "./migration-types";
-import { WIDGET_EVENT_COLUMNS } from "./migration-widget-event";
+import { EVENT_COLUMNS, ownsEventColumn } from "./migration-year-event";
 
 export interface ValidationIssue {
   table: TargetTableName;
@@ -80,6 +80,20 @@ function validateFanout(fan: FanoutMapping, errors: ValidationIssue[]): void {
     errors.push({ table: fan.targetTable, message: "Givebutter widgets cannot be written by a fan-out" });
     return;
   }
+  // A fan-out onto a table whose event the importer owns is attributed on its year like a main row
+  // (the runner's writeFanoutEventRows), so it may not map the event either.
+  if (
+    ownsEventColumn(fan.targetTable) &&
+    fan.columns.some(
+      (c) =>
+        EVENT_COLUMNS.includes(columnSource(c) ?? "") || columnTargets(c).some((col) => EVENT_COLUMNS.includes(col)),
+    )
+  )
+    errors.push({
+      table: fan.targetTable,
+      column: "event_id",
+      message: "event_id is set by the importer from the camp year; remove its mapping (fan-out)",
+    });
   const meta = targetColumnMeta(fan.targetTable);
   const written = [fan.parentUserIdColumn, fan.yearColumn, ...fan.columns.flatMap(columnTargets)];
   const writtenSet = checkTargets(fan.targetTable, written, meta, errors);
@@ -148,17 +162,14 @@ function validateTableMapping(
     }
   }
 
-  // The runner refuses this too (assertNoWidgetEventMapping); here it blocks the map-fields step.
+  // The runner refuses this too (assertNoEventMapping); here it blocks the map-fields step.
   if (
-    t.targetTable === "givebutter_widgets" &&
+    ownsEventColumn(t.targetTable) &&
     (t.columns.some(
       (c) =>
-        WIDGET_EVENT_COLUMNS.includes(columnSource(c) ?? "") ||
-        columnTargets(c).some((col) => WIDGET_EVENT_COLUMNS.includes(col)),
+        EVENT_COLUMNS.includes(columnSource(c) ?? "") || columnTargets(c).some((col) => EVENT_COLUMNS.includes(col)),
     ) ||
-      t.fkRemaps.some(
-        (fk) => WIDGET_EVENT_COLUMNS.includes(fk.sourceColumn) || WIDGET_EVENT_COLUMNS.includes(fk.targetColumn),
-      ))
+      t.fkRemaps.some((fk) => EVENT_COLUMNS.includes(fk.sourceColumn) || EVENT_COLUMNS.includes(fk.targetColumn)))
   )
     errors.push({
       table: t.targetTable,

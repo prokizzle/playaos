@@ -502,7 +502,10 @@ describe("an event a lifecycle-owned camp-year mapping targets (playa-0i3qp.11.5
     const published = await publishOrgEvent(ctx, EVENT_ID);
 
     expect(published.status).toBe("published");
-    expect(transitionLifecycleYearEvent).toHaveBeenCalledWith(ORG_ID, 2061, EVENT_ID, expect.any(Function));
+    expect(transitionLifecycleYearEvent).toHaveBeenCalledWith(ORG_ID, 2061, EVENT_ID, expect.any(Function), {
+      archives: false,
+      importRefusal: expect.any(Function),
+    });
     expectWriteLogged("publish", EVENT_ID, ["status"]);
   });
 
@@ -515,6 +518,10 @@ describe("an event a lifecycle-owned camp-year mapping targets (playa-0i3qp.11.5
     await archiveOrgEvent(ctx, EVENT_ID);
 
     expect(transitionLifecycleYearEvent).toHaveBeenCalledTimes(1);
+    // An archive asks the lifecycle to refuse an imported year, as a ConflictError (playa-0i3qp.11.5.13).
+    const options = transitionLifecycleYearEvent.mock.calls[0]?.[4];
+    expect(options?.archives).toBe(true);
+    expect(options?.importRefusal("refused")).toBeInstanceOf(ConflictError);
     // The one-row attempt wrote, then rolled back; the lifecycle attempt wrote again.
     expect(updates).toHaveLength(2);
     expect(logInfo).toHaveBeenCalledTimes(1);

@@ -29,6 +29,7 @@ export const OPEN_OWNERS: ReadonlySet<string> = new Set([
   "playa-0i3qp.11.3.23",
   "playa-0i3qp.11.4",
   "playa-0i3qp.11.4.20",
+  "playa-0i3qp.11.5.13",
 ]);
 
 /** Closed beads, plus the umbrella this inventory closes (playa-0i3qp.11.5). No row may name one. */

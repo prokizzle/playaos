@@ -202,6 +202,8 @@ export const REVIEWED_EXCEPTION_ENTRIES: readonly ReviewedException[] = [
       "PERSONAL_TABLES lists member_camp_years among the tables wiped when an account is deleted; it covers every year and selects none.",
   }),
   ...under("camp-year-lifecycle", {
+    "packages/portal-data/src/settings/camp-year-event.ts":
+      "the year -> event resolver itself (playa-0i3qp.11.5.13): line 35 reads event_migration_mappings where source_table = 'camp_years' and source_key = the year, joined to events, and returns the year's mapped event (blocked when more than one mapping row exists); it reads no annual row.",
     "apps/platform/src/lib/migration-camp-years.ts":
       "The platform importer reads source camp_years rows to open each imported year (openImportedCampYear) and complete it to its source status; member rows are written as event participation through importMemberCampYears, never member_camp_years (playa-0i3qp.11.5.16).",
     "packages/portal-data/src/participation/import-camp-years.ts":

@@ -70,6 +70,7 @@ const orgs = {
   finalizeNextActive: randomUUID(),
   rolloverNextExists: randomUUID(),
   severalPlanning: randomUUID(),
+  importedYear: randomUUID(),
 };
 
 function sql() {
@@ -135,6 +136,7 @@ describe.skipIf(!client)("camp-year lifecycle mints and mirrors the main event (
       // while the backfill waited on those rows (40P01 on #2442, playa-0i3qp.11.5.15).
       await tx`SELECT id FROM public.organizations WHERE id = ANY(${ids}) ORDER BY id FOR NO KEY UPDATE`;
       await tx`DELETE FROM public.important_dates WHERE org_id = ANY(${ids})`;
+      await tx`DELETE FROM public.migration_id_map WHERE org_id = ANY(${ids})`;
       await tx`DELETE FROM public.event_migration_mappings WHERE org_id = ANY(${ids})`;
       await tx`DELETE FROM public.legacy_camp_year_details WHERE org_id = ANY(${ids})`;
       await tx`UPDATE public.events SET source_event_id = NULL WHERE org_id = ANY(${ids})`;
@@ -175,6 +177,25 @@ describe.skipIf(!client)("camp-year lifecycle mints and mirrors the main event (
     expect(activated.event).toEqual({ eventId, link: "adopted", publication: "published", blocker: null });
     expect((await eventsOf(orgId))[0]?.status).toBe("published");
     expect(await mappingOf(orgId, YEAR)).toMatchObject({ target_event_id: eventId, status: "mapped" });
+  });
+
+  it("an imported year with its intent record publishes, but is never finalized or archived (playa-0i3qp.11.5.13)", async () => {
+    const orgId = orgs.importedYear;
+    await insertYear(orgId, YEAR, "planning");
+    const eventId = await insertEvent(orgId, "burn", burnOf(YEAR));
+    await lifecycle.activateCampYear(orgId, YEAR);
+    // What openImportedCampYear's onCreated writes for a year the importer provisioned.
+    await sql()`INSERT INTO public.migration_id_map (org_id, source_table, source_uuid, target_id)
+      VALUES (${orgId}, 'camp_years:import_intent', ${`${YEAR}:finalized`}, ${eventId})`;
+    const refusal = /Camp year 2061 was imported and has rows still to verify/;
+
+    await expect(lifecycle.finalizeCampYear(orgId, YEAR, { rollover: false })).rejects.toThrow(refusal);
+    await expect(archiveOrgEvent({ orgId, actorProfileId: randomUUID() }, eventId)).rejects.toThrow(refusal);
+
+    const [year] = await sql()<{ status: string }[]>`
+      SELECT status FROM public.camp_years WHERE org_id = ${orgId} AND year = ${YEAR}`;
+    expect(year?.status).toBe("active");
+    expect(await eventsOf(orgId)).toEqual([{ id: eventId, status: "published", slug: "burn", source_event_id: null }]);
   });
 
   it("closing archives the year's event, which is then read-only, and rolls into a draft next-year event", async () => {

@@ -29,6 +29,7 @@ vi.mock("@playa-os/portal-infra/cache", () => ({ invalidate: h.invalidate }));
 vi.mock("@playa-os/portal-infra/errors/logger", () => ({ logError: vi.fn(), logWarning: vi.fn(), logInfo: vi.fn() }));
 
 import { SettingsError } from "@playa-os/portal-data/settings/admin";
+import { unverifiedImportedYearMessage } from "@playa-os/portal-data/settings/camp-year-import-intent";
 
 import { activateYear, closeYear, startCampYear } from "./actions";
 
@@ -136,6 +137,14 @@ describe("closeYear", () => {
 
     expect(h.finalize).toHaveBeenCalledWith("org-1", 2025, { rollover: true });
     expect(result).toEqual({ success: true, data: [{ year: 2025, event: { ...event, link: "adopted" } }, next] });
+  });
+
+  it("surfaces the refusal to close a year the importer provisioned (playa-0i3qp.11.5.13)", async () => {
+    h.finalize.mockRejectedValue(new SettingsError("conflict", unverifiedImportedYearMessage(2025)));
+
+    const result = await closeYear(2025);
+
+    expect(result).toMatchObject({ success: false, error: unverifiedImportedYearMessage(2025) });
   });
 
   it("surfaces a year that is not active", async () => {

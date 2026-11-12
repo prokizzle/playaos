@@ -37,6 +37,7 @@ vi.mock("@playa-os/portal-infra/cache", () => ({
 vi.mock("@playa-os/portal-infra/errors/logger", () => ({ logError: vi.fn(), logWarning: vi.fn(), logInfo: vi.fn() }));
 
 import { SettingsError } from "@playa-os/portal-data/settings/admin";
+import { unverifiedImportedYearMessage } from "@playa-os/portal-data/settings/camp-year-import-intent";
 import { ForbiddenError } from "@playa-os/portal-infra/errors/errors";
 
 import { beginNewYear, finalizeYear, resyncYear, saveLessonsLearned } from "./actions";
@@ -104,6 +105,15 @@ describe("finalizeYear", () => {
     const result = await finalizeYear(2030);
 
     expect(result).toMatchObject({ success: false, error: "Camp year 2030 is planning, not active." });
+    expect(h.settingsYears).not.toHaveBeenCalled();
+  });
+
+  it("surfaces the refusal to finalize a year the importer provisioned (playa-0i3qp.11.5.13)", async () => {
+    h.finalize.mockRejectedValue(new SettingsError("conflict", unverifiedImportedYearMessage(2030)));
+
+    const result = await finalizeYear(2030);
+
+    expect(result).toMatchObject({ success: false, error: unverifiedImportedYearMessage(2030) });
     expect(h.settingsYears).not.toHaveBeenCalled();
   });
 });
