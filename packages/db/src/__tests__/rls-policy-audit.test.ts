@@ -156,6 +156,8 @@ const DENY_ALL_TABLES = new Set([
   "account_deletions",
   // playa-0i3qp.11.5.10: unflagged legacy annual writes, written by a trigger, read by service_role.
   "legacy_annual_write_audit",
+  // playa-0i3qp.11.5.13: the platform import lease; server-only (dbAdmin), every browser grant revoked.
+  "migration_runs",
   // Payer requests expose personal shelter intentions; API enforces actor + tenant scope.
   "shelter_payer_requests",
   "refund_events",

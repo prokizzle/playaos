@@ -25,6 +25,7 @@ export {
   bmOccurrences,
   bmSyncRuns,
   migrationIdMap,
+  migrationRuns,
 } from "./bm-sync";
 export { campSettings, campYears, importantDates, memberCampYears } from "./camp-years";
 export {

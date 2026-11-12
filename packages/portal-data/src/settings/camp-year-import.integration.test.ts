@@ -256,6 +256,7 @@ describe.skipIf(!client)("imported camp years open as drafts and complete to the
     expect(mappings).toHaveLength(0);
   });
 
+  // No intent record here (openImportedCampYear without onCreated): the active path needs one.
   it("refuses to complete a year that is no longer planning", async () => {
     const orgId = orgs.notPlanning;
     await lifecycle.openImportedCampYear(orgId, source());

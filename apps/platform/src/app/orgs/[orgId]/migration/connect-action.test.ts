@@ -256,6 +256,62 @@ describe("connectMigrationSource", () => {
     if (!result.ok) expect(result.error).toContain("Could not reach");
   });
 
+  // Copilot 4550242101: an anon or publishable key reads the source through RLS, so a successful
+  // schema read is not proof of a whole source. Only a key that may list auth users passes.
+  describe("the service-role probe", () => {
+    const withProbe = (probe: () => Promise<Response>) => {
+      const tables = routeFetch(["profiles"], { profiles: 5 });
+      return vi
+        .fn()
+        .mockImplementation((url: string, init?: { method?: string }) =>
+          url.includes("/auth/v1/admin/users") ? probe() : tables(url, init),
+        );
+    };
+
+    it("asks GoTrue's admin API for one user, with the key", async () => {
+      const fetchMock = withProbe(async () => statusResponse(200));
+      vi.stubGlobal("fetch", fetchMock);
+      await expect(connectMigrationSource(ORG_ID, VALID_INPUT)).resolves.toMatchObject({ ok: true });
+      expect(fetchMock).toHaveBeenCalledWith(
+        "https://source.supabase.co/auth/v1/admin/users?page=1&per_page=1",
+        expect.objectContaining({ redirect: "manual" }),
+      );
+    });
+
+    it("refuses a restricted key before a session exists", async () => {
+      vi.mocked(createMigrationSession).mockClear();
+      vi.stubGlobal(
+        "fetch",
+        withProbe(async () => statusResponse(403)),
+      );
+      const result = await connectMigrationSource(ORG_ID, VALID_INPUT);
+      expect(result).toEqual({ ok: false, error: expect.stringContaining("not a service role key") });
+      expect(createMigrationSession).not.toHaveBeenCalled();
+    });
+
+    it("refuses, not passes, when the probe cannot reach the source", async () => {
+      vi.mocked(createMigrationSession).mockClear();
+      vi.stubGlobal(
+        "fetch",
+        withProbe(async () => {
+          throw new Error("ECONNRESET");
+        }),
+      );
+      const result = await connectMigrationSource(ORG_ID, VALID_INPUT);
+      expect(result).toEqual({ ok: false, error: expect.stringContaining("could not be verified") });
+      expect(createMigrationSession).not.toHaveBeenCalled();
+    });
+
+    it("never puts the key in the refusal", async () => {
+      vi.stubGlobal(
+        "fetch",
+        withProbe(async () => statusResponse(401)),
+      );
+      const result = await connectMigrationSource(ORG_ID, VALID_INPUT);
+      expect(JSON.stringify(result)).not.toContain(VALID_INPUT.serviceRoleKey);
+    });
+  });
+
   it("returns an error result (does not reject) when sealing the session throws", async () => {
     vi.stubGlobal("fetch", routeFetch(["profiles"], { profiles: 5 }));
     vi.mocked(createMigrationSession).mockRejectedValueOnce(new Error("MIGRATION_SESSION_SECRET is required"));

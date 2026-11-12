@@ -3,6 +3,7 @@
 import { Button, Card } from "@playaos/ui-kit";
 
 import { downloadCompletionReport, generateCompletionReport } from "./completion-report";
+import { type FinalizeYearsActions, FinalizeYearsPanel } from "./finalize-years-panel";
 import { useMigrationWizard } from "./wizard-context";
 
 /**
@@ -10,8 +11,27 @@ import { useMigrationWizard } from "./wizard-context";
  * and offers a downloadable completion report. The operator reviews the results and
  * clicks "Complete" to confirm the migration is done.
  */
-export function VerifyPanel({ orgName }: { orgName: string }) {
-  const { execute } = useMigrationWizard();
+export function VerifyPanel({ orgName, finalizeActions }: { orgName: string; finalizeActions?: FinalizeYearsActions }) {
+  const { execute, connection } = useMigrationWizard();
+  const finalize =
+    finalizeActions && connection ? (
+      <FinalizeYearsPanel sessionHandle={connection.sessionHandle} actions={finalizeActions} />
+    ) : null;
+  return (
+    <>
+      <VerifySummary orgName={orgName} execute={execute} />
+      {finalize}
+    </>
+  );
+}
+
+function VerifySummary({
+  orgName,
+  execute,
+}: {
+  orgName: string;
+  execute: ReturnType<typeof useMigrationWizard>["execute"];
+}) {
   const report = generateCompletionReport(execute, orgName);
 
   if (!report) {

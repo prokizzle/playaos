@@ -1,7 +1,14 @@
 // @vitest-environment node
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { extractSourceSchema, extractTableNames, migrationSourceFetch, parseTableColumns } from "./migration-source";
+import {
+  extractSourceSchema,
+  extractTableNames,
+  migrationSourceFetch,
+  parseTableColumns,
+  primaryKeyOf,
+  verifyServiceRoleKey,
+} from "./migration-source";
 
 const SPEC = {
   definitions: {
@@ -63,6 +70,28 @@ describe("extractSourceSchema", () => {
   });
   it("returns [] for a spec with no definitions", () => {
     expect(extractSourceSchema(null)).toEqual([]);
+  });
+});
+
+describe("primaryKeyOf", () => {
+  const PK = "Note:\nThis is a Primary Key.<pk/>";
+  const spec = {
+    definitions: {
+      member_camp_years: {
+        properties: { year: { description: PK }, member_id: { description: PK }, status: { description: "x" } },
+      },
+      a_view: { properties: { id: { type: "string" } } },
+    },
+  };
+
+  it("reads every key column PostgREST marks, sorted", () => {
+    expect(primaryKeyOf(spec, "member_camp_years")).toEqual(["member_id", "year"]);
+  });
+
+  it("is empty for a table without a key, an absent table, or no spec", () => {
+    expect(primaryKeyOf(spec, "a_view")).toEqual([]);
+    expect(primaryKeyOf(spec, "absent")).toEqual([]);
+    expect(primaryKeyOf(null, "members")).toEqual([]);
   });
 });
 
@@ -143,5 +172,44 @@ describe("migrationSourceFetch", () => {
       ok: false,
       reason: "unreachable",
     });
+  });
+});
+
+// Copilot 4550242101: only a key that bypasses RLS may list auth users.
+describe("verifyServiceRoleKey", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("passes a key GoTrue's admin API answers with 200, and asks for one user", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(resp({ status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+    await expect(verifyServiceRoleKey("https://x.supabase.co", "svc")).resolves.toEqual({ ok: true });
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe("https://x.supabase.co/auth/v1/admin/users?page=1&per_page=1");
+    expect(init).toMatchObject({ method: "GET", redirect: "manual", headers: { apikey: "svc" } });
+  });
+
+  it.each([
+    ["a rejected key (401)", () => resp({ status: 401 }), "not a service role key"],
+    ["a rejected key (403)", () => resp({ status: 403 }), "not a service role key"],
+    ["a server error", () => resp({ status: 500 }), "could not be verified"],
+    ["a missing endpoint", () => resp({ status: 404 }), "could not be verified"],
+    ["a redirect", () => resp({ status: 0, type: "opaqueredirect" }), "could not be verified"],
+  ])("refuses %s with source_key_not_service_role", async (_label, response, message) => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(response()));
+    await expect(verifyServiceRoleKey("https://x.supabase.co", "svc")).resolves.toEqual({
+      ok: false,
+      reason: "source_key_not_service_role",
+      error: expect.stringContaining(message),
+    });
+  });
+
+  it("refuses, not passes, on a transport error, and logs neither the key nor a body", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("ECONNRESET")));
+    const result = await verifyServiceRoleKey("https://x.supabase.co", "secret-svc-key");
+    expect(result).toMatchObject({ ok: false, reason: "source_key_not_service_role" });
+    expect(JSON.stringify(result)).not.toContain("secret-svc-key");
+    expect(log).not.toHaveBeenCalled();
+    log.mockRestore();
   });
 });

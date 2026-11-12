@@ -3,15 +3,26 @@ import type { NextRequest } from "next/server";
 import { z } from "zod/v4";
 
 import { createRunnerPorts } from "@/lib/migration-execute";
+import { failureSummary, openRun, type RunOutcome, type RunSummary } from "@/lib/migration-lease";
 import { migrationPlanSchema, targetTableNameSchema } from "@/lib/migration-plan-schema";
-import { type ProgressEvent, runMigration } from "@/lib/migration-runner";
+import { type ProgressEvent, type RunResult, runMigration } from "@/lib/migration-runner";
 import { openMigrationSession } from "@/lib/migration-session";
+import { normalizeSourceUrl, verifyServiceRoleKey } from "@/lib/migration-source";
 import { getPlatformUser, requireOrgAccess } from "@/lib/platform-auth";
 
 // The runner reads from the source over the network and writes via `dbAdmin` — Node runtime, never
 // cached, streamed as it goes.
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+// Next reads `maxDuration` statically, so it must stay a literal. The budget derives from it: the run
+// starts no new table after EXECUTE_BUDGET_MS, finishes the one in progress and releases its lease
+// before the platform kills the function (a killed run blocks the org until its lease goes stale).
+// The platform limit counts from the request, so the budget does too: auth, the session, the key
+// probe and the lease all spend it.
+export const maxDuration = 300;
+const EXECUTE_BUDGET_MS = (maxDuration - 60) * 1000;
+/** Why a run that spent its budget before its first table was refused. */
+const PREFLIGHT_BUDGET_EXHAUSTED = "preflight_budget_exhausted";
 
 const bodySchema = z.object({
   sessionHandle: z.string().min(1),
@@ -20,8 +31,27 @@ const bodySchema = z.object({
   only: z.array(targetTableNameSchema).optional(),
 });
 
-function jsonError(status: number, error: string): Response {
-  return new Response(JSON.stringify({ error }), {
+/** The run's stored summary: counts only, never row payloads or messages. */
+function summarizeImport(result: RunResult, aborted: boolean): { status: RunOutcome; summary: RunSummary } {
+  const sum = (key: "read" | "inserted" | "skipped") => result.tables.reduce((n, t) => n + t[key], 0);
+  const errors = result.tables.filter((t) => t.status === "error").length;
+  const remaining = result.remaining?.length ?? 0;
+  return {
+    status: errors > 0 || aborted ? "failed" : "done",
+    summary: {
+      ...(remaining > 0 ? { outcome: "budget_exhausted", remaining } : {}),
+      tables: result.tables.length,
+      errors,
+      read: sum("read"),
+      inserted: sum("inserted"),
+      skipped: sum("skipped"),
+      aborted,
+    },
+  };
+}
+
+function jsonError(status: number, error: string, reason?: string): Response {
+  return new Response(JSON.stringify(reason ? { error, reason } : { error }), {
     status,
     headers: { "content-type": "application/json" },
   });
@@ -34,6 +64,8 @@ function jsonError(status: number, error: string): Response {
  * issued for. Each SSE `data:` line is one {@link ProgressEvent}.
  */
 export async function POST(request: NextRequest, ctx: { params: Promise<{ orgId: string }> }): Promise<Response> {
+  const startedAt = Date.now();
+  const outOfTime = (): boolean => Date.now() - startedAt >= EXECUTE_BUDGET_MS;
   const { orgId } = await ctx.params;
 
   // Non-redirecting auth: this is fetched from the client, so a 401/403 must come back as JSON the
@@ -56,8 +88,32 @@ export async function POST(request: NextRequest, ctx: { params: Promise<{ orgId:
   if (!session || session.orgId !== orgId) {
     return jsonError(401, "Your migration session has expired. Reconnect the source and try again.");
   }
+  // Connect verified the key; re-check it, since an import reads the source as the whole of it.
+  const origin = normalizeSourceUrl(session.projectUrl);
+  if (!origin) return jsonError(400, "The migration source URL is not a valid Supabase project URL.");
+  const role = await verifyServiceRoleKey(origin, session.serviceRoleKey);
+  if (!role.ok) return jsonError(403, role.error, role.reason);
 
-  const ports = createRunnerPorts(session, request.signal);
+  // The org's import lease (playa-0i3qp.11.5.13): one import or finalize per org at a time.
+  const run = await openRun(orgId, "import", null, user.id);
+  if (!run) return jsonError(409, "An import or finalize is already running for this organization. Try again later.");
+  if (outOfTime()) {
+    await run.close("failed", { error: PREFLIGHT_BUDGET_EXHAUSTED });
+    return jsonError(
+      503,
+      "The import ran out of time before it could start. Nothing was imported; try again.",
+      PREFLIGHT_BUDGET_EXHAUSTED,
+    );
+  }
+  const signal = AbortSignal.any([request.signal, run.signal]);
+
+  let ports: ReturnType<typeof createRunnerPorts>;
+  try {
+    ports = createRunnerPorts(session, signal, run.fence);
+  } catch (err) {
+    await run.close("failed", failureSummary(err));
+    throw err;
+  }
   // An empty `only` array means "run the whole plan", not "run nothing" — a zero-table run would
   // otherwise emit run_started/run_done and satisfy the execute-step gate without importing anything.
   const only = parsed.data.only?.length ? new Set(parsed.data.only) : undefined;
@@ -77,9 +133,12 @@ export async function POST(request: NextRequest, ctx: { params: Promise<{ orgId:
         }
       };
 
+      let outcome: { status: RunOutcome; summary: RunSummary } = { status: "failed", summary: { error: "unknown" } };
       try {
-        await runMigration(plan, orgId, ports, { onProgress: send, only, signal: request.signal });
+        const result = await runMigration(plan, orgId, ports, { onProgress: send, only, signal, outOfTime });
+        outcome = summarizeImport(result, signal.aborted);
       } catch (err) {
+        outcome = { status: "failed", summary: failureSummary(err) };
         // A failure outside any single table (the runner catches per-table errors itself) — surface
         // it as a terminal run_failed event so the panel shows a message instead of hanging.
         const message = err instanceof Error ? err.message : "The migration failed unexpectedly.";
@@ -87,6 +146,7 @@ export async function POST(request: NextRequest, ctx: { params: Promise<{ orgId:
         console.error("[migration][execute] run failed", err);
         send({ type: "run_failed", error: message });
       } finally {
+        await run.close(outcome.status, outcome.summary);
         // Guard the close: if the client disconnected, the controller may already be closed and
         // close() throws "Controller is already closed", which would surface as an uncaught rejection.
         try {

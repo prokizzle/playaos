@@ -147,9 +147,9 @@ describe("resolveCampYearsForImport", () => {
 });
 
 describe("importedYearsNote", () => {
-  it("says the years stay planning and that finalizing them is not available yet", () => {
+  it("says the years stay planning until finalized under Org > Import", () => {
     expect(importedYearsNote([2025, 2024, 2025])).toBe(
-      "Imported camp years stay planning (2024, 2025). Finalize each year under Org > Import once every row is in; finalizing imported years is not available yet.",
+      "Imported camp years stay planning (2024, 2025). Finalize each year under Org > Import once every row is in.",
     );
     expect(importedYearsNote([])).toBeNull();
   });

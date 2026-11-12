@@ -6,9 +6,11 @@ import { createMigrationSession, openMigrationSession } from "@/lib/migration-se
 import {
   extractSourceSchema,
   extractTableNames,
+  fetchOpenApiSpec,
   migrationSourceFetch,
   normalizeSourceUrl,
   parseContentRangeCount,
+  verifyServiceRoleKey,
 } from "@/lib/migration-source";
 import type { ConnectResult, MigrationConnectInput, SourceSchemaResult, SourceTableCount } from "@/lib/migration-types";
 import { requireOrgAccess, requirePlatformUser } from "@/lib/platform-auth";
@@ -55,6 +57,10 @@ export async function connectMigrationSource(orgId: string, input: MigrationConn
 
   const discovered = await introspectSourceTables(baseUrl, serviceRoleKey);
   if (!discovered.ok) return { ok: false, error: discovered.error };
+  // A key that RLS filters would import part of the source as if it were all of it: refuse it before
+  // a session exists, so every later step holds a verified key (re-checked at import and finalize).
+  const role = await verifyServiceRoleKey(baseUrl, serviceRoleKey);
+  if (!role.ok) return { ok: false, error: role.error };
 
   const previewNames = discovered.tables.slice(0, TABLE_PREVIEW_LIMIT);
   const tables: SourceTableCount[] = await Promise.all(
@@ -89,37 +95,6 @@ export async function connectMigrationSource(orgId: string, input: MigrationConn
 }
 
 type IntrospectResult = { ok: true; tables: string[] } | { ok: false; error: string };
-
-type SpecResult = { ok: true; spec: unknown } | { ok: false; error: string };
-
-/**
- * Fetch the source's PostgREST OpenAPI document from the project root via the shared SSRF-safe
- * transport. The OpenAPI `definitions` carry both the table names and per-column schema.
- */
-async function fetchOpenApiSpec(baseUrl: string, serviceRoleKey: string): Promise<SpecResult> {
-  const result = await migrationSourceFetch(baseUrl, serviceRoleKey, "", {
-    headers: { accept: "application/openapi+json" },
-  });
-  if (!result.ok) {
-    if (result.reason === "unreachable") {
-      return { ok: false, error: `Could not reach ${baseUrl}. Check the project URL and try again.` };
-    }
-    if (result.reason === "redirected") {
-      return { ok: false, error: "The source redirected the request; a direct Supabase URL is required." };
-    }
-    return { ok: false, error: "The service role key was rejected. Check the key and try again." };
-  }
-
-  if (!result.response.ok) {
-    return { ok: false, error: `The source returned ${result.response.status} when reading its schema.` };
-  }
-
-  try {
-    return { ok: true, spec: await result.response.json() };
-  } catch {
-    return { ok: false, error: "The source did not return a readable PostgREST schema." };
-  }
-}
 
 /**
  * Discover the source's exposed table names via the PostgREST root. This is what makes
