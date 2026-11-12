@@ -1,3 +1,4 @@
+import { unverifiedImportedYearMessage } from "@playa-os/portal-data/settings/camp-year-import-intent";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "@playa-os/portal-infra/errors/errors";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -272,6 +273,15 @@ describe("event write actions", () => {
     const result = await publishEventAction(EVENT_ID);
 
     expect(result).toEqual({ success: false, code: "CONFLICT", error: "A archived event cannot be published." });
+    expect(mocks.events).not.toHaveBeenCalled();
+  });
+
+  it("returns the refusal to archive an imported year's event as a conflict (playa-0i3qp.11.5.13)", async () => {
+    mocks.archiveOrgEvent.mockRejectedValue(new ConflictError(unverifiedImportedYearMessage(2026)));
+
+    const result = await archiveEventAction(EVENT_ID);
+
+    expect(result).toEqual({ success: false, code: "CONFLICT", error: unverifiedImportedYearMessage(2026) });
     expect(mocks.events).not.toHaveBeenCalled();
   });
 

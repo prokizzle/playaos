@@ -1,10 +1,11 @@
 /**
- * The runner's camp-year steps (playa-0i3qp.11.5.16): camp-year rows wait for applications, and the
- * provisioned years are completed as the run's last step, after every event-scoped table.
+ * The runner's camp-year steps (playa-0i3qp.11.5.16, playa-0i3qp.11.5.13). The years are opened (or
+ * resolved) before any table runs. Camp-year rows wait, per year, until applications finished this run
+ * or every applications source row for the year is mapped. The importer never completes a year.
  */
 import { describe, expect, it, vi } from "vitest";
 
-import { APPLICATIONS_PENDING_MESSAGE, COMPLETED_TABLES_KEY } from "./migration-camp-year-steps";
+import { APPLICATIONS_PENDING_REASON } from "./migration-camp-year-steps";
 import type { MappingPlan, TableMapping } from "./migration-mapping-types";
 import { type RunnerPorts, runMigration, type SourceRow, type TargetRow } from "./migration-runner";
 
@@ -76,166 +77,252 @@ const SOURCES: Record<string, SourceRow[]> = {
 
 interface FakeOptions {
   failApplications?: boolean;
-  /** Commit the first camp-year row, then fail: a run that stops part-way through the table. */
-  failCampYearsMidway?: boolean;
   seeded?: Record<string, Map<string, string>>;
+  /** Years the provision (or resolve) step refuses, with why. Their camp-year rows are refused too. */
+  refusedYears?: Map<number, string>;
+  /** The provision step itself fails. */
+  failProvision?: boolean;
+  sources?: Record<string, SourceRow[]>;
 }
+
+const ORG = "org-1";
 
 function fakePorts(options: FakeOptions = {}) {
   const calls: string[] = [];
-  const recorded: Record<string, Map<string, string>> = { ...options.seeded };
+  const recorded: Record<string, Map<string, string>> = Object.fromEntries(
+    Object.entries(options.seeded ?? {}).map(([key, map]) => [key, new Map(map)]),
+  );
+  const refusedYears = options.refusedYears ?? new Map<number, string>();
   const record = (key: string, entries: { sourceUuid: string; targetId: string }[]) => {
     const map = recorded[key] ?? new Map();
-    for (const entry of entries) map.set(entry.sourceUuid, entry.targetId);
+    // Insert-only, as `recordMappings` is: an existing key keeps its first value.
+    for (const entry of entries) if (!map.has(entry.sourceUuid)) map.set(entry.sourceUuid, entry.targetId);
     recorded[key] = map;
   };
-  const completeCampYears = vi.fn(async (hold: string | null) => {
-    calls.push(`complete:${hold ?? "go"}`);
-    return { warnings: hold ? [hold] : [] };
-  });
   const writeCampYearRows = vi.fn(async (rows: { sourceUuid: string; row: TargetRow }[], mapKey: string) => {
     calls.push("camp_years");
-    if (options.failCampYearsMidway) {
-      record(mapKey, [{ sourceUuid: rows[0]?.sourceUuid ?? "", targetId: String(rows[0]?.row.id) }]);
-      throw new Error("camp years write failed part-way");
-    }
+    const kept = rows.filter((r) => !refusedYears.has(Number(r.row.year)));
     record(
       mapKey,
-      rows.map((r) => ({ sourceUuid: r.sourceUuid, targetId: String(r.row.id) })),
+      kept.map((r) => ({ sourceUuid: r.sourceUuid, targetId: String(r.row.id) })),
     );
-    return { insertedIds: rows.map((r) => String(r.row.id)), refused: 0, warnings: [] };
+    return { insertedIds: kept.map((r) => String(r.row.id)), refused: rows.length - kept.length, warnings: [] };
   });
+  const provisionCampYears = vi.fn(async () => {
+    calls.push("provision");
+    if (options.failProvision) throw new Error("lock timeout");
+    return {
+      refused: refusedYears,
+      warnings: [...refusedYears].map(([year]) => `Camp year ${year} was not opened.`),
+    };
+  });
+  const resolveCampYears = vi.fn(async () => {
+    calls.push("resolve");
+    if (options.failProvision) throw new Error("lock timeout");
+    return {
+      refused: refusedYears,
+      warnings: [...refusedYears].map(([year]) => `Camp year ${year} cannot take rows.`),
+    };
+  });
+  const written: Record<string, TargetRow[]> = {};
+  const write = (table: string, rows: TargetRow[]) => {
+    if (table === "applications" && options.failApplications) throw new Error("applications write failed");
+    calls.push(table);
+    written[table] = [...(written[table] ?? []), ...rows];
+    return rows.map((r) => String(r.id));
+  };
+  const sources = { ...SOURCES, ...options.sources };
   const ports: RunnerPorts = {
-    readSource: async (table) => SOURCES[table] ?? [],
-    writeRows: async (table, rows) => {
-      if (table === "applications" && options.failApplications) throw new Error("applications write failed");
-      calls.push(table);
-      return rows.map((r) => String(r.id));
-    },
+    readSource: async (table) => sources[table] ?? [],
+    writeRows: async (table, rows) => write(table, rows),
     recordMappings: async (key, entries) => record(key, entries),
-    loadLookup: async (key) => recorded[key] ?? new Map(),
+    loadLookup: async (key) => new Map(recorded[key] ?? []),
     provisionAuthUsers: async () => new Map(),
     writeCampYearRows,
-    completeCampYears,
-    resolveYearEvent: async () => ({ status: "matched", event: { id: "event-2072", name: "2072", status: "draft" } }),
-    writeWidgetRows: async (rows) => {
-      calls.push("givebutter_widgets");
-      return { insertedIds: rows.map((r) => String(r.id)), archivedEventIds: [] };
-    },
+    provisionCampYears,
+    resolveCampYears,
+    resolveYearEvent: async (year) => ({
+      status: "mapped",
+      event: { id: `event-${year}`, name: String(year), status: "draft" },
+    }),
+    writeYearEventRows: async (table, rows) => ({
+      insertedIds: write(table, rows),
+      archivedEventIds: [],
+      changedYears: [],
+    }),
   };
-  return { ports, calls, recorded, writeCampYearRows, completeCampYears };
+  return { ports, calls, recorded, written, writeCampYearRows, provisionCampYears, resolveCampYears };
 }
 
 const campYearsResult = (result: Awaited<ReturnType<typeof runMigration>>) =>
   result.tables.find((t) => t.targetTable === "member_camp_years");
 
+const heldWarning = (year: number, count = 1) =>
+  `${count} camp year row(s) for ${year} were not imported: ${APPLICATIONS_PENDING_REASON}.`;
+
+const ALL = [PROFILES, APPLICATIONS, CAMP_YEARS, WIDGETS];
+
 describe("runMigration camp years", () => {
-  it("writes camp years after applications, widgets on the draft event, and completes the years last", async () => {
-    const { ports, calls, recorded } = fakePorts();
-    const result = await runMigration(plan([PROFILES, APPLICATIONS, CAMP_YEARS, WIDGETS]), "org-1", ports);
+  it("opens the years first, writes camp years after applications, and completes nothing", async () => {
+    const { ports, calls, written } = fakePorts();
+    const result = await runMigration(plan(ALL), ORG, ports);
 
-    expect(calls).toEqual(["profiles", "applications", "camp_years", "givebutter_widgets", "complete:go"]);
-    expect(recorded[COMPLETED_TABLES_KEY]?.has("applications")).toBe(true);
+    expect(calls).toEqual(["provision", "profiles", "applications", "camp_years", "givebutter_widgets"]);
+    expect(written.applications?.map((r) => [r.event_id, r.year])).toEqual([["event-2072", 2072]]);
+    expect(written.givebutter_widgets?.map((r) => r.event_id)).toEqual(["event-2072"]);
     expect(campYearsResult(result)).toMatchObject({ status: "done", inserted: 1 });
+    // No port can complete, publish or archive a year.
+    expect(Object.keys(ports).filter((name) => /complete|credit|archive|finali[sz]e/i.test(name))).toEqual([]);
   });
 
-  it("leaves camp years unmapped when applications fail, and holds completion", async () => {
-    const { ports, calls, recorded, writeCampYearRows } = fakePorts({ failApplications: true });
-    const result = await runMigration(plan([PROFILES, APPLICATIONS, CAMP_YEARS]), "org-1", ports);
+  it("opens the years on a retry scoped to another table, so it still attributes", async () => {
+    const { ports, provisionCampYears, written } = fakePorts({ seeded: { members: new Map([["m1", "u1"]]) } });
+    await runMigration(plan(ALL), ORG, ports, { only: new Set(["applications"]) });
 
-    expect(writeCampYearRows).not.toHaveBeenCalled();
-    expect(recorded.member_camp_years).toBeUndefined();
-    expect(recorded[COMPLETED_TABLES_KEY]?.has("applications")).toBe(false);
-    expect(campYearsResult(result)).toMatchObject({ status: "error", error: APPLICATIONS_PENDING_MESSAGE });
-    expect(calls.at(-1)).toMatch(/^complete:Imported camp years stay planning until every table imports/);
-    expect(result.warnings?.[0]).toMatch(/failed: applications, member_camp_years/);
+    expect(provisionCampYears).toHaveBeenCalledTimes(1);
+    expect(written.applications?.map((r) => r.event_id)).toEqual(["event-2072"]);
   });
 
-  it("a camp-years-only rerun waits for applications that never finished", async () => {
-    const { ports, writeCampYearRows } = fakePorts();
-    const result = await runMigration(plan([PROFILES, APPLICATIONS, CAMP_YEARS]), "org-1", ports, {
-      only: new Set(["member_camp_years"]),
+  it("resolves, rather than opens, the years for a plan that imports no camp years", async () => {
+    const { ports, calls, provisionCampYears, resolveCampYears } = fakePorts();
+    await runMigration(plan([PROFILES, APPLICATIONS]), ORG, ports);
+
+    expect(provisionCampYears).not.toHaveBeenCalled();
+    expect(resolveCampYears).toHaveBeenCalledTimes(1);
+    expect(calls[0]).toBe("resolve");
+  });
+
+  it("refuses a year whose opening was refused in every year-keyed table, with the provision warning", async () => {
+    const refusedYears = new Map([[2072, "2072 has no single event to write to"]]);
+    const { ports, written } = fakePorts({ refusedYears });
+    const result = await runMigration(plan(ALL), ORG, ports);
+
+    expect(written.applications).toBeUndefined();
+    expect(written.givebutter_widgets).toBeUndefined();
+    expect(result.tables.find((t) => t.targetTable === "applications")?.warnings).toEqual([
+      "Applications for 2072 were not imported (1 row(s)): 2072 has no single event to write to.",
+    ]);
+    expect(result.warnings).toContain("Camp year 2072 was not opened.");
+  });
+
+  it("fails the year-keyed tables when the years cannot be opened", async () => {
+    const { ports, written } = fakePorts({ failProvision: true });
+    const result = await runMigration(plan(ALL), ORG, ports);
+
+    expect(written.applications).toBeUndefined();
+    expect(result.tables.find((t) => t.targetTable === "applications")).toMatchObject({
+      status: "error",
+      error: "applications was not imported: the camp years could not be opened (lock timeout)",
     });
-    expect(writeCampYearRows).not.toHaveBeenCalled();
-    expect(campYearsResult(result)).toMatchObject({ status: "error", error: APPLICATIONS_PENDING_MESSAGE });
-  });
-
-  it("a retry after applications finished in an earlier run writes the camp years", async () => {
-    const first = fakePorts({ failApplications: true });
-    await runMigration(plan([PROFILES, APPLICATIONS, CAMP_YEARS]), "org-1", first.ports);
-    expect(first.recorded.member_camp_years).toBeUndefined();
-
-    // The retry: applications now import, then a camp-years-only run sees their recorded completion.
-    const retry = fakePorts({ seeded: first.recorded });
-    await runMigration(plan([PROFILES, APPLICATIONS, CAMP_YEARS]), "org-1", retry.ports, {
-      only: new Set(["applications"]),
-    });
-    const later = fakePorts({ seeded: retry.recorded });
-    const result = await runMigration(plan([PROFILES, APPLICATIONS, CAMP_YEARS]), "org-1", later.ports, {
-      only: new Set(["member_camp_years"]),
-    });
-    expect(later.writeCampYearRows).toHaveBeenCalledTimes(1);
-    expect(later.recorded.member_camp_years?.size).toBe(1);
-    expect(campYearsResult(result)).toMatchObject({ status: "done" });
-    expect(later.calls.at(-1)).toBe("complete:go");
-  });
-
-  it("a retry scoped to other tables does not complete a year whose camp years stopped part-way", async () => {
-    const all = plan([PROFILES, APPLICATIONS, CAMP_YEARS, WIDGETS]);
-    const first = fakePorts({ failCampYearsMidway: true });
-    await runMigration(all, "org-1", first.ports);
-    expect(first.recorded.member_camp_years?.size).toBe(1);
-    expect(first.recorded[COMPLETED_TABLES_KEY]?.has("member_camp_years")).toBe(false);
-
-    // Retrying only applications fails nothing, but camp years never finished: the year stays draft.
-    const retry = fakePorts({ seeded: first.recorded });
-    const scoped = await runMigration(all, "org-1", retry.ports, { only: new Set(["applications"]) });
-    expect(retry.calls.at(-1)).toMatch(/^complete:.*not yet imported: member_camp_years/);
-    expect(scoped.warnings?.[0]).toMatch(/not yet imported: member_camp_years/);
-
-    // A full clean retry imports every table and completes the year.
-    const full = fakePorts({ seeded: retry.recorded });
-    await runMigration(all, "org-1", full.ports);
-    expect(full.calls.at(-1)).toBe("complete:go");
-  });
-
-  it("holds completion for an enabled table that has never run", async () => {
-    const { ports, calls } = fakePorts();
-    await runMigration(plan([PROFILES, CAMP_YEARS, WIDGETS]), "org-1", ports, {
-      only: new Set(["profiles", "member_camp_years"]),
-    });
-    expect(calls.at(-1)).toMatch(/not yet imported: givebutter_widgets/);
+    expect(result.warnings?.[0]).toMatch(/^Camp years were not opened: .*lock timeout/);
   });
 
   it("a plan without applications writes camp years at once", async () => {
     const { ports, writeCampYearRows } = fakePorts();
-    await runMigration(plan([PROFILES, CAMP_YEARS]), "org-1", ports);
+    await runMigration(plan([PROFILES, CAMP_YEARS]), ORG, ports);
     expect(writeCampYearRows).toHaveBeenCalledTimes(1);
   });
+});
 
-  it("holds completion when the run is cancelled", async () => {
-    const controller = new AbortController();
-    const { ports, completeCampYears } = fakePorts();
-    ports.writeRows = async (_table, rows) => {
-      controller.abort();
-      return rows.map((r) => String(r.id));
-    };
-    await runMigration(plan([PROFILES, CAMP_YEARS]), "org-1", ports, { signal: controller.signal });
-    expect(completeCampYears).toHaveBeenCalledWith(expect.stringMatching(/the run was cancelled/));
+describe("runMigration applications-first gate", () => {
+  const tables = plan([PROFILES, APPLICATIONS, CAMP_YEARS]);
+
+  it("holds the year's camp-year rows, unmapped, when applications fail this run", async () => {
+    const { ports, recorded, writeCampYearRows } = fakePorts({ failApplications: true });
+    const result = await runMigration(tables, ORG, ports);
+
+    expect(writeCampYearRows).toHaveBeenCalledWith([], "member_camp_years");
+    expect(recorded.member_camp_years?.size ?? 0).toBe(0);
+    expect(campYearsResult(result)).toMatchObject({ status: "done", inserted: 0, skipped: 1 });
+    expect(campYearsResult(result)?.warnings).toEqual([heldWarning(2072)]);
   });
 
-  it("puts completion warnings on the camp-year table result", async () => {
-    const { ports } = fakePorts();
-    ports.completeCampYears = async () => ({ warnings: ["Camp year 2072 stays planning: conflict."] });
-    const events: string[] = [];
-    const result = await runMigration(plan([PROFILES, CAMP_YEARS]), "org-1", ports, {
-      onProgress: (event) => {
-        if (event.type === "table_done" && event.result.targetTable === "member_camp_years")
-          events.push((event.result.warnings ?? []).join("|"));
-      },
+  it("holds on a camp-years-only rerun while an applications source row is unmapped", async () => {
+    const { ports, writeCampYearRows } = fakePorts({ seeded: { members: new Map([["m1", "u1"]]) } });
+    const result = await runMigration(tables, ORG, ports, { only: new Set(["member_camp_years"]) });
+    expect(writeCampYearRows).toHaveBeenCalledWith([], "member_camp_years");
+    expect(campYearsResult(result)?.warnings).toEqual([heldWarning(2072)]);
+  });
+
+  it("releases a camp-years-only rerun once every applications row for the year is mapped", async () => {
+    const first = fakePorts({ failApplications: true });
+    await runMigration(tables, ORG, first.ports);
+    const apps = fakePorts({ seeded: first.recorded });
+    await runMigration(tables, ORG, apps.ports, { only: new Set(["applications"]) });
+
+    const years = fakePorts({ seeded: apps.recorded });
+    const result = await runMigration(tables, ORG, years.ports, { only: new Set(["member_camp_years"]) });
+    expect(years.recorded.member_camp_years?.size).toBe(1);
+    expect(campYearsResult(result)).toMatchObject({ status: "done", inserted: 1 });
+  });
+
+  it("holds when applications are disabled and unmapped: turning them off cannot release the rows", async () => {
+    const disabled = plan([PROFILES, { ...APPLICATIONS, enabled: false }, CAMP_YEARS]);
+    const { ports, writeCampYearRows } = fakePorts();
+    await runMigration(disabled, ORG, ports);
+    expect(writeCampYearRows).toHaveBeenCalledWith([], "member_camp_years");
+  });
+
+  it("holds only the years with unmapped applications", async () => {
+    const sources = {
+      applications: [...(SOURCES.applications ?? []), { id: "a2", member_id: "m1", year: 2073 }],
+      member_camp_years: [...(SOURCES.member_camp_years ?? []), { id: "y2", member_id: "m1", year: 2073 }],
+    };
+    // 2072's application was imported earlier; 2073's was not.
+    const seeded = { members: new Map([["m1", "u1"]]), applications: new Map([["a1", "app-1"]]) };
+    const { ports, writeCampYearRows } = fakePorts({ sources, seeded });
+    const result = await runMigration(tables, ORG, ports, { only: new Set(["member_camp_years"]) });
+
+    expect(writeCampYearRows.mock.calls[0]?.[0].map((entry) => entry.row.year)).toEqual([2072]);
+    expect(campYearsResult(result)).toMatchObject({ inserted: 1, skipped: 1 });
+    expect(campYearsResult(result)?.warnings).toEqual([heldWarning(2073)]);
+  });
+
+  it("releases every year when applications finished this run, even with a skipped application row", async () => {
+    const sources = { applications: [...(SOURCES.applications ?? []), { id: "a2", member_id: "m-gone", year: 2072 }] };
+    const { ports, writeCampYearRows } = fakePorts({ sources });
+    await runMigration(tables, ORG, ports);
+    expect(writeCampYearRows.mock.calls[0]?.[0]).toHaveLength(1);
+  });
+
+  describe("applications written by a fan-out", () => {
+    const FANOUT_PROFILES: TableMapping = {
+      ...PROFILES,
+      fanouts: [
+        {
+          sourceColumn: "application_status",
+          targetTable: "applications",
+          whenNull: "skip",
+          parentUserIdColumn: "user_id",
+          yearColumn: "year",
+          yearFrom: "year_joined_or_created_at",
+          columns: [{ kind: "org_id", targetColumn: "org_id" }],
+        },
+      ],
+    };
+    const sources = { members: [{ id: "m1", auth_user_id: "u1", application_status: "approved", year_joined: 2072 }] };
+    const fanoutTables = plan([FANOUT_PROFILES, CAMP_YEARS]);
+
+    it("holds camp years when the fan-out failed", async () => {
+      const run = fakePorts({ sources, failApplications: true });
+      const result = await runMigration(fanoutTables, ORG, run.ports);
+      expect(result.tables.find((t) => t.targetTable === "profiles")?.status).toBe("error");
+      expect(run.writeCampYearRows).toHaveBeenCalledWith([], "member_camp_years");
+      expect(campYearsResult(result)?.warnings).toEqual([heldWarning(2072)]);
     });
-    expect(campYearsResult(result)?.warnings).toEqual(["Camp year 2072 stays planning: conflict."]);
-    expect(result.warnings).toBeUndefined();
-    expect(events.at(-1)).toBe("Camp year 2072 stays planning: conflict.");
+
+    it("holds a camp-years-only retry until the fan-out's parent row is mapped", async () => {
+      const retry = fakePorts({ sources, seeded: { members: new Map([["m1", "u1"]]) } });
+      const result = await runMigration(fanoutTables, ORG, retry.ports, { only: new Set(["member_camp_years"]) });
+      expect(retry.writeCampYearRows).toHaveBeenCalledWith([], "member_camp_years");
+      expect(campYearsResult(result)?.warnings).toEqual([heldWarning(2072)]);
+    });
+
+    it("writes camp years once the fan-out imported the year's applications", async () => {
+      const run = fakePorts({ sources });
+      await runMigration(fanoutTables, ORG, run.ports);
+      expect(run.written.applications).toHaveLength(1);
+      expect(run.writeCampYearRows.mock.calls[0]?.[0]).toHaveLength(1);
+    });
   });
 });

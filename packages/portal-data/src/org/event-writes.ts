@@ -187,8 +187,15 @@ async function transitionOrgEvent(
         year === null
           ? await transitionUnlessLifecycleTarget(ctx, eventId, to)
           : (
-              await transitionLifecycleYearEvent(ctx.orgId, year, eventId, (tx) =>
-                transitionOneRow(tx, ctx, eventId, to),
+              await transitionLifecycleYearEvent(
+                ctx.orgId,
+                year,
+                eventId,
+                (tx) => transitionOneRow(tx, ctx, eventId, to),
+                {
+                  archives: to === "archived",
+                  importRefusal: (message) => new ConflictError(message),
+                },
               )
             )?.value;
       if (outcome) return outcome;
