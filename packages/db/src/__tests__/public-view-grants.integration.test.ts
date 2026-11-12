@@ -19,13 +19,12 @@ const hasRls = !!process.env.DATABASE_URL_RLS;
 const SUFFIX = "public_view_grants";
 const YEAR = 2031;
 
-/** Security-invoker views deliberately readable by member sessions under table RLS. */
-const AUTHENTICATED_VIEWS = [
-  "event_daily_headcount",
-  "event_participation_summary",
-  "event_shift_coverage_summary",
-  "member_current_year",
-];
+/**
+ * Security-invoker views still readable by member sessions under table RLS. The three event report
+ * views lost their authenticated grant in the playa-0i3qp.11.114 per-view pass (dbAdmin readers
+ * only); member_current_year keeps it for shipped mobile clients.
+ */
+const AUTHENTICATED_VIEWS = ["member_current_year"];
 
 /** Views the advisor flagged, named in the bead's acceptance criteria. */
 const NAMED_VIEWS = ["kitchen_allergy_alerts", "member_dues_status", "user_payment_breakdown"];

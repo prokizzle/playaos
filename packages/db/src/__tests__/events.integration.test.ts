@@ -1324,15 +1324,13 @@ describe.skipIf(!required)("canonical events in PostgreSQL", () => {
         has_table_privilege('anon', 'public.event_shift_coverage_summary', 'SELECT') AS anon_select,
         has_table_privilege('authenticated', 'public.event_shift_coverage_summary', 'SELECT') AS authenticated_select,
         has_table_privilege('rls_client', 'public.event_shift_coverage_summary', 'SELECT') AS rls_client_select`;
-      expect(browserGrants).toEqual([{ anon_select: false, authenticated_select: true, rls_client_select: true }]);
+      // Readers are dbAdmin only; browser sessions lost the grant (playa-0i3qp.11.114 per-view pass).
+      expect(browserGrants).toEqual([{ anon_select: false, authenticated_select: false, rls_client_select: false }]);
 
       await session(tx, ids.adminA);
-      const adminSummary = await tx`SELECT filled_slots::int, capacity_slots::int
-        FROM event_shift_coverage_summary WHERE org_id = ${ids.orgA} AND event_id = ${ids.main}`;
-      expect(adminSummary).toEqual([{ filled_slots: 1, capacity_slots: 6 }]);
-
-      await session(tx, ids.memberA);
-      await expect(tx`SELECT * FROM event_shift_coverage_summary WHERE org_id = ${ids.orgA}`).resolves.toHaveLength(0);
+      await expect(
+        tx.savepoint((sp) => sp`SELECT 1 FROM event_shift_coverage_summary WHERE org_id = ${ids.orgA}`),
+      ).rejects.toMatchObject({ code: "42501" });
     });
   });
 
