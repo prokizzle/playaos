@@ -5,7 +5,8 @@
  * paid flags and rv_type in member_dues_status and event_member_dues_status must net those
  * lines, like total_paid already does. A $0 line (a comp) still counts as paid. A Givebutter
  * refund marks the line refunded, which both views already exclude. getAnnualMemberDuesStatus
- * (the year-parameterized annual read) must agree with the views case by case.
+ * (the year-parameterized annual read) must agree with the views case by case. Each case has an
+ * annual copy and an event copy of its lines, so a view that read the other ledger would double.
  */
 
 import { sql } from "drizzle-orm";
@@ -152,18 +153,22 @@ describe.skipIf(!hasRls)("dues status paid flags net reversal lines (integration
         INSERT INTO event_participations (org_id, event_id, profile_id, status)
         VALUES (${orgId}, ${eventId}, ${memberId}, 'confirmed')
       `);
-      // One payment per line, as a void or refund writes its own reversal payment.
-      for (const line of c.lines) {
-        const paymentId = randomUUID();
-        await dbAdmin.execute(sql`
-          INSERT INTO payments (id, org_id, user_id, amount, payment_status, payment_method)
-          VALUES (${paymentId}, ${orgId}, ${memberId}, ${line.total}, 'succeeded', 'manual')
-        `);
-        await dbAdmin.execute(sql`
-          INSERT INTO dues_payments (org_id, payment_id, user_id, description, price, total, dues_type, year, event_id, refunded)
-          VALUES (${orgId}, ${paymentId}, ${memberId}, ${c.name}, ${line.total}, ${line.total},
-            ${line.duesType}::dues_type, ${YEAR}, ${eventId}, ${line.refunded ?? false})
-        `);
+      // One payment per line, as a void or refund writes its own reversal payment. Each case is
+      // seeded twice, as annual lines (event_id NULL) and as the event's lines: since
+      // playa-0i3qp.11.103 the annual view counts only the first and the event view only the second.
+      for (const lineEventId of [null, eventId]) {
+        for (const line of c.lines) {
+          const paymentId = randomUUID();
+          await dbAdmin.execute(sql`
+            INSERT INTO payments (id, org_id, user_id, amount, payment_status, payment_method)
+            VALUES (${paymentId}, ${orgId}, ${memberId}, ${line.total}, 'succeeded', 'manual')
+          `);
+          await dbAdmin.execute(sql`
+            INSERT INTO dues_payments (org_id, payment_id, user_id, description, price, total, dues_type, year, event_id, refunded)
+            VALUES (${orgId}, ${paymentId}, ${memberId}, ${c.name}, ${line.total}, ${line.total},
+              ${line.duesType}::dues_type, ${YEAR}, ${lineEventId}, ${line.refunded ?? false})
+          `);
+        }
       }
     }
   });
