@@ -3737,7 +3737,7 @@
         "properties": {
           "year": {
             "type": "integer",
-            "description": "Camp year of the list; for an event, its start year"
+            "description": "Camp year of the list; for an event, its camp year (legacy mapping, else start year)"
           },
           "eventId": {
             "type": "string",
@@ -30444,7 +30444,7 @@
       "put": {
         "tags": ["Vehicle Passes"],
         "summary": "Update a member's vehicle pass for an event",
-        "description": "Admin-only. Writes the member's vehicle-pass fields for one event (ADR-132). Never creates a participation: a member with none in the event is 404 PARTICIPATION_NOT_FOUND. Omitted fields stay unchanged. An event with no start date takes an optional `year` label; without one it is 400, and a `year` that disagrees with a dated event is 400.",
+        "description": "Admin-only. Writes the member's vehicle-pass fields for one event (ADR-132). Never creates a participation: a member with none in the event is 404 PARTICIPATION_NOT_FOUND. Omitted fields stay unchanged. An event with no start date or camp-year mapping takes an optional `year` label; without one it is 400, and a `year` that disagrees with a dated event is 400. Without `year`, the label is the event's camp year: its legacy camp-year mapping, else its start year.",
         "security": [
           {
             "apiKey": [],
@@ -30475,10 +30475,10 @@
               "type": "integer",
               "minimum": 2000,
               "maximum": 2100,
-              "description": "Camp-year label for an event with no start date (required for one). For a dated event it may be sent but must match the event's year."
+              "description": "Camp-year label for an event with no start date or camp-year mapping (required for one). For a dated event it may be sent but must match the event's year. Without it, a mapped event takes its mapped camp year."
             },
             "required": false,
-            "description": "Camp-year label for an event with no start date (required for one). For a dated event it may be sent but must match the event's year.",
+            "description": "Camp-year label for an event with no start date or camp-year mapping (required for one). For a dated event it may be sent but must match the event's year. Without it, a mapped event takes its mapped camp year.",
             "name": "year",
             "in": "query"
           }
@@ -31384,7 +31384,7 @@
       "put": {
         "tags": ["Tickets"],
         "summary": "Update a member's tickets for an event",
-        "description": "Admin-only. Writes the member's ticket fields for one event (ADR-132). Never creates a participation: a member with none in the event is 404 PARTICIPATION_NOT_FOUND. Omitted fields stay unchanged. An event with no start date takes an optional `year` label; without one it is 400, and a `year` that disagrees with a dated event is 400.",
+        "description": "Admin-only. Writes the member's ticket fields for one event (ADR-132). Never creates a participation: a member with none in the event is 404 PARTICIPATION_NOT_FOUND. Omitted fields stay unchanged. An event with no start date or camp-year mapping takes an optional `year` label; without one it is 400, and a `year` that disagrees with a dated event is 400. Without `year`, the label is the event's camp year: its legacy camp-year mapping, else its start year.",
         "security": [
           {
             "apiKey": [],
@@ -31415,10 +31415,10 @@
               "type": "integer",
               "minimum": 2000,
               "maximum": 2100,
-              "description": "Camp-year label for an event with no start date (required for one). For a dated event it may be sent but must match the event's year."
+              "description": "Camp-year label for an event with no start date or camp-year mapping (required for one). For a dated event it may be sent but must match the event's year. Without it, a mapped event takes its mapped camp year."
             },
             "required": false,
-            "description": "Camp-year label for an event with no start date (required for one). For a dated event it may be sent but must match the event's year.",
+            "description": "Camp-year label for an event with no start date or camp-year mapping (required for one). For a dated event it may be sent but must match the event's year. Without it, a mapped event takes its mapped camp year.",
             "name": "year",
             "in": "query"
           }
@@ -32336,7 +32336,7 @@
       "post": {
         "tags": ["Scholarships"],
         "summary": "Create a scholarship",
-        "description": "Admin-only. Creates the discount code and scholarship and syncs the code to Givebutter: an event code to the campaign mapped to that event's Base Dues tier, an annual code to the campaign mapped to that year's annual Base Dues tier, never another scope's. With no mapping for its scope the code stays local-only. Requires scholarships:write and a member token (PLA-1266). Scope with `eventId` or `year` (ADR-132): a year with one event creates an event scholarship (`event_id` set, no year), a year with none creates an annual one, and with neither the org's configured active camp year is used (400 when none is configured). An unknown or foreign event is 404, a year that disagrees with `eventId` is 400, and a year matching several events is 409 EVENT_REQUIRED. An event scholarship needs a member who takes part in the event (else 409 CONFLICT). Provider-managed (Givebutter) scholarships follow the same rule: on an event their code maps to the event's Base Dues tier, the event must be published, and the member must take part in it (else 409 CONFLICT); an undated event also needs `year`.",
+        "description": "Admin-only. Creates the discount code and scholarship and syncs the code to Givebutter: an event code to the campaign mapped to that event's Base Dues tier, an annual code to the campaign mapped to that year's annual Base Dues tier, never another scope's. With no mapping for its scope the code stays local-only. Requires scholarships:write and a member token (PLA-1266). Scope with `eventId` or `year` (ADR-132): a year with one event creates an event scholarship (`event_id` set, no year), a year with none creates an annual one, and with neither the org's configured active camp year is used (400 when none is configured). An unknown or foreign event is 404, a year that disagrees with `eventId` is 400, and a year matching several events is 409 EVENT_REQUIRED. An event scholarship needs a member who takes part in the event (else 409 CONFLICT). Provider-managed (Givebutter) scholarships follow the same rule: on an event their code maps to the event's Base Dues tier, the event must be published, and the member must take part in it (else 409 CONFLICT); an undated event with no camp-year mapping also needs `year`.",
         "security": [
           {
             "apiKey": [],
@@ -47583,7 +47583,7 @@
       "post": {
         "tags": ["Shifts"],
         "summary": "Update the camp shift planner",
-        "description": "`create_shift`, `bulk_create`, `clear_day` and `copy_day` are event-scoped (ADR-132): send `eventId`, or a legacy `year`. With neither, the year comes from the operation's own dates (`shiftDate`, `dates`, `date` or `targetDate`; `bulk_create` dates must share one year), never the server clock, and then resolves like a year-only request. An event-scoped write tags new shifts with the event, rejects a date outside the event's year, and clears or copies only that event's shifts; the annual path touches only untagged shifts. A year that matches several events is 409 EVENT_REQUIRED. Id-keyed actions are scoped by the row itself. A write to an archived event (the target scope, or the shift or signup's own event) is 403 EVENT_READ_ONLY; `copy_day` may still copy from an archived source day.",
+        "description": "`create_shift`, `bulk_create`, `clear_day` and `copy_day` are event-scoped (ADR-132): send `eventId`, or a legacy `year`. With neither, the year comes from the operation's own dates (`shiftDate`, `dates`, `date` or `targetDate`; `bulk_create` dates must share one year), never the server clock, and then resolves like a year-only request. An event-scoped write tags new shifts with the event, rejects a date outside the event's dates (main dates plus phases; an undated event: its camp year), and clears or copies only that event's shifts; the annual path touches only untagged shifts. A year that matches several events is 409 EVENT_REQUIRED. Id-keyed actions are scoped by the row itself. A write to an archived event (the target scope, or the shift or signup's own event) is 403 EVENT_READ_ONLY; `copy_day` may still copy from an archived source day.",
         "security": [
           {
             "apiKey": [],

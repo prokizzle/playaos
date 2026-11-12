@@ -16,6 +16,10 @@ const listAdminBikeInventoryMock = vi.fn();
 const listActiveBikeTypesMock = vi.fn();
 const listAdminBikeRentalsMock = vi.fn();
 const resolveEventScopeMock = vi.fn();
+// No legacy camp-year mapping by default: an event's camp year is its start year (playa-0i3qp.11.107).
+const getEventCampYearMock = vi.fn(async (_orgId: string, event: { startDate: string | null }) =>
+  event.startDate ? Number(event.startDate.slice(0, 4)) : null,
+);
 const getActiveYearMock = vi.fn();
 const assignEventBikeMock = vi.fn();
 const reserveEventBikeMock = vi.fn();
@@ -25,6 +29,7 @@ vi.mock("@playa-os/portal-data/org/event-scope", () => ({
   resolveEventScope: resolveEventScopeMock,
   MIN_EVENT_SCOPE_YEAR: 2000,
   MAX_EVENT_SCOPE_YEAR: 2100,
+  getEventCampYear: getEventCampYearMock,
 }));
 vi.mock("@playa-os/portal-data/bikes/writers", () => ({
   assignEventBike: assignEventBikeMock,
@@ -716,6 +721,35 @@ describe("event-scoped bike writes (playa-0i3qp.11.3.10)", () => {
       scope: { kind: "event", event: eventScope, year: 2027 },
     });
     expect(assignBikeMock).not.toHaveBeenCalled();
+  });
+
+  it("assigns in a mapped event with its mapped camp year, not its start year (playa-0i3qp.11.107)", async () => {
+    resolveEventScopeMock.mockResolvedValue({ status: "event", event });
+    getEventCampYearMock.mockResolvedValueOnce(2026);
+    assignEventBikeMock.mockResolvedValueOnce({ rentalId: "rental-e" });
+    const res = await assign({ memberId: MEMBER_ID, eventId: EVENT_ID });
+    expect(res.status).toBe(200);
+    expect(assignEventBikeMock).toHaveBeenCalledWith(
+      ORG,
+      expect.objectContaining({ scope: { kind: "event", event: eventScope, year: 2026 } }),
+    );
+  });
+
+  it("lets an undated mapped event reach the writer, which asks for its dates (playa-0i3qp.11.107)", async () => {
+    const undated = { ...event, startDate: null };
+    resolveEventScopeMock.mockResolvedValue({ status: "event", event: undated });
+    getEventCampYearMock.mockResolvedValueOnce(2025);
+    assignEventBikeMock.mockRejectedValueOnce(
+      new AdminBikeError("validation", "Set the event's dates", "EVENT_WINDOW_REQUIRED"),
+    );
+    const res = await assign({ memberId: MEMBER_ID, eventId: EVENT_ID });
+    // Before .11.107 this was the resolver's 400 "This event has no start date"; the write now fails in the writer.
+    expect(res.status).toBe(400);
+    expect(await res.json()).toMatchObject({ code: "EVENT_WINDOW_REQUIRED" });
+    expect(assignEventBikeMock).toHaveBeenCalledWith(
+      ORG,
+      expect.objectContaining({ scope: { kind: "event", event: { ...eventScope, startDate: null }, year: 2025 } }),
+    );
   });
 
   it("403s a non-admin member assigning themselves in an event, writing nothing", async () => {

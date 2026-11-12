@@ -202,7 +202,7 @@ const upsertEventTicketRoute = createRoute({
   tags: ["Tickets"],
   summary: "Update a member's tickets for an event",
   description:
-    "Admin-only. Writes the member's ticket fields for one event (ADR-132). Never creates a participation: a member with none in the event is 404 PARTICIPATION_NOT_FOUND. Omitted fields stay unchanged. An event with no start date takes an optional `year` label; without one it is 400, and a `year` that disagrees with a dated event is 400.",
+    "Admin-only. Writes the member's ticket fields for one event (ADR-132). Never creates a participation: a member with none in the event is 404 PARTICIPATION_NOT_FOUND. Omitted fields stay unchanged. An event with no start date or camp-year mapping takes an optional `year` label; without one it is 400, and a `year` that disagrees with a dated event is 400. Without `year`, the label is the event's camp year: its legacy camp-year mapping, else its start year.",
   security: [{ apiKey: [], memberToken: [] }],
   request: {
     params: z.object({ memberId: z.string().uuid(), eventId: z.string().uuid() }),

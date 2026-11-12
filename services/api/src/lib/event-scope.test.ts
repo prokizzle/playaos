@@ -2,9 +2,17 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const portalData = vi.hoisted(() => ({
   resolveEventScope: vi.fn(),
+  getEventCampYear: vi.fn(),
   MIN_EVENT_SCOPE_YEAR: 2000,
   MAX_EVENT_SCOPE_YEAR: 2100,
 }));
+/** No legacy camp-year mapping: an event's camp year is its start year. A test maps an event by overriding this. */
+function startYearCampYear(_orgId: string, event: { startDate: string | null }) {
+  return Promise.resolve(event.startDate ? Number(event.startDate.slice(0, 4)) : null);
+}
+beforeEach(() => {
+  portalData.getEventCampYear.mockReset().mockImplementation(startYearCampYear);
+});
 vi.mock("@playa-os/portal-data/org/event-scope", () => portalData);
 const activeYear = vi.hoisted(() => ({ getActiveYear: vi.fn() }));
 vi.mock("@playa-os/portal-data/settings/camp-year-lifecycle-reads", () => activeYear);
@@ -430,5 +438,130 @@ describe("write access (ADR-128/132: archived events are read-only)", () => {
         .success,
     ).toBe(true);
     expect(EventReadOnlyErrorSchema.safeParse({ error: "x", code: "FORBIDDEN" }).success).toBe(false);
+  });
+});
+
+describe("an event's camp year (playa-0i3qp.11.107)", () => {
+  /** Mapped to camp year 2026 by legacy provenance, starting in 2027. */
+  const mapped = { ...main, startDate: "2027-08-29" };
+  /** Mapped to camp year 2025 with no start date: an archived past year. */
+  const undatedMapped = { ...main, startDate: null, status: "archived" };
+  const WRITE = { access: "write" } as const;
+
+  function mapTo(year: number) {
+    portalData.getEventCampYear.mockResolvedValue(year);
+  }
+
+  beforeEach(() => {
+    portalData.resolveEventScope.mockReset();
+    activeYear.getActiveYear.mockReset().mockResolvedValue({ year: 2030 });
+  });
+
+  it("labels an eventId-only scope with the event's mapped year, not its start year", async () => {
+    portalData.resolveEventScope.mockResolvedValue({ status: "event", event: mapped });
+    mapTo(2026);
+    await expect(resolveYearedEventScope("org-1", { eventId: EVENT_ID })).resolves.toMatchObject({
+      kind: "event",
+      year: 2026,
+    });
+    expect(portalData.getEventCampYear).toHaveBeenCalledWith("org-1", expect.objectContaining({ id: EVENT_ID }));
+  });
+
+  it("resolves an undated mapped event without a year instead of 400", async () => {
+    portalData.resolveEventScope.mockResolvedValue({ status: "event", event: undatedMapped });
+    mapTo(2025);
+    await expect(resolveYearedEventScope("org-1", { eventId: EVENT_ID })).resolves.toMatchObject({ year: 2025 });
+    await expect(resolveEmbedYearedEventScope("org-1", { eventId: EVENT_ID })).resolves.toMatchObject({ year: 2025 });
+  });
+
+  it("labels the configured active year's sole event with its mapped year, not the active year (#2487 review, playa-0i3qp.11.112)", async () => {
+    // Active year 2027 finds the sole event, which starts in 2027 but is mapped to 2026.
+    activeYear.getActiveYear.mockResolvedValue({ year: 2027 });
+    portalData.resolveEventScope.mockResolvedValue({ status: "event", event: mapped });
+    mapTo(2026);
+    await expect(resolveYearedEventScope("org-1", {})).resolves.toMatchObject({ kind: "event", year: 2026 });
+    await expect(resolveEmbedYearedEventScope("org-1", {})).resolves.toMatchObject({ kind: "event", year: 2026 });
+    expect(portalData.resolveEventScope).toHaveBeenCalledWith(expect.objectContaining({ year: 2027 }));
+  });
+
+  it("keeps the configured active year for its sole undated, unmapped event", async () => {
+    activeYear.getActiveYear.mockResolvedValue({ year: 2027 });
+    portalData.resolveEventScope.mockResolvedValue({ status: "event", event: { ...main, startDate: null } });
+    await expect(resolveYearedEventScope("org-1", {})).resolves.toMatchObject({ kind: "event", year: 2027 });
+  });
+
+  it("keeps an explicit year unchanged and does not read the mapping", async () => {
+    portalData.resolveEventScope.mockResolvedValue({ status: "event", event: mapped });
+    mapTo(2026);
+    await expect(resolveYearedEventScope("org-1", { eventId: EVENT_ID, year: 2027 })).resolves.toMatchObject({
+      year: 2027,
+    });
+    expect(portalData.getEventCampYear).not.toHaveBeenCalled();
+  });
+
+  it("still asks for a year when an undated event has no mapping", async () => {
+    portalData.resolveEventScope.mockResolvedValue({ status: "event", event: { ...main, startDate: null } });
+    await expect(resolveYearedEventScope("org-1", { eventId: EVENT_ID })).rejects.toMatchObject({
+      message: "This event has no start date or camp year. Specify year to read it",
+    });
+  });
+
+  it("labels the optional and identity scopes with the mapped year", async () => {
+    portalData.resolveEventScope.mockResolvedValue({ status: "event", event: mapped });
+    mapTo(2026);
+    await expect(resolveOptionalEventScope("org-1", { eventId: EVENT_ID })).resolves.toEqual({
+      eventId: EVENT_ID,
+      year: 2026,
+    });
+    await expect(resolvePaymentScope("org-1", { eventId: EVENT_ID })).resolves.toEqual({
+      eventId: EVENT_ID,
+      year: 2026,
+    });
+  });
+
+  describe("payment write scope (stamps money rows)", () => {
+    it("labels a mapped event starting the next year with its mapped year", async () => {
+      portalData.resolveEventScope.mockResolvedValue({ status: "event", event: mapped });
+      mapTo(2026);
+      await expect(resolvePaymentWriteScope("org-1", { eventId: EVENT_ID })).resolves.toEqual({
+        year: 2026,
+        eventId: EVENT_ID,
+      });
+      expect(activeYear.getActiveYear).not.toHaveBeenCalled();
+    });
+
+    it("labels an undated mapped event with its mapped year, not the configured one", async () => {
+      portalData.resolveEventScope.mockResolvedValue({
+        status: "event",
+        event: { ...undatedMapped, status: "published" },
+      });
+      mapTo(2025);
+      await expect(resolvePaymentWriteScope("org-1", { eventId: EVENT_ID })).resolves.toEqual({
+        year: 2025,
+        eventId: EVENT_ID,
+      });
+      expect(activeYear.getActiveYear).not.toHaveBeenCalled();
+    });
+
+    it("keeps reconciliation readable but refuses a write on an undated mapped archived event", async () => {
+      portalData.resolveEventScope.mockResolvedValue({ status: "event", event: undatedMapped });
+      mapTo(2025);
+      await expect(resolvePaymentWriteScope("org-1", { eventId: EVENT_ID })).resolves.toEqual({
+        year: 2025,
+        eventId: EVENT_ID,
+      });
+      await expect(resolvePaymentWriteScope("org-1", { eventId: EVENT_ID }, WRITE)).rejects.toBeInstanceOf(
+        DomainEventReadOnlyError,
+      );
+    });
+
+    it("keeps an explicit year unchanged", async () => {
+      portalData.resolveEventScope.mockResolvedValue({ status: "event", event: mapped });
+      mapTo(2026);
+      await expect(resolvePaymentWriteScope("org-1", { eventId: EVENT_ID, year: 2027 })).resolves.toEqual({
+        year: 2027,
+        eventId: EVENT_ID,
+      });
+    });
   });
 });

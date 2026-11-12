@@ -462,3 +462,122 @@ describe("event scope (ADR-132)", () => {
     expect(mocks.where).not.toHaveBeenCalled();
   });
 });
+
+describe("an event mapped to one camp year that starts the next (playa-0i3qp.11.107)", () => {
+  const EVENT = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
+  /** Main dates plus phases of an event mapped to camp year 2026 that runs in 2027. */
+  const WINDOW = { startDate: "2027-08-20", endDate: "2027-09-05" };
+  const createShift = {
+    action: "create_shift" as const,
+    shiftTypeId: "type",
+    shiftDate: "2027-08-25",
+    startTime: "09:00",
+    endTime: "11:00",
+    maxSlots: 2,
+  };
+  // The eventId-only scope carries the mapped year; an explicit year=2027 with the eventId must behave the same.
+  const scopes = [
+    ["eventId alone (mapped year 2026)", { year: 2026, eventId: EVENT }],
+    ["year=2027 with the eventId", { year: 2027, eventId: EVENT }],
+  ] as const;
+
+  beforeEach(() => {
+    mocks.window.mockResolvedValue(WINDOW);
+  });
+
+  it.each(scopes)("creates a shift on a date in the event window: %s", async (_label, scope) => {
+    await runShiftAdminOperation("org", createShift, scope);
+    expect(mocks.values).toHaveBeenCalledWith([
+      expect.objectContaining({ shiftDate: "2027-08-25", year: 2027, eventId: EVENT }),
+    ]);
+  });
+
+  it.each(scopes)("bulk-creates shifts across the event window: %s", async (_label, scope) => {
+    await runShiftAdminOperation(
+      "org",
+      { ...createShift, action: "bulk_create", dates: ["2027-08-20", "2027-09-05"] },
+      scope,
+    );
+    expect(mocks.values).toHaveBeenCalledWith([
+      expect.objectContaining({ shiftDate: "2027-08-20", eventId: EVENT }),
+      expect.objectContaining({ shiftDate: "2027-09-05", eventId: EVENT }),
+    ]);
+  });
+
+  it.each(scopes)("clears a day in the event window: %s", async (_label, scope) => {
+    mocks.where.mockResolvedValueOnce([{ id: "a" }]);
+    mocks.lock.mockResolvedValue([{ id: "a", event_id: EVENT, year: 2027, shift_date: "2027-08-25" }]);
+    expect(await runShiftAdminOperation("org", { action: "clear_day", date: "2027-08-25" }, scope)).toEqual({
+      deletedCount: 1,
+    });
+  });
+
+  it.each(scopes)("copies a day within the event window without resolving another year: %s", async (_label, scope) => {
+    mocks.where.mockResolvedValueOnce(sourceDay).mockResolvedValueOnce([]);
+    await expect(
+      runShiftAdminOperation("org", { action: "copy_day", sourceDate: "2027-08-25", targetDate: "2027-08-26" }, scope),
+    ).resolves.toEqual({ copiedCount: 2, skippedCount: 0 });
+    expect(mocks.yearOnly).not.toHaveBeenCalled();
+    expect(new PgDialect().sqlToQuery(mocks.where.mock.calls[0][0]).params).toEqual(["org", "2027-08-25", EVENT]);
+  });
+
+  /** The window after a concurrent draft-date edit: it no longer holds the source date 2027-08-25. */
+  const MOVED = { startDate: "2027-08-26", endDate: "2027-09-05" };
+  const copyAcrossEdit = { action: "copy_day" as const, sourceDate: "2027-08-25", targetDate: "2027-08-27" };
+
+  it("re-resolves the source when the window moves between classification and copy (#2487 review)", async () => {
+    // The pre-transaction classification sees WINDOW (source inside); the first transaction then
+    // reads the edited window. The retry classifies against MOVED and reads 2027's own source scope.
+    let outsideReads = 0;
+    mocks.window.mockImplementation(async () => {
+      if (mocks.tx.open) return MOVED;
+      outsideReads += 1;
+      return outsideReads === 1 ? WINDOW : MOVED;
+    });
+    mocks.yearOnly.mockResolvedValue({ status: "matched", event: { id: "dddddddd-dddd-4ddd-8ddd-dddddddddddd" } });
+    mocks.where.mockResolvedValueOnce(sourceDay).mockResolvedValueOnce([]);
+    await expect(runShiftAdminOperation("org", copyAcrossEdit, { year: 2026, eventId: EVENT })).resolves.toEqual({
+      copiedCount: 2,
+      skippedCount: 0,
+    });
+    expect(outsideReads).toBe(2);
+    expect(mocks.yearOnly).toHaveBeenCalledOnce();
+    expect(new PgDialect().sqlToQuery(mocks.where.mock.calls[0][0]).params).toEqual([
+      "org",
+      "2027-08-25",
+      "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+    ]);
+  });
+
+  it("refuses with a conflict when the window keeps moving, copying nothing", async () => {
+    // Outside every transaction the source is inside; inside, it never is.
+    mocks.window.mockImplementation(async () => (mocks.tx.open ? MOVED : WINDOW));
+    await expect(runShiftAdminOperation("org", copyAcrossEdit, { year: 2026, eventId: EVENT })).rejects.toMatchObject({
+      code: "conflict",
+      message: "The event's dates changed during the copy. Try again.",
+    });
+    expect(mocks.where).not.toHaveBeenCalled();
+    expect(mocks.insert).not.toHaveBeenCalled();
+  });
+
+  it.each(scopes)("rejects a date outside the event window with the window: %s", async (_label, scope) => {
+    await expect(
+      runShiftAdminOperation("org", { ...createShift, shiftDate: "2027-09-06" }, scope),
+    ).rejects.toMatchObject({
+      code: "validation",
+      message: "Shift date 2027-09-06 is outside this event's dates (2027-08-20 to 2027-09-05)",
+    });
+    expect(mocks.insert).not.toHaveBeenCalled();
+  });
+
+  it("keeps the year check for an undated event, which has no window", async () => {
+    mocks.window.mockResolvedValue(null);
+    await expect(
+      runShiftAdminOperation("org", { ...createShift, shiftDate: "2027-08-25" }, { year: 2026, eventId: EVENT }),
+    ).rejects.toMatchObject({
+      code: "validation",
+      message: "Shift date 2027-08-25 is outside this event's year (2026)",
+    });
+    expect(mocks.insert).not.toHaveBeenCalled();
+  });
+});

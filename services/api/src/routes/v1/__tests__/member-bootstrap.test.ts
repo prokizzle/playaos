@@ -334,6 +334,17 @@ describe.each(scoped)("%s event scope (ADR-132)", (_name, path, loader, args) =>
     expect(loader).toHaveBeenCalledWith(...args({ kind: "event", eventId: EVENT_A, year: 2026 }));
   });
 
+  it("reads the active year's sole mapped event at its mapped year when no scope is sent (#2487 review, playa-0i3qp.11.112)", async () => {
+    // Active year 2027 resolves the sole event that starts in 2027 but is mapped to 2026: the read
+    // still needs 2026's reusable documents, as the bulk readiness gate does.
+    activeYear.mockResolvedValue({ year: 2027 });
+    resolveScope.mockResolvedValue({ status: "event", event: { ...eventA, startDate: "2027-01-02" } });
+    comparisonYear.mockResolvedValue(2026);
+    const response = await get(path, "");
+    expect(response.status).toBe(200);
+    expect(loader).toHaveBeenCalledWith(...args({ kind: "event", eventId: EVENT_A, year: 2026 }));
+  });
+
   it("reads a mapped event at its storage year even when year names its start year (#2476)", async () => {
     // eventMatchesYear accepts year=2027 for an event mapped to 2026 that starts in 2027. The read must
     // still pick 2026's event-less documents, the ones the bulk readiness gate requires

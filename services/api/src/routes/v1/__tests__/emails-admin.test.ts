@@ -34,6 +34,9 @@ vi.mock("@playa-os/portal-data/org/event-scope", () => ({
   resolveEventScope: mocks.resolveEventScope,
   MIN_EVENT_SCOPE_YEAR: 2000,
   MAX_EVENT_SCOPE_YEAR: 2100,
+  // No legacy camp-year mapping: an event's camp year is its start year (playa-0i3qp.11.107).
+  getEventCampYear: async (_orgId: string, event: { startDate: string | null }) =>
+    event.startDate ? Number(event.startDate.slice(0, 4)) : null,
 }));
 vi.mock("@playa-os/portal-data/settings/camp-year-lifecycle-reads", () => ({ getActiveYear: mocks.activeYear }));
 vi.mock("@playa-os/portal-data/email/admin-recipients", async () => ({

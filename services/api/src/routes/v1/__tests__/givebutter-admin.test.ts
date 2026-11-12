@@ -32,6 +32,9 @@ vi.mock("@playa-os/portal-data/settings/camp-year-lifecycle-reads", () => ({ get
 vi.mock("@playa-os/portal-data/org/event-scope", async (original) => ({
   ...(await original<typeof import("@playa-os/portal-data/org/event-scope")>()),
   resolveEventScope: resolveScope,
+  // No legacy camp-year mapping: an event's camp year is its start year (playa-0i3qp.11.107).
+  getEventCampYear: async (_orgId: string, event: { startDate: string | null }) =>
+    event.startDate ? Number(event.startDate.slice(0, 4)) : null,
 }));
 vi.mock("@playa-os/portal-data/payments/admin", () => ({ requireFinanceProfile: requireFinance }));
 vi.mock("@playa-os/portal-data/settings/givebutter-catalog-admin", async () => ({

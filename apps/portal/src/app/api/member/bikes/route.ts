@@ -1,5 +1,6 @@
 import type { NextRequest } from "next/server";
 
+import { annualRows } from "@playa-os/db";
 import { dbAdmin } from "@playa-os/db/client";
 import { bikeInventory, bikeRentals, bikeTypes, documentSignatures, documents, profiles } from "@playa-os/db/schema";
 import { loadBikeWaiverStatus } from "@playa-os/portal-data/bikes/waiver-scope";
@@ -201,12 +202,13 @@ export async function POST(request: NextRequest) {
         return apiError("Bike type not found", 404);
       }
 
-      // Check for existing active rental
+      // Check for an existing active annual rental: the year's event-less ones only. An event
+      // rental of the same year belongs to that event (playa-0i3qp.11.107).
       const existingRental = await tx.query.bikeRentals.findFirst({
         columns: { id: true },
         where: and(
           eq(bikeRentals.memberId, user.id),
-          eq(bikeRentals.year, year),
+          annualRows(bikeRentals, year),
           eq(bikeRentals.orgId, orgId),
           notInArray(bikeRentals.status, ["returned", "cancelled"]),
         ),

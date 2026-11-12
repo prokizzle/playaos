@@ -6,6 +6,9 @@ const resolveEventScopeMock = vi.fn();
 const activeYearMock = vi.fn();
 vi.mock("@playa-os/portal-data/org/event-scope", () => ({
   resolveEventScope: resolveEventScopeMock,
+  // No legacy camp-year mapping: an event's camp year is its start year (playa-0i3qp.11.107).
+  getEventCampYear: async (_orgId: string, scoped: { startDate: string | null }) =>
+    scoped.startDate ? Number(scoped.startDate.slice(0, 4)) : null,
   MIN_EVENT_SCOPE_YEAR: 2000,
   MAX_EVENT_SCOPE_YEAR: 2100,
 }));
@@ -102,7 +105,8 @@ describe("admin shelter operations event scope (ADR-132)", () => {
     expect(updateMock).toHaveBeenCalledWith(orgId, payload, { eventId: EVENT_ID, year: 2027 });
   });
   it("resolves a create with no scope through the configured active year, not the clock", async () => {
-    resolveEventScopeMock.mockResolvedValue({ status: "event", event });
+    // The active year's sole event is that year's camp year (#2487 review).
+    resolveEventScopeMock.mockResolvedValue({ status: "event", event: { ...event, startDate: "2026-08-30" } });
     const payload = { action: "create", ownerUserId: shelterId, data: { shelterType: "tent", maxOccupants: 2 } };
     expect((await request(payload as never)).status).toBe(200);
     expect(resolveEventScopeMock).toHaveBeenCalledWith({ orgId, year: 2026, eventId: undefined });

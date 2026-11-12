@@ -502,6 +502,15 @@ describe("GET /bike-rentals/interested-not-reserved", () => {
     expect(listInterestedNotReservedMock).toHaveBeenCalledWith(ORG, { kind: "event", eventId: EVENT_ID, year: 2026 });
   });
 
+  it("reads the active year's sole mapped event at its mapped year when no scope is sent (#2487 review)", async () => {
+    getActiveYearMock.mockResolvedValue({ year: 2027 });
+    resolveEventScopeMock.mockResolvedValue({ status: "event", event });
+    getEventCampYearMock.mockResolvedValue(2026);
+    const res = await bikeRentalsRouter.request(PATH, { headers: ORG_KEY_ONLY });
+    expect(res.status).toBe(200);
+    expect(listInterestedNotReservedMock).toHaveBeenCalledWith(ORG, { kind: "event", eventId: EVENT_ID, year: 2026 });
+  });
+
   it("maps a year with exactly one event to that event, keeping the requested year", async () => {
     resolveEventScopeMock.mockResolvedValue({ status: "event", event });
     const res = await bikeRentalsRouter.request(`${PATH}?year=2027`, { headers: ORG_KEY_ONLY });
@@ -515,8 +524,8 @@ describe("GET /bike-rentals/interested-not-reserved", () => {
     expect(res.status).toBe(400);
     expect(await res.json()).toMatchObject({
       code: "VALIDATION",
-      error: "This event has no start date. Specify year to read it",
-      details: { fields: { year: "Required for an event with no start date" } },
+      error: "This event has no start date or camp year. Specify year to read it",
+      details: { fields: { year: "Required for an event with no start date or camp year" } },
     });
     expect(listInterestedNotReservedMock).not.toHaveBeenCalled();
   });
