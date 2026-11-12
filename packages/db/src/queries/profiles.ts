@@ -2,7 +2,7 @@ import { and, asc, desc, eq, exists, ilike, inArray, isNull, lte, notInArray, or
 
 import { dbAdmin, dbRls } from "../client";
 import { buildRlsToken } from "../rls";
-import { MEMBER_VISIBLE_PARTICIPATION_STATUSES } from "../schema/event-participation";
+import { campParticipationDetails, MEMBER_VISIBLE_PARTICIPATION_STATUSES } from "../schema/event-participation";
 import { eventParticipations, memberCampYears, profiles, shelterAssignments, shelters } from "../schema/schema";
 import { shiftSignups, shifts } from "../schema/shifts";
 import { type AdminTeamScope, formatAdminTeamLabel, getAdminTeamNamesByProfile } from "./admin-teams";
@@ -344,11 +344,24 @@ export async function getMemberListEnrichment(
   }
 
   // When an event is selected, its participation response is the attendance shown
-  // (and filtered on) for the page, replacing the camp-year response.
+  // (and filtered on) for the page, and its participation details carry the shelter-wizard
+  // state, both replacing the camp-year values (playa-0i3qp.11.2.69).
   if (options.eventId) {
     const participationRows = await dbAdmin
-      .select({ userId: eventParticipations.profileId, attendanceResponse: eventParticipations.attendanceResponse })
+      .select({
+        userId: eventParticipations.profileId,
+        attendanceResponse: eventParticipations.attendanceResponse,
+        shelterWizardDone: campParticipationDetails.shelterWizardDone,
+      })
       .from(eventParticipations)
+      .leftJoin(
+        campParticipationDetails,
+        and(
+          eq(campParticipationDetails.orgId, eventParticipations.orgId),
+          eq(campParticipationDetails.eventId, eventParticipations.eventId),
+          eq(campParticipationDetails.participationId, eventParticipations.id),
+        ),
+      )
       .where(
         and(
           eq(eventParticipations.orgId, orgId),
@@ -357,22 +370,30 @@ export async function getMemberListEnrichment(
           inArray(eventParticipations.profileId, profileIds),
         ),
       );
-    const eventResponses = new Map(participationRows.map((row) => [row.userId, row.attendanceResponse ?? null]));
-    // Members without a visible row for the event have no response for it, never the camp-year one.
-    for (const [userId, entry] of out)
-      out.set(userId, { ...entry, attendanceResponse: eventResponses.get(userId) ?? null });
+    const eventRows = new Map(participationRows.map((row) => [row.userId, row]));
+    // Members without a visible row for the event have no response or wizard state for it, never
+    // the camp-year one.
+    for (const [userId, entry] of out) {
+      const row = eventRows.get(userId);
+      out.set(userId, {
+        ...entry,
+        attendanceResponse: row?.attendanceResponse ?? null,
+        shelterWizardDone: row?.shelterWizardDone ?? null,
+      });
+    }
   }
 
   // Directory history is confirmed attendance only, and never needs admin shelter context.
   if (options.directory) return out;
 
   // The scope's shelters (ADR-132): an event's own, so a same-year event's shelter never counts;
-  // otherwise the year's. No configured year and no event: no shelter context.
+  // otherwise the year's event-less ones (playa-0i3qp.11.2.69). No configured year and no event: no
+  // shelter context.
   const shelterScope = options.eventId
     ? eq(shelters.eventId, options.eventId)
     : year === null
       ? undefined
-      : eq(shelters.year, year);
+      : and(eq(shelters.year, year), isNull(shelters.eventId));
   if (!shelterScope) return out;
   const scopeShelters = await dbAdmin
     .select({ id: shelters.id })
