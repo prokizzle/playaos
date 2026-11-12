@@ -395,6 +395,54 @@ export const REVIEWED_EXCEPTION_ENTRIES: readonly ReviewedException[] = [
     "packages/portal-data/src/queries/camp-years.ts":
       "getYearsAttended lists the member's member_camp_years years (years-attended history); eventOwnedYears and eventAttendedYears read event data, and buildCampYearMap is pure.",
   }),
+  // playa-0i3qp.11.100 PR3: the files its annual-filter audit fixed or confirmed, each with the
+  // lines the scanner flags.
+  ...under("annual-scope-branch", {
+    "packages/db/src/queries/logistics.ts":
+      "getLogisticsSummary is the annual reader: its only caller (v1 logistics summary) reads getEventLogisticsSummary when the scope is an event, and the event-keyed tables use annualRows. Lines 105, 119 and 133 count member_camp_years (no event_id) for the year. listUnsureDateMembers (line 213) requires the year; the v1 unsure-dates route resolves the scope first and reads the event's participants for an event.",
+    "packages/db/src/queries/shelters.ts":
+      "Line 74 (assignmentInYearedScope) and line 218 (listShelters) take the event's shelters by eventId; the year read is the annual arm, paired with isNull(shelters.eventId) on the same predicate.",
+    "packages/portal-data/src/queries/bike-interest-admin.ts":
+      "listAdminBikeInterest is the annual reader: the v1 route resolves the scope (the configured year when no param is sent) and reads listAdminBikeInterestForEvent for an event. Line 82 reads member_camp_years (no event_id) for that annual year.",
+    "packages/portal-data/src/meetings/notifications.ts":
+      "sendMeetingInvitations invites an event meeting's confirmed participants by eventId; the member_camp_years year read (line 62) runs only for a meeting with no event.",
+    "packages/portal-data/src/members/bootstrap.ts":
+      "Line 209 (gate plan) reads member_camp_years only after the event branch returned; the dashboard meetings read is eq(meetings.eventId) for an event and annualRows otherwise.",
+    "packages/portal-data/src/members/mobile-dashboard.ts":
+      "Line 48 reads member_dues_status (a view with no event_id) only without scope.eventId, which reads event_member_dues_status; line 74 reads member_camp_years only when scope.kind is annual.",
+    "packages/portal-data/src/payments/admin-pages.ts":
+      "Lines 122 (scholarships) and 158 (dues payments) take the event's rows by eventId; the year read is the annual arm, paired with isNull(event_id) on the same predicate.",
+    "packages/portal-data/src/payments/member-page.ts":
+      "Line 78 (donation widget) takes the event's widget by eventId, else year plus isNull(givebutterWidgets.eventId). Payment history joins dues lines by eventId or annualRows.",
+    "packages/portal-data/src/sheetdb/unified-export.ts":
+      "buildUnifiedExportTabs reads readEventExportSources when the resolved scope has an eventId (syncGoogleSheets passes the scope resolveDefaultSyncScope chose); lines 442 (member_camp_years) and 500 (member_dues_status, no event_id) are in readAnnualExportSources.",
+    "packages/portal-data/src/shelters/social.ts":
+      "The member list for an event shelter joins its event's confirmed participations; line 97 reads member_camp_years only for a legacy shelter, which has no event, by that shelter's own year.",
+    "apps/portal/src/app/admin/export/export-scope.ts":
+      "Line 35 (tasks) is eq(tasks.eventId) for an event and year plus isNull(tasks.eventId) otherwise. Lines 40 and 44 filter vendors and inventory_items, which have no event_id, by the scope's year.",
+    "apps/portal/src/app/admin/logistics/logistics-data.ts":
+      "loadLogisticsData reads loadEventLogistics for an event scope; line 194 counts member_camp_years (no event_id) in loadAnnualLogistics.",
+    "apps/portal/src/app/api/member/shifts/route.ts":
+      "loadAttendance reads the event participation when scope.kind is event; line 43 reads the member_camp_years travel window only on the annual scope.",
+  }),
+  ...under("no-event-id-table", {
+    "packages/db/src/queries/tickets.ts":
+      "listTickets (line 27) and listAdminTicketRows (line 52) read member_camp_years, which has no event_id, and require the year. The v1 ticket routes resolve the scope (the configured year when no param is sent) and read listEventTicketRows for an event.",
+    "packages/db/src/queries/vehicle-passes.ts":
+      "listVehiclePasses (line 35) reads member_camp_years, which has no event_id, and requires the year. The v1 vehicle-pass routes resolve the scope (the configured year when no param is sent) and read listEventTicketRows for an event.",
+    "packages/portal-data/src/members/bikes.ts":
+      "resolveYear (line 41) only checks that the actor's year exists in camp_years, which has no event_id. An event rental takes eventScopeOf, and an annual reservation for a year that has become an event is refused (YEAR_MOVED_TO_EVENT).",
+  }),
+  ...under("camp-year-rollup", {
+    "packages/db/src/queries/camp-years.ts":
+      "listCampYearsWithCounts: dateCount is the year's annual dates (line 52, isNull(event_id)) plus the dates of every event getEventYearPlacements places in the year, each once; memberCount (line 46) is member_camp_years, which has no event_id. getExportPreviewCounts is the annual preview (line 88, member_camp_years); the v1 bookkeeping route reads getEventExportPreviewCounts for an event.",
+  }),
+  ...under("mirror-writer", {
+    "packages/portal-data/src/members/onboarding-update.ts":
+      "Participation fields are written through writeParticipation with { eventId } when the request names an event (the v1 route resolves it), else { year }; line 94 only checks that the year exists in camp_years (no event_id).",
+    "packages/portal-data/src/members/self-profile.ts":
+      "The self-profile year path (#2366) reads and writes the annual member_camp_years row behind the mirror: lines 346 and 468 check the year in camp_years, line 357 reads the member's row. Lines 126, 373 and 494 are the attendance-history 'no future year' bound, and lines 14 and 386 read attendance history. This path depends on the annual mirror and must move to the event path when the mirror is retired (playa-0i3qp.11.5.20).",
+  }),
   ...under("camp-year-lifecycle", {
     "packages/portal-data/src/dates/link-year-dates.ts":
       "linkYearDates moves a year's event-less important_dates onto the year's sole event as part of the camp-year lifecycle.",

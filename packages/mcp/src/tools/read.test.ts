@@ -214,7 +214,6 @@ describe("registerReadTools", () => {
     expect(mockListDuesPayments).toHaveBeenCalledWith("org-1", {
       userId: undefined,
       year: ANNUAL_YEAR,
-      annualOnly: true,
     });
     expect(mockGetAnnualPaymentStatus).toHaveBeenCalledWith("org-1", ANNUAL_YEAR);
     expect(mockGetDuesStatus).not.toHaveBeenCalled();
@@ -233,7 +232,6 @@ describe("registerReadTools", () => {
     expect(mockListDuesPayments).toHaveBeenCalledWith("org-1", {
       userId: undefined,
       year: undefined,
-      annualOnly: false,
     });
     expect(mockGetDuesStatus).toHaveBeenCalledWith("org-1", { userId: undefined });
   });

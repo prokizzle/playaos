@@ -67,7 +67,7 @@ const AdminTicketRowSchema = z
 const AdminTicketListResponseSchema = paginatedResponse(AdminTicketRowSchema, "AdminTicketListResponse");
 
 const SCOPE_NOTE =
-  "Send `eventId` (or a `year` that matches one event) to list that event's participations; a `year` with no event lists annual rows; an ambiguous `year` is 409 EVENT_REQUIRED (ADR-132). With neither, every annual row is listed.";
+  "Send `eventId` (or a `year` that matches one event) to list that event's participations; a `year` with no event lists annual rows; an ambiguous `year` is 409 EVENT_REQUIRED (ADR-132). With neither, the configured camp year is used the same way (its event, or its annual rows), so a list never mixes years or labels an event year's rows as annual.";
 
 const ErrorSchema = z.object({ error: z.string(), code: z.string() }).openapi("TicketError");
 
@@ -270,13 +270,13 @@ ticketsRouter.openapi(
     const audience = isActiveAdminMember(requireMember(c)) ? "admin" : "member";
     const scope = await resolveListScope(orgId, { year, eventId }, audience);
     const filters = { ticketStatus, userId: scopeToMember(c, userId), limit: limit + 1, offset };
-    if (scope?.kind === "event") {
+    if (scope.kind === "event") {
       const rows = await listEventTicketRows(orgId, scope.event.id, filters);
       const page = paginate(rows, limit, offset);
       const data = page.data.map((row) => serializeEventTicket(row, scope.year));
       return c.json({ data, nextCursor: page.nextCursor }, 200);
     }
-    const rows = await listTickets(orgId, { ...filters, year: scope?.year });
+    const rows = await listTickets(orgId, { ...filters, year: scope.year });
     const page = paginate(rows, limit, offset);
     return c.json({ data: page.data.map(serializeTicket), nextCursor: page.nextCursor }, 200);
   },
@@ -293,7 +293,7 @@ ticketsRouter.openapi(
     const { year, eventId, limit, cursor } = c.req.valid("query");
     const offset = decodeCursor(cursor);
     const scope = await resolveListScope(orgId, { year, eventId }, "admin");
-    if (scope?.kind === "event") {
+    if (scope.kind === "event") {
       const rows = await listEventTicketRows(orgId, scope.event.id, { limit: limit + 1, offset });
       const page = paginate(rows, limit, offset);
       const data = page.data.map((row) => ({
@@ -306,7 +306,7 @@ ticketsRouter.openapi(
       }));
       return c.json({ data, nextCursor: page.nextCursor }, 200);
     }
-    const rows = await listAdminTicketRows(orgId, { year: scope?.year, limit: limit + 1, offset });
+    const rows = await listAdminTicketRows(orgId, { year: scope.year, limit: limit + 1, offset });
     const page = paginate(rows, limit, offset);
     return c.json(
       {

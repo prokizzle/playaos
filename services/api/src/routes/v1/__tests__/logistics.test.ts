@@ -129,6 +129,15 @@ describe("GET /logistics/unsure-dates", () => {
   });
 });
 
+describe("GET /logistics/unsure-dates without a scope (playa-0i3qp.11.100)", () => {
+  it("reads the configured camp year rather than every year", async () => {
+    listUnsureDateMembersMock.mockResolvedValueOnce([]);
+    const res = await logisticsRouter.request("/logistics/unsure-dates", { headers: AUTH_HEADER });
+    expect(res.status).toBe(200);
+    expect(listUnsureDateMembersMock).toHaveBeenCalledWith(ORG, expect.objectContaining({ year: 2026 }));
+  });
+});
+
 describe("GET /logistics/breakdowns (PLA-1342)", () => {
   it("bundles the RV, shelter and t-shirt views", async () => {
     getRvAmperageTotalsMock.mockResolvedValueOnce([{ orgId: ORG, amperage: "30", rvCount: 2, totalLengthFt: 40 }]);

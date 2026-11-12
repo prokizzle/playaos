@@ -51,6 +51,7 @@ const CLASSIFIED: Record<string, Classification> = {
     bead: "playa-0i3qp.11.2.35",
     why: "member admin operations (Q8)",
   },
+  "v1/member-onboarding.ts": { kind: "refuses" },
   "v1/member-self-profile.ts": { kind: "refuses" },
   "v1/members.ts": { kind: "not-event-scoped", why: "profile writes are not event-scoped" },
   "v1/notifications.ts": {

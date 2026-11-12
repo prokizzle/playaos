@@ -260,6 +260,8 @@ src/__tests__/kitchen-allergy-alerts-year.integration.test.ts \
 # playa-0i3qp.11.69: payment attribution markers close when a later delivery attributes the payment,
 # reopen when it does not, and a dismissed marker stays closed only for the reason it was dismissed for.
 # The unattributed queue lists, re-runs and dismisses those markers within one org.
+# playa-0i3qp.11.100: a member's annual payment history lists the year's annual dues payments and the
+# payments with no dues line, never an event's or another year's.
 pnpm --filter @playa-os/portal-data exec vitest run \
   src/participation/write.integration.test.ts \
   src/email/retry-executor.integration.test.ts \
@@ -299,6 +301,7 @@ pnpm --filter @playa-os/portal-data exec vitest run \
   src/kitchen/archived-kitchen-shopping-write.integration.test.ts \
   src/bikes/archived-bike-write.integration.test.ts \
   src/bikes/same-year-bike-events.integration.test.ts \
+  src/payments/member-page-history.integration.test.ts \
   src/queries/packing-unpack-all-races.integration.test.ts \
   src/applications/transition-lock-order.integration.test.ts \
   src/applications/approval-participation.integration.test.ts \

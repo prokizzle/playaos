@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
   write: vi.fn(),
   lockOrg: vi.fn(),
   transaction: vi.fn(),
+  participationStatus: vi.fn(),
 }));
 vi.mock("../participation/write", () => ({ writeParticipation: mocks.write }));
 vi.mock("../participation/org-lock", () => ({ lockOrgKeyShare: mocks.lockOrg }));
@@ -24,6 +25,8 @@ const tx = {
     campYears: { findFirst: mocks.year },
   },
   update: () => ({ set: mocks.set }),
+  // isVisibleParticipation's post-write status read: select → from → where → limit.
+  select: () => ({ from: () => ({ where: () => ({ limit: mocks.participationStatus }) }) }),
 };
 const written = (annualYear: number | null, eventId = "event-1") => ({
   annualYear,
@@ -35,6 +38,7 @@ beforeEach(() => {
   mocks.profile.mockResolvedValue({ id: base.profileId });
   mocks.year.mockResolvedValue({ year: 2028 });
   mocks.set.mockReturnValue({ where: mocks.where });
+  mocks.participationStatus.mockResolvedValue([{ status: "confirmed" }]);
   mocks.write.mockImplementation(async (_tx, target) => written("year" in target.scope ? target.scope.year : null));
 });
 
@@ -197,6 +201,37 @@ describe("member onboarding updates", () => {
       });
       // The refusal throws out of the transaction, so the profile write above it rolls back.
       await expect(mocks.transaction.mock.results[0]?.value).rejects.toThrow();
+    });
+    it.each(["declined", "cancelled"])(
+      "refuses a %s participation and rolls the whole save back (PR #2478 review)",
+      async (status) => {
+        mocks.write.mockResolvedValue(written(null, "event-2"));
+        mocks.participationStatus.mockResolvedValue([{ status }]);
+        const result = await updateMemberOnboarding({
+          ...base,
+          year: 2028,
+          eventId: "event-2",
+          payload: { firstName: "Casey", attendanceResponse: "attending", shelterWizardDone: true },
+        });
+        expect(result).toEqual({
+          ok: false,
+          code: "not_found",
+          error: "Member has no participation in this event",
+        });
+        // The throw leaves the transaction, so the profile and participation writes roll back.
+        await expect(mocks.transaction.mock.results[0]?.value).rejects.toThrow();
+      },
+    );
+    it.each(["confirmed", "pending", "waitlisted"])("writes a %s participation's answers", async (status) => {
+      mocks.write.mockResolvedValue(written(null, "event-2"));
+      mocks.participationStatus.mockResolvedValue([{ status }]);
+      const result = await updateMemberOnboarding({
+        ...base,
+        year: 2028,
+        eventId: "event-2",
+        payload: { attendanceResponse: "attending" },
+      });
+      expect(result).toEqual({ ok: true, value: { profileId: base.profileId, year: null } });
     });
     it("keeps a year write successful when no main event takes the mirror", async () => {
       mocks.write.mockResolvedValue({ annualYear: 2028, event: { status: "skipped", reason: "no_main_event" } });
