@@ -34,6 +34,7 @@ import { getActiveYear } from "../settings/camp-year-lifecycle-reads";
 import { lockShelterProfiles } from "../shelters/profile-lock";
 import { applyProfileLifecycle } from "./dues-scope";
 import type { PaymentReadScope } from "./read-scope";
+import { lockRefundedRentalWindows } from "./refund-rental-locks";
 import { reverseRefundedScholarships } from "./refund-scholarships";
 import { assertNotReversed, type ReversalGuardMessages } from "./reversal-guard";
 
@@ -570,6 +571,7 @@ export async function applyAdminPaymentOperation(
       .where(and(eq(duesPayments.orgId, orgId), eq(duesPayments.paymentId, payment.id)))
       .returning({ userId: duesPayments.userId, eventId: duesPayments.eventId, year: duesPayments.year });
     if (payment.givebutterTransactionId) {
+      await lockRefundedRentalWindows(tx, orgId, payment.givebutterTransactionId);
       await tx
         .update(bikeRentals)
         .set({ status: "pending_payment", depositPaid: false, updatedAt: new Date().toISOString() })

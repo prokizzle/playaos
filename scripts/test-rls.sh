@@ -287,6 +287,7 @@ pnpm --filter @playa-os/portal-data exec vitest run \
   src/payments/lifecycle-any-ledger.integration.test.ts \
   src/payments/void-payment.integration.test.ts \
   src/payments/refund-scholarship-scope.integration.test.ts \
+  src/payments/refund-rental-locks.integration.test.ts \
   src/scholarships/refund-lock-order.integration.test.ts \
   src/givebutter/processors/addon-rescope.integration.test.ts \
   src/payments/attribution-markers.integration.test.ts \
