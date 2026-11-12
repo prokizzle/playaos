@@ -90,6 +90,8 @@ export const REVIEWED_EXCEPTION_ENTRIES: readonly ReviewedException[] = [
       "mocks getActiveYear and asserts the member routes take the request's scope for an unregistered member.",
     "packages/db/src/__tests__/account-deletion-cleanup.integration.test.ts":
       "seeds summer_camp_events and summer_camp_rsvps rows by id to assert account deletion removes them; no year scope is read.",
+    "packages/db/src/__tests__/summer-camp-event-helpers.integration.test.ts":
+      "seeds summer_camp_events and summer_camp_rsvps rows by id in a rolled-back transaction to assert the event helpers refuse another camp's caller; no year scope is read (playa-0i3qp.11.114).",
     "packages/db/src/__tests__/event-finances-backfill.integration.test.ts":
       "seeds annual finance rows and asserts the backfill copies them onto the year's main event.",
     "packages/db/src/__tests__/event-operations-backfill.integration.test.ts":

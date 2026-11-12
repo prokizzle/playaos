@@ -1879,6 +1879,8 @@ packages/db/src/__tests__/annual-rows.integration.test.ts	packages/db	tests	not-
 packages/db/src/__tests__/application-submission-receipts.integration.test.ts	packages/db	tests	not-annual	-	no legacy-context word, year predicate, clock year or active-year/camp-years import
 packages/db/src/__tests__/bm-hybrid-search.integration.test.ts	packages/db	tests	annual-exception	ADR-132	ADR-132 annual-only: Burning Man reference catalog (public dataset years)
 packages/db/src/__tests__/bm-reference-rls.integration.test.ts	packages/db	tests	annual-exception	ADR-132	ADR-132 annual-only: Burning Man reference catalog (public dataset years)
+packages/db/src/__tests__/browser-function-privileges.integration.test.ts	packages/db	tests	not-annual	-	no legacy-context word, year predicate, clock year or active-year/camp-years import
+packages/db/src/__tests__/browser-table-privileges.integration.test.ts	packages/db	tests	not-annual	-	no legacy-context word, year predicate, clock year or active-year/camp-years import
 packages/db/src/__tests__/canonical-event-backfill-lifecycle-reruns.integration.test.ts	packages/db	tests	reviewed-exception	ADR-132	integration fixture seeds the annual compatibility mirror through withLegacyAnnualSeed
 packages/db/src/__tests__/canonical-event-backfill-locks.integration.test.ts	packages/db	tests	reviewed-exception	ADR-132	integration fixture seeds the annual compatibility mirror through withLegacyAnnualSeed
 packages/db/src/__tests__/canonical-event-backfill.integration.test.ts	packages/db	tests	reviewed-exception	ADR-132	integration fixture seeds the annual compatibility mirror through withLegacyAnnualSeed
@@ -1928,6 +1930,7 @@ packages/db/src/__tests__/rls.integration.test.ts	packages/db	tests	not-annual	-
 packages/db/src/__tests__/rollover-year-important-dates-event.integration.test.ts	packages/db	tests	annual-exception	ADR-132	ADR-132 annual-only: bookkeeping years list, close-year and rollover lifecycle
 packages/db/src/__tests__/shelter-payer-requests-rls.integration.test.ts	packages/db	tests	not-annual	-	no legacy-context word, year predicate, clock year or active-year/camp-years import
 packages/db/src/__tests__/shift-queue.integration.test.ts	packages/db	tests	not-annual	-	no legacy-context word, year predicate, clock year or active-year/camp-years import
+packages/db/src/__tests__/summer-camp-event-helpers.integration.test.ts	packages/db	tests	reviewed-exception	ADR-132	test that mocks, seeds through the sanctioned mirror, or forbids an annual read; it runs no product read. seeds summer_camp_events and summer_camp_rsvps rows by id in a rolled-back transaction to assert the event helpers refuse another camp's caller; no year scope is read (playa-0i3qp.11.114).
 packages/db/src/__tests__/year-finance-summary.integration.test.ts	packages/db	tests	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 packages/db/src/api-keys.test.ts	packages/db	tests	not-annual	-	no legacy-context word, year predicate, clock year or active-year/camp-years import
 packages/db/src/api-keys.ts	packages/db	source-candidate	not-annual	-	no legacy-context word, year predicate, clock year or active-year/camp-years import
