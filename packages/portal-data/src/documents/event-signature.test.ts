@@ -14,19 +14,31 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 type SqlArg = Parameters<PgDialect["sqlToQuery"]>[0];
 
-const h = vi.hoisted(() => ({ application: vi.fn(), participationWhere: vi.fn(), participation: vi.fn() }));
+const h = vi.hoisted(() => ({
+  application: vi.fn(),
+  participationWhere: vi.fn(),
+  participation: vi.fn(),
+  ownParticipationWhere: vi.fn(),
+  ownParticipation: vi.fn(),
+}));
 
 vi.mock("@playa-os/db/client", () => ({
   dbAdmin: {
     query: { applications: { findFirst: h.application } },
     select: () => ({
       from: () => ({
+        // The published-event check of resolveMemberSigningTarget joins events.
         innerJoin: () => ({
           where: (where: unknown) => {
             h.participationWhere(where);
             return { limit: h.participation };
           },
         }),
+        // resolveSigningTarget's own participation lookup (playa-0i3qp.11.106) reads it alone.
+        where: (where: unknown) => {
+          h.ownParticipationWhere(where);
+          return { limit: h.ownParticipation };
+        },
       }),
     }),
   },
@@ -44,6 +56,9 @@ beforeEach(() => {
   h.participationWhere.mockReset();
   h.participation.mockReset();
   h.participation.mockResolvedValue([]);
+  h.ownParticipationWhere.mockReset();
+  h.ownParticipation.mockReset();
+  h.ownParticipation.mockResolvedValue([]);
 });
 
 describe("resolveSigningTarget", () => {
@@ -74,7 +89,32 @@ describe("resolveSigningTarget", () => {
     expect(params).toEqual(["org-1", "event-a", "member-1"]);
   });
 
-  it("refuses an event-less document on event A when the member has no application to A", async () => {
+  it("signs an event-less document on event A through the member's participation when there is no application (playa-0i3qp.11.106)", async () => {
+    h.ownParticipation.mockResolvedValue([{ id: "ep-a" }]);
+
+    const target = await resolveSigningTarget("org-1", "member-1", null, "event-a");
+
+    expect(target).toEqual({ kind: "event_participation", eventId: "event-a", participationId: "ep-a" });
+    const { sql, params } = toQuery(h.ownParticipationWhere.mock.calls[0]?.[0]);
+    expect(sql).toContain('"event_participations"."profile_id" = $');
+    expect(sql).toContain('"event_participations"."status" in (');
+    expect(params).toEqual(expect.arrayContaining(["org-1", "event-a", "member-1", "confirmed"]));
+    // A cancelled or declined participant cannot sign by participation.
+    expect(params).not.toContain("cancelled");
+    expect(params).not.toContain("declined");
+  });
+
+  it("prefers the application over a participation, and reads no participation then", async () => {
+    h.application.mockResolvedValue({ id: "app-a" });
+    h.ownParticipation.mockResolvedValue([{ id: "ep-a" }]);
+
+    await expect(resolveSigningTarget("org-1", "member-1", null, "event-a")).resolves.toMatchObject({
+      kind: "event_application",
+    });
+    expect(h.ownParticipationWhere).not.toHaveBeenCalled();
+  });
+
+  it("refuses an event-less document on event A with neither an application nor a member-visible participation", async () => {
     const target = await resolveSigningTarget("org-1", "member-1", null, "event-a");
 
     expect(target).toEqual({ kind: "needs_event_waiver" });
@@ -136,6 +176,17 @@ describe("resolveMemberSigningTarget (#2358 review)", () => {
     expect(h.participation).not.toHaveBeenCalled();
   });
 
+  it("applies the published-event check to a participation target too", async () => {
+    h.ownParticipation.mockResolvedValue([{ id: "ep-a" }]);
+    h.participation.mockResolvedValue([]);
+
+    await expect(resolveMemberSigningTarget("org-1", "member-1", null, "event-a")).resolves.toEqual({
+      kind: "event_unavailable",
+    });
+    const { sql } = toQuery(h.participationWhere.mock.calls[0]?.[0]);
+    expect(sql).toContain('"events"."status" = $');
+  });
+
   it("exempts a verified admin, as the member document page does", async () => {
     h.application.mockResolvedValue({ id: "app-a" });
 
@@ -171,6 +222,21 @@ describe("existingSignatureWhere", () => {
     expect(sql).toContain('"document_signatures"."event_id" = $');
     expect(sql).toContain('("document_signatures"."user_id" = $4 or "document_signatures"."application_id" = $5)');
     expect(params).toEqual(["doc-1", "org-1", "event-a", "member-1", "app-a"]);
+  });
+
+  it("matches the member's own signature for event A on the participation path (playa-0i3qp.11.106)", () => {
+    const { sql, params } = toQuery(
+      existingSignatureWhere("org-1", "member-1", "doc-1", {
+        kind: "event_participation",
+        eventId: "event-a",
+        participationId: "ep-a",
+      }),
+    );
+
+    expect(sql).toContain('"document_signatures"."event_id" = $');
+    expect(sql).toContain('"document_signatures"."user_id" = $');
+    expect(sql).not.toContain("application_id");
+    expect(params).toEqual(["doc-1", "org-1", "event-a", "member-1"]);
   });
 
   it.each([

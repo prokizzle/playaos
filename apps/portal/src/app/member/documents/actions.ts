@@ -12,10 +12,11 @@ import {
   existingSignatureWhere,
   NEEDS_EVENT_WAIVER,
   resolveSigningTarget,
+  signatureOwnerColumns,
 } from "@playa-os/portal-data/documents/event-signature";
 import { documentReadableByMember } from "@playa-os/portal-data/documents/member-event-access";
 import { buildSignedPdf } from "@playa-os/portal-data/documents/signed-pdf";
-import { assertEventWritable } from "@playa-os/portal-data/org/event-writable";
+import { lockSigner, lockSigningTarget } from "@playa-os/portal-data/documents/signing-lock";
 import type { SignatureType, WaiverContent } from "@playa-os/portal-data/waivers/types";
 import { invalidate } from "@playa-os/portal-infra/cache";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "@playa-os/portal-infra/errors/errors";
@@ -98,11 +99,14 @@ export async function signDocument(scopeToken: string, documentId: string, signa
 
       // Insert signature row first; PDF generation failures below do not roll it back.
       // ADR-132: an archived event is read-only, and a signature is a write to it. The signature takes
-      // the document's event, or the event of the application it carries
-      // (sync_document_signature_event_id); check that event FOR SHARE until commit so an archive in
-      // flight waits. An annual signature has no event and is not checked.
+      // the document's event, or the event of the application or participation it carries
+      // (sync_document_signature_event_id). The target was resolved from unlocked reads, before the
+      // upload above, so lock it in lattice order (signing-lock.ts) and re-check it: an application
+      // that moved, or a participation cancelled or declined meanwhile, is a ConflictError. The event
+      // is held FOR SHARE until commit so an archive in flight waits; an annual signature has none.
       const signatureRow = await dbAdmin.transaction(async (tx) => {
-        await assertEventWritable(tx, orgId, target.kind === "annual" ? null : target.eventId);
+        await lockSigner(tx, orgId, profileId);
+        await lockSigningTarget(tx, orgId, profileId, target);
         const [inserted] = await tx
           .insert(documentSignatures)
           .values({
@@ -114,7 +118,7 @@ export async function signDocument(scopeToken: string, documentId: string, signa
             signatureType: signatureData?.type ?? "checkbox",
             signerName: signatureData?.signerName ?? email ?? "Member",
             // The application gives an event-less document's signature its event (the sync trigger).
-            ...(target.kind === "event_application" ? { applicationId: target.applicationId } : {}),
+            ...signatureOwnerColumns(target),
           })
           .returning({ id: documentSignatures.id, signedAt: documentSignatures.signedAt });
         return inserted;

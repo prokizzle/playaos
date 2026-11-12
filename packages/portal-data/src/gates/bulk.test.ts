@@ -140,14 +140,15 @@ function waiverExists() {
   return { waiver: sql.slice(sql.indexOf("EXISTS ("), sql.indexOf("AS has_signed_waiver")), params };
 }
 
-it("event waiver readiness accepts its camp year's reusable waivers signed for this event by an applicant", async () => {
+it("event waiver readiness accepts its camp year's reusable waivers signed for this event by an applicant or participant", async () => {
   await fetchEventMemberReadiness("org-1", "event-1");
   const { waiver } = waiverExists();
   expect(waiver).toMatch(/dsig\.org_id = \$\d+/);
   expect(waiver).toMatch(/doc\.org_id = \$\d+/);
-  // The member gate's rule: the event's waivers, plus its camp year's reusable ones for an applicant.
+  // The member gate's rule: the event's waivers, plus its camp year's reusable ones for an applicant
+  // or a member-visible participant (playa-0i3qp.11.106).
   expect(waiver).toMatch(
-    /\(doc\.event_id = \$\d+ or \(doc\.event_id is null and doc\.year = coalesce\([\s\S]*?\) and exists \(select 1 from "applications" as gate_app where gate_app\.org_id = \$\d+ and gate_app\.event_id = \$\d+ and gate_app\.user_id = p\.id\)\)\)/,
+    /\(doc\.event_id = \$\d+ or \(doc\.event_id is null and doc\.year = coalesce\([\s\S]*?\) and \(exists \(select 1 from "applications" as gate_app where gate_app\.org_id = \$\d+ and gate_app\.event_id = \$\d+ and gate_app\.user_id = p\.id\) or exists \(select 1 from "event_participations" as gate_part where gate_part\.org_id = \$\d+ and gate_part\.event_id = \$\d+ and gate_part\.profile_id = p\.id and gate_part\.status in \(\$\d+, \$\d+, \$\d+, \$\d+\)\)\)\)\)/,
   );
   expect(waiver).toContain("ylcy.source_year");
 });
@@ -442,9 +443,12 @@ it("event readiness derives dues and waiver applicability from the event's own f
   expect(gate).toContain("COALESCE(bfa.fee_type, 'base') = 'base'");
   expect(gate.indexOf("THEN EXISTS")).toBeLessThan(gate.indexOf("FROM fee_assignments efa"));
   expect(gate.indexOf("ELSE EXISTS")).toBeLessThan(gate.indexOf("FROM fee_tiers eft"));
-  // A reusable waiver applies only for its camp year and only to an applicant (playa-0i3qp.11.101).
+  // A reusable waiver applies only for its camp year and only to an applicant (playa-0i3qp.11.101) or a
+  // member-visible participant (playa-0i3qp.11.106).
   expect(sql).toMatch(/\(wdoc\.event_id = \$\d+ or \(wdoc\.event_id is null and wdoc\.year = coalesce\(/);
-  expect(sql).toMatch(/wdoc\.year = coalesce\([\s\S]*?\) and exists \(select 1 from "applications" as gate_app/);
+  expect(sql).toMatch(
+    /wdoc\.year = coalesce\([\s\S]*?\) and \(exists \(select 1 from "applications" as gate_app[\s\S]*? or exists \(select 1 from "event_participations" as gate_part/,
+  );
   expect(sql).toContain("AS waiver_applicable");
 });
 

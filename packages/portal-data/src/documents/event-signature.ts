@@ -15,10 +15,13 @@ export const NEEDS_EVENT_WAIVER = "Your camp needs to publish a waiver for this 
  *   signature carries the member's application to A, from which sync_document_signature_event_id
  *   derives event A. Event readiness counts only signatures for the event, so this is the only way
  *   an event-less document satisfies A.
+ * - `event_participation`: the same, for a member with no application to A but a member-visible
+ *   participation in it (playa-0i3qp.11.106). The signature carries the participation, from which the
+ *   trigger derives event A and the signer.
  * - `annual`: an event-less document on the annual path; the signature carries no event.
- * - `needs_event_waiver`: an event-less document on A's page with no application to A. The trigger
- *   rejects an event the signature has no parent for, so no signature can count for A: the camp must
- *   publish a waiver for the event.
+ * - `needs_event_waiver`: an event-less document on A's page with neither an application to A nor a
+ *   member-visible participation in it. The trigger rejects an event the signature has no parent for,
+ *   so no signature can count for A: the camp must publish a waiver for the event.
  */
 /** The transaction a signing write runs in, so its reads share the tx's locks and snapshot. */
 type Reader = Tx | typeof dbAdmin;
@@ -26,6 +29,7 @@ type Reader = Tx | typeof dbAdmin;
 export type SigningTarget =
   | { kind: "event_document"; eventId: string }
   | { kind: "event_application"; eventId: string; applicationId: string }
+  | { kind: "event_participation"; eventId: string; participationId: string }
   | { kind: "annual" }
   | { kind: "needs_event_waiver" };
 
@@ -53,15 +57,43 @@ export async function resolveSigningTarget(
     ),
     columns: { id: true },
   });
-  if (!application) return { kind: "needs_event_waiver" };
-  return { kind: "event_application", eventId: renderedEventId, applicationId: application.id };
+  if (application) return { kind: "event_application", eventId: renderedEventId, applicationId: application.id };
+
+  const [participation] = await db
+    .select({ id: eventParticipations.id })
+    .from(eventParticipations)
+    .where(
+      and(
+        eq(eventParticipations.orgId, orgId),
+        eq(eventParticipations.eventId, renderedEventId),
+        eq(eventParticipations.profileId, profileId),
+        inArray(eventParticipations.status, [...MEMBER_VISIBLE_PARTICIPATION_STATUSES]),
+      ),
+    )
+    .limit(1);
+  if (!participation) return { kind: "needs_event_waiver" };
+  return { kind: "event_participation", eventId: renderedEventId, participationId: participation.id };
+}
+
+/** Whether a target signs an event-less document for an event through the member's application or participation. */
+export function signsForEvent(
+  target: SigningTarget,
+): target is Extract<SigningTarget, { kind: "event_application" | "event_participation" }> {
+  return target.kind === "event_application" || target.kind === "event_participation";
+}
+
+/** The owning parent a new signature carries for its target: its application or participation. */
+export function signatureOwnerColumns(target: SigningTarget): { applicationId?: string; participationId?: string } {
+  if (target.kind === "event_application") return { applicationId: target.applicationId };
+  if (target.kind === "event_participation") return { participationId: target.participationId };
+  return {};
 }
 
 /**
  * `resolveSigningTarget` for a member signing through an API (playa-0i3qp.11.55 review). An
- * event-application target is a write for the rendered event, but only the application's ownership
- * was checked, so a retained application could sign for a draft event or one whose participation
- * was cancelled. A non-admin must also be able to read that event as a member: it is published and
+ * event-application or event-participation target is a write for the rendered event, but only the
+ * application's or participation's ownership was checked, so a retained application could sign for a
+ * draft event or one whose participation was cancelled. A non-admin must also be able to read that event as a member: it is published and
  * they have a member-visible participation in it, the rule `documentReadableByMember` applies to an
  * event document. Otherwise the target is `event_unavailable`. A verified admin is exempt, as on
  * the member document page.
@@ -75,7 +107,7 @@ export async function resolveMemberSigningTarget(
 ): Promise<SigningTarget | { kind: "event_unavailable" }> {
   const db = options.db ?? dbAdmin;
   const target = await resolveSigningTarget(orgId, profileId, documentEventId, renderedEventId, db);
-  if (target.kind !== "event_application" || options.admin) return target;
+  if (!signsForEvent(target) || options.admin) return target;
   const [participation] = await db
     .select({ id: eventParticipations.id })
     .from(eventParticipations)
@@ -136,6 +168,16 @@ export function existingSignatureWhere(
       eq(documentSignatures.orgId, orgId),
       eq(documentSignatures.eventId, target.eventId),
       or(eq(documentSignatures.userId, profileId), eq(documentSignatures.applicationId, target.applicationId)),
+    );
+  }
+  // A participation signature's signer is the participant (trigger and foreign key), so the member's
+  // own signature for the event is the duplicate.
+  if (target.kind === "event_participation") {
+    return and(
+      eq(documentSignatures.documentId, documentId),
+      eq(documentSignatures.orgId, orgId),
+      eq(documentSignatures.eventId, target.eventId),
+      eq(documentSignatures.userId, profileId),
     );
   }
   return and(

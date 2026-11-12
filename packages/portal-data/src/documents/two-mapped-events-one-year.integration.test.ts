@@ -10,8 +10,9 @@
  * Reusable documents are the exception by design: an event-less waiver of the year serves every
  * event of that year and is signed per event, so a member of the second event is asked to sign it
  * for that event, and their signature for the first event does not satisfy the second. It is required
- * only from a member with an application to the event, since only they can sign one for it: a
- * self-registered participant clears the gate and is asked for the event's own waiver once published.
+ * from a member with an application to the event or a member-visible participation in it, the members
+ * who can sign one for it (playa-0i3qp.11.106): a self-registered participant signs through their
+ * participation. A cancelled participant is not asked.
  */
 
 import { meetingScopeCondition } from "@playa-os/db";
@@ -59,7 +60,7 @@ const ids = {
   applicationA: randomUUID(),
   applicationB: randomUUID(),
   selfRegistered: randomUUID(),
-  eventBWaiver: randomUUID(),
+  cancelledParticipant: randomUUID(),
   admin: randomUUID(),
   otherYearWaiver: randomUUID(),
   legacySharedTeam: randomUUID(),
@@ -95,6 +96,7 @@ describe.skipIf(!client)("two events mapped to one camp year (playa-0i3qp.11.101
       await tx`INSERT INTO public.profiles (id, org_id, referral_code, role, status)
         VALUES (${ids.member}, ${ids.org}, ${ids.member.slice(0, 12)}, 'member', 'active'),
           (${ids.selfRegistered}, ${ids.org}, ${ids.selfRegistered.slice(0, 12)}, 'member', 'active'),
+          (${ids.cancelledParticipant}, ${ids.org}, ${ids.cancelledParticipant.slice(0, 12)}, 'member', 'active'),
           (${ids.admin}, ${ids.org}, ${ids.admin.slice(0, 12)}, 'admin', 'active')`;
       await tx`INSERT INTO public.events
         (id, org_id, slug, name, status, start_date, end_date, timezone, published_at) VALUES
@@ -113,6 +115,7 @@ describe.skipIf(!client)("two events mapped to one camp year (playa-0i3qp.11.101
         (${ids.org}, ${ids.eventB}, ${ids.member}, 'confirmed'),
         (${ids.org}, ${ids.eventB}, ${ids.selfRegistered}, 'confirmed'),
         (${ids.org}, ${ids.eventA}, ${ids.selfRegistered}, 'confirmed'),
+        (${ids.org}, ${ids.eventB}, ${ids.cancelledParticipant}, 'cancelled'),
         (${ids.org}, ${ids.eventA}, ${ids.admin}, 'confirmed'),
         (${ids.org}, ${ids.sole}, ${ids.admin}, 'confirmed')`;
       // Legacy year-keyed admin teams (no event), one per year, with the admin on both.
@@ -198,22 +201,35 @@ describe.skipIf(!client)("two events mapped to one camp year (playa-0i3qp.11.101
     expect(inB.unsigned.map((row) => row.id)).toEqual([ids.waiver]);
   });
 
-  it("does not require the reusable waiver from a self-registered participant with no application", async () => {
+  it("requires the reusable waiver from a self-registered participant, who signs it by participation (playa-0i3qp.11.106)", async () => {
     const context = { orgId: ids.org, profileId: ids.selfRegistered };
     const scope = { kind: "event" as const, eventId: ids.eventB, year: SHARED_YEAR };
 
-    // No application to B, so no signature for B is possible: the gate has nothing to ask.
+    // No application to B, but a confirmed participation in it: the year's waiver is asked for B.
     const before = await requiredDocuments(context, scope);
-    expect(before.all).toEqual([]);
-    expect(before.unsigned).toEqual([]);
+    expect(before.all.map((row) => row.id)).toEqual([ids.waiver]);
+    expect(before.unsigned.map((row) => row.id)).toEqual([ids.waiver]);
 
-    // Once B publishes its own waiver, the participant is asked for it.
-    await sql()`INSERT INTO public.documents
-      (id, org_id, event_id, name, document_type, year, is_active, published_at, requires_esignature)
-      VALUES (${ids.eventBWaiver}, ${ids.org}, ${ids.eventB}, 'Main burn waiver', 'waiver', ${SHARED_YEAR}, true, now(), true)`;
+    // Signed through the participation in B: the trigger gives the row event B and the member.
+    const [signed] = await sql()<{ event_id: string; user_id: string }[]>`
+      INSERT INTO public.document_signatures (org_id, document_id, participation_id, signer_name)
+      SELECT ${ids.org}, ${ids.waiver}, p.id, 'Self-registered'
+      FROM public.event_participations p
+      WHERE p.org_id = ${ids.org} AND p.event_id = ${ids.eventB} AND p.profile_id = ${ids.selfRegistered}
+      RETURNING event_id, user_id`;
+    expect(signed).toEqual({ event_id: ids.eventB, user_id: ids.selfRegistered });
     const after = await requiredDocuments(context, scope);
-    expect(after.all.map((row) => row.id)).toEqual([ids.eventBWaiver]);
-    expect(after.unsigned.map((row) => row.id)).toEqual([ids.eventBWaiver]);
+    expect(after.unsigned).toEqual([]);
+    expect(after.signedIds).toEqual([ids.waiver]);
+    // The signature for B does not satisfy A, where the participant has not signed.
+    const inA = await requiredDocuments(context, { kind: "event", eventId: ids.eventA, year: SHARED_YEAR });
+    expect(inA.unsigned.map((row) => row.id)).toEqual([ids.waiver]);
+  });
+
+  it("does not ask a cancelled participant with no application for the reusable waiver", async () => {
+    const context = { orgId: ids.org, profileId: ids.cancelledParticipant };
+    const scope = { kind: "event" as const, eventId: ids.eventB, year: SHARED_YEAR };
+    expect((await requiredDocuments(context, scope)).all).toEqual([]);
   });
 
   it("gives the bulk readiness gate a legacy admin team only for its year's sole mapped event", async () => {
@@ -274,7 +290,14 @@ describe.skipIf(!client)("two events mapped to one camp year (playa-0i3qp.11.101
     it.each([
       ["the applicant who signed for A", "member", "eventA", SHARED_YEAR, "complete"],
       ["the applicant to A who has not signed for B", "member", "eventB", SHARED_YEAR, "incomplete"],
-      ["a participant of A with no application", "selfRegistered", "eventA", SHARED_YEAR, null],
+      [
+        "a participant of A with no application who has not signed for A",
+        "selfRegistered",
+        "eventA",
+        SHARED_YEAR,
+        "incomplete",
+      ],
+      ["the same participant, signed for B by participation", "selfRegistered", "eventB", SHARED_YEAR, "complete"],
       ["an admin of the sole-mapped event with no waiver in its year", "admin", "sole", SOLE_YEAR, null],
     ] as const)("agrees for %s", async (_label, who, event, year, expected) => {
       const profileId = ids[who];

@@ -34,7 +34,8 @@ export interface SignatureRow {
 /**
  * The rendered event, for shaping event-less documents on an event page (playa-0i3qp.11.49). Event
  * readiness counts only a signature for the event, so a legacy signature on an event-less document
- * does not make it signed there. `hasApplication` says whether the member can sign it for the event.
+ * does not make it signed there. `hasApplication` says whether the member can sign it for the event:
+ * they hold an application to it or a member-visible participation in it (playa-0i3qp.11.106).
  */
 export interface EventSigningContext {
   eventId: string;
