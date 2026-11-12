@@ -108,6 +108,38 @@ describe("portal middleware", () => {
     expect(res.headers.get("location")).toContain("redirect=%2Fadmin%2Fdashboard");
   });
 
+  describe("signed-out return path (playa-0i3qp.11.121)", () => {
+    const EVENT_ID = "7b0c3f1e-2d4a-4c8b-9e6f-1a2b3c4d5e6f";
+    const returnTo = async (pathAndQuery: string) => {
+      const res = await middleware(makeRequest(pathAndQuery));
+      expect(res.status).toBe(307);
+      const location = res.headers.get("location");
+      if (!location) throw new Error("no redirect");
+      return new URL(location).searchParams.get("redirect");
+    };
+
+    it("keeps a single valid eventId so the deep link reopens its event after login", async () => {
+      expect(await returnTo(`/member/bike-interest?eventId=${EVENT_ID}`)).toBe(
+        `/member/bike-interest?eventId=${EVENT_ID}`,
+      );
+    });
+
+    it("drops every other parameter alongside the eventId", async () => {
+      expect(await returnTo(`/member/bike-interest?next=https://evil.example&eventId=${EVENT_ID}&year=2026`)).toBe(
+        `/member/bike-interest?eventId=${EVENT_ID}`,
+      );
+    });
+
+    it.each([
+      ["a malformed eventId", "/member/bike-interest?eventId=not-an-id"],
+      ["a repeated eventId", `/member/bike-interest?eventId=${EVENT_ID}&eventId=${EVENT_ID}`],
+      ["an empty eventId", "/member/bike-interest?eventId="],
+      ["only other parameters", "/member/bike-interest?year=2026&utm_source=email"],
+    ])("returns to the path alone for %s", async (_label, pathAndQuery) => {
+      expect(await returnTo(pathAndQuery)).toBe("/member/bike-interest");
+    });
+  });
+
   it("returns 401 (not a cross-origin redirect) for unauthenticated RSC requests", async () => {
     // RSC navigations/prefetches are fetch()-based and cannot follow the
     // cross-origin /login -> auth-app redirect (CORS), which silently kills the
