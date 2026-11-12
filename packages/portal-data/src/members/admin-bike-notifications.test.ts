@@ -1,3 +1,4 @@
+import { orgOrigin } from "@playa-os/shared";
 import { PgDialect } from "drizzle-orm/pg-core";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -217,6 +218,17 @@ describe("bike interest nudge, event scope (playa-0i3qp.11.4.21)", () => {
     expect(await nudgeBikeInterest("org", { eventId: "event-burn", year: 2031 })).toEqual({ sent: 1, failed: 0 });
     expect(mocks.send.mock.calls[0][0].react.props.href).toBe(
       "https://camp.example.com/member/bike-interest?eventId=event-burn&year=2031",
+    );
+  });
+
+  it("links to the camp's portal origin when it has no verified custom domain (playa-0i3qp.11.108)", async () => {
+    // apps/portal serves /member/bike-interest, which forwards to the profile's Bike Rental section.
+    mocks.org.mockResolvedValue({ slug: "waffles", customDomain: "camp.example.com", customDomainVerifiedAt: null });
+    mocks.where.mockResolvedValueOnce([{ member, shelterWizardDone: true }]).mockResolvedValueOnce([]);
+    mocks.interest.mockResolvedValue([answer("member", null)]);
+    expect(await nudgeBikeInterest("org", EVENT)).toEqual({ sent: 1, failed: 0 });
+    expect(mocks.send.mock.calls[0][0].react.props.href).toBe(
+      `${orgOrigin("waffles")}/member/bike-interest?eventId=event-burn&year=2026`,
     );
   });
 
