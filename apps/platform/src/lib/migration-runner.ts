@@ -248,7 +248,8 @@ export type ProgressEvent =
   | { type: "table_done"; result: TableResult }
   | { type: "table_error"; targetTable: TargetTableName; sourceTable: string; error: string }
   | { type: "run_done"; result: RunResult }
-  | { type: "run_failed"; error: string };
+  /** `reason` names a run prerequisite (`RunPrerequisiteError`, `SourceReadError`) the panel acts on. */
+  | { type: "run_failed"; error: string; reason?: string };
 
 export interface RunMigrationOptions {
   /** Called as the run progresses; the execute step streams these to the client. */

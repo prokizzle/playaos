@@ -236,5 +236,15 @@ describe("applyExecuteEvent", () => {
     state = applyExecuteEvent(state, failed);
     expect(state?.status).toBe("done");
     expect(state?.error).toBe("boom");
+    expect(state?.errorReason).toBeUndefined();
+  });
+
+  it("run_failed keeps the prerequisite the run failed on", () => {
+    const state = applyExecuteEvent(started(), {
+      type: "run_failed",
+      error: "unrecorded",
+      reason: "origin_unrecorded",
+    });
+    expect(state).toMatchObject({ status: "done", error: "unrecorded", errorReason: "origin_unrecorded" });
   });
 });

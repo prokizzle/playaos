@@ -18,6 +18,7 @@ import {
   type YearEventSync,
   type YearEventTarget,
 } from "./camp-year-event-sync";
+import { ImportedYearCompletionError } from "./camp-year-import-completion";
 import { hasImportIntent, unverifiedImportedYearBlocker } from "./camp-year-import-intent";
 
 /**
@@ -411,7 +412,7 @@ export async function completeImportedCampYear(
   return inLifecycle(orgId, async (tx) => {
     await options.fence?.(tx);
     const { year } = source;
-    const { status, rolledFromYear } = await lockCampYear(tx, orgId, year);
+    const { status, rolledFromYear } = await lockImportedYear(tx, orgId, year);
     if (status === source.status) {
       await completed(tx, orgId, year, options);
       return null;
@@ -427,8 +428,9 @@ export async function completeImportedCampYear(
     }
     const fromActive = imported && source.status === "finalized";
     if (status !== "planning" && !fromActive) {
-      throw new SettingsError(
-        "conflict",
+      throw new ImportedYearCompletionError(
+        year,
+        { refusal: "year_not_completable", status },
         `Camp year ${year} is ${status}; only an imported planning year, or an active one finalized in the source, completes.`,
       );
     }
@@ -438,7 +440,13 @@ export async function completeImportedCampYear(
         .from(campYears)
         .where(and(eq(campYears.orgId, orgId), eq(campYears.status, "active")))
         .limit(1);
-      if (active) throw new SettingsError("conflict", `Year ${active.year} is already active.`);
+      if (active) {
+        throw new ImportedYearCompletionError(
+          year,
+          { refusal: "another_year_active", activeYear: active.year },
+          `Year ${active.year} is already active.`,
+        );
+      }
     }
     await lockYearEventSet(tx, orgId, [year], predecessorOf(rolledFromYear));
     const now = new Date().toISOString();
@@ -459,11 +467,15 @@ export async function completeImportedCampYear(
 /** Hand the completed year's event to `onCompleted`; a year with no event to verify cannot complete. */
 async function completed(tx: Tx, orgId: string, year: number, options: CompleteImportedCampYearOptions) {
   if (!options.onCompleted) return;
-  const eventId = await verifiableYearEventId(tx, orgId, year);
-  if (!eventId) {
-    throw new SettingsError("conflict", `Camp year ${year} has no mapped event, so it cannot be verified.`);
+  const verifiable = await verifiableYearEventId(tx, orgId, year);
+  if (!verifiable.eventId) {
+    throw new ImportedYearCompletionError(
+      year,
+      { refusal: "year_event_unmapped", eventReason: verifiable.reason },
+      `Camp year ${year} has no mapped event, so it cannot be verified.`,
+    );
   }
-  await options.onCompleted(tx, eventId);
+  await options.onCompleted(tx, verifiable.eventId);
 }
 
 /**
@@ -472,11 +484,17 @@ async function completed(tx: Tx, orgId: string, year: number, options: CompleteI
  * {@link ACTIVE_YEAR_NEEDS_DATES}, which stays as the date blocker. Any other unresolved or missing
  * mapping has no event to verify.
  */
-async function verifiableYearEventId(tx: Tx, orgId: string, year: number): Promise<string | null> {
+async function verifiableYearEventId(
+  tx: Tx,
+  orgId: string,
+  year: number,
+): Promise<{ eventId: string; reason: null } | { eventId: null; reason: string | null }> {
   const resolution = await campYearEvent(tx, orgId, year);
-  if (resolution.status === "mapped") return resolution.event.id;
-  if (resolution.status !== "blocked" || resolution.reason !== ACTIVE_YEAR_NEEDS_DATES) return null;
-  return mappedYearEventId(tx, orgId, year);
+  if (resolution.status === "mapped") return { eventId: resolution.event.id, reason: null };
+  if (resolution.status === "missing") return { eventId: null, reason: null };
+  if (resolution.reason !== ACTIVE_YEAR_NEEDS_DATES) return { eventId: null, reason: resolution.reason };
+  const eventId = await mappedYearEventId(tx, orgId, year);
+  return eventId ? { eventId, reason: null } : { eventId: null, reason: resolution.reason };
 }
 
 /** The source's rolled-from year when the org has that year, else null (its FK needs the row). */
@@ -541,6 +559,18 @@ function inLifecycle<T>(orgId: string, run: (tx: Tx) => Promise<T>): Promise<T> 
     await lockOrgYearOwnership(tx, orgId);
     return run(tx);
   });
+}
+
+/** {@link lockCampYear} for a completion: a missing year is the named `year_missing` refusal. */
+async function lockImportedYear(tx: Tx, orgId: string, year: number) {
+  try {
+    return await lockCampYear(tx, orgId, year);
+  } catch (err) {
+    if (err instanceof SettingsError && err.code === "not_found") {
+      throw new ImportedYearCompletionError(year, { refusal: "year_missing" }, err.message);
+    }
+    throw err;
+  }
 }
 
 /** The camp_years row FOR UPDATE: its status and the year it rolled from, or not_found. */

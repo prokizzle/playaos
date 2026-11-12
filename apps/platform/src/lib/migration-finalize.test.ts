@@ -32,6 +32,31 @@ const completeImportedCampYear = vi.fn(
 vi.mock("@playa-os/portal-data/settings/camp-year-lifecycle", () => ({
   completeImportedCampYear: (...args: Parameters<typeof completeImportedCampYear>) => completeImportedCampYear(...args),
 }));
+// The lifecycle's error classes, without loading the settings module and its schema imports.
+const errors = vi.hoisted(() => {
+  class SettingsError extends Error {
+    constructor(
+      readonly code: "not_found" | "conflict",
+      message: string,
+    ) {
+      super(message);
+    }
+  }
+  class ImportedYearCompletionError extends SettingsError {
+    constructor(
+      readonly year: number,
+      readonly detail: { refusal: string; [key: string]: unknown },
+      message: string,
+    ) {
+      super(detail.refusal === "year_missing" ? "not_found" : "conflict", message);
+    }
+  }
+  return { SettingsError, ImportedYearCompletionError };
+});
+vi.mock("@playa-os/portal-data/settings/admin", () => ({ SettingsError: errors.SettingsError }));
+vi.mock("@playa-os/portal-data/settings/camp-year-import-completion", () => ({
+  ImportedYearCompletionError: errors.ImportedYearCompletionError,
+}));
 const logError = vi.fn();
 vi.mock("@playa-os/portal-infra/errors/logger", () => ({ logError: (...args: unknown[]) => logError(...args) }));
 vi.mock("./migration-camp-years", () => ({
@@ -58,8 +83,10 @@ vi.mock("./migration-provenance", () => ({
 // The lease: run the work as the real withRun does, recording the summary it would store.
 vi.mock("./migration-lease", () => {
   class LeaseHeldError extends Error {}
+  class LeaseLostError extends Error {}
   return {
     LeaseHeldError,
+    LeaseLostError,
     withRun: vi.fn(
       async (
         options: { summarize(result: unknown): unknown; holder: string; kind: string; year: number },
@@ -80,7 +107,7 @@ vi.mock("./migration-lease", () => {
 });
 
 import { finalizeImportedYear } from "./migration-finalize";
-import { withRun } from "./migration-lease";
+import { LeaseLostError, withRun } from "./migration-lease";
 import { loadRequirements } from "./migration-provenance";
 import { UnreadableRequirementError } from "./migration-requirements";
 import { importedYearPending } from "./migration-year-pending";
@@ -130,7 +157,7 @@ describe("finalizeImportedYear", () => {
         kind: "finalize",
         year: 2026,
         status: "done",
-        summary: { outcome: "verified", pending: 0, pendingOrgWide: 0 },
+        summary: { outcome: "verified", refusal: null, pending: 0, pendingOrgWide: 0 },
       },
     ]);
   });
@@ -181,7 +208,9 @@ describe("finalizeImportedYear", () => {
       source: "active",
     });
     expect(completeImportedCampYear).not.toHaveBeenCalled();
-    expect(state.summaries).toMatchObject([{ summary: { outcome: "source_status_changed" } }]);
+    expect(state.summaries).toMatchObject([
+      { summary: { outcome: "source_status_changed", recordedStatus: "archived", sourceStatus: "active" } },
+    ]);
   });
 
   it("verifies against the source's tables and the year attributions the import recorded", async () => {
@@ -252,6 +281,62 @@ describe("finalizeImportedYear", () => {
     await expect(finalizeImportedYear(ORG, 2026, "u", ports([]))).resolves.toEqual({
       ok: false,
       outcome: "busy",
+      year: 2026,
+    });
+    expect(logError).not.toHaveBeenCalled();
+  });
+
+  // Copilot round fourteen (overview): a lifecycle conflict reached the panel as a generic retry.
+  // Copilot round fifteen: the summary keeps the blocking prerequisite, so the history can show it.
+  const none = { blockedStatus: null, activeYear: null, eventReason: null };
+  it.each([
+    [{ refusal: "another_year_active", activeYear: 2025 }, "Year 2025 is already active.", { activeYear: 2025 }],
+    [
+      { refusal: "year_not_completable", status: "finalized" },
+      "Camp year 2026 is finalized",
+      { blockedStatus: "finalized" },
+    ],
+    [
+      { refusal: "year_event_unmapped", eventReason: "ambiguous_events" },
+      "no mapped event",
+      { eventReason: "ambiguous_events" },
+    ],
+    [{ refusal: "year_missing" }, "Camp year 2026 not found", {}],
+  ])("returns the lifecycle's refusal %o by name and stores it", async (detail, message, stored) => {
+    completeImportedCampYear.mockRejectedValueOnce(new errors.ImportedYearCompletionError(2026, detail, message));
+
+    await expect(finalizeImportedYear(ORG, 2026, "u", ports([{ year: 2026, status: "archived" }]))).resolves.toEqual({
+      ok: false,
+      outcome: "lifecycle_refused",
+      year: 2026,
+      refusal: detail,
+    });
+    expect(state.summaries).toMatchObject([
+      { status: "done", summary: { outcome: "lifecycle_refused", refusal: detail.refusal, ...none, ...stored } },
+    ]);
+    expect(logError).not.toHaveBeenCalled();
+  });
+
+  it("returns any other lifecycle conflict with its message", async () => {
+    completeImportedCampYear.mockRejectedValueOnce(new errors.SettingsError("conflict", "Year 2027 already exists"));
+
+    await expect(finalizeImportedYear(ORG, 2026, "u", ports([{ year: 2026, status: "archived" }]))).resolves.toEqual({
+      ok: false,
+      outcome: "lifecycle_conflict",
+      year: 2026,
+      message: "Year 2027 already exists",
+    });
+    expect(state.summaries).toMatchObject([
+      { summary: { outcome: "lifecycle_conflict", refusal: null, conflict: "Year 2027 already exists" } },
+    ]);
+  });
+
+  it("answers lease_lost when the run was cleared while it ran", async () => {
+    completeImportedCampYear.mockRejectedValueOnce(new LeaseLostError("run-1"));
+
+    await expect(finalizeImportedYear(ORG, 2026, "u", ports([{ year: 2026, status: "archived" }]))).resolves.toEqual({
+      ok: false,
+      outcome: "lease_lost",
       year: 2026,
     });
     expect(logError).not.toHaveBeenCalled();

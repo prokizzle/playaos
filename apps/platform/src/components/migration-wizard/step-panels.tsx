@@ -10,6 +10,7 @@ import { ConnectPanel } from "./connect-panel";
 import { ExecutePanel } from "./execute-panel";
 import type { FinalizeYearsActions } from "./finalize-years-panel";
 import { InspectPanel } from "./inspect-panel";
+import type { RecordOrigin } from "./record-origin-section";
 import { STEPS } from "./steps";
 import { VerifyPanel } from "./verify-panel";
 
@@ -30,6 +31,7 @@ interface StepPanelProps {
   executeUrl: string;
   orgName: string;
   finalizeActions?: FinalizeYearsActions;
+  recordOrigin?: RecordOrigin;
 }
 
 /**
@@ -43,6 +45,7 @@ export function StepPanel({
   executeUrl,
   orgName,
   finalizeActions,
+  recordOrigin,
 }: StepPanelProps) {
   const step = STEPS[index];
   if (!step) return null;
@@ -57,7 +60,7 @@ export function StepPanel({
     return <InspectPanel />;
   }
   if (step.id === "execute") {
-    return <ExecutePanel executeUrl={executeUrl} />;
+    return <ExecutePanel executeUrl={executeUrl} recordOrigin={recordOrigin} />;
   }
   if (step.id === "verify") {
     return <VerifyPanel orgName={orgName} finalizeActions={finalizeActions} />;

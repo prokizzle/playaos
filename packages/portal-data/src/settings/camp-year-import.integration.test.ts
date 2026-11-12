@@ -47,6 +47,7 @@ const orgs = {
   rollover: randomUUID(),
   publishedCandidate: randomUUID(),
   missingStart: randomUUID(),
+  missingYear: randomUUID(),
 };
 
 function sql() {
@@ -203,8 +204,11 @@ describe.skipIf(!client)("imported camp years open as drafts and complete to the
       refusal: null,
     });
     expect(await yearOf(orgId)).toMatchObject({ status: "active", lessons_learned: null });
-    // The import never completes a year it did not create; a completion here is refused.
-    await expect(lifecycle.completeImportedCampYear(orgId, source())).rejects.toMatchObject({ code: "conflict" });
+    // The import never completes a year it did not create; a completion here is refused by name.
+    await expect(lifecycle.completeImportedCampYear(orgId, source())).rejects.toMatchObject({
+      code: "conflict",
+      detail: { refusal: "year_not_completable", status: "active" },
+    });
     expect((await eventsOf(orgId))[0]?.status).toBe("published");
   });
 
@@ -263,8 +267,19 @@ describe.skipIf(!client)("imported camp years open as drafts and complete to the
     await withLegacyAnnualSeed(sql(), async (tx) => {
       await tx`UPDATE public.camp_years SET status = 'active' WHERE org_id = ${orgId} AND year = ${YEAR}`;
     });
-    await expect(lifecycle.completeImportedCampYear(orgId, source())).rejects.toMatchObject({ code: "conflict" });
+    await expect(lifecycle.completeImportedCampYear(orgId, source())).rejects.toMatchObject({
+      code: "conflict",
+      detail: { refusal: "year_not_completable", status: "active" },
+    });
     expect((await eventsOf(orgId))[0]?.status).toBe("draft");
+  });
+
+  it("names a missing year when asked to complete one the org does not have", async () => {
+    await expect(lifecycle.completeImportedCampYear(orgs.missingYear, source())).rejects.toMatchObject({
+      code: "not_found",
+      year: YEAR,
+      detail: { refusal: "year_missing" },
+    });
   });
 
   it("refuses to complete a second active year and leaves it planning", async () => {
@@ -273,6 +288,7 @@ describe.skipIf(!client)("imported camp years open as drafts and complete to the
     await lifecycle.openImportedCampYear(orgId, source({ status: "active" }));
     await expect(lifecycle.completeImportedCampYear(orgId, source({ status: "active" }))).rejects.toMatchObject({
       code: "conflict",
+      detail: { refusal: "another_year_active", activeYear: YEAR + 1 },
     });
     expect(await yearOf(orgId)).toMatchObject({ status: "planning" });
   });

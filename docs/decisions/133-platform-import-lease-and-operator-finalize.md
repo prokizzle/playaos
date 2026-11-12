@@ -39,7 +39,7 @@ killed mid-run by the platform's function timeout (300 s for the execute route) 
      in `summary`.
    - **15 minutes is a chosen bound, not a measured one.** The timer heartbeat keeps a long table
      from looking dead, so the bound only has to cover a stalled heartbeat. A killed run blocks the org
-     for at most this long. A later console action clears a stuck run sooner.
+     for at most this long, unless an operator clears it sooner (point 5).
 2. **The run row is the audit record.** Every finalize that acquires the lease ends with a row whose
    `summary.outcome` names what happened, refusals included: `verified`, `already_verified`,
    `not_imported`, `source_unrecorded`, `source_project_mismatch`, `requirements_unrecorded`,
@@ -152,6 +152,32 @@ killed mid-run by the platform's function timeout (300 s for the execute route) 
 5. **Only the finalize completes a year.** `migration-finalize.ts` is the only allowed caller of
    `completeImportedCampYear` in the platform app, and no import-run file may import it
    (`importer-never-completes.test.ts`).
+6. **The operator can clear a stuck run, never a live one.** Org > Import lists the org's last 20
+   runs, newest first, with each run's outcome from its summary. A running row whose heartbeat is
+   older than 3 minutes (three missed 60-second beats) is shown as stuck, with "Clear stuck import".
+   The clear runs under the org lock and is conditional on the row still being running and stale, so
+   a run that beat meanwhile is left alone and a clear can never take the lease from a healthy run. It
+   sets the row 'expired' and adds `cleared_by` (the platform user) and `cleared_at` to its summary.
+   The cleared run's fence then refuses its writes, its next beat aborts it, and the next acquire
+   succeeds at once. Rows are never deleted: they are the run history.
+7. **The operator records an unrecorded origin once, and never rebinds it.** An org imported before
+   the import recorded its source project is refused every later import (`origin_unrecorded`).
+   "Record source project" under Org > Import binds the org to the project its migration session
+   connects, after the session's key is re-verified as service-role. It runs under the org's lease
+   (an `import`-kind run with `year` null), so it cannot race an import's `claimImportOrigin`. It
+   refuses an org that already has an origin, whichever project is connected (`origin_recorded`), an
+   org with no imported rows (`nothing_imported`: its first import records the origin), and a
+   project another imported year did not come from (`source_project_mismatch`). Its run row is the
+   audit record: holder, time, and `summary.action = "record_origin"` with the origin and outcome.
+   No schema change.
+8. **Finalize names what blocks a year.** `completeImportedCampYear` throws
+   `ImportedYearCompletionError`, a `SettingsError` that carries a named refusal and the blocking
+   prerequisite: `year_missing`, `year_not_completable` (the year's status), `another_year_active`
+   (the active year) or `year_event_unmapped` (the mapping's blocking reason). The finalize returns it
+   as `lifecycle_refused`, stores the refusal name in the run summary, and the panel tells the
+   operator which prerequisite to fix. Any other lifecycle conflict returns as `lifecycle_conflict`
+   with its message, and a run cleared mid-finalize returns `lease_lost`; none reaches the operator
+   as a generic retry.
 
 ## Consequences
 
@@ -182,7 +208,7 @@ killed mid-run by the platform's function timeout (300 s for the execute route) 
   table is one transaction.
 - The budget does not bound a single table. A table that alone runs past the platform limit is
   still killed: the tables it committed before stay, and the row stays `running` until the 15-minute stale
-  bound passes. "Clear stuck import" (a later PR) removes that wait.
+  bound passes, unless an operator clears it (point 5) once its heartbeat is 3 minutes old.
 - Each import write transaction takes the org FOR NO KEY UPDATE first. It serializes with other
   year-ownership writers and the canonical-event backfill, not with ordinary participation writers,
   which take KEY SHARE.
