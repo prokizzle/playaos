@@ -32,7 +32,7 @@ export interface EventScopeCandidate {
  *   else its start year.
  * - `annual`: no event exists for the configured active year; keep the year-scoped path.
  * - `event_required`: the configured year matches several events (or only events the actor cannot
- *   use); the actor must choose. Never pick one.
+ *   use, or only an event whose camp year is another year); the actor must choose. Never pick one.
  * - `year_required`: there is no year to scope by — no active camp year is configured, the
  *   configured one is out of range, or the selected event has neither a start date nor a legacy
  *   mapping.
@@ -180,7 +180,12 @@ async function resolveYearScope(
       const event = await accessibleEvent(actor, resolution.event.id, operation, options);
       // The year belongs to an event this actor cannot use: do not fall back to annual rows.
       if (!event) return { kind: "event_required", year, candidates: [] };
-      return eventScope(actor.orgId, event);
+      const scope = await eventScope(actor.orgId, event);
+      // An event that starts in this year but belongs to another camp year (its legacy provenance)
+      // is not this year's event: block rather than substitute it (playa-0i3qp.11.2.67, as
+      // getYearEventScope does). An explicit selection never reaches this path.
+      if (scope.kind === "event" && scope.year !== year) return { kind: "event_required", year, candidates: [] };
+      return scope;
     }
     case "event_required": {
       // Disclose only candidates the actor could actually choose.
