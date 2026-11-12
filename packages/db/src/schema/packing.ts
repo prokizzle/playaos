@@ -227,22 +227,12 @@ export const packingCatalogVotes = pgTable(
   },
   (table) => [
     unique("packing_catalog_votes_item_user_key").on(table.catalogItemId, table.supabaseUserId),
-    pgPolicy("packing_catalog_votes_insert_own", {
-      as: "permissive",
-      for: "insert",
-      to: ["authenticated"],
-      withCheck: sql`supabase_user_id = current_supabase_user_id()`,
-    }),
-    pgPolicy("packing_catalog_votes_update_own", {
-      as: "permissive",
-      for: "update",
-      to: ["authenticated"],
-      using: sql`supabase_user_id = current_supabase_user_id()`,
-      withCheck: sql`supabase_user_id = current_supabase_user_id()`,
-    }),
+    // RLS on and no policy: votes change only through voteOnCatalogItem (dbAdmin), which keeps
+    // packing_catalog_items.vote_score in step. The browser insert_own/update_own paths skipped the
+    // score (an unfiltered UPDATE flipped a caller's own votes) and were dropped (playa-0i3qp.11.116).
     check("packing_catalog_votes_value_check", sql`value = 1 OR value = -1`),
   ],
-);
+).enableRLS();
 
 export const personalItems = pgTable(
   "personal_items",

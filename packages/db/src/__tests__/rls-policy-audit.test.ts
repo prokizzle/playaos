@@ -171,6 +171,9 @@ const DENY_ALL_TABLES = new Set([
   // browser role should ever read or mint.
   "circuit_breaker_state",
   "interview_booking_tokens",
+  // playa-0i3qp.11.116. Votes are written only by voteOnCatalogItem through dbAdmin, which keeps
+  // packing_catalog_items.vote_score in step; a browser write would skip the score.
+  "packing_catalog_votes",
   // PLA-924. Surfaced once the audit began reading the database instead of migration text.
   // Each is read only through dbAdmin (no dbRls call sites), so deny-all is intentional.
   "organizations", // resolved by host via dbAdmin (portal-auth/org-context, auth-app/branding)
@@ -455,7 +458,7 @@ describe("RLS policy audit (PLA-341)", () => {
     for (const table of scoutTables) {
       // Some are personal-scoped (user_id), not org-scoped
       if (!rlsTables.has(table)) continue;
-      if (KNOWN_MISSING_POLICIES.has(table)) continue;
+      if (KNOWN_MISSING_POLICIES.has(table) || DENY_ALL_TABLES.has(table)) continue;
       const tblPolicies = policies.get(table);
       expect(tblPolicies?.length, `${table}: must have at least one policy`).toBeGreaterThanOrEqual(1);
     }
