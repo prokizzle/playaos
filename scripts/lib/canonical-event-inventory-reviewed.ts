@@ -122,6 +122,8 @@ export const REVIEWED_EXCEPTION_ENTRIES: readonly ReviewedException[] = [
       "the bookkeeping year export's rows (playa-0i3qp.11.3.23). The event list is getCampYearEvents(orgId, year), the summary's placement rule; each source ORs its annual arm with inArray(event_id, that list). Line 39 is budget_items' annual arm: year = Y and budget_items.event_id IS NULL. Line 57 is vendor_payments' annual arm: the paid vendor's year = Y and vendor_payments.event_id IS NULL (vendors has no event_id). Line 77 is the vendor list: the year's vendors (no event_id on vendors) plus every vendor paid by an event of the list.",
   }),
   ...under("annual-scope-branch", {
+    "packages/portal-data/src/gates/server.ts":
+      "fetchGateCheckInput takes the resolved read scope (playa-0i3qp.11.4.8). An event scope reads the event's participation, dues payments, required documents (eventRequiredDocumentSql) and shelters (shelters.event_id). Only the annual scope, which arises for a year with no event, reads the year: line 42 the year's waivers, line 131 member_camp_years, line 181 member_dues_status, and line 241 the year's event-less RV shelters (shelters.event_id IS NULL, as gates/bulk.ts reads them; playa-0i3qp.11.104).",
     "packages/portal-data/src/members/admin-bike-notifications.tsx":
       "nudgeBikeInterest takes the route's resolved scope (playa-0i3qp.11.4.21). An event scope reads that event's participations, its bike answers (listBikeInterestForEvent), its shelters (shelters.event_id) and its documents and signatures; member_camp_years and the year's event_id IS NULL shelters and documents are read only when the scope has no event.",
     "packages/portal-data/src/gates/bulk.ts":
