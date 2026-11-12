@@ -1,6 +1,10 @@
 import { dbAdmin } from "@playa-os/db/client";
 import { documentSignatures, documents, profiles } from "@playa-os/db/schema";
-import { memberOwnsSignature, resolveSigningTarget } from "@playa-os/portal-data/documents/event-signature";
+import {
+  memberOwnsSignature,
+  resolveSigningTarget,
+  signsForEvent,
+} from "@playa-os/portal-data/documents/event-signature";
 import { listMemberPastResources } from "@playa-os/portal-data/documents/member-past-resources";
 import { and, desc, eq, inArray, isNotNull } from "drizzle-orm";
 
@@ -114,5 +118,6 @@ async function eventSigningContext(
   const eventId = scope.event.id;
   if (!activeDocuments.some((d) => !d.eventId)) return { eventId, hasApplication: false };
   const target = await resolveSigningTarget(orgId, profileId, null, eventId);
-  return { eventId, hasApplication: target.kind === "event_application" };
+  // An application or a member-visible participation can sign it for the event (playa-0i3qp.11.106).
+  return { eventId, hasApplication: signsForEvent(target) };
 }

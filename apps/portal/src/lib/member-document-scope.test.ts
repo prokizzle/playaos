@@ -59,8 +59,21 @@ describe("memberRequiredDocumentScope", () => {
 
     // Assert
     expect(sql).toContain(
-      '"documents"."event_id" is null and "documents"."year" = $2 and exists (select 1 from "applications" as gate_app',
+      '"documents"."event_id" is null and "documents"."year" = $2 and (exists (select 1 from "applications" as gate_app',
     );
-    expect(params).toEqual(["event-a", 2026, "org-1", "event-a", "member-1"]);
+    expect(params).toEqual([
+      "event-a",
+      2026,
+      "org-1",
+      "event-a",
+      "member-1",
+      "org-1",
+      "event-a",
+      "member-1",
+      "pending",
+      "confirmed",
+      "waitlisted",
+      "legacy_unknown",
+    ]);
   });
 });
