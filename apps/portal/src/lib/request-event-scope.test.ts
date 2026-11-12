@@ -197,6 +197,37 @@ describe("getRequestEventScope", () => {
     });
   });
 
+  it("refuses the active year's only event when its camp year is another year (playa-0i3qp.11.2.67)", async () => {
+    selectEvent(undefined);
+    db.activeYear.mockResolvedValue({ year: 2028, status: "active" });
+    // It starts in 2028, so the year-only lookup matches it, but its legacy provenance is 2027.
+    db.resolveYearOnlyEvent.mockResolvedValue({
+      status: "matched",
+      event: { ...candidate(EVENT_A), startDate: "2028-08-20", endDate: "2028-09-05" },
+    });
+    allowEvents({ [EVENT_A]: event(EVENT_A, { startDate: "2028-08-20", endDate: "2028-09-05" }) });
+    db.legacyYear.mockResolvedValue({ sourceYear: 2027 });
+
+    await expect(getRequestEventScope(actor, "read_member_event")).resolves.toEqual({
+      kind: "event_required",
+      year: 2028,
+      candidates: [],
+    });
+  });
+
+  it("still uses an explicitly selected event whose camp year differs from the active year", async () => {
+    selectEvent(EVENT_A, "url");
+    db.activeYear.mockResolvedValue({ year: 2028, status: "active" });
+    allowEvents({ [EVENT_A]: event(EVENT_A, { startDate: "2028-08-20", endDate: "2028-09-05" }) });
+    db.legacyYear.mockResolvedValue({ sourceYear: 2027 });
+
+    await expect(getRequestEventScope(actor, "read_member_event")).resolves.toMatchObject({
+      kind: "event",
+      year: 2027,
+      event: { id: EVENT_A },
+    });
+  });
+
   it("asks for a year when no camp year is configured, without consulting the clock", async () => {
     selectEvent(undefined);
     db.activeYear.mockResolvedValue(undefined);
