@@ -17,6 +17,7 @@ import {
 } from "drizzle-orm/pg-core";
 
 import { applications } from "./applications";
+import { eventParticipations } from "./event-participation";
 import { events } from "./events";
 import { organizations } from "./organizations";
 import { profiles } from "./profiles";
@@ -176,6 +177,7 @@ export const documentSignatures = pgTable(
     signatureType: text("signature_type").default("checkbox").notNull(),
     signerName: text("signer_name"),
     applicationId: uuid("application_id"),
+    participationId: uuid("participation_id"),
   },
   (table) => [
     uniqueIndex("document_signatures_doc_application_uq")
@@ -240,6 +242,25 @@ export const documentSignatures = pgTable(
       using: sql`(org_id = current_org_id())`,
     }),
     check("document_signatures_anchor_chk", sql`(user_id IS NOT NULL) OR (application_id IS NOT NULL)`),
+    // A signature owned through an event participation (playa-0i3qp.11.106).
+    foreignKey({
+      columns: [table.orgId, table.eventId, table.participationId, table.userId],
+      foreignColumns: [
+        eventParticipations.orgId,
+        eventParticipations.eventId,
+        eventParticipations.id,
+        eventParticipations.profileId,
+      ],
+      name: "document_signatures_participation_owner_fkey",
+    }).onDelete("cascade"),
+    uniqueIndex("document_signatures_participation_doc_uq")
+      .using("btree", table.participationId.asc().nullsLast(), table.documentId.asc().nullsLast())
+      .where(sql`(participation_id IS NOT NULL)`),
+    check(
+      "document_signatures_participation_owner_check",
+      sql`(participation_id IS NULL) OR ((event_id IS NOT NULL) AND (user_id IS NOT NULL))`,
+    ),
+    check("document_signatures_single_owner_parent_check", sql`(application_id IS NULL) OR (participation_id IS NULL)`),
     check(
       "document_signatures_signature_type_check",
       sql`signature_type = ANY (ARRAY['checkbox'::text, 'drawn'::text, 'typed'::text])`,

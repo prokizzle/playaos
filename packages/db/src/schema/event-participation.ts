@@ -64,6 +64,8 @@ export const eventParticipations = pgTable(
   (table) => [
     unique("event_participations_org_event_profile_key").on(table.orgId, table.eventId, table.profileId),
     unique("event_participations_org_event_id_key").on(table.orgId, table.eventId, table.id),
+    // Referenced by a participation signature's foreign key, so signer and event cannot drift (playa-0i3qp.11.106).
+    unique("event_participations_org_event_id_profile_key").on(table.orgId, table.eventId, table.id, table.profileId),
     foreignKey({
       columns: [table.orgId],
       foreignColumns: [organizations.id],

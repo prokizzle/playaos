@@ -222,6 +222,19 @@ describe("signMemberDocument on an event (playa-0i3qp.11.55)", () => {
     expect(assertEventWritable).toHaveBeenCalledWith(expect.anything(), ORG, EVENT_A);
   });
 
+  it("signs through the member's participation when there is no application (playa-0i3qp.11.106)", async () => {
+    resolveMemberSigningTarget.mockResolvedValueOnce({
+      kind: "event_participation",
+      eventId: EVENT_A,
+      participationId: "ep-a",
+    });
+    const res = await signMemberDocument({ orgId: ORG, profileId: PROFILE, documentId: DOC, renderedEventId: EVENT_A });
+    expect(res.ok).toBe(true);
+    expect(insertValues).toHaveBeenCalledWith(expect.objectContaining({ participationId: "ep-a", userId: PROFILE }));
+    expect(insertValues).toHaveBeenCalledWith(expect.not.objectContaining({ applicationId: expect.anything() }));
+    expect(assertEventWritable).toHaveBeenCalledWith(expect.anything(), ORG, EVENT_A);
+  });
+
   it("counts only a signature for that event as a duplicate, so a legacy signature does not block", async () => {
     await signMemberDocument({ orgId: ORG, profileId: PROFILE, documentId: DOC, renderedEventId: EVENT_A });
     const { sql, params } = sqlOf(sigFindFirst.mock.calls[0][0].where);

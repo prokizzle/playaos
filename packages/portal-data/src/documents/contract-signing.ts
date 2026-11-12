@@ -7,7 +7,12 @@ import { and, eq, isNotNull } from "drizzle-orm";
 
 import { renderDocumentContract } from "./admin";
 import { buildContractSignedPdf } from "./contract-pdf";
-import { existingSignatureWhere, NEEDS_EVENT_WAIVER, resolveMemberSigningTarget } from "./event-signature";
+import {
+  existingSignatureWhere,
+  NEEDS_EVENT_WAIVER,
+  resolveMemberSigningTarget,
+  signatureOwnerColumns,
+} from "./event-signature";
 import { documentReadableByMember } from "./member-event-access";
 import type { MemberSigningErrorCode, SignMemberDocumentSignature } from "./member-signing";
 import { lockSigner, lockSigningTarget } from "./signing-lock";
@@ -117,7 +122,7 @@ export async function signContractDocument(input: {
         signatureImagePath: imagePath,
         signedPdfPath: pdfPath,
         // The application gives an event-less document's signature its event (the sync trigger).
-        ...(target.kind === "event_application" ? { applicationId: target.applicationId } : {}),
+        ...signatureOwnerColumns(target),
       });
       return { ok: true as const, value: { id, signedAt, signedPdfPath: pdfPath } };
     });

@@ -5,8 +5,9 @@
  * signed for A. Event readiness counts only a signature for A, and the member documents list now
  * agrees. A re-sign on A's page carries the member's application to A, and
  * sync_document_signature_event_id gives the new signature event A, which readiness then counts. A
- * member with no application to A cannot get a signature for A at all: the trigger refuses an
- * explicit event with no parent, so the page shows "needs an event waiver" instead of a sign action.
+ * member with no application to A but a participation in it signs through the participation, from
+ * which the trigger takes event A and the signer (playa-0i3qp.11.106). The trigger still refuses an
+ * explicit event with no parent.
  */
 
 import postgres from "postgres";
@@ -207,18 +208,24 @@ describe.skipIf(!client)("event signatures on legacy documents (playa-0i3qp.11.4
     expect(await signedWaiverFor(ids.member)).toBe(true);
   });
 
-  it("gives a member with no application to A no way to sign for A", async () => {
-    expect(await resolveSigningTarget(ids.org, ids.invited, null, ids.event)).toEqual({ kind: "needs_event_waiver" });
+  it("signs for A through the participation of a member with no application to A (playa-0i3qp.11.106)", async () => {
+    const [participation] = await sql()<{ id: string }[]>`
+      SELECT id FROM public.event_participations
+      WHERE org_id = ${ids.org} AND event_id = ${ids.event} AND profile_id = ${ids.invited}`;
+    expect(await resolveSigningTarget(ids.org, ids.invited, null, ids.event)).toEqual({
+      kind: "event_participation",
+      eventId: ids.event,
+      participationId: participation?.id,
+    });
 
-    // The trigger refuses an explicit event with no parent for it, so no signature can count for A.
+    // The trigger still refuses an explicit event with no parent for it.
     await expect(
       sql()`INSERT INTO public.document_signatures (org_id, document_id, user_id, signer_name, event_id)
         VALUES (${ids.org}, ${ids.legacyWaiver}, ${ids.invited}, 'Invited', ${ids.event})`,
     ).rejects.toMatchObject({ code: "23503" });
-    // The year's event-less waiver applies on A only to applicants to A (#2476, playa-0i3qp.11.101):
-    // this member cannot sign it for A, so it is not required. Signing by participation
-    // (playa-0i3qp.11.106) restores the requirement.
-    expect(await signedWaiverFor(ids.invited)).toBeUndefined();
+    // The member can sign it for A, so the year's reusable waiver is required of them again (the
+    // #2476 carve-out is reverted) and is outstanding until they do.
+    expect(await signedWaiverFor(ids.invited)).toBe(false);
   });
 
   it("counts an embed signature on the member's application to A, and refuses a second row for it", async () => {
@@ -349,9 +356,18 @@ describe.skipIf(!client)("event signatures on legacy documents (playa-0i3qp.11.4
       expect(await signatureEvents(ids.nonParticipant)).toEqual([]);
     });
 
-    it("refuses a member with no application to A before writing anything", async () => {
-      expect(await sign(ids.invited, ids.event)).toMatchObject({ ok: false, code: "validation" });
-      expect(await signatureEvents(ids.invited)).toEqual([null]);
+    it("signs a participant with no application to A for A, which readiness counts (playa-0i3qp.11.106)", async () => {
+      expect(await sign(ids.invited, ids.event)).toMatchObject({ ok: true });
+      // The legacy event-less row is kept; the new one takes event A and the member from the participation.
+      expect(await signatureEvents(ids.invited)).toEqual([null, ids.event]);
+      const [row] = await sql()<{ user_id: string; participation_id: string | null; application_id: string | null }[]>`
+        SELECT user_id, participation_id, application_id FROM public.document_signatures
+        WHERE org_id = ${ids.org} AND user_id = ${ids.invited} AND event_id = ${ids.event}`;
+      expect(row).toMatchObject({ user_id: ids.invited, application_id: null });
+      expect(row?.participation_id).not.toBeNull();
+      expect(await signedWaiverFor(ids.invited)).toBe(true);
+      // A second sign for A is the duplicate the participation path stops.
+      expect(await sign(ids.invited, ids.event)).toMatchObject({ ok: false, code: "conflict" });
     });
   });
 });

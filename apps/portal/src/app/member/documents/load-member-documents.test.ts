@@ -22,6 +22,7 @@ const h = vi.hoisted(() => ({
   docs: vi.fn(),
   signatures: vi.fn(),
   application: vi.fn(),
+  participation: vi.fn(),
   profile: vi.fn(),
   past: vi.fn(),
 }));
@@ -34,6 +35,8 @@ vi.mock("@playa-os/db/client", () => ({
       documentSignatures: { findMany: h.signatures },
       profiles: { findFirst: h.profile },
     },
+    // resolveSigningTarget's participation lookup, read when there is no application (playa-0i3qp.11.106).
+    select: () => ({ from: () => ({ where: () => ({ limit: h.participation }) }) }),
   },
 }));
 vi.mock("@playa-os/portal-data/documents/member-past-resources", () => ({ listMemberPastResources: h.past }));
@@ -65,8 +68,9 @@ function docRow(id: string, documentType: string) {
 }
 
 beforeEach(() => {
-  for (const mock of [h.docs, h.signatures, h.application, h.profile, h.past]) mock.mockReset();
+  for (const mock of [h.docs, h.signatures, h.application, h.participation, h.profile, h.past]) mock.mockReset();
   h.application.mockResolvedValue(undefined);
+  h.participation.mockResolvedValue([]);
   h.docs.mockResolvedValue([]);
   h.signatures.mockResolvedValue([]);
   h.profile.mockResolvedValue({ name: "Member" });
@@ -279,6 +283,19 @@ describe("getMemberDocumentsData", () => {
       is_signed: false,
       sign_unavailable_reason: "Your camp needs to publish a waiver for this event",
     });
+  });
+
+  it("offers the sign action on a legacy document of event A to a participant with no application (playa-0i3qp.11.106)", async () => {
+    // Arrange
+    h.participation.mockResolvedValue([{ id: "ep-a" }]);
+    h.docs.mockResolvedValue([{ ...docRow("legacy-waiver", "waiver"), eventId: null }]);
+    h.signatures.mockResolvedValue([]);
+
+    // Act
+    const data = await getMemberDocumentsData("org-1", "member-1", EVENT_A);
+
+    // Assert
+    expect(data.requiredDocuments[0]).toMatchObject({ is_signed: false, sign_unavailable_reason: null });
   });
 
   it("matches any signature on event A's own documents and skips the application read", async () => {

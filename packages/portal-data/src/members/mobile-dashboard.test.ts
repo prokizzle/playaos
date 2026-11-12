@@ -165,10 +165,10 @@ it("reads the event's balance, base-dues flag, attendance, shelter, shifts, docu
   expect(shelter?.sql).not.toContain('"shelters"."year"');
 
   // The portal's gate rule: the event's own, plus the year's reusable (event-less) documents for a
-  // member with an application to the event.
+  // member with an application to the event or a member-visible participation in it (playa-0i3qp.11.106).
   const docs = sql(m.docs.mock.calls[0][0].where);
   expect(docs.sql).toContain(
-    '("documents"."event_id" = $2 or ("documents"."event_id" is null and "documents"."year" = $3 and exists (select 1 from "applications" as gate_app where gate_app.org_id = $4 and gate_app.event_id = $5 and gate_app.user_id = $6))',
+    '("documents"."event_id" = $2 or ("documents"."event_id" is null and "documents"."year" = $3 and (exists (select 1 from "applications" as gate_app where gate_app.org_id = $4 and gate_app.event_id = $5 and gate_app.user_id = $6) or exists (select 1 from "event_participations" as gate_part where gate_part.org_id = $7 and gate_part.event_id = $8 and gate_part.profile_id = $9 and gate_part.status in ($10, $11, $12, $13))))',
   );
   expect(docs.params).toEqual(expect.arrayContaining(["org", "event-1", 2027]));
   // Only a signature made for the event counts, so a same-year event B signature does not.

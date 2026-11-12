@@ -163,6 +163,7 @@ src/__tests__/kitchen-allergy-alerts-year.integration.test.ts \
   src/__tests__/event-annual-reports.integration.test.ts \
   src/__tests__/event-finances-backfill.integration.test.ts \
   src/__tests__/event-requirements.integration.test.ts \
+  src/__tests__/participation-signatures.integration.test.ts \
   src/apply-ses-event-retries.integration.test.ts \
   src/rate-limits.integration.test.ts \
   src/__tests__/application-submission-receipts.integration.test.ts \
@@ -316,6 +317,7 @@ pnpm --filter @playa-os/portal-data exec vitest run \
   src/documents/event-signature.integration.test.ts \
   src/documents/past-resources.integration.test.ts \
   src/documents/signing-lock-order.integration.test.ts \
+  src/members/accounts-merge-participation.integration.test.ts \
   src/notifications/event-admin-push.integration.test.ts \
   src/scholarships/reassign-provider-sync.integration.test.ts \
   src/crowded/processors/intent-dedupe.integration.test.ts \

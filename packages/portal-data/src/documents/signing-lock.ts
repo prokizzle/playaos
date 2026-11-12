@@ -3,7 +3,8 @@
  * context/knowledge/patterns/event-row-lock-order.md, #2358 review).
  *
  * Order: org FOR KEY SHARE, the signer's profile FOR NO KEY UPDATE, the application the signature
- * carries, then the event FOR SHARE. The insert takes the profile FOR KEY SHARE through its
+ * carries, then the event FOR SHARE, then the participation a participation signature carries
+ * (event SHARE before participation, as every participation writer). The insert takes the profile FOR KEY SHARE through its
  * `user_id` foreign key, and `sync_document_signature_event_id` takes the application FOR SHARE,
  * both late. An approval locks the applicant's profile, then the application, then the event, so a
  * signer that held the event first and reached the application or the profile in the insert closed
@@ -11,7 +12,10 @@
  */
 
 import type { Tx } from "@playa-os/db";
+import { eventParticipations } from "@playa-os/db/schema";
+import { MEMBER_VISIBLE_PARTICIPATION_STATUSES } from "@playa-os/db/schema/event-participation";
 import { ConflictError } from "@playa-os/portal-infra/errors/errors";
+import { and, eq, inArray } from "drizzle-orm";
 
 import { lockApplicationForEventWrite } from "../applications/event-write-lock";
 import { assertEventWritable } from "../org/event-writable";
@@ -45,4 +49,24 @@ export async function lockSigningTarget(
     }
   }
   await assertEventWritable(tx, orgId, target.kind === "annual" ? null : target.eventId);
+  if (target.kind === "event_participation") {
+    // The trigger reads the participation FOR SHARE; take it here, after the event, and re-check it:
+    // it must still be this member's, for this event, and member-visible.
+    const [participation] = await tx
+      .select({ id: eventParticipations.id })
+      .from(eventParticipations)
+      .where(
+        and(
+          eq(eventParticipations.orgId, orgId),
+          eq(eventParticipations.id, target.participationId),
+          eq(eventParticipations.eventId, target.eventId),
+          eq(eventParticipations.profileId, profileId),
+          inArray(eventParticipations.status, [...MEMBER_VISIBLE_PARTICIPATION_STATUSES]),
+        ),
+      )
+      .for("share");
+    if (!participation) {
+      throw new ConflictError("Your participation changed while the document was being signed. Try again.");
+    }
+  }
 }

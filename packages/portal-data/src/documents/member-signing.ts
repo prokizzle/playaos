@@ -11,6 +11,7 @@ import {
   memberOwnsSignature,
   NEEDS_EVENT_WAIVER,
   resolveMemberSigningTarget,
+  signatureOwnerColumns,
 } from "./event-signature";
 import { documentReadableByMember } from "./member-event-access";
 import { buildSignedPdf } from "./signed-pdf";
@@ -131,7 +132,7 @@ export async function signMemberDocument(input: {
           signatureType,
           signerName,
           // The application gives an event-less document's signature its event (the sync trigger).
-          ...(target.kind === "event_application" ? { applicationId: target.applicationId } : {}),
+          ...signatureOwnerColumns(target),
         })
         .returning({ id: documentSignatures.id, signedAt: documentSignatures.signedAt });
       return inserted;

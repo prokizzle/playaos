@@ -85,16 +85,21 @@ vi.mock("@/lib/request-event-context", () => ({ MEMBER_EVENT_OPTIONS: { allowEve
 
 // Drizzle mock helpers
 const mockApplicationsFindFirst = vi.fn();
+// resolveSigningTarget's participation lookup when there is no application (playa-0i3qp.11.106).
+const mockParticipationLimit = vi.fn();
 const mockSignaturesFindFirst = vi.fn();
 const mockDocumentsFindFirst = vi.fn();
 const mockInsertValues = vi.fn();
 const mockInsertReturning = vi.fn();
 const mockUpdateSet = vi.fn();
 const mockUpdateWhere = vi.fn();
-const mockAssertEventWritable = vi.fn();
+const mockLockSigner = vi.fn();
+// lockSigningTarget re-checks the resolved target under lock and holds its event FOR SHARE.
+const mockLockSigningTarget = vi.fn();
 
-vi.mock("@playa-os/portal-data/org/event-writable", () => ({
-  assertEventWritable: (...args: unknown[]) => mockAssertEventWritable(...args),
+vi.mock("@playa-os/portal-data/documents/signing-lock", () => ({
+  lockSigner: (...args: unknown[]) => mockLockSigner(...args),
+  lockSigningTarget: (...args: unknown[]) => mockLockSigningTarget(...args),
 }));
 
 const mockInsert = () => ({
@@ -119,6 +124,9 @@ vi.mock("@playa-os/db/client", () => ({
         findFirst: (...args: unknown[]) => mockDocumentsFindFirst(...args),
       },
     },
+    select: () => ({
+      from: () => ({ where: () => ({ limit: (...args: unknown[]) => mockParticipationLimit(...args) }) }),
+    }),
     insert: () => mockInsert(),
     transaction: (run: (tx: unknown) => unknown) => run({ insert: () => mockInsert() }),
     update: () => ({
@@ -136,7 +144,7 @@ import { requireOrgContext } from "@playa-os/portal-auth/context";
 import { sourceDocumentDownloadUrl } from "@playa-os/portal-data/documents/admin";
 import { buildSignedPdf } from "@playa-os/portal-data/documents/signed-pdf";
 import { invalidate } from "@playa-os/portal-infra/cache";
-import { EventReadOnlyError, ForbiddenError } from "@playa-os/portal-infra/errors";
+import { ConflictError, EventReadOnlyError, ForbiddenError } from "@playa-os/portal-infra/errors";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 
 import { getDocumentDownloadUrl, signDocument } from "./actions";
@@ -147,6 +155,7 @@ import { getDocumentDownloadUrl, signDocument } from "./actions";
 describe("signDocument", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockParticipationLimit.mockReset().mockResolvedValue([]);
     mockSignaturesFindFirst.mockReset().mockResolvedValue(null);
     mockDocumentsFindFirst.mockReset();
     mockInsertReturning.mockReset();
@@ -161,7 +170,8 @@ describe("signDocument", () => {
       content: { title: "Waiver", sections: [{ id: "s1", heading: "Rules", body: "Be cool", required: true }] },
     });
     vi.mocked(buildSignedPdf).mockResolvedValue({ pdfPath: "org-1/doc-1/sig-abc.pdf" });
-    mockAssertEventWritable.mockReset().mockResolvedValue(undefined);
+    mockLockSigner.mockReset().mockResolvedValue(undefined);
+    mockLockSigningTarget.mockReset().mockResolvedValue(undefined);
     mockApplicationsFindFirst.mockReset().mockResolvedValue(undefined);
     mockResolveRenderedEventScope.mockReset().mockResolvedValue({ kind: "annual", year: 2026 });
   });
@@ -169,12 +179,20 @@ describe("signDocument", () => {
   it("checks the document's event inside the signing transaction", async () => {
     mockDocumentsFindFirst.mockResolvedValue({ id: "doc-1", orgId: "org-1", source: "uploaded", eventId: "event-a" });
     await signDocument(SCOPE_TOKEN, "doc-1");
-    expect(mockAssertEventWritable).toHaveBeenCalledWith(expect.anything(), "org-1", "event-a");
+    expect(mockLockSigner).toHaveBeenCalledWith(expect.anything(), "org-1", "user-123");
+    expect(mockLockSigningTarget).toHaveBeenCalledWith(expect.anything(), "org-1", "user-123", {
+      kind: "event_document",
+      eventId: "event-a",
+    });
+    // Signer first, then the target, as the member and contract signing flows lock.
+    expect(mockLockSigner.mock.invocationCallOrder[0]).toBeLessThan(
+      mockLockSigningTarget.mock.invocationCallOrder[0] ?? 0,
+    );
   });
 
   it("refuses an archived event's document with EVENT_READ_ONLY and records no signature", async () => {
     mockDocumentsFindFirst.mockResolvedValue({ id: "doc-1", orgId: "org-1", source: "uploaded", eventId: "event-a" });
-    mockAssertEventWritable.mockRejectedValue(new EventReadOnlyError("event-a"));
+    mockLockSigningTarget.mockRejectedValue(new EventReadOnlyError("event-a"));
 
     const result = await signDocument(SCOPE_TOKEN, "doc-1");
 
@@ -373,11 +391,13 @@ describe("signDocument in the rendered scope (playa-0i3qp.11.49)", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    mockParticipationLimit.mockReset().mockResolvedValue([]);
     mockSignaturesFindFirst.mockReset().mockResolvedValue(null);
     mockDocumentsFindFirst.mockReset().mockResolvedValue(LEGACY_DOC);
     mockInsertReturning.mockReset().mockResolvedValue([{ id: "sig-a", signedAt: "2026-07-01T00:00:00.000Z" }]);
     vi.mocked(buildSignedPdf).mockReset().mockResolvedValue({ pdfPath: "org-1/doc-1/sig-a.pdf" });
-    mockAssertEventWritable.mockReset().mockResolvedValue(undefined);
+    mockLockSigner.mockReset().mockResolvedValue(undefined);
+    mockLockSigningTarget.mockReset().mockResolvedValue(undefined);
     mockApplicationsFindFirst.mockReset().mockResolvedValue(undefined);
     mockResolveRenderedEventScope.mockReset().mockResolvedValue(EVENT_A);
   });
@@ -419,8 +439,36 @@ describe("signDocument in the rendered scope (playa-0i3qp.11.49)", () => {
     expect(mockInsertValues).toHaveBeenCalledWith(
       expect.objectContaining({ documentId: "doc-1", applicationId: "app-a" }),
     );
-    // The signature writes to event A, so A's archive state is checked in the transaction.
-    expect(mockAssertEventWritable).toHaveBeenCalledWith(expect.anything(), "org-1", "event-a");
+    // The signature writes to event A: the application is re-checked and A held in the transaction.
+    expect(mockLockSigningTarget).toHaveBeenCalledWith(expect.anything(), "org-1", "user-123", {
+      kind: "event_application",
+      eventId: "event-a",
+      applicationId: "app-a",
+    });
+  });
+
+  it("refuses when the participation is cancelled between target resolution and the insert", async () => {
+    // Resolved as a member-visible participation (no application), then cancelled during the upload:
+    // the locked re-check refuses it, so no signature is written (#2488 review).
+    mockParticipationLimit.mockResolvedValue([{ id: "ep-a" }]);
+    mockLockSigningTarget.mockRejectedValue(
+      new ConflictError("Your participation changed while the document was being signed. Try again."),
+    );
+
+    const result = await signDocument("event-a", "doc-1", {
+      dataUrl: "data:image/png;base64,AAAA",
+      type: "drawn",
+      signerName: "Pat",
+    });
+
+    expect(result).toMatchObject({ success: false });
+    expect(mockLockSigningTarget).toHaveBeenCalledWith(expect.anything(), "org-1", "user-123", {
+      kind: "event_participation",
+      eventId: "event-a",
+      participationId: "ep-a",
+    });
+    expect(mockUploadFile).toHaveBeenCalled();
+    expect(mockInsertValues).not.toHaveBeenCalled();
   });
 
   it("gives each signing attempt its own image key", async () => {
@@ -488,6 +536,7 @@ describe("signDocument in the rendered scope (playa-0i3qp.11.49)", () => {
 describe("getDocumentDownloadUrl", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockParticipationLimit.mockReset().mockResolvedValue([]);
   });
 
   it("requires camp authentication before obtaining a document download", async () => {

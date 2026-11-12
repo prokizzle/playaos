@@ -57,6 +57,29 @@ describe("lockSigningTarget", () => {
     expect(mocks.writable).toHaveBeenCalledWith(tx, "org", "event-d");
   });
 
+  describe("event-participation path (playa-0i3qp.11.106)", () => {
+    const PART_TARGET = { kind: "event_participation", eventId: "event-a", participationId: "ep-a" } as const;
+    const participationTx = (rows: { id: string }[]) => {
+      const forShare = vi.fn().mockResolvedValue(rows);
+      const where = vi.fn(() => ({ for: forShare }));
+      return { tx: { select: () => ({ from: () => ({ where }) }) } as unknown as Tx, where, forShare };
+    };
+
+    it("locks the participation FOR SHARE after the event, with no application lock", async () => {
+      const locked = participationTx([{ id: "ep-a" }]);
+      await lockSigningTarget(locked.tx, "org", "member", PART_TARGET);
+      expect(mocks.application).not.toHaveBeenCalled();
+      expect(mocks.writable).toHaveBeenCalledWith(locked.tx, "org", "event-a");
+      expect(locked.forShare).toHaveBeenCalledWith("share");
+      expect(mocks.writable.mock.invocationCallOrder[0]).toBeLessThan(locked.forShare.mock.invocationCallOrder[0]);
+    });
+
+    it("refuses with a conflict when the participation is gone, moved, or no longer member-visible", async () => {
+      const locked = participationTx([]);
+      await expect(lockSigningTarget(locked.tx, "org", "member", PART_TARGET)).rejects.toBeInstanceOf(ConflictError);
+    });
+  });
+
   it("passes no event for an annual signature", async () => {
     await lockSigningTarget(tx, "org", "member", { kind: "annual" });
     expect(mocks.application).not.toHaveBeenCalled();
