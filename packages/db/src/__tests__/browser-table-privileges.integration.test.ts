@@ -197,16 +197,51 @@ interface WritePolicyRow {
   selectColumns?: string[];
 }
 
+/**
+ * Rows a later migration changed. The merged write-policy migration is never edited, so its row
+ * is overridden here. packing_catalog_votes lost every browser write with both of its policies
+ * (`*_drop_packing_catalog_votes_browser_writes.sql`, playa-0i3qp.11.116).
+ */
+const SUPERSEDED_WRITE_POLICY_ROWS: Partial<Record<string, Pick<WritePolicyRow, "anonPrivs" | "authPrivs">>> = {
+  packing_catalog_votes: { anonPrivs: "", authPrivs: "" },
+};
+
 function writePolicyTables(): WritePolicyRow[] {
   const [file] = readdirSync(MIGRATIONS_DIR).filter((name) => name.endsWith(WRITE_POLICY_SUFFIX));
   if (!file) throw new Error(`no migration ending in ${WRITE_POLICY_SUFFIX}`);
   const text = readFileSync(resolve(MIGRATIONS_DIR, file), "utf8");
-  return [...text.matchAll(WRITE_POLICY_ROW)].map((match) => ({
-    table: match[1] ?? "",
-    anonPrivs: match[2] ?? "",
-    authPrivs: match[3] ?? "",
-    selectColumns: match[5] === undefined ? undefined : [...match[5].matchAll(/'([a-z_]+)'/g)].map((c) => c[1] ?? ""),
-  }));
+  return [...text.matchAll(WRITE_POLICY_ROW)].map((match) => {
+    const table = match[1] ?? "";
+    return {
+      table,
+      anonPrivs: match[2] ?? "",
+      authPrivs: match[3] ?? "",
+      selectColumns: match[5] === undefined ? undefined : [...match[5].matchAll(/'([a-z_]+)'/g)].map((c) => c[1] ?? ""),
+      ...SUPERSEDED_WRITE_POLICY_ROWS[table],
+    };
+  });
+}
+
+/**
+ * Each `table:role:command` where a browser role holds INSERT, UPDATE or DELETE on a write-policy
+ * table without a SELECT or ALL policy that applies to it. SELECT policies filter only a write that
+ * reads columns (WHERE, RETURNING, ON CONFLICT DO UPDATE); an unfiltered UPDATE or DELETE passes on
+ * its own command's policy alone, which the packing_catalog_votes probe below shows.
+ */
+async function writesWithoutSelectPolicy(tables: string[]): Promise<string[]> {
+  const rows = await dbAdmin.execute<{ offender: string } & Record<string, unknown>>(sql`
+    SELECT format('%s:%s:%s', t.table_name, r.role_name, cmd.command) AS offender
+    FROM unnest(string_to_array(${tables.join(",")}, ',')) AS t(table_name)
+    CROSS JOIN (VALUES ('anon'), ('authenticated')) AS r(role_name)
+    CROSS JOIN (VALUES ('INSERT'), ('UPDATE'), ('DELETE')) AS cmd(command)
+    WHERE has_table_privilege(r.role_name, format('public.%I', t.table_name), cmd.command)
+      AND NOT EXISTS (
+        SELECT 1 FROM pg_policies p
+        WHERE p.schemaname = 'public' AND p.tablename = t.table_name AND p.cmd IN ('SELECT', 'ALL')
+          AND (r.role_name = ANY (p.roles) OR 'public' = ANY (p.roles))
+      )
+    ORDER BY 1`);
+  return rows.map((row) => row.offender);
 }
 
 /** Each role holds exactly its letters at table level (rls_client the union) and exactly selectColumns. */
@@ -301,6 +336,88 @@ describe.skipIf(!hasDb)("browser roles hold no privilege outside RLS (playa-0i3q
     expect(tables).toHaveLength(32);
     expect(tables.filter(({ selectColumns }) => selectColumns).map(({ table }) => table)).toEqual(["listings"]);
     expect(await writePolicyLeaks(tables)).toEqual([]);
+  });
+
+  it("no browser role holds a write on a write-policy table without a SELECT policy", async () => {
+    // UPDATE and DELETE match rows through SELECT policies only when they read columns, so an
+    // unfiltered UPDATE passes on its UPDATE policy's USING alone. No table may hold a browser write
+    // without a SELECT policy (playa-0i3qp.11.116 removed the last, on packing_catalog_votes).
+    const tables = writePolicyTables().map(({ table }) => table);
+    expect(await writesWithoutSelectPolicy(tables)).toEqual([]);
+  });
+});
+
+/**
+ * Browser roles cannot write packing_catalog_votes at all. Before playa-0i3qp.11.116 an
+ * authenticated session could insert its own vote and flip every vote it owned with an unfiltered
+ * UPDATE, both without moving packing_catalog_items.vote_score. Rolled back so no row is left.
+ */
+describe.skipIf(!hasDb)("packing_catalog_votes refuses every browser write (playa-0i3qp.11.116)", () => {
+  it("refuses an unfiltered UPDATE of the caller's own vote and every INSERT", async () => {
+    const voter = randomUUID();
+    const other = randomUUID();
+    const votedItem = randomUUID();
+    const freshItem = randomUUID();
+    const refusal = async (
+      tx: Parameters<Parameters<typeof dbAdmin.transaction>[0]>[0],
+      statement: ReturnType<typeof sql>,
+    ) => {
+      try {
+        await tx.transaction(async (sp) => {
+          await sp.execute(statement);
+        });
+        return "allowed";
+      } catch (error) {
+        const code = (error as { cause?: { code?: string } }).cause?.code;
+        return code ?? "unknown";
+      }
+    };
+    let outcome: Record<string, unknown> = {};
+    try {
+      await dbAdmin.transaction(async (tx) => {
+        // sync_global_account_from_auth_user provisions the matching global_accounts rows.
+        await tx.execute(sql`INSERT INTO auth.users (id, email) VALUES
+          (${voter}, ${`votes-${voter}@grants.invalid`}), (${other}, ${`votes-${other}@grants.invalid`})`);
+        await tx.execute(sql`INSERT INTO packing_catalog_items (id, submitter_id, name, category)
+          VALUES (${votedItem}, ${voter}, '11.116 probe', 'gear'), (${freshItem}, ${voter}, '11.116 probe 2', 'gear')`);
+        // The voter's existing +1, written the way voteOnCatalogItem writes it (privileged role).
+        await tx.execute(sql`INSERT INTO packing_catalog_votes (catalog_item_id, supabase_user_id, value)
+          VALUES (${votedItem}, ${voter}, 1)`);
+
+        await tx.execute(sql.raw("SET LOCAL ROLE authenticated"));
+        await tx.execute(
+          sql`SELECT set_config('request.jwt.claims', ${JSON.stringify({ sub: voter, role: "authenticated" })}, true)`,
+        );
+        outcome = {
+          // No WHERE, so no SELECT policy applies: before the migration this flipped the vote.
+          unfilteredUpdate: await refusal(tx, sql`UPDATE packing_catalog_votes SET value = -1`),
+          plainInsert: await refusal(
+            tx,
+            sql`INSERT INTO packing_catalog_votes (catalog_item_id, supabase_user_id, value) VALUES (${freshItem}, ${voter}, 1)`,
+          ),
+          otherAccount: await refusal(
+            tx,
+            sql`INSERT INTO packing_catalog_votes (catalog_item_id, supabase_user_id, value) VALUES (${freshItem}, ${other}, 1)`,
+          ),
+        };
+        await tx.execute(sql.raw("RESET ROLE"));
+        const [seeded] = await tx.execute<{ value: number }>(sql`
+          SELECT value FROM packing_catalog_votes WHERE catalog_item_id = ${votedItem} AND supabase_user_id = ${voter}`);
+        const [fresh] = await tx.execute<{ votes: number }>(sql`
+          SELECT count(*)::int AS votes FROM packing_catalog_votes WHERE catalog_item_id = ${freshItem}`);
+        outcome = { ...outcome, seededVote: seeded?.value, browserInserted: fresh?.votes };
+        throw new Error(ROLLBACK);
+      });
+    } catch (error) {
+      if (!(error instanceof Error && error.message === ROLLBACK)) throw error;
+    }
+    expect(outcome).toEqual({
+      unfilteredUpdate: "42501",
+      plainInsert: "42501",
+      otherAccount: "42501",
+      seededVote: 1,
+      browserInserted: 0,
+    });
   });
 });
 

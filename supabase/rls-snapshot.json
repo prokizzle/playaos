@@ -2233,28 +2233,7 @@
       "table": "packing_catalog_votes",
       "rls_enabled": true,
       "realtime_published": false,
-      "policies": [
-        {
-          "name": "packing_catalog_votes_insert_own",
-          "cmd": "INSERT",
-          "permissive": "PERMISSIVE",
-          "roles": [
-            "authenticated"
-          ],
-          "using": null,
-          "with_check": "(supabase_user_id = current_supabase_user_id())"
-        },
-        {
-          "name": "packing_catalog_votes_update_own",
-          "cmd": "UPDATE",
-          "permissive": "PERMISSIVE",
-          "roles": [
-            "authenticated"
-          ],
-          "using": "(supabase_user_id = current_supabase_user_id())",
-          "with_check": "(supabase_user_id = current_supabase_user_id())"
-        }
-      ]
+      "policies": []
     },
     {
       "table": "packing_item_placements",
