@@ -41,7 +41,6 @@ function fixture() {
   const ports: RunnerPorts = {
     readSource: async (table) => source[table] ?? [],
     loadLookup: async (key) => maps.get(key) ?? new Map(),
-    recordMappings: async () => undefined,
     writeRows: async () => [],
     provisionAuthUsers: async () => new Map(),
     validatePackingOwner: vi.fn().mockResolvedValue(undefined),

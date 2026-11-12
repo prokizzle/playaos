@@ -5,6 +5,7 @@
  */
 import { describe, expect, it } from "vitest";
 
+import type { IdMapWrite } from "./migration-id-map-write";
 import type { MappingPlan, TableMapping } from "./migration-mapping-types";
 import { type RunnerPorts, runMigration, type SourceRow, type TargetRow } from "./migration-runner";
 
@@ -36,16 +37,17 @@ function fakePorts(
 ) {
   const recorded: Record<string, string[]> = {};
   const written: Record<string, TargetRow[]> = {};
-  const write = (name: string, rows: TargetRow[]) => {
+  // The writer records id-map entries for the rows it inserted, in its own transaction (playa-0i3qp.11.115).
+  const write = (name: string, rows: TargetRow[], idMap: IdMapWrite) => {
     written[name] = [...(written[name] ?? []), ...rows];
-    return rows.map((r) => String(r.id));
+    const insertedIds = rows.map((r) => String(r.id));
+    const mapped = idMap.entries.filter((e) => insertedIds.includes(e.targetId)).map((e) => e.sourceUuid);
+    if (mapped.length > 0) recorded[idMap.mapKey] = [...(recorded[idMap.mapKey] ?? []), ...mapped];
+    return insertedIds;
   };
   const ports: RunnerPorts = {
     readSource: async (name) => sources[name] ?? [],
-    writeRows: async (name, rows) => write(name, rows),
-    recordMappings: async (key, entries) => {
-      recorded[key] = [...(recorded[key] ?? []), ...entries.map((e) => e.sourceUuid)];
-    },
+    writeRows: async (name, rows, idMap) => write(name, rows, idMap),
     loadLookup: async () => new Map(),
     provisionAuthUsers: async () => new Map(),
     resolveYearEvent: async (year) => {
@@ -65,7 +67,7 @@ function fakePorts(
       ]),
     // As the real writer: each row is checked against its guards, else its own event_id, and a year
     // in `changedAtWrite` stands for one whose camp-year event changed after attribution read it.
-    writeYearEventRows: async (name, rows, guards, years) => {
+    writeYearEventRows: async (name, rows, idMap, guards, years) => {
       const checked = rows.map((row, i) => guards?.[i] ?? [row.event_id]);
       const changedYears = [
         ...new Set((years ?? []).flatMap((c) => (c && changedAtWrite.includes(c.year) ? [c.year] : []))),
@@ -78,6 +80,7 @@ function fakePorts(
             if (year !== undefined && changedYears.includes(year)) return false;
             return !checked[i]?.some((id) => archivedEventIds.includes(String(id)));
           }),
+          idMap,
         ),
         archivedEventIds: archivedEventIds.filter((id) => checked.some((ids) => ids.includes(id))),
         changedYears,
@@ -479,9 +482,9 @@ describe("runMigration year-keyed tables", () => {
       ],
     });
     const writeRows = ports.writeRows;
-    ports.writeRows = async (name, rows) => {
+    ports.writeRows = async (name, rows, idMap) => {
       unchecked.push(name);
-      return writeRows(name, rows);
+      return writeRows(name, rows, idMap);
     };
     const profiles: TableMapping = {
       sourceTable: "profiles",

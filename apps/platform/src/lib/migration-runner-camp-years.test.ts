@@ -6,6 +6,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { APPLICATIONS_PENDING_REASON } from "./migration-camp-year-steps";
+import type { IdMapWrite } from "./migration-id-map-write";
 import type { MappingPlan, TableMapping } from "./migration-mapping-types";
 import { type RunnerPorts, runMigration, type SourceRow, type TargetRow } from "./migration-runner";
 
@@ -125,17 +126,19 @@ function fakePorts(options: FakeOptions = {}) {
     };
   });
   const written: Record<string, TargetRow[]> = {};
-  const write = (table: string, rows: TargetRow[]) => {
+  // The writer records id-map entries in its own transaction (playa-0i3qp.11.115).
+  const write = (table: string, rows: TargetRow[], idMap: IdMapWrite) => {
     if (table === "applications" && options.failApplications) throw new Error("applications write failed");
     calls.push(table);
     written[table] = [...(written[table] ?? []), ...rows];
-    return rows.map((r) => String(r.id));
+    const insertedIds = rows.map((r) => String(r.id));
+    record(idMap.mapKey, [...idMap.entries]);
+    return insertedIds;
   };
   const sources = { ...SOURCES, ...options.sources };
   const ports: RunnerPorts = {
     readSource: async (table) => sources[table] ?? [],
-    writeRows: async (table, rows) => write(table, rows),
-    recordMappings: async (key, entries) => record(key, entries),
+    writeRows: async (table, rows, idMap) => write(table, rows, idMap),
     loadLookup: async (key) => new Map(recorded[key] ?? []),
     provisionAuthUsers: async () => new Map(),
     writeCampYearRows,
@@ -145,8 +148,8 @@ function fakePorts(options: FakeOptions = {}) {
       status: "mapped",
       event: { id: `event-${year}`, name: String(year), status: "draft" },
     }),
-    writeYearEventRows: async (table, rows) => ({
-      insertedIds: write(table, rows),
+    writeYearEventRows: async (table, rows, idMap) => ({
+      insertedIds: write(table, rows, idMap),
       archivedEventIds: [],
       changedYears: [],
     }),
