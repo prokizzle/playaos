@@ -254,6 +254,10 @@ const NON_DEFAULTING: Readonly<Record<string, Readonly<Record<string, string>>>>
   "packages/mcp/src/tools/read.ts": { registerReadTools: REGISTRAR },
   "packages/mcp/src/tools/write.ts": { registerWriteTools: REGISTRAR },
   "packages/portal-data/src/email/admin-recipients.ts": { getEmailComposerOptions: ANNUAL_GUARD },
+  "packages/portal-data/src/email/contact-sync-admin.ts": {
+    setupEmailContacts: ANNUAL_GUARD,
+    syncEmailContacts: ANNUAL_GUARD,
+  },
   "packages/portal-data/src/payments/admin.ts": { applyAdminPaymentOperation: ANNUAL_GUARD },
   "packages/portal-data/src/payments/dues-scope.ts": {
     applyProfileLifecycle: ANNUAL_GUARD,

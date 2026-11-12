@@ -1,9 +1,8 @@
-import { annualRows } from "@playa-os/db";
+import { annualRows, listAnnualMemberDuesStatus } from "@playa-os/db";
 import { dbAdmin } from "@playa-os/db/client";
 import {
   dailyHeadcount,
   memberCampYears,
-  memberDuesStatus,
   menuItems,
   profiles,
   shelterAssignments,
@@ -486,18 +485,9 @@ async function readAnnualExportSources(orgId: string, year: number): Promise<Sco
       .innerJoin(profiles, and(eq(shiftSignups.userId, profiles.id), eq(shiftSignups.orgId, profiles.orgId)))
       .where(and(eq(shiftSignups.orgId, orgId), eq(shiftSignups.status, "confirmed"), annualRows(shifts, year))),
 
-    dbAdmin
-      .select({
-        userId: memberDuesStatus.userId,
-        hasPaidBaseDues: memberDuesStatus.hasPaidBaseDues,
-        hasPaidRvDues: memberDuesStatus.hasPaidRvDues,
-        totalPaid: memberDuesStatus.totalPaid,
-        ownsRvShelter: memberDuesStatus.ownsRvShelter,
-        rvAmperage: memberDuesStatus.rvAmperage,
-        rvType: memberDuesStatus.rvType,
-      })
-      .from(memberDuesStatus)
-      .where(and(eq(memberDuesStatus.orgId, orgId), eq(memberDuesStatus.year, year))),
+    // The year's annual dues lines; the member_dues_status view pins the latest active year and
+    // has no row for any other (playa-0i3qp.11.123).
+    listAnnualMemberDuesStatus(orgId, year),
 
     dbAdmin
       .select({

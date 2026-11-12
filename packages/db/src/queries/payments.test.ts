@@ -9,6 +9,7 @@ const {
   mockDuesPaymentsFindMany,
   mockSelect,
   mockRls,
+  mockExecute,
 } = vi.hoisted(() => ({
   mockPaymentsFindFirst: vi.fn(),
   mockPaymentsFindMany: vi.fn(),
@@ -20,6 +21,7 @@ const {
   // same `db` mock so RLS helpers transparently hit the existing findFirst/
   // findMany spies and assertions work the same way.
   mockRls: vi.fn(),
+  mockExecute: vi.fn(),
 }));
 
 vi.mock("../client", () => {
@@ -38,6 +40,7 @@ vi.mock("../client", () => {
       },
     },
     select: mockSelect,
+    execute: mockExecute,
   };
   mockRls.mockImplementation((_token: unknown, fn: (tx: typeof dbMock) => unknown) => fn(dbMock));
   return {
@@ -50,6 +53,7 @@ import { duesSummary, eventDuesSummary } from "../schema/views";
 import {
   aggregateDuesByStatus,
   aggregateEventDuesByStatus,
+  countAnnualUnpaidBaseDues,
   getDuesStatus,
   getPaymentById,
   getPaymentByIdRls,
@@ -352,5 +356,27 @@ describe("payments queries", () => {
     await listPaymentsRls({ supabaseUserId: "supabase-1", orgId: "org-1" });
     expect(mockRls).toHaveBeenCalledOnce();
     expect(mockPaymentsFindMany).toHaveBeenCalledOnce();
+  });
+});
+
+describe("countAnnualUnpaidBaseDues (playa-0i3qp.11.123)", () => {
+  beforeEach(() => mockExecute.mockReset());
+
+  it("counts in Postgres over the year's annual lines and the list's membership rule", async () => {
+    mockExecute.mockResolvedValue([{ count: 3 }]);
+
+    await expect(countAnnualUnpaidBaseDues("org-1", 2029)).resolves.toBe(3);
+
+    const query = new PgDialect().sqlToQuery(mockExecute.mock.calls[0]?.[0]);
+    expect(query.sql).toContain('count(*)::int AS "count"');
+    expect(query.sql).toContain("dp.event_id IS NULL");
+    expect(query.sql).toContain("p.role = ANY (ARRAY['admin', 'super_admin'])");
+    expect(query.sql).toContain("NOT COALESCE(dp_agg.has_paid_base_dues, false)");
+    expect(query.params).toEqual(expect.arrayContaining(["org-1", 2029]));
+  });
+
+  it("is 0 when the query returns no row", async () => {
+    mockExecute.mockResolvedValue([]);
+    await expect(countAnnualUnpaidBaseDues("org-1", 2029)).resolves.toBe(0);
   });
 });

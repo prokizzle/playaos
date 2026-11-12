@@ -1,5 +1,10 @@
 import { dbAdmin } from "@playa-os/db/client";
-import { adminTeamsExistInScope, formatAdminTeamLabel, getAdminTeamNamesByProfile } from "@playa-os/db/queries";
+import {
+  adminTeamsExistInScope,
+  formatAdminTeamLabel,
+  getAdminTeamNamesByProfile,
+  getAnnualMemberDuesStatus,
+} from "@playa-os/db/queries";
 import {
   adminGoogleTokens,
   campParticipationDetails,
@@ -10,7 +15,6 @@ import {
   eventParticipations,
   interviewers,
   memberCampYears,
-  memberDuesStatus,
   payments,
   profiles,
   shelters,
@@ -134,7 +138,7 @@ export async function fetchGateCheckInput(
         .limit(1)
         .then((rows) => rows[0] ?? null);
 
-  // Fetch dues status from the member_dues_status view
+  // Dues: the event's event_member_dues_status, or the annual year's dues lines
   const duesStatus = eventId
     ? {
         // The event's own base-dues state (event_member_dues_status), never hard-coded unpaid.
@@ -172,18 +176,9 @@ export async function fetchGateCheckInput(
               .limit(1)
           ).length > 0,
       }
-    : await dbAdmin
-        .select({ hasPaidBaseDues: memberDuesStatus.hasPaidBaseDues, hasPaidRvDues: memberDuesStatus.hasPaidRvDues })
-        .from(memberDuesStatus)
-        .where(
-          and(
-            eq(memberDuesStatus.userId, profileId),
-            eq(memberDuesStatus.orgId, orgId),
-            eq(memberDuesStatus.year, year),
-          ),
-        )
-        .limit(1)
-        .then((rows) => rows[0] ?? null);
+    : // The scope year's annual dues, as the bulk read counts them. member_dues_status carries only
+      // the latest active year, so it has no row for any other year (playa-0i3qp.11.123).
+      ((await getAnnualMemberDuesStatus(orgId, profileId, year)) ?? null);
 
   // Check for signed waiver (legacy required docs or generated waiver docs)
   const signedWaiver = await dbAdmin

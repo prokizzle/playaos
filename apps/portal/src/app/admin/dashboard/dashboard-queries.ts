@@ -1,13 +1,6 @@
-import { getEventParticipationSummary } from "@playa-os/db";
+import { countAnnualUnpaidBaseDues, getEventParticipationSummary } from "@playa-os/db";
 import { dbAdmin } from "@playa-os/db/client";
-import {
-  duesPayments,
-  duesSummary,
-  eventUserPaymentStatus,
-  memberCampYears,
-  memberDuesStatus,
-  payments,
-} from "@playa-os/db/schema";
+import { duesPayments, duesSummary, eventUserPaymentStatus, memberCampYears, payments } from "@playa-os/db/schema";
 import { and, eq, isNull, sql } from "drizzle-orm";
 
 import type { RenderableEventScope } from "@/lib/request-event-scope";
@@ -65,25 +58,18 @@ export async function scopedDues(orgId: string, scope: RenderableEventScope): Pr
   }
 
   const year = scope.year;
-  const [duesRows, [unpaidRow]] = await Promise.all([
+  const [duesRows, unpaidMembers] = await Promise.all([
     dbAdmin
       .select({ totalCollected: duesSummary.totalCollected })
       .from(duesSummary)
       .where(and(eq(duesSummary.year, year), eq(duesSummary.orgId, orgId))),
-    dbAdmin
-      .select({ count: sql<number>`count(*)` })
-      .from(memberDuesStatus)
-      .where(
-        and(
-          eq(memberDuesStatus.hasPaidBaseDues, false),
-          eq(memberDuesStatus.orgId, orgId),
-          eq(memberDuesStatus.year, year),
-        ),
-      ),
+    // Counted over the year's annual dues lines; the member_dues_status view pins the latest active
+    // year and has no row for any other (playa-0i3qp.11.123).
+    countAnnualUnpaidBaseDues(orgId, year),
   ]);
   return {
     totalCollected: duesRows.reduce((sum, row) => sum + Number(row.totalCollected ?? 0), 0),
-    unpaidMembers: Number(unpaidRow?.count ?? 0),
+    unpaidMembers,
   };
 }
 

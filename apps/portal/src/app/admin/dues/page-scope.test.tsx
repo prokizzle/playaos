@@ -13,6 +13,7 @@ const h = vi.hoisted(() => ({
   scopeUnavailable: vi.fn(() => null),
   tabs: vi.fn(() => null),
   listEventMemberDuesStatus: vi.fn(),
+  listAnnualMemberDuesStatus: vi.fn(),
   listDuesSummary: vi.fn(),
   where: [] as unknown[],
 }));
@@ -31,6 +32,7 @@ vi.mock("./dues-page-tabs", () => ({ DuesPageTabs: h.tabs }));
 vi.mock("./actions", () => ({ sendPaymentNudge: vi.fn(), sendBulkPaymentNudge: vi.fn() }));
 vi.mock("@playa-os/db", () => ({
   listEventMemberDuesStatus: h.listEventMemberDuesStatus,
+  listAnnualMemberDuesStatus: h.listAnnualMemberDuesStatus,
   listDuesSummary: h.listDuesSummary,
 }));
 vi.mock("@playa-os/db/client", () => {
@@ -73,6 +75,7 @@ describe("AdminDuesPage event scope (playa-0i3qp.11.2.19)", () => {
     h.where = [];
     h.requireFeature.mockReset().mockResolvedValue(undefined);
     h.listEventMemberDuesStatus.mockResolvedValue([]);
+    h.listAnnualMemberDuesStatus.mockResolvedValue([]);
     h.listDuesSummary.mockResolvedValue([]);
   });
 
@@ -83,6 +86,7 @@ describe("AdminDuesPage event scope (playa-0i3qp.11.2.19)", () => {
     const tree = await AdminDuesPage();
 
     expect(h.listEventMemberDuesStatus).toHaveBeenCalledWith("org-1", eventId);
+    expect(h.listAnnualMemberDuesStatus).not.toHaveBeenCalled();
     expect(h.listDuesSummary).toHaveBeenCalledWith("org-1", { eventId });
     const [lines] = queries();
     expect(lines.sql).toMatch(/"dues_payments"\."event_id" = \$\d+/);
@@ -92,16 +96,15 @@ describe("AdminDuesPage event scope (playa-0i3qp.11.2.19)", () => {
     expect(propsOf(tree, h.tabs)).toBeDefined();
   });
 
-  it("reads the year's annual view and annual lines on the annual path", async () => {
+  it("reads the scope year's annual members and annual lines on the annual path (playa-0i3qp.11.123)", async () => {
     h.getRequestEventScope.mockResolvedValue({ kind: "annual", year: 2030 });
 
     await AdminDuesPage();
 
     expect(h.listEventMemberDuesStatus).not.toHaveBeenCalled();
+    expect(h.listAnnualMemberDuesStatus).toHaveBeenCalledWith("org-1", 2030);
     expect(h.listDuesSummary).toHaveBeenCalledWith("org-1", { year: 2030 });
-    const [members, lines] = queries();
-    expect(members.sql).toMatch(/"year" = \$\d+/);
-    expect(members.params).toContain(2030);
+    const [lines] = queries();
     expect(lines.sql).toMatch(/"dues_payments"\."event_id" is null/);
     expect(lines.params).toContain(2030);
   });

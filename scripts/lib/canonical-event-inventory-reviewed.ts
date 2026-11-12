@@ -123,7 +123,7 @@ export const REVIEWED_EXCEPTION_ENTRIES: readonly ReviewedException[] = [
   }),
   ...under("annual-scope-branch", {
     "packages/portal-data/src/gates/server.ts":
-      "fetchGateCheckInput takes the resolved read scope (playa-0i3qp.11.4.8). An event scope reads the event's participation, dues payments, required documents (eventRequiredDocumentSql) and shelters (shelters.event_id). Only the annual scope, which arises for a year with no event, reads the year: line 43 the year's event-less waivers (documents.event_id IS NULL, as gates/bulk.ts reads them; playa-0i3qp.11.122), line 132 member_camp_years, line 182 member_dues_status (its latest-active-year pin is playa-0i3qp.11.123), and line 242 the year's event-less RV shelters (shelters.event_id IS NULL, as gates/bulk.ts reads them; playa-0i3qp.11.104).",
+      "fetchGateCheckInput takes the resolved read scope (playa-0i3qp.11.4.8). An event scope reads the event's participation, dues payments, required documents (eventRequiredDocumentSql) and shelters (shelters.event_id). Only the annual scope, which arises for a year with no event, reads the year: line 47 the year's event-less waivers (documents.event_id IS NULL, as gates/bulk.ts reads them; playa-0i3qp.11.122), line 136 member_camp_years, line 181 the year's annual dues lines through getAnnualMemberDuesStatus (dues_payments.event_id IS NULL; the member_dues_status view pins the latest active year, playa-0i3qp.11.123), and line 237 the year's event-less RV shelters (shelters.event_id IS NULL, as gates/bulk.ts reads them; playa-0i3qp.11.104).",
     "packages/portal-data/src/members/admin-bike-notifications.tsx":
       "nudgeBikeInterest takes the route's resolved scope (playa-0i3qp.11.4.21). An event scope reads that event's participations, its bike answers (listBikeInterestForEvent), its shelters (shelters.event_id) and its documents and signatures; member_camp_years and the year's event_id IS NULL shelters and documents are read only when the scope has no event.",
     "packages/portal-data/src/gates/bulk.ts":
@@ -238,8 +238,6 @@ export const REVIEWED_EXCEPTION_ENTRIES: readonly ReviewedException[] = [
       "Participation reads and writes go through the request scope (event or annual); admin teams follow adminTeamScopeOf(scope). The camp-years import is getYearsAttended, the years-attended history that ADR-132 names annual-only.",
   }),
   ...under("annual-scope-branch", {
-    "apps/portal/src/app/member/dashboard/queries/dues.ts":
-      'hasPaidBaseDues reads eventMemberDuesStatus for scope.kind === "event"; the memberDuesStatus year read (a view with no event_id) runs only on the annual scope.',
     "apps/portal/src/app/member/dashboard/queries/shelter.ts":
       "shelterScope is eq(shelters.eventId) for an event scope; `event_id is null and year = scope.year` is the annual arm.",
     "packages/portal-data/src/bikes/waiver-scope.ts":
@@ -326,8 +324,6 @@ export const REVIEWED_EXCEPTION_ENTRIES: readonly ReviewedException[] = [
       "`definitionScope` uses `eq(table.eventId, \u2026) OR (eventId IS NULL AND year IS NULL)` for an event. The `eq(table.year, \u2026)` plus `isNull(eventId)` predicate is the annual branch.",
     "packages/portal-data/src/dues/select-member-tier.ts":
       "feeTiers, memberRowScope and definitionScope use eventId when set, else and(year, isNull(eventId)); loadTransportMode reads member_camp_years only when !scope.eventId.",
-    "packages/portal-data/src/email/contact-sync-admin.ts":
-      "`contactSyncScope` branches on `scope.eventId`. The event path reads `events`. The `campYears` active-year guard (`memberDuesStatusYearGuard`) runs only when `!scope.eventId`.",
     "packages/portal-data/src/email/resend-contact-rows.ts":
       "loadSyncRows calls loadEventRows (participations, event dues view) when scope.event is set; loadAnnualRows (member_camp_years, annual view) runs only without an event.",
     "packages/portal-data/src/givebutter/processors/dues-helpers.ts":
@@ -388,8 +384,6 @@ export const REVIEWED_EXCEPTION_ENTRIES: readonly ReviewedException[] = [
       "Event scope uses getEventKitchenAllergyAlerts; the annual branch reads the kitchen_allergy_alerts view by year, a view with no event_id. scope.year in alert rows is display only.",
     "apps/portal/src/app/admin/settings/discounts/discount-scope.ts":
       "discount_codes has no event_id. The annual branch filters by year; the event branch uses discount_code_events.",
-    "apps/portal/src/app/admin/shelters/page.tsx":
-      "member_dues_status (annual ledger view, no event_id) is read by year only when shelterScope.eventId is unset; an event scope skips it.",
     "packages/db/src/queries/vendors.ts":
       "Every year predicate (eq(vendors.year), vendorUnattributedInYear) is on vendors, which has no event_id; the event path uses vendorQuotes/vendorPayments eventId.",
   }),

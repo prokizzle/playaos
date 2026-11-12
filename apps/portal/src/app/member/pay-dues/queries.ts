@@ -1,6 +1,7 @@
 import "server-only";
 
 import { dbAdmin } from "@playa-os/db/client";
+import { getAnnualMemberDuesStatus } from "@playa-os/db/queries";
 import {
   addOns,
   campParticipationDetails,
@@ -13,7 +14,6 @@ import {
   givebutterWidgets,
   memberAddOns,
   memberCampYears,
-  memberDuesStatus,
   organizations,
   profiles,
   scholarships,
@@ -82,18 +82,9 @@ export async function loadPayDuesRows({
           )
           .limit(1)
           .then((rows) => rows[0])
-      : dbAdmin
-          .select({ hasPaidBaseDues: memberDuesStatus.hasPaidBaseDues })
-          .from(memberDuesStatus)
-          .where(
-            and(
-              eq(memberDuesStatus.userId, userId),
-              eq(memberDuesStatus.year, year),
-              eq(memberDuesStatus.orgId, orgId),
-            ),
-          )
-          .limit(1)
-          .then((rows) => rows[0]),
+      : // The year's annual dues lines; the member_dues_status view pins the latest active year
+        // and has no row for any other (playa-0i3qp.11.123).
+        getAnnualMemberDuesStatus(orgId, userId, year),
 
     dbAdmin.query.profiles.findFirst({
       where: and(eq(profiles.id, userId), eq(profiles.orgId, orgId)),

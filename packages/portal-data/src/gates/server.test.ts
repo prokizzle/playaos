@@ -23,6 +23,7 @@ const m = vi.hoisted(() => {
     adminTeamsExist: vi.fn(),
     capability: vi.fn(),
     getActiveYear: vi.fn(),
+    annualDues: vi.fn(),
   };
 });
 
@@ -101,6 +102,7 @@ vi.mock("@playa-os/db/queries", () => ({
   getAdminTeamNamesByProfile: m.adminTeams,
   adminTeamsExistInScope: m.adminTeamsExist,
   formatAdminTeamLabel: (names?: string[]) => names?.join(", ") ?? null,
+  getAnnualMemberDuesStatus: m.annualDues,
 }));
 vi.mock("../members/event-requirement-status", () => ({
   loadEventCapabilityContext: m.capability,
@@ -209,6 +211,7 @@ beforeEach(() => {
   m.adminTeamsExist.mockReset().mockResolvedValue(true);
   m.capability.mockReset().mockResolvedValue({ event: null });
   m.getActiveYear.mockReset().mockResolvedValue({ year: 2099 });
+  m.annualDues.mockReset().mockResolvedValue(null);
   vi.useRealTimers();
 });
 
@@ -372,11 +375,21 @@ describe("fetchGateCheckInput in an annual scope (playa-0i3qp.11.4.8)", () => {
     await fetchGateCheckInput(SELF, ORG, scope);
 
     expect(whereOn("memberCampYears")).toMatchObject({ "memberCampYears.year": 2026 });
-    expect(whereOn("memberDuesStatus")).toMatchObject({ "memberDuesStatus.year": 2026 });
+    expect(m.annualDues).toHaveBeenCalledWith(ORG, SELF, 2026);
+    expect(m.wheres.some((w) => w.table === "memberDuesStatus")).toBe(false);
     expect(whereOn("documents")).toMatchObject({ "documents.year": 2026 });
     expect(whereOn("shelters")).toMatchObject({ "shelters.year": 2026 });
     expect(m.adminTeams).toHaveBeenCalledWith(ORG, { kind: "annual", year: 2026 }, [SELF]);
     expect(m.getActiveYear).not.toHaveBeenCalled();
+  });
+
+  it("reads the scope year's annual dues lines, not the active-year view (playa-0i3qp.11.123)", async () => {
+    // member_dues_status pins the latest active year; a past annual year has no row there.
+    m.annualDues.mockResolvedValue({ hasPaidBaseDues: true });
+    expect((await fetchGateCheckInput(SELF, ORG, scope)).hasPaidBaseDues).toBe(true);
+
+    m.annualDues.mockResolvedValue(null);
+    expect((await fetchGateCheckInput(SELF, ORG, scope)).hasPaidBaseDues).toBe(false);
   });
 
   it("counts only the year's event-less RV shelters, never an event's (playa-0i3qp.11.104)", async () => {

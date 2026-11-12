@@ -13,7 +13,12 @@
 import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { getAnnualMemberDuesStatus, getAnnualPaymentStatus } from "../queries/payments";
+import {
+  countAnnualUnpaidBaseDues,
+  getAnnualMemberDuesStatus,
+  getAnnualPaymentStatus,
+  listAnnualMemberDuesStatus,
+} from "../queries/payments";
 import { withLegacyAnnualSeed } from "../testing/legacy-annual-seed";
 import { randomUUID } from "node:crypto";
 
@@ -111,7 +116,8 @@ describe.skipIf(!client)("annual payment status for an explicit year (integratio
   });
 
   it("returns a past year's dues and RV shelter for an eligible member", async () => {
-    await expect(getAnnualMemberDuesStatus(ids.org, ids.member, PAST)).resolves.toEqual({
+    await expect(getAnnualMemberDuesStatus(ids.org, ids.member, PAST)).resolves.toMatchObject({
+      year: PAST,
       hasPaidBaseDues: true,
       hasPaidRvDues: false,
       rvType: null,
@@ -127,7 +133,50 @@ describe.skipIf(!client)("annual payment status for an explicit year (integratio
       SELECT has_paid_base_dues AS "hasPaidBaseDues", has_paid_rv_dues AS "hasPaidRvDues", rv_type AS "rvType",
         total_paid::text AS "totalPaid", owns_rv_shelter AS "ownsRvShelter", rv_amperage AS "rvAmperage"
       FROM public.member_dues_status WHERE org_id = ${ids.org} AND user_id = ${ids.member}`;
-    await expect(getAnnualMemberDuesStatus(ids.org, ids.member, ACTIVE)).resolves.toEqual({ ...view });
+    await expect(getAnnualMemberDuesStatus(ids.org, ids.member, ACTIVE)).resolves.toMatchObject({ ...view });
+  });
+
+  it("lists every member_dues_status row, column for column, for the active year (playa-0i3qp.11.123)", async () => {
+    if (!client) throw new Error("unreachable");
+    const view = await client`
+      SELECT user_id AS "userId", name, email::text AS email, member_status AS "memberStatus", org_id AS "orgId",
+        year, has_paid_base_dues AS "hasPaidBaseDues", has_paid_rv_dues AS "hasPaidRvDues", rv_type AS "rvType",
+        total_paid::text AS "totalPaid", total_donations::text AS "totalDonations",
+        owns_rv_shelter AS "ownsRvShelter", rv_amperage AS "rvAmperage",
+        attendance_response AS "attendanceResponse", has_logged_in AS "hasLoggedIn"
+      FROM public.member_dues_status WHERE org_id = ${ids.org} ORDER BY name, user_id`;
+    const rows = await listAnnualMemberDuesStatus(ids.org, ACTIVE);
+    expect(rows.map((row) => ({ ...row, email: row.email === null ? null : String(row.email) }))).toEqual(
+      view.map((row) => ({ ...row })),
+    );
+  });
+
+  it("lists a past year's rows, which the view pins away (playa-0i3qp.11.123)", async () => {
+    if (!client) throw new Error("unreachable");
+    const [pinned] = await client`
+      SELECT count(*)::int AS n FROM public.member_dues_status WHERE org_id = ${ids.org} AND year = ${PAST}`;
+    expect(pinned?.n).toBe(0);
+    const rows = await listAnnualMemberDuesStatus(ids.org, PAST);
+    expect(rows.find((row) => row.userId === ids.member)).toMatchObject({ year: PAST, hasPaidBaseDues: true });
+    expect(rows.some((row) => row.userId === ids.pending)).toBe(false);
+  });
+
+  it("counts the list's members without base dues, for any year", async () => {
+    if (!client) throw new Error("unreachable");
+    // An admin with no dues lines has a row and is unpaid in both years; the member paid both.
+    const admin = randomUUID();
+    await client`INSERT INTO public.profiles (id, org_id, referral_code, role, status)
+      VALUES (${admin}, ${ids.org}, ${admin.slice(0, 12)}, 'admin', 'pending')`;
+    try {
+      for (const year of [PAST, ACTIVE]) {
+        const rows = await listAnnualMemberDuesStatus(ids.org, year);
+        const unpaid = rows.filter((row) => !row.hasPaidBaseDues).length;
+        expect(unpaid).toBe(1);
+        await expect(countAnnualUnpaidBaseDues(ids.org, year)).resolves.toBe(unpaid);
+      }
+    } finally {
+      await client`DELETE FROM public.profiles WHERE id = ${admin}`;
+    }
   });
 
   it("returns no row for a member the view would leave out", async () => {
