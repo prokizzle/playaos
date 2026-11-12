@@ -98,11 +98,8 @@ export const ACTIVE_YEAR_READERS: readonly ActiveYearReader[] = [
     "New, net −4 +1 (playa-0i3qp.11.5.3): the promote op moved off the active year in portal-data but keeps its no-scope default here for the unscoped wafflecamp caller. Drop once that caller sends a scope.",
     ["services/api/src/routes/v1/accounts-admin.ts"],
   ),
-  ...readers(
-    "New (playa-0i3qp.11.5.8): nudge_interest takes no scope, so nudgeBikeInterest gets the configured camp year (400 when none) instead of portal-data's active-year default.",
-    ["services/api/src/routes/v1/admin-bikes.ts"],
-  ),
   ...readers(API_CONFIGURED_YEAR, [
+    "services/api/src/routes/v1/admin-bikes.ts",
     "services/api/src/routes/v1/applications-admin.ts",
     "services/api/src/routes/v1/bike-interest-admin.ts",
     "services/api/src/routes/v1/bike-rentals.ts",

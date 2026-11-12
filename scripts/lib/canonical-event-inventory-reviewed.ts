@@ -48,6 +48,8 @@ export const REVIEWED_EXCEPTION_ENTRIES: readonly ReviewedException[] = [
   ...under("test-fixture", {
     "apps/portal/src/app/api/member/profile/route-scope.test.ts":
       "mocks the event reader, the participation lookup and the admin-team queries to pin that GET /api/member/profile reads the request scope's event or annual row and its admin teams (playa-0i3qp.11.2.66); it runs no product read.",
+    "packages/portal-data/src/members/admin-bike-notifications.test.ts":
+      "mocks dbAdmin and asserts the nudge's annual and event arms by their rendered SQL (playa-0i3qp.11.4.21); it runs no product read.",
     "e2e/helpers/main-event-seed.ts":
       "E2E seed: reads the org's camp_years rows only to pick startCampYear or activateCampYear, then writes the main event and participations through the camp-year lifecycle and writeParticipation (playa-0i3qp.11.5.19).",
     "apps/portal/src/app/admin/bookkeeping/setup/page-scope.test.tsx":
@@ -108,6 +110,8 @@ export const REVIEWED_EXCEPTION_ENTRIES: readonly ReviewedException[] = [
       "the bookkeeping year export's rows (playa-0i3qp.11.3.23). The event list is getCampYearEvents(orgId, year), the summary's placement rule; each source ORs its annual arm with inArray(event_id, that list). Line 39 is budget_items' annual arm: year = Y and budget_items.event_id IS NULL. Line 57 is vendor_payments' annual arm: the paid vendor's year = Y and vendor_payments.event_id IS NULL (vendors has no event_id). Line 77 is the vendor list: the year's vendors (no event_id on vendors) plus every vendor paid by an event of the list.",
   }),
   ...under("annual-scope-branch", {
+    "packages/portal-data/src/members/admin-bike-notifications.tsx":
+      "nudgeBikeInterest takes the route's resolved scope (playa-0i3qp.11.4.21). An event scope reads that event's participations, its bike answers (listBikeInterestForEvent), its shelters (shelters.event_id) and its documents and signatures; member_camp_years and the year's event_id IS NULL shelters and documents are read only when the scope has no event.",
     "packages/portal-data/src/gates/bulk.ts":
       "fetchEventMemberReadiness is the event path, keyed by eventId; fetchAllMemberReadiness runs only on annual scope (the readiness report's annual arm) and reads the year's annual documents, admin teams and shelters (event_id IS NULL) and member_camp_years. Its dues lines come from annualDuesLinesFor, owned by playa-0i3qp.11.99 (playa-0i3qp.11.2.62).",
     "packages/db/src/queries/dues-paid-flags.ts":

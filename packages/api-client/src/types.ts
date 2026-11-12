@@ -2339,7 +2339,8 @@ export type AdminBikeOperation =
       rentalId: string;
       status: "pending_payment" | "pending_waiver" | "reserved" | "checked_out" | "returned" | "cancelled";
     }
-  | { action: "nudge_interest" }
+  /** Emails the scope's unanswered members: an event's participants, or a year with no event's annual rows. */
+  | ({ action: "nudge_interest" } & EventScopeParams)
   | { action: "booking_link"; memberId: string };
 export interface AdminBikeOperationResult {
   success: true;

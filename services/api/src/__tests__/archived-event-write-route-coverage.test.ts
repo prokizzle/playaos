@@ -34,6 +34,10 @@ const CLASSIFIED: Record<string, Classification> = {
   "v1/accounts-admin.ts": { kind: "refuses" },
   "v1/application-messaging.ts": { kind: "refuses", via: "@playa-os/portal-data/applications/messaging" },
   "v1/applications-admin.ts": { kind: "refuses" },
+  // nudge_interest resolves its scope with access "write"; checkout and rental_status refuse an archived
+  // rental's event in their portal-data writers; mark_paid and return are reconciliation (deposits
+  // settled after the event); add, bike_status and booking_link touch org inventory or send a link.
+  "v1/admin-bikes.ts": { kind: "refuses" },
   "v1/bike-rentals.ts": { kind: "not-event-scoped", why: "bike rentals are annual" },
   "v1/bikes.ts": { kind: "refuses", via: "@playa-os/portal-data/bikes/cancel-rental" },
   "v1/member-bikes.ts": { kind: "refuses" },

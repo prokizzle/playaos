@@ -302,9 +302,6 @@ export const OWNER_RULES: readonly OwnerRule[] = [
     "apps/wafflecamp-mobile/lib/queries/profiles.",
     "apps/wafflecamp-mobile/types/application.",
   ]),
-  ...group("playa-0i3qp.11.4.21", "bike-interest nudge gates on the event's shelters and documents", [
-    "packages/portal-data/src/members/admin-bike-notifications.",
-  ]),
   ...group("playa-0i3qp.11.4.6", "Crowded payments attribute to the payment's event", [
     "packages/portal-data/src/crowded/",
     "apps/portal/src/app/api/webhooks/crowded/",
