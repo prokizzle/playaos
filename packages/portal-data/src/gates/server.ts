@@ -34,12 +34,13 @@ import { checkAllGates, type GateCheckInput } from "./index";
  * The waivers a member must sign in the scope. For an event: the member gate's document rule
  * (`memberRequiredDocumentScope`), the event's waivers plus its year's reusable (event-less) ones for
  * a member with an application to the event, as the bulk readiness read applies it. The annual scope
- * reads the year's waivers.
+ * reads the year's event-less waivers.
  */
 function waiverDocumentScope(scope: ResolvedReadScope, orgId: string, profileId: string) {
+  // The annual arm reads the year's event-less waivers, as bulk.ts does (playa-0i3qp.11.122).
   return scope.kind === "event"
     ? eventRequiredDocumentSql(documents, { orgId, eventId: scope.eventId, year: scope.year, profileId })
-    : eq(documents.year, scope.year);
+    : and(isNull(documents.eventId), eq(documents.year, scope.year));
 }
 
 const WAIVER_DOCUMENT = or(
