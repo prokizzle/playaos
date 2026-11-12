@@ -1208,13 +1208,16 @@ describe.skipIf(!required)("canonical events in PostgreSQL", () => {
         ].sort((left, right) => left.event_id.localeCompare(right.event_id)),
       );
 
-      const annualStatus = await tx`SELECT total_paid::float8 AS total_paid, total_donations::float8 AS total_donations
+      // Every line above belongs to an event, so the annual views count none of them
+      // (playa-0i3qp.11.103): the two events' base_dues tiers of 2027 no longer each sum both
+      // events' lines, and nothing event-owned reads as an annual payment.
+      const annualStatus = await tx`SELECT total_paid::float8 AS total_paid, total_donations::float8 AS total_donations,
+          has_paid_base_dues
         FROM public.member_dues_status WHERE org_id = ${ids.orgA} AND user_id = ${ids.memberA}`;
-      expect(annualStatus).toEqual([{ total_paid: 100, total_donations: 18 }]);
+      expect(annualStatus).toEqual([{ total_paid: 0, total_donations: 0, has_paid_base_dues: false }]);
 
-      const annualDonations = await tx`SELECT total_collected::numeric AS total_collected
-        FROM dues_summary WHERE org_id = ${ids.orgA} AND year = 2027 AND dues_type = 'donation'`;
-      expect(annualDonations.map((row) => Number(row.total_collected))).toEqual([18]);
+      const annualSummary = await tx`SELECT dues_type FROM dues_summary WHERE org_id = ${ids.orgA} AND year = 2027`;
+      expect(annualSummary).toEqual([]);
 
       await tx`INSERT INTO discount_codes (id, org_id, code, discount_type, discount_value)
         VALUES (${codeId}, ${ids.orgA}, 'SHARED10', 'percent', 10)`;
