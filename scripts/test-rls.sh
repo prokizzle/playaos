@@ -92,23 +92,8 @@ if ! docker info >/dev/null 2>&1; then
 fi
 
 STARTED_STACK=0
-if supabase status >/dev/null 2>&1; then
-  info "Supabase stack already running on port ${DB_PORT}."
-else
-  info "Starting Supabase (first run pulls images and can take a few minutes)…"
-  # Stale .branches makes `start` fail with "project ref not found".
-  rm -rf supabase/.branches
-  supabase start >/dev/null
-  STARTED_STACK=1
-fi
-
-if [ "$RESET" -eq 1 ]; then
-  info "Applying migrations (supabase db reset --local)…"
-  # WARNING: this DESTROYS local database contents. It is the documented way to get the real
-  # policies applied, and a local Supabase database is reproducible from migrations by design.
-  supabase db reset --local >/dev/null
-fi
-
+# Installed before the stack starts, so a failed start or reset still stops a stack this script
+# started. A stack that was already running is left alone, and --keep leaves it up.
 cleanup() {
   status=$?
   if [ "$KEEP" -eq 0 ] && [ "$STARTED_STACK" -eq 1 ]; then
@@ -118,6 +103,40 @@ cleanup() {
   exit $status
 }
 trap cleanup EXIT
+
+if supabase status >/dev/null 2>&1; then
+  info "Supabase stack already running on port ${DB_PORT}."
+else
+  info "Starting Supabase (first run pulls images and can take a few minutes)…"
+  # Stale .branches makes `start` fail with "project ref not found".
+  rm -rf supabase/.branches
+  # The suites reach the database only through DATABASE_URL, so four containers stay out:
+  #  - studio, analytics (logflare) and vector miss their health deadline on a loaded machine,
+  #    which fails `start` after every migration has applied and before any suite runs;
+  #  - realtime races the reset below: the running container re-creates its "realtime-dev"
+  #    tenant on the recreated database before the CLI's own Realtime seed inserts it, and the
+  #    seed then fails on tenants_external_id_index (DbSetupError, exit 1).
+  # A stack that is already running is used as it is. If it includes realtime, the reset can
+  # hit that race.
+  # Set before `start`: a start that fails part-way can leave containers up, and cleanup stops them.
+  STARTED_STACK=1
+  supabase start -x studio,logflare,vector,realtime >/dev/null
+fi
+
+if [ "$RESET" -eq 1 ]; then
+  info "Applying migrations (supabase db reset --local)…"
+  # WARNING: this DESTROYS local database contents. It is the documented way to get the real
+  # policies applied, and a local Supabase database is reproducible from migrations by design.
+  # Quiet on success, but a failed reset prints its output: the error used to go to /dev/null.
+  RESET_LOG="$(mktemp)"
+  if ! supabase db reset --local >"$RESET_LOG" 2>&1; then
+    red "supabase db reset --local failed:"
+    cat "$RESET_LOG"
+    rm -f "$RESET_LOG"
+    exit 1
+  fi
+  rm -f "$RESET_LOG"
+fi
 
 info "Running runtime RLS suites…"
 # These files share auth/profile tables and their database-level triggers; concurrent Vitest
