@@ -18,6 +18,9 @@ A calendar year does not identify an activity. Making organizers create another 
 - Participants see event requirement snapshots only after an event is published; draft event details remain admin-only.
 - Event registration never changes organization administrative permissions or another event's state.
 - Event-scoped records and reports identify the correct event explicitly; a year-only ambiguous request fails clearly.
+- A year-only request takes the year's single event only when that event's camp year (legacy provenance, else start year) is the requested year. An event that starts in the year but belongs to another camp year is never substituted. The two resolvers block it differently:
+  - `getRequestEventScope` (active-year request scope) returns `event_required` with no candidates (playa-0i3qp.11.2.67).
+  - `getYearEventScope` (explicit-year reads such as bookkeeping setup) returns `year_event_unresolved` with blocker `YEAR_EVENT_OTHER_YEAR`, which those pages handle separately (#2467).
 - Organization assets and people remain available across events without copying private records into another organization.
 - Festival-specific capabilities are optional per event and do not impose playa questions on a general nonprofit.
 - A new nonprofit can start from a nonprofit setup that turns on applications, shifts, dues, documents, content, budget, tasks, vendors and admin teams, and leaves the camp-only modules off: shelters, kitchen, summer camp, camp check-in, bike rentals, vehicle registration, crew and inventory.
