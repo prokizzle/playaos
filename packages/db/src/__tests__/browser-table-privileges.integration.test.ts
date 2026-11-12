@@ -113,43 +113,92 @@ async function freshObjectGrants(): Promise<{ table: string[]; sequence: string[
 const MIGRATIONS_DIR = resolve(dirname(fileURLToPath(import.meta.url)), "../../../../supabase/migrations");
 const TIER_A_SUFFIX = "_revoke_browser_writes_tier_a.sql";
 const TIER_B_SUFFIX = "_revoke_browser_writes_tier_b.sql";
+const TIER_C_SUFFIX = "_revoke_browser_privileges_tier_c.sql";
 
-/**
- * Tier A rows are `('table', keep_select, 'policy')`; Tier B rows are `('table', ARRAY[...])` and
- * all keep SELECT.
- */
-function tierTables(suffix: string): { table: string; keepSelect: boolean }[] {
-  const [file] = readdirSync(MIGRATIONS_DIR).filter((name) => name.endsWith(suffix));
-  if (!file) throw new Error(`no migration ending in ${suffix}`);
-  const rows = [
-    ...readFileSync(resolve(MIGRATIONS_DIR, file), "utf8").matchAll(/^\s*\('([a-z_]+)', (true|false|ARRAY\[)/gm),
-  ];
-  return rows.map((match) => ({ table: match[1] ?? "", keepSelect: match[2] !== "false" }));
+interface TierRow {
+  table: string;
+  anonSelect: boolean;
+  authSelect: boolean;
+  /** Set when browser roles read through column grants; table-level SELECT is then absent. */
+  selectColumns?: string[];
 }
 
-async function tierLeaks(tables: { table: string; keepSelect: boolean }[]): Promise<string[]> {
+const TIER_C_ROW =
+  /^\s*\('([a-z_]+)', (true|false), (true|false), (?:NULL::text\[\]|ARRAY\[[^\]]*\]),\s*(NULL::text\[\]|ARRAY\[([^\]]*)\])\)/gm;
+
+/**
+ * Tier A rows are `('table', keep_select, 'policy')`, Tier B rows `('table', ARRAY[...])` (all keep
+ * authenticated SELECT), and Tier C rows `('table', anon_select, auth_select, ...)`.
+ */
+function tierTables(suffix: string): TierRow[] {
+  const [file] = readdirSync(MIGRATIONS_DIR).filter((name) => name.endsWith(suffix));
+  if (!file) throw new Error(`no migration ending in ${suffix}`);
+  const text = readFileSync(resolve(MIGRATIONS_DIR, file), "utf8");
+  if (suffix === TIER_C_SUFFIX) {
+    return [...text.matchAll(TIER_C_ROW)].map((match) => ({
+      table: match[1] ?? "",
+      anonSelect: match[2] === "true",
+      authSelect: match[3] === "true",
+      selectColumns: match[5] === undefined ? undefined : [...match[5].matchAll(/'([a-z_]+)'/g)].map((c) => c[1] ?? ""),
+    }));
+  }
+  return [...text.matchAll(/^\s*\('([a-z_]+)', (true|false|ARRAY\[)/gm)].map((match) => ({
+    table: match[1] ?? "",
+    anonSelect: false,
+    authSelect: match[2] !== "false",
+  }));
+}
+
+async function tierLeaks(tables: TierRow[]): Promise<string[]> {
   const leaks: string[] = [];
-  for (const { table, keepSelect } of tables) {
+  for (const { table, anonSelect, authSelect, selectColumns } of tables) {
+    const rel = `public.${table}`;
     const [row] = await dbAdmin.execute<
-      { anon: boolean; auth_write: boolean; rls_write: boolean; auth_select: boolean; rls_select: boolean } & Record<
-        string,
-        unknown
-      >
+      {
+        anon_write: boolean;
+        auth_write: boolean;
+        rls_write: boolean;
+        anon_select: boolean;
+        auth_select: boolean;
+        rls_select: boolean;
+      } & Record<string, unknown>
     >(sql`
       SELECT
-        has_table_privilege('anon', ${`public.${table}`}::regclass, 'SELECT, INSERT, UPDATE, DELETE') AS anon,
-        has_table_privilege('authenticated', ${`public.${table}`}::regclass, 'INSERT, UPDATE, DELETE') AS auth_write,
-        has_table_privilege('rls_client', ${`public.${table}`}::regclass, 'INSERT, UPDATE, DELETE') AS rls_write,
-        has_table_privilege('authenticated', ${`public.${table}`}::regclass, 'SELECT') AS auth_select,
-        has_table_privilege('rls_client', ${`public.${table}`}::regclass, 'SELECT') AS rls_select`);
+        has_table_privilege('anon', ${rel}::regclass, 'INSERT, UPDATE, DELETE') AS anon_write,
+        has_table_privilege('authenticated', ${rel}::regclass, 'INSERT, UPDATE, DELETE') AS auth_write,
+        has_table_privilege('rls_client', ${rel}::regclass, 'INSERT, UPDATE, DELETE') AS rls_write,
+        has_table_privilege('anon', ${rel}::regclass, 'SELECT') AS anon_select,
+        has_table_privilege('authenticated', ${rel}::regclass, 'SELECT') AS auth_select,
+        has_table_privilege('rls_client', ${rel}::regclass, 'SELECT') AS rls_select`);
     if (!row) throw new Error(`no privilege row for ${table}`);
-    if (row.anon) leaks.push(`${table}:anon`);
+    if (row.anon_write) leaks.push(`${table}:anon-write`);
     if (row.auth_write) leaks.push(`${table}:authenticated-write`);
     if (row.rls_write) leaks.push(`${table}:rls_client-write`);
-    if (row.auth_select !== keepSelect) leaks.push(`${table}:authenticated-select=${row.auth_select}`);
-    if (row.rls_select !== keepSelect) leaks.push(`${table}:rls_client-select=${row.rls_select}`);
+    if (row.anon_select !== anonSelect) leaks.push(`${table}:anon-select=${row.anon_select}`);
+    if (row.auth_select !== authSelect) leaks.push(`${table}:authenticated-select=${row.auth_select}`);
+    if (row.rls_select !== (anonSelect || authSelect)) leaks.push(`${table}:rls_client-select=${row.rls_select}`);
+    for (const [role, columns] of Object.entries(await readableColumns(table))) {
+      const expected = [...(selectColumns ?? [])].sort();
+      if (columns.join(",") !== expected.join(",")) leaks.push(`${table}:${role}-columns=${columns.join(",")}`);
+    }
   }
   return leaks;
+}
+
+/**
+ * Columns each browser role can SELECT through column grants alone. With table-level SELECT every
+ * column is readable, so only rows without it are counted; an empty list means no column ACL.
+ */
+async function readableColumns(table: string): Promise<Record<string, string[]>> {
+  const rows = await dbAdmin.execute<{ role_name: string; columns: string[] | null } & Record<string, unknown>>(sql`
+    SELECT r.role_name,
+      (SELECT array_agg(a.attname::text ORDER BY a.attname::text COLLATE "C")
+       FROM pg_attribute a
+       WHERE a.attrelid = ${`public.${table}`}::regclass AND a.attnum > 0 AND NOT a.attisdropped
+         AND NOT has_table_privilege(r.role_name, a.attrelid, 'SELECT')
+         AND has_column_privilege(r.role_name, a.attrelid, a.attnum, 'SELECT')) AS columns
+    FROM ${ROLES_SQL}`);
+  return Object.fromEntries(rows.map((row) => [row.role_name, row.columns ?? []]));
 }
 
 describe.skipIf(!hasDb)("browser roles hold no privilege outside RLS (playa-0i3qp.11.114)", () => {
@@ -179,7 +228,23 @@ describe.skipIf(!hasDb)("browser roles hold no privilege outside RLS (playa-0i3q
   it("Tier B tables grant browser roles only the SELECT their policies filter", async () => {
     const tables = tierTables(TIER_B_SUFFIX);
     expect(tables).toHaveLength(38);
-    expect(tables.every(({ keepSelect }) => keepSelect)).toBe(true);
+    expect(tables.every(({ anonSelect, authSelect }) => !anonSelect && authSelect)).toBe(true);
+    expect(await tierLeaks(tables)).toEqual([]);
+  });
+
+  it("Tier C tables match their browser-role target exactly", async () => {
+    const tables = tierTables(TIER_C_SUFFIX);
+    expect(tables).toHaveLength(63);
+    expect(tables.filter(({ anonSelect }) => anonSelect).map(({ table }) => table)).toEqual([
+      "packing_template_items",
+      "page_blocks",
+    ]);
+    expect(tables.filter(({ selectColumns }) => selectColumns).map(({ table }) => table)).toEqual([
+      "bm_art",
+      "bm_camps",
+      "bm_events",
+      "bm_occurrences",
+    ]);
     expect(await tierLeaks(tables)).toEqual([]);
   });
 });
@@ -277,5 +342,29 @@ describe.skipIf(!hasRls)("Tier B keeps the policy-filtered read for dbRls (playa
 
     expect((await read(orgId)).map((row) => row.id)).toEqual([shiftId]);
     expect(await read(otherOrgId)).toEqual([]);
+  });
+});
+
+/**
+ * The bm_* directory tables are read through column grants that withhold upstream contact fields
+ * (20260731000000). A table-level REVOKE SELECT would strip those grants, so Tier C must leave them:
+ * an rls_client session reads a granted column and is refused the withheld one.
+ */
+describe.skipIf(!hasRls)("Tier C keeps the bm_* column reads and withholds contact fields (playa-0i3qp.11.114)", () => {
+  const token = buildRlsToken({ supabaseUserId: randomUUID(), orgId: randomUUID() });
+
+  it("reads a granted bm_camps column", async () => {
+    const rls = createRlsClient(process.env.DATABASE_URL_RLS!);
+    await expect(
+      rls.rls(token, (tx) => tx.execute(sql`SELECT uid, name FROM bm_camps LIMIT 1`)),
+    ).resolves.toBeDefined();
+  });
+
+  it("is refused bm_camps.contact_email", async () => {
+    const rls = createRlsClient(process.env.DATABASE_URL_RLS!);
+    // drizzle wraps the driver error; the Postgres code lives on `cause`.
+    await expect(
+      rls.rls(token, (tx) => tx.execute(sql`SELECT contact_email FROM bm_camps LIMIT 1`)),
+    ).rejects.toMatchObject({ cause: { code: "42501" } });
   });
 });
