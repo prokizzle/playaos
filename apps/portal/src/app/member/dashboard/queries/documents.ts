@@ -4,15 +4,16 @@ import { SIGNABLE_DOCUMENT_TYPES } from "@playa-os/portal-data/documents/documen
 import { memberOwnsSignature } from "@playa-os/portal-data/documents/event-signature";
 import { and, eq, inArray, isNotNull } from "drizzle-orm";
 
-import { memberDocumentScope } from "@/lib/member-document-scope";
+import { memberRequiredDocumentScope } from "@/lib/member-document-scope";
 import type { RenderableEventScope } from "@/lib/request-event-scope";
 
 /**
  * Active signable documents in the rendered scope + this member's signatures on them. Caller
  * composes via `mapPendingDocuments` selector.
  *
- * The documents use the member documents page's rule (`memberDocumentScope`), so the dashboard and
- * `/member/documents` never disagree. Signatures match by the loaded document ids. On an event page an
+ * The documents are the ones the member must sign (`memberRequiredDocumentScope`): the documents
+ * page's rule, except that on an event the year's event-less documents count only for a member with
+ * an application to the event, since only they can sign one for it (playa-0i3qp.11.101). Signatures match by the loaded document ids. On an event page an
  * event-less (legacy or reusable) document counts as signed only through a signature for that event,
  * as event readiness reads it (playa-0i3qp.11.49); event documents and the annual path match any
  * signature on the document.
@@ -31,7 +32,7 @@ export async function fetchRequiredAndSignedDocs(
       eq(documents.isActive, true),
       isNotNull(documents.publishedAt),
       eq(documents.orgId, orgId),
-      memberDocumentScope(orgId, scope),
+      memberRequiredDocumentScope(orgId, userId, scope),
     ),
     columns: { id: true, name: true, eventId: true },
   });

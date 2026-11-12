@@ -7,11 +7,13 @@
  * - Annual: read from the member's `member_camp_years` row for the rendered year.
  *
  * Interim read fallback (playa-0i3qp.24/.25), the same rule as `listBikeInterestForEvent`: for the
- * year's main event (the one with a `legacy_camp_year_details` row for `year`), the member's annual
- * row for that year is used when the details row has no answer or is older. Other events in the
- * same year read details only, so annual interest never leaks into a work weekend.
+ * year's main event (the only event with a `legacy_camp_year_details` row for `year`), the member's
+ * annual row for that year is used when the details row has no answer or is older. Other events in
+ * the same year, and every event when two map to the year, read details only, so annual interest
+ * never leaks into a work weekend.
  */
 
+import { soleMappedEventSql } from "@playa-os/db";
 import { dbAdmin } from "@playa-os/db/client";
 import {
   campParticipationDetails,
@@ -90,6 +92,8 @@ async function readEventBikeInterest(
         eq(legacyCampYearDetails.orgId, orgId),
         eq(legacyCampYearDetails.eventId, eventId),
         eq(legacyCampYearDetails.sourceYear, year),
+        // Only the year's sole camp-year mapping falls back; two mapped events both read details.
+        soleMappedEventSql(orgId, eventId, year),
       ),
     )
     .leftJoin(

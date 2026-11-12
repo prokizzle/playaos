@@ -20,6 +20,7 @@ const m = vi.hoisted(() => {
     findFirst: {} as Record<string, (args: { where: Cond }) => unknown>,
     wheres: [] as { table: string; where: Cond }[],
     adminTeams: vi.fn(),
+    adminTeamsExist: vi.fn(),
     capability: vi.fn(),
     getActiveYear: vi.fn(),
   };
@@ -98,6 +99,7 @@ vi.mock("@playa-os/db/client", () => {
 
 vi.mock("@playa-os/db/queries", () => ({
   getAdminTeamNamesByProfile: m.adminTeams,
+  adminTeamsExistInScope: m.adminTeamsExist,
   formatAdminTeamLabel: (names?: string[]) => names?.join(", ") ?? null,
 }));
 vi.mock("../members/event-requirement-status", () => ({
@@ -108,6 +110,27 @@ vi.mock("../members/event-requirement-status", () => ({
 vi.mock("../settings/camp-year-lifecycle-reads", () => ({ getActiveYear: m.getActiveYear }));
 // The waiver join's owner predicate (own or embed signature) is unit-tested in event-signature.test.ts.
 vi.mock("../documents/event-signature", () => ({ memberOwnsSignature: () => ({ op: "memberOwnsSignature" }) }));
+// The shared gate document rule, as a condition tree: the event's documents, or the year's
+// event-less ones when the row's member holds an application to the event ("applicant").
+vi.mock("../documents/member-document-scope", () => ({
+  eventRequiredDocumentSql: (
+    doc: { eventId: string; year: string },
+    rule: { eventId: string; year: number; profileId: string },
+  ): Cond => ({
+    op: "or",
+    p: [
+      { op: "eq", c: doc.eventId, v: rule.eventId },
+      {
+        op: "and",
+        p: [
+          { op: "isNull", c: doc.eventId },
+          { op: "eq", c: doc.year, v: rule.year },
+          { op: "eq", c: `applicant:${rule.eventId}`, v: rule.profileId },
+        ],
+      },
+    ],
+  }),
+}));
 
 import { fetchGateCheckInput } from "./server";
 
@@ -141,9 +164,16 @@ function matches(cond: Cond | undefined, row: Record<string, unknown>): boolean 
  * A published, active waiver the member signed. The signature's event mirrors the document's, or,
  * for a reusable document signed through an event application, that application's event.
  */
-function signedWaiver(id: string, eventId: string | null, year: number, signatureEventId = eventId) {
+function signedWaiver(
+  id: string,
+  eventId: string | null,
+  year: number,
+  signatureEventId = eventId,
+  appliedTo: string[] = ["event-a"],
+) {
   return {
     id,
+    ...Object.fromEntries(appliedTo.map((applied) => [`applicant:${applied}`, SELF])),
     "documents.eventId": eventId,
     "documents.year": year,
     "documentSignatures.eventId": signatureEventId,
@@ -176,6 +206,7 @@ beforeEach(() => {
   m.rows = () => [];
   m.findFirst = {};
   m.adminTeams.mockReset().mockResolvedValue(new Map());
+  m.adminTeamsExist.mockReset().mockResolvedValue(true);
   m.capability.mockReset().mockResolvedValue({ event: null });
   m.getActiveYear.mockReset().mockResolvedValue({ year: 2099 });
   vi.useRealTimers();
@@ -250,10 +281,33 @@ describe("fetchGateCheckInput in an event scope (playa-0i3qp.11.4.8)", () => {
     expect((await fetchGateCheckInput(SELF, ORG, scope)).hasSignedWaiver).toBe(false);
   });
 
-  it("counts a reusable waiver signed for event A, whatever its year", async () => {
-    withSignedWaivers(signedWaiver("waiver-reusable", null, YEAR - 3, "event-a"));
+  it("counts a reusable waiver of the scope year signed for event A", async () => {
+    withSignedWaivers(signedWaiver("waiver-reusable", null, YEAR, "event-a"));
 
     expect((await fetchGateCheckInput(SELF, ORG, scope)).hasSignedWaiver).toBe(true);
+  });
+
+  it("reads reusable waivers of the scope year only (playa-0i3qp.11.101)", async () => {
+    withSignedWaivers(signedWaiver("waiver-reusable", null, YEAR - 3, "event-a"));
+
+    const input = await fetchGateCheckInput(SELF, ORG, scope);
+    expect(input.hasSignedWaiver).toBe(false);
+    // Another year's event-less waiver does not make the gate apply either.
+    expect(input.waiverApplicable).toBe(false);
+  });
+
+  it("applies the waiver gate when event A has its own published waiver", async () => {
+    withSignedWaivers(signedWaiver("waiver-a", "event-a", YEAR, null, []));
+
+    const input = await fetchGateCheckInput(SELF, ORG, scope);
+    expect(input.waiverApplicable).toBe(true);
+    expect(input.hasSignedWaiver).toBe(false);
+  });
+
+  it("does not block a participant with no application on the year's reusable waiver", async () => {
+    withSignedWaivers(signedWaiver("waiver-reusable", null, YEAR, null, []));
+
+    expect((await fetchGateCheckInput(SELF, ORG, scope)).waiverApplicable).toBe(false);
   });
 
   it("reads a paid participant's base dues from the event's dues status (playa-0i3qp.11.3.6)", async () => {
@@ -283,6 +337,29 @@ describe("fetchGateCheckInput in an event scope (playa-0i3qp.11.4.8)", () => {
 
     expect(m.adminTeams).toHaveBeenCalledWith(ORG, { kind: "event", eventId: "event-a" }, [SELF]);
     expect(m.getActiveYear).not.toHaveBeenCalled();
+  });
+
+  it("does not ask an admin for a team when the event has none, as the bulk read (playa-0i3qp.11.101)", async () => {
+    m.rows = (table) => (table === "profiles" ? [{ role: "admin" }] : []);
+    m.adminTeamsExist.mockResolvedValue(false);
+
+    const input = await fetchGateCheckInput(SELF, ORG, scope);
+
+    expect(m.adminTeamsExist).toHaveBeenCalledWith(ORG, { kind: "event", eventId: "event-a" });
+    expect(input.adminTeamsApplicable).toBe(false);
+  });
+
+  it("still asks an admin for a team the event has", async () => {
+    m.rows = (table) => (table === "profiles" ? [{ role: "admin" }] : []);
+
+    const input = await fetchGateCheckInput(SELF, ORG, scope);
+
+    expect(input.adminTeamsApplicable).toBe(true);
+  });
+
+  it("skips the team-existence read for a non-admin", async () => {
+    await fetchGateCheckInput(SELF, ORG, scope);
+    expect(m.adminTeamsExist).not.toHaveBeenCalled();
   });
 });
 

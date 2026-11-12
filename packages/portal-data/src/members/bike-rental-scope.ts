@@ -1,3 +1,4 @@
+import { eventOrSoleMappedYearRows } from "@playa-os/db";
 import { bikeRentals } from "@playa-os/db/schema";
 import { type SQL, sql } from "drizzle-orm";
 
@@ -12,8 +13,9 @@ export type BikeRentalScope = { kind: "event"; event: { id: string } } | { kind:
  * rental itself; this only picks the event or the year.
  *
  * - Event: rentals keyed to the event, plus legacy event-less rentals from the camp year the event
- *   was migrated from (ADR-128 provenance, `legacy_camp_year_details`). The provenance lookup is
- *   scoped to the org and the event, so another event's year never leaks in.
+ *   is the sole mapping of (ADR-128 provenance, `legacy_camp_year_details`). The provenance lookup
+ *   is scoped to the org and the event, so another event's year never leaks in, and when two
+ *   events map to one year neither reads them.
  * - Annual (the year has no event): event-less rentals of that year only.
  *
  * The subquery's columns are raw text on purpose: a relational `findFirst` re-aliases every drizzle
@@ -24,9 +26,5 @@ export function bikeRentalScopeCondition(orgId: string, scope: BikeRentalScope):
   if (scope.kind === "annual") {
     return sql`(${bikeRentals.eventId} is null and ${bikeRentals.year} = ${scope.year})`;
   }
-  const eventId = scope.event.id;
-  return sql`(${bikeRentals.eventId} = ${eventId} or (${bikeRentals.eventId} is null and exists (
-    select 1 from legacy_camp_year_details lcy
-    where lcy.org_id = ${orgId} and lcy.event_id = ${eventId} and lcy.source_year = ${bikeRentals.year}
-  )))`;
+  return eventOrSoleMappedYearRows(bikeRentals, orgId, scope.event.id);
 }

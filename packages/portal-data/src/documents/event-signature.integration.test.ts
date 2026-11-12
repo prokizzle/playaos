@@ -77,7 +77,10 @@ function sql() {
   return client;
 }
 
-/** The member's waiver requirement status in event A's readiness, as the readiness report shows it. */
+/**
+ * The member's waiver requirement status in event A's readiness, as the readiness report shows it.
+ * Undefined when no waiver applies to the member on A.
+ */
 async function signedWaiverFor(profileId: string): Promise<boolean | undefined> {
   const rows = await fetchEventMemberReadiness(ids.org, ids.event);
   const row = rows.find((r) => r.id === profileId);
@@ -86,7 +89,7 @@ async function signedWaiverFor(profileId: string): Promise<boolean | undefined> 
   const waiver = Object.values(gates)
     .flatMap((gate) => gate.requirements)
     .find((requirement) => requirement.id === "waiver");
-  if (!waiver) throw new Error("event readiness has no waiver requirement");
+  if (!waiver) return undefined;
   return waiver.status === "complete";
 }
 
@@ -212,7 +215,10 @@ describe.skipIf(!client)("event signatures on legacy documents (playa-0i3qp.11.4
       sql()`INSERT INTO public.document_signatures (org_id, document_id, user_id, signer_name, event_id)
         VALUES (${ids.org}, ${ids.legacyWaiver}, ${ids.invited}, 'Invited', ${ids.event})`,
     ).rejects.toMatchObject({ code: "23503" });
-    expect(await signedWaiverFor(ids.invited)).toBe(false);
+    // The year's event-less waiver applies on A only to applicants to A (#2476, playa-0i3qp.11.101):
+    // this member cannot sign it for A, so it is not required. Signing by participation
+    // (playa-0i3qp.11.106) restores the requirement.
+    expect(await signedWaiverFor(ids.invited)).toBeUndefined();
   });
 
   it("counts an embed signature on the member's application to A, and refuses a second row for it", async () => {

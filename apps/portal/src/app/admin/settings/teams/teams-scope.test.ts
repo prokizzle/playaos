@@ -21,12 +21,12 @@ describe("teamScopeCondition", () => {
     expect(params).toEqual([2026]);
   });
 
-  it("matches the event's own teams or legacy teams of its camp-year provenance, org-pinned", () => {
+  it("matches the event's own teams, or legacy teams only for its year's sole camp-year mapping, org-pinned", () => {
     const { sql, params } = render("org-1", eventScopeFixture({ id: "event-a" }));
 
     expect(sql).toContain('"admin_teams"."event_id" = $1 or ("admin_teams"."event_id" is null and exists (');
     expect(sql).toContain(
-      'select 1 from "legacy_camp_year_details" lcy where lcy.org_id = $2 and lcy.event_id = $3 and lcy.source_year = "admin_teams"."year"',
+      'select 1 from legacy_camp_year_details lcy where lcy.org_id = $2 and lcy.event_id = $3 and lcy.source_year = "admin_teams"."year" and not exists ( select 1 from legacy_camp_year_details lcy_other where lcy_other.org_id = lcy.org_id and lcy_other.source_year = lcy.source_year and lcy_other.event_id <> lcy.event_id )',
     );
     expect(params).toEqual(["event-a", "org-1", "event-a"]);
   });

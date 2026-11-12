@@ -21,10 +21,18 @@ export const EXCEPTION_RULES = {
     "year-wide guard: reads every scope of a year to enforce a per-year invariant; each row keeps its own event",
   "test-fixture":
     "test that mocks, seeds through the sanctioned mirror, or forbids an annual read; it runs no product read",
+  "reusable-document":
+    "reusable year document: one event-less document serves every event of its year; each event keeps its own signatures",
   "past-years-archive":
     "earlier years' archive: rows placed before the scope's year (annual by year, events by their comparison year); the current scope is never read",
   "camp-year-rollup":
     "whole camp year: the year's annual rows plus every event of that year, each once; reconciles with getCampYearFinanceSummary",
+  "sole-mapped-legacy-year":
+    "legacy event-less rows of a year, read on an event path only by the year's sole camp-year mapping (ADR-128 provenance, soleMappedEventSql); goes with the annual fallback (ADR-132 Retirement of the annual fallback)",
+  "main-event-carry":
+    "the year's legacy main event carries its member_camp_years values while the writer mirrors it into the annual row (ADR-132 Tickets and vehicle passes, playa-0i3qp.11.5.2); goes with the annual fallback (ADR-132 Retirement of the annual fallback)",
+  "year-shared-message":
+    "year-wide message: an event-less broadcast of the year (a camp-wide send, or one sent before events existed) is listed for every event of the year by design",
 } as const;
 
 export type ExceptionRule = keyof typeof EXCEPTION_RULES;
@@ -113,7 +121,7 @@ export const REVIEWED_EXCEPTION_ENTRIES: readonly ReviewedException[] = [
     "packages/portal-data/src/members/admin-bike-notifications.tsx":
       "nudgeBikeInterest takes the route's resolved scope (playa-0i3qp.11.4.21). An event scope reads that event's participations, its bike answers (listBikeInterestForEvent), its shelters (shelters.event_id) and its documents and signatures; member_camp_years and the year's event_id IS NULL shelters and documents are read only when the scope has no event.",
     "packages/portal-data/src/gates/bulk.ts":
-      "fetchEventMemberReadiness is the event path, keyed by eventId; fetchAllMemberReadiness runs only on annual scope (the readiness report's annual arm) and reads the year's annual documents, admin teams and shelters (event_id IS NULL) and member_camp_years. Its dues lines come from annualDuesLinesFor, owned by playa-0i3qp.11.99 (playa-0i3qp.11.2.62).",
+      "fetchEventMemberReadiness is the event path, keyed by eventId; its legacy event-less admin teams count only for the year's sole camp-year mapping (soleMappedEventSql, playa-0i3qp.11.101). fetchAllMemberReadiness runs only on annual scope (the readiness report's annual arm) and reads the year's annual documents, admin teams and shelters (event_id IS NULL) and member_camp_years. Its dues lines come from annualDuesLinesFor, owned by playa-0i3qp.11.99 (playa-0i3qp.11.2.62).",
     "packages/db/src/queries/dues-paid-flags.ts":
       "annualDuesLinesFor is an annual arm itself (year = Y and event_id IS NULL, as member_dues_status and get_amount_paid count them): getAnnualMemberDuesStatus and the readiness report's annual arm use it only when the scope has no event; event reads use event_member_dues_status (playa-0i3qp.11.99).",
     "packages/db/src/queries/profiles.ts":
@@ -216,8 +224,6 @@ export const REVIEWED_EXCEPTION_ENTRIES: readonly ReviewedException[] = [
       "Creates, activates, finalizes, rolls over, resyncs and lists camp_years rows (via flagLegacyMirrorWrite) and keeps each year's main event in step.",
   }),
   ...under("annual-scope-branch", {
-    "packages/db/src/queries/admin-teams.ts":
-      "adminTeamScopeCondition is the one admin-team scope rule (playa-0i3qp.11.2.66): the event path takes teams with event_id = E plus legacy event-less teams whose year is the event's legacy_camp_year_details.source_year; `event_id is null and year = Y` is the annual arm.",
     "apps/portal/src/app/api/member/directory/route.ts":
       "attending reads event_participations by event id on the event path; the member_camp_years year join (no event_id) runs only on the annual scope. Admin teams follow adminTeamScopeOf(scope), and the unfiltered member_camp_years read is the years-attended history.",
     "apps/portal/src/app/api/member/profile/route.ts":
@@ -452,6 +458,72 @@ export const REVIEWED_EXCEPTION_ENTRIES: readonly ReviewedException[] = [
   ...under("camp-year-lifecycle", {
     "packages/portal-data/src/dates/link-year-dates.ts":
       "linkYearDates moves a year's event-less important_dates onto the year's sole event as part of the camp-year lifecycle.",
+  }),
+  ...under("sole-mapped-legacy-year", {
+    "packages/db/src/queries/admin-teams.ts":
+      "adminTeamScopeCondition is the one admin-team scope rule (playa-0i3qp.11.2.66): the event arm is eventOrSoleMappedYearRows(teams), the event's teams plus the year's event-less teams only when the event is the year's sole mapping (playa-0i3qp.11.101); `event_id is null and year = Y` is the annual arm.",
+    "packages/db/src/queries/important-dates-scope.ts":
+      "the event arm is eventOrSoleMappedYearRows(important_dates): the event's dates, plus the year's event-less dates only for the year's sole mapping.",
+    "packages/db/src/queries/meeting-scope.ts":
+      "the event arm is eventOrSoleMappedYearRows(meetings): the event's meetings, plus the year's event-less meetings only for the year's sole mapping.",
+    "packages/portal-data/src/members/bike-rental-scope.ts":
+      "the event arm is eventOrSoleMappedYearRows(bike_rentals): the event's rentals, plus the year's event-less rentals only for the year's sole mapping.",
+    "packages/portal-data/src/sheetdb/unified-export-event.ts":
+      "shelters, shifts and menu items take the year's event-less rows through eventOrSoleMappedYearRows, so only the year's sole mapping exports them.",
+    "packages/portal-data/src/sheetdb/unified-export-event.test.ts":
+      "asserts the export's legacy year rows are guarded by the sole-mapping check (lcy_other).",
+    "packages/portal-data/src/participation/member-bike-interest.ts":
+      "the event read falls back to the member's member_camp_years bike answer only when soleMappedEventSql holds for the event and year.",
+    "packages/portal-data/src/participation/member-bike-interest.test.ts":
+      "asserts the annual bike-answer fallback is joined only through the sole-mapping check.",
+    "packages/portal-data/src/queries/bike-interest-admin-event.ts":
+      "the admin event bike-interest list falls back to the year's member_camp_years answers only when soleMappedEventSql holds.",
+    "packages/portal-data/src/dustjunkie/interest.ts":
+      "listBikeInterestForEvent falls back to member_camp_years only for the year's sole mapping; listBikeInterestForYear is the annual path.",
+    "packages/portal-data/src/dustjunkie/interest.test.ts":
+      "asserts the event list joins the annual answers only through the sole-mapping check, and the annual list reads by year.",
+  }),
+  ...under("reusable-document", {
+    "packages/db/src/queries/event-scope-rows.ts":
+      "line 16: eventOrSharedYearRows is the shared document predicate, the event's documents plus the year's event-less ones; each caller signs per event. event_id NULL also covers rows pending classification (migration 20261029214053).",
+    "packages/db/src/queries/documents.ts":
+      "line 57: an event's document list is eventOrSharedYearRows, its own documents plus the year's reusable event-less ones; line 60 is the annual path (event_id IS NULL). Signature reads are per event (playa-0i3qp.11.49).",
+    "packages/portal-data/src/documents/admin.ts":
+      "memberDocumentPage line 390 lists the event's documents plus the year's event-less ones for a selected event; line 382 takes that event's signatures (or legacy unattributed ones), so each event is signed separately, the same rule as the member side.",
+    "packages/portal-data/src/documents/member-document-scope.ts":
+      "line 30: memberDocumentScope uses eventOrSharedYearRows, so the year's event-less documents are reusable for every event and signed per event (playa-0i3qp.11.101 R1).",
+  }),
+  ...under("main-event-carry", {
+    "packages/portal-data/src/participation/member-profile-read.ts":
+      "the main-event read merges the annual member_camp_years row into event fields (withCarriedAnnualValues), and returns it as the event values when no participation exists; mainEventYear gates it on the event being the year's single mapping.",
+    "packages/portal-data/src/participation/member-profile-read.test.ts":
+      "tests withCarriedAnnualValues: which of the annual and event values the main-event read shows.",
+    "packages/portal-data/src/applications/approval-participation.ts":
+      "an annual application writes the annual row, which the writer mirrors onto the year's main event; for the main event the written values include the annual ones the writer carries.",
+    "packages/portal-data/src/applications/approval-participation.test.ts":
+      "asserts an annual approval keeps the main event's ticket and a ticket answer carried from the annual row.",
+    "packages/portal-data/src/applications/approval-participation.integration.test.ts":
+      "seeds member_camp_years and asserts the writer's annual mirror and the annual answers carried onto the main event.",
+    "apps/portal/src/app/member/profile/load-profile.ts":
+      "the member profile reads the main event's participation through member-profile-read, which carries the annual values.",
+    "apps/portal/src/lib/scope-participation.ts":
+      "a main-event scope reads participation with the carried annual values (member-profile-read); other events read the event row only.",
+  }),
+  ...under("no-event-id-table", {
+    "apps/portal/src/app/admin/vendors/page.tsx":
+      "vendors has no event_id: the vendor roster is the year's shared directory, and quotes and payments are filtered by event.",
+    "apps/portal/src/app/admin/vendors/[id]/page.tsx":
+      "vendors has no event_id: the vendor is a row of the year's shared directory; its quotes and payments are filtered by event.",
+  }),
+  ...under("year-shared-message", {
+    "packages/portal-data/src/email/broadcast-scope.ts":
+      "broadcastScopeCondition lists an event's own broadcasts plus the year's unscoped ones (doc comment lines 7-9); another event's broadcasts never match.",
+  }),
+  ...under("annual-scope-branch", {
+    "packages/db/src/queries/bikes.ts":
+      "assignBike and registerBikeInterest write event-less rentals for the annual scope only; the API routes an event scope to assignEventBike and the event interest writer. listAdminBikeRentals takes its scope from bike-rental-scope.",
+    "packages/db/src/queries/bikes.test.ts":
+      "asserts the annual writers record the legacy camp year and lock the reserved rental first, and that an event rental takes the scope's year label.",
   }),
 ];
 

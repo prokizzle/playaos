@@ -1,3 +1,4 @@
+import { eventOrSoleMappedYearRows } from "@playa-os/db";
 import { dbAdmin } from "@playa-os/db/client";
 import {
   applications,
@@ -6,7 +7,7 @@ import {
   profileCalendarFeedTokens,
   profiles,
 } from "@playa-os/db/schema";
-import { and, asc, eq, gte, inArray, isNull, lt, or } from "drizzle-orm";
+import { and, asc, eq, gte, inArray, lt } from "drizzle-orm";
 
 /** Resolved feed scope (ADR-132): with `eventId`, that event's applicants; else the year's bookings. */
 export interface CalendarFeedScope {
@@ -65,21 +66,15 @@ export async function getInterviewCalendarFeed(
         ...(eventId
           ? [
               // An event's interviews are its applicants' bookings, whatever calendar year they fall in,
-              // plus the year's unscoped (`event_id IS NULL`) applications no backfill attributed.
+              // plus unscoped (`event_id IS NULL`) applications of the year this event is the sole
+              // camp-year mapping of. Applications are per event, so a second event of the year never
+              // takes them (playa-0i3qp.11.101).
               inArray(
                 interviewBookings.applicationId,
                 dbAdmin
                   .select({ id: applications.id })
                   .from(applications)
-                  .where(
-                    and(
-                      eq(applications.orgId, orgId),
-                      or(
-                        eq(applications.eventId, eventId),
-                        and(isNull(applications.eventId), eq(applications.year, scope.year)),
-                      ),
-                    ),
-                  ),
+                  .where(and(eq(applications.orgId, orgId), eventOrSoleMappedYearRows(applications, orgId, eventId))),
               ),
             ]
           : [

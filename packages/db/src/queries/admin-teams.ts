@@ -2,7 +2,7 @@ import { and, eq, inArray, type SQL, sql } from "drizzle-orm";
 
 import { dbAdmin } from "../client";
 import { adminTeamMembers, adminTeams } from "../schema/admin-teams";
-import { legacyCampYearDetails } from "../schema/event-migration";
+import { eventOrSoleMappedYearRows } from "./sole-mapped-event";
 
 /**
  * The scope a team read is for (ADR-132, playa-0i3qp.11.2.66). See {@link adminTeamScopeCondition}.
@@ -20,8 +20,8 @@ export function adminTeamScopeOf(
  * The admin teams a scope owns (ADR-132, playa-0i3qp.11.2.66), for every team read and by-id write:
  *
  * - Event path: teams stamped with the event, plus legacy year-keyed teams (no `event_id`) whose
- *   year is this event's camp-year provenance, the same rule as the gate bulk read (ADR-128). The
- *   provenance subquery is pinned to `orgId`.
+ *   year this event is the sole camp-year mapping of (ADR-128 provenance). When two events map to
+ *   one year neither reads them (playa-0i3qp.11.101). The provenance subquery is pinned to `orgId`.
  * - Annual path: the year's event-less teams.
  *
  * Two events of one year never see each other's teams, and an annual read never sees an event's.
@@ -32,11 +32,7 @@ export function adminTeamScopeOf(
 export function adminTeamScopeCondition(orgId: string, scope: AdminTeamScope): SQL {
   // The same rows as annualRows(adminTeams, year), in the text the portal team queries pin.
   if (scope.kind === "annual") return sql`(${adminTeams.eventId} is null and ${adminTeams.year} = ${scope.year})`;
-  const legacyYearMatches = sql`exists (
-    select 1 from ${legacyCampYearDetails} lcy
-    where lcy.org_id = ${orgId} and lcy.event_id = ${scope.eventId} and lcy.source_year = ${adminTeams.year}
-  )`;
-  return sql`(${adminTeams.eventId} = ${scope.eventId} or (${adminTeams.eventId} is null and ${legacyYearMatches}))`;
+  return eventOrSoleMappedYearRows(adminTeams, orgId, scope.eventId);
 }
 
 /**
@@ -72,6 +68,20 @@ export async function getAdminTeamNamesByProfile(
     map.set(row.userId, names);
   }
   return map;
+}
+
+/**
+ * Whether a scope owns any admin team, by {@link adminTeamScopeCondition}: the per-member gate's
+ * twin of the bulk readiness `admin_teams_applicable`. An admin cannot be assigned to a team the
+ * scope does not have, so the admin-title requirement applies only when this is true.
+ */
+export async function adminTeamsExistInScope(orgId: string, scope: AdminTeamScope): Promise<boolean> {
+  const [row] = await dbAdmin
+    .select({ id: adminTeams.id })
+    .from(adminTeams)
+    .where(and(eq(adminTeams.orgId, orgId), adminTeamScopeCondition(orgId, scope)))
+    .limit(1);
+  return row !== undefined;
 }
 
 /** Formats team names into the display label that previously came from profiles.admin_title. */

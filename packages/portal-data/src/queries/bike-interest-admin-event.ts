@@ -16,6 +16,7 @@
  * Other events in the same year read details only, so annual interest never leaks into them.
  */
 
+import { soleMappedEventSql } from "@playa-os/db";
 import { dbAdmin } from "@playa-os/db/client";
 import {
   applications,
@@ -81,6 +82,8 @@ function listParticipants(orgId: string, eventId: string, year: number) {
         eq(legacyCampYearDetails.orgId, orgId),
         eq(legacyCampYearDetails.eventId, eventId),
         eq(legacyCampYearDetails.sourceYear, year),
+        // Only the year's sole camp-year mapping falls back; two mapped events both read details.
+        soleMappedEventSql(orgId, eventId, year),
       ),
     )
     .leftJoin(

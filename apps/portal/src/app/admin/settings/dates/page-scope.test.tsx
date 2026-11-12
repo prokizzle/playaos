@@ -109,7 +109,7 @@ function render(where: unknown) {
 }
 
 const LEGACY_PROVENANCE =
-  'exists ( select 1 from "legacy_camp_year_details" lcy where lcy.org_id = $2 and lcy.event_id = $3 and lcy.source_year = "important_dates"."year" )';
+  'exists ( select 1 from legacy_camp_year_details lcy where lcy.org_id = $2 and lcy.event_id = $3 and lcy.source_year = "important_dates"."year" and not exists ( select 1 from legacy_camp_year_details lcy_other where lcy_other.org_id = lcy.org_id and lcy_other.source_year = lcy.source_year and lcy_other.event_id <> lcy.event_id ) )';
 const cardTitles = (tree: unknown) => findAll(tree, Card).map((el) => el.props?.title);
 
 const ADMIN = { orgId: "org-1", profileId: "p-1", role: "admin" };

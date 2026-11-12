@@ -22,7 +22,8 @@ import { and, asc, eq, gte, inArray, isNotNull, or, type SQL } from "drizzle-orm
 
 import { importantDatesScopeCondition } from "../dates/important-dates-scope";
 import { SIGNABLE_DOCUMENT_TYPES } from "../documents/document-types";
-import { memberDocumentScope } from "../documents/member-document-scope";
+import { memberOwnsSignature } from "../documents/event-signature";
+import { memberRequiredDocumentScope } from "../documents/member-document-scope";
 import { fetchGateCheckInput } from "../gates/server";
 import type { ResolvedReadScope } from "../org/resolved-read-scope";
 import { shiftScopeWhere } from "../shifts/scope";
@@ -75,18 +76,18 @@ async function getSelfProfile({ orgId, profileId }: MemberReadContext) {
 
 /**
  * The scope's e-signature documents and the member's signatures on them. Documents follow the
- * portal's `memberDocumentScope`: an event reads its own, its year's reusable ones, and the legacy
- * event-less waivers of the camp year it was migrated from. On an event only signatures made for
+ * portal's `memberRequiredDocumentScope`: an event reads its own, and its year's reusable (event-less)
+ * ones, waivers included, only when the member holds an application to the event. On an event only signatures made for
  * it count, as the portal gate reads them, so a same-year event B signature, or a legacy one, never
  * satisfies event A. The annual path reads the year's event-less documents.
  */
-async function requiredDocuments({ orgId, profileId }: MemberReadContext, scope: ResolvedReadScope) {
+export async function requiredDocuments({ orgId, profileId }: MemberReadContext, scope: ResolvedReadScope) {
   const eventId = scope.kind === "event" ? scope.eventId : undefined;
   const [rows, signed] = await Promise.all([
     dbAdmin.query.documents.findMany({
       where: and(
         eq(documents.orgId, orgId),
-        memberDocumentScope(orgId, scope),
+        memberRequiredDocumentScope(orgId, profileId, scope),
         eq(documents.isActive, true),
         isNotNull(documents.publishedAt),
         inArray(documents.documentType, [...SIGNABLE_DOCUMENT_TYPES]),
@@ -107,7 +108,8 @@ async function requiredDocuments({ orgId, profileId }: MemberReadContext, scope:
     dbAdmin.query.documentSignatures.findMany({
       where: and(
         eq(documentSignatures.orgId, orgId),
-        eq(documentSignatures.userId, profileId),
+        // The member's own signature, or an anonymous embed one on their application (playa-0i3qp.11.49).
+        memberOwnsSignature(orgId, profileId),
         eventId ? eq(documentSignatures.eventId, eventId) : undefined,
       ),
       columns: { documentId: true },
