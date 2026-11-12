@@ -27,9 +27,9 @@ const teamOptions = [
   { id: "general", label: "General", description: "MOOP sweeps, ice runs, odd jobs" },
 ];
 
-function ProfileSection({ title, children }: { title: string; children: React.ReactNode }) {
+function ProfileSection({ title, id, children }: { title: string; id?: string; children: React.ReactNode }) {
   return (
-    <details open className="group card overflow-hidden bg-base-100 shadow">
+    <details open id={id} className="group card scroll-mt-4 overflow-hidden bg-base-100 shadow">
       <summary className="card-body cursor-pointer list-none pb-0 [&::-webkit-details-marker]:hidden">
         <div className="flex items-center justify-between">
           <h2 className="card-title">{title}</h2>
@@ -289,8 +289,9 @@ export function ProfileForm({
           </ProfileSection>
         )}
 
+        {/* /member/bike-interest (the bike nudge email's link) lands here (playa-0i3qp.11.108). */}
         {campLogisticsEnabled && (
-          <ProfileSection title="Bike Rental">
+          <ProfileSection title="Bike Rental" id="bike-rental">
             <div className="space-y-4">
               <div className="flex items-center space-x-2">
                 <input
