@@ -15,11 +15,17 @@
  */
 
 import { sql } from "drizzle-orm";
-import { describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { dbAdmin } from "../client";
+import { buildRlsToken, createRlsClient } from "../rls";
+import { randomUUID } from "node:crypto";
+import { readdirSync, readFileSync } from "node:fs";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 
 const hasDb = !!process.env.DATABASE_URL;
+const hasRls = !!process.env.DATABASE_URL_RLS;
 
 const ROLES_SQL = sql`(VALUES ('anon'), ('authenticated'), ('rls_client')) AS r(role_name)`;
 const NOT_EXTENSION_OWNED = sql`NOT EXISTS (
@@ -103,6 +109,42 @@ async function freshObjectGrants(): Promise<{ table: string[]; sequence: string[
   return result;
 }
 
+/** The Tier A list, read from its migration so the test and the migration cannot drift. */
+const MIGRATIONS_DIR = resolve(dirname(fileURLToPath(import.meta.url)), "../../../../supabase/migrations");
+const TIER_A_SUFFIX = "_revoke_browser_writes_tier_a.sql";
+
+function tierATables(): { table: string; keepSelect: boolean }[] {
+  const [file] = readdirSync(MIGRATIONS_DIR).filter((name) => name.endsWith(TIER_A_SUFFIX));
+  if (!file) throw new Error(`no migration ending in ${TIER_A_SUFFIX}`);
+  const rows = [...readFileSync(resolve(MIGRATIONS_DIR, file), "utf8").matchAll(/^\s*\('([a-z_]+)', (true|false), /gm)];
+  return rows.map((match) => ({ table: match[1] ?? "", keepSelect: match[2] === "true" }));
+}
+
+async function tierALeaks(): Promise<string[]> {
+  const leaks: string[] = [];
+  for (const { table, keepSelect } of tierATables()) {
+    const [row] = await dbAdmin.execute<
+      { anon: boolean; auth_write: boolean; rls_write: boolean; auth_select: boolean; rls_select: boolean } & Record<
+        string,
+        unknown
+      >
+    >(sql`
+      SELECT
+        has_table_privilege('anon', ${`public.${table}`}::regclass, 'SELECT, INSERT, UPDATE, DELETE') AS anon,
+        has_table_privilege('authenticated', ${`public.${table}`}::regclass, 'INSERT, UPDATE, DELETE') AS auth_write,
+        has_table_privilege('rls_client', ${`public.${table}`}::regclass, 'INSERT, UPDATE, DELETE') AS rls_write,
+        has_table_privilege('authenticated', ${`public.${table}`}::regclass, 'SELECT') AS auth_select,
+        has_table_privilege('rls_client', ${`public.${table}`}::regclass, 'SELECT') AS rls_select`);
+    if (!row) throw new Error(`no privilege row for ${table}`);
+    if (row.anon) leaks.push(`${table}:anon`);
+    if (row.auth_write) leaks.push(`${table}:authenticated-write`);
+    if (row.rls_write) leaks.push(`${table}:rls_client-write`);
+    if (row.auth_select !== keepSelect) leaks.push(`${table}:authenticated-select=${row.auth_select}`);
+    if (row.rls_select !== keepSelect) leaks.push(`${table}:rls_client-select=${row.rls_select}`);
+  }
+  return leaks;
+}
+
 describe.skipIf(!hasDb)("browser roles hold no privilege outside RLS (playa-0i3qp.11.114)", () => {
   it("no public relation grants TRUNCATE, REFERENCES or TRIGGER to anon, authenticated or rls_client", async () => {
     expect(await tableLeaks()).toEqual([]);
@@ -119,5 +161,55 @@ describe.skipIf(!hasDb)("browser roles hold no privilege outside RLS (playa-0i3q
 
   it("a table and a sequence created as postgres start without them", async () => {
     expect(await freshObjectGrants()).toEqual({ table: [], sequence: [] });
+  });
+
+  it("Tier A tables grant browser roles only the SELECT their policy filters", async () => {
+    expect(tierATables()).toHaveLength(46);
+    expect(await tierALeaks()).toEqual([]);
+  });
+});
+
+/**
+ * The SELECT Tier A keeps is the one that matters: an rls_client session (dbRls) still reads its own
+ * org's fee_tiers rows through fee_tiers_select_org, and another org's session reads none.
+ */
+describe.skipIf(!hasRls)("Tier A keeps the policy-filtered read for dbRls (playa-0i3qp.11.114)", () => {
+  const supabaseUserId = randomUUID();
+  const suffix = randomUUID().slice(0, 8);
+  let orgId = "";
+  let otherOrgId = "";
+  let tierId = "";
+
+  beforeAll(async () => {
+    const [org] = await dbAdmin.execute<{ id: string }>(sql`
+      INSERT INTO organizations (name, slug) VALUES ('11.114 Tier A read', ${`tier-a-read-${suffix}`}) RETURNING id`);
+    const [other] = await dbAdmin.execute<{ id: string }>(sql`
+      INSERT INTO organizations (name, slug) VALUES ('11.114 Tier A other', ${`tier-a-other-${suffix}`}) RETURNING id`);
+    if (!org || !other) throw new Error("org seed failed");
+    orgId = org.id;
+    otherOrgId = other.id;
+    const [tier] = await dbAdmin.execute<{ id: string }>(sql`
+      INSERT INTO fee_tiers (org_id, name, display_name, amount, year)
+      VALUES (${orgId}, ${`tier-a-${suffix}`}, 'Tier A read', 100, 2026) RETURNING id`);
+    if (!tier) throw new Error("fee_tiers seed failed");
+    tierId = tier.id;
+  });
+
+  afterAll(async () => {
+    if (tierId) await dbAdmin.execute(sql`DELETE FROM fee_tiers WHERE id = ${tierId}`);
+    if (orgId || otherOrgId) {
+      await dbAdmin.execute(sql`DELETE FROM organizations WHERE id IN (${orgId}, ${otherOrgId})`);
+    }
+  });
+
+  it("returns the caller's org rows and nothing from another org", async () => {
+    const rls = createRlsClient(process.env.DATABASE_URL_RLS!);
+    const read = (org: string) =>
+      rls.rls(buildRlsToken({ supabaseUserId, orgId: org }), (tx) =>
+        tx.execute<{ id: string }>(sql`SELECT id FROM fee_tiers WHERE id = ${tierId}`),
+      );
+
+    expect((await read(orgId)).map((row) => row.id)).toEqual([tierId]);
+    expect(await read(otherOrgId)).toEqual([]);
   });
 });
