@@ -20,12 +20,23 @@ import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { hasAdminRole } from "@playa-os/portal-auth/roles";
 import { getCampFeatures } from "@playa-os/portal-data/config/camp";
 import { ForbiddenError } from "@playa-os/portal-infra/errors/errors";
-import { and, asc, eq, inArray } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, or, type SQL } from "drizzle-orm";
+import type { AnyPgColumn } from "drizzle-orm/pg-core";
 
 export interface ExportTab {
   name: string;
   headers: string[];
   rows: (string | number | boolean | null | undefined)[][];
+}
+
+/**
+ * A camp-year row, by the year summary cards' membership rule: an annual row of the year (no event),
+ * or a row of one of the year's events, whatever year it carries. Each row matches once
+ * (playa-0i3qp.11.3.23).
+ */
+function inCampYear(yearColumn: AnyPgColumn, eventColumn: AnyPgColumn, year: number, eventIds: string[]): SQL {
+  const annual = and(eq(yearColumn, year), isNull(eventColumn)) as SQL;
+  return eventIds.length > 0 ? (or(annual, inArray(eventColumn, eventIds)) as SQL) : annual;
 }
 
 /**
@@ -48,10 +59,14 @@ export async function getYearExportData(orgId: string, year: number): Promise<Ex
   const features = getCampFeatures();
   const tabs: ExportTab[] = [];
 
+  // Dues, budget and vendor rows: annual rows plus every event of the camp year, each once, so the
+  // workbook's totals reconcile with the year summary cards. Its events scope the event-aware tabs.
+  const ledger = await getCampYearLedger(orgId, year);
+  const eventIds = ledger.events.map((event) => event.id);
+
   const [
     memberRows,
     campYearRows,
-    ledger,
     feeTierRows,
     scholarshipRows,
     shelterRows,
@@ -72,27 +87,32 @@ export async function getYearExportData(orgId: string, year: number): Promise<Ex
       columns: { userId: true, arrivalDate: true, departureDate: true, ticketStatus: true },
     }),
 
-    // Dues, budget and vendor rows: annual rows plus every event of the camp year, each once, so
-    // the workbook's totals reconcile with the year summary cards (playa-0i3qp.11.3.23).
-    getCampYearLedger(orgId, year),
-
     dbAdmin.query.feeTiers.findMany({
-      where: and(eq(feeTiers.year, year), eq(feeTiers.orgId, orgId)),
-      columns: { displayName: true, name: true, amount: true, isActive: true, guideline: true },
+      where: and(eq(feeTiers.orgId, orgId), inCampYear(feeTiers.year, feeTiers.eventId, year, eventIds)),
+      columns: { eventId: true, displayName: true, name: true, amount: true, isActive: true, guideline: true },
       orderBy: [asc(feeTiers.displayName)],
     }),
 
     dbAdmin.query.scholarships.findMany({
-      where: and(eq(scholarships.year, year), eq(scholarships.orgId, orgId)),
-      columns: { userId: true, discountAmount: true, reason: true, status: true, createdAt: true },
+      where: and(eq(scholarships.orgId, orgId), inCampYear(scholarships.year, scholarships.eventId, year, eventIds)),
+      columns: { eventId: true, userId: true, discountAmount: true, reason: true, status: true, createdAt: true },
     }),
 
     dbAdmin.query.shelters.findMany({
-      where: and(eq(shelters.year, year), eq(shelters.orgId, orgId)),
-      columns: { id: true, name: true, shelterType: true, rvLengthFt: true, rvAmperage: true, maxOccupants: true },
+      where: and(eq(shelters.orgId, orgId), inCampYear(shelters.year, shelters.eventId, year, eventIds)),
+      columns: {
+        id: true,
+        eventId: true,
+        name: true,
+        shelterType: true,
+        rvLengthFt: true,
+        rvAmperage: true,
+        maxOccupants: true,
+      },
       orderBy: [asc(shelters.name)],
     }),
 
+    // Inventory has no event: it stays the year's.
     dbAdmin.query.inventoryItems.findMany({
       where: and(eq(inventoryItems.year, year), eq(inventoryItems.orgId, orgId)),
       columns: { name: true, category: true, quantityOnHand: true, quantityNeeded: true },
@@ -106,21 +126,36 @@ export async function getYearExportData(orgId: string, year: number): Promise<Ex
     }),
 
     dbAdmin.query.shifts.findMany({
-      where: and(eq(shifts.year, year), eq(shifts.orgId, orgId)),
-      columns: { id: true, shiftTypeId: true, shiftDate: true, startTime: true, endTime: true, maxSlots: true },
+      where: and(eq(shifts.orgId, orgId), inCampYear(shifts.year, shifts.eventId, year, eventIds)),
+      columns: {
+        id: true,
+        eventId: true,
+        shiftTypeId: true,
+        shiftDate: true,
+        startTime: true,
+        endTime: true,
+        maxSlots: true,
+      },
       orderBy: [asc(shifts.shiftDate)],
     }),
 
     dbAdmin.query.tasks.findMany({
-      where: and(eq(tasks.year, year), eq(tasks.orgId, orgId)),
-      columns: { title: true, phase: true, team: true, dueDate: true, isSafetyCritical: true },
+      where: and(eq(tasks.orgId, orgId), inCampYear(tasks.year, tasks.eventId, year, eventIds)),
+      columns: { eventId: true, title: true, phase: true, team: true, dueDate: true, isSafetyCritical: true },
       orderBy: [asc(tasks.dueDate)],
     }),
 
     features.offersMeals
       ? dbAdmin.query.menuItems.findMany({
-          where: and(eq(menuItems.year, year), eq(menuItems.orgId, orgId)),
-          columns: { date: true, mealType: true, name: true, description: true, perCapitaQuantity: true },
+          where: and(eq(menuItems.orgId, orgId), inCampYear(menuItems.year, menuItems.eventId, year, eventIds)),
+          columns: {
+            eventId: true,
+            date: true,
+            mealType: true,
+            name: true,
+            description: true,
+            perCapitaQuantity: true,
+          },
           orderBy: [asc(menuItems.date)],
         })
       : Promise.resolve([]),
@@ -210,8 +245,15 @@ export async function getYearExportData(orgId: string, year: number): Promise<Ex
 
   tabs.push({
     name: "Fee Tiers",
-    headers: ["Display Name", "Slug", "Amount", "Active", "Guideline"],
-    rows: feeTierRows.map((ft) => [ft.displayName, ft.name, ft.amount, ft.isActive ? "Yes" : "No", ft.guideline]),
+    headers: ["Event", "Display Name", "Slug", "Amount", "Active", "Guideline"],
+    rows: feeTierRows.map((ft) => [
+      eventLabel(ft.eventId),
+      ft.displayName,
+      ft.name,
+      ft.amount,
+      ft.isActive ? "Yes" : "No",
+      ft.guideline,
+    ]),
   });
 
   tabs.push({
@@ -253,10 +295,10 @@ export async function getYearExportData(orgId: string, year: number): Promise<Ex
 
   tabs.push({
     name: "Scholarships",
-    headers: ["Member", "Amount", "Reason", "Status", "Date"],
+    headers: ["Event", "Member", "Amount", "Reason", "Status", "Date"],
     rows: scholarshipRows.map((s) => {
       const profile = s.userId ? profileMap.get(s.userId) : null;
-      return [profile?.name ?? "Unknown", s.discountAmount, s.reason, s.status, s.createdAt];
+      return [eventLabel(s.eventId), profile?.name ?? "Unknown", s.discountAmount, s.reason, s.status, s.createdAt];
     }),
   });
 
@@ -270,10 +312,10 @@ export async function getYearExportData(orgId: string, year: number): Promise<Ex
 
   tabs.push({
     name: "Shelters",
-    headers: ["Name", "Type", "RV Length", "Amperage", "Max Occupants", "Assigned Members"],
+    headers: ["Event", "Name", "Type", "RV Length", "Amperage", "Max Occupants", "Assigned Members"],
     rows: shelterRows.map((s) => {
       const assigned = (confirmedAssignmentsByShelter.get(s.id) ?? []).join("; ");
-      return [s.name, s.shelterType, s.rvLengthFt, s.rvAmperage, s.maxOccupants, assigned];
+      return [eventLabel(s.eventId), s.name, s.shelterType, s.rvLengthFt, s.rvAmperage, s.maxOccupants, assigned];
     }),
   });
 
@@ -297,24 +339,46 @@ export async function getYearExportData(orgId: string, year: number): Promise<Ex
 
   tabs.push({
     name: "Shifts",
-    headers: ["Date", "Type", "Start", "End", "Max Signups", "Confirmed Signups"],
+    headers: ["Event", "Date", "Type", "Start", "End", "Max Signups", "Confirmed Signups"],
     rows: shiftRows.map((s) => {
       const typeName = s.shiftTypeId ? (shiftTypeMap.get(s.shiftTypeId) ?? "Unknown") : "";
-      return [s.shiftDate, typeName, s.startTime, s.endTime, s.maxSlots, confirmedByShift.get(s.id) ?? 0];
+      return [
+        eventLabel(s.eventId),
+        s.shiftDate,
+        typeName,
+        s.startTime,
+        s.endTime,
+        s.maxSlots,
+        confirmedByShift.get(s.id) ?? 0,
+      ];
     }),
   });
 
   tabs.push({
     name: "Tasks",
-    headers: ["Title", "Phase", "Team", "Due Date", "Safety Critical"],
-    rows: taskRows.map((t) => [t.title, t.phase, t.team, t.dueDate, t.isSafetyCritical ? "Yes" : ""]),
+    headers: ["Event", "Title", "Phase", "Team", "Due Date", "Safety Critical"],
+    rows: taskRows.map((t) => [
+      eventLabel(t.eventId),
+      t.title,
+      t.phase,
+      t.team,
+      t.dueDate,
+      t.isSafetyCritical ? "Yes" : "",
+    ]),
   });
 
   if (features.offersMeals && menuRows.length > 0) {
     tabs.push({
       name: "Menu Planning",
-      headers: ["Date", "Meal", "Item", "Description", "Per Capita Qty"],
-      rows: menuRows.map((m) => [m.date, m.mealType, m.name, m.description, m.perCapitaQuantity]),
+      headers: ["Event", "Date", "Meal", "Item", "Description", "Per Capita Qty"],
+      rows: menuRows.map((m) => [
+        eventLabel(m.eventId),
+        m.date,
+        m.mealType,
+        m.name,
+        m.description,
+        m.perCapitaQuantity,
+      ]),
     });
   }
 
