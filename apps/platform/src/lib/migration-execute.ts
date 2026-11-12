@@ -84,6 +84,7 @@ import {
 } from "./migration-camp-years";
 import { toDrizzleRow } from "./migration-column-remap";
 import { loadLookup as loadIdMap, recordMappings as recordIdMap } from "./migration-id-map";
+import { type IdMapWrite, insertedEntries } from "./migration-id-map-write";
 import type { TargetTableName } from "./migration-mapping-types";
 import type { OrphanMember, RunnerPorts, SourceRow, TargetRow } from "./migration-runner";
 import type { MigrationSessionPayload } from "./migration-session";
@@ -269,14 +270,14 @@ export function createRunnerPorts(session: MigrationSessionPayload, signal?: Abo
       });
     },
     readSource: (sourceTable) => readSourceRows(baseUrl, serviceRoleKey, sourceTable, signal),
-    writeRows: (targetTable, rows) => writeTargetRows(targetTable, rows),
+    writeRows: (targetTable, rows, idMap) => writeTargetRows(orgId, targetTable, rows, idMap),
     writeCampYearRows: (rows, mapKey) =>
       writeImportedCampYearRows(orgId, rows, mapKey, (table) => readSourceRows(baseUrl, serviceRoleKey, table, signal)),
-    writeYearEventRows: async (table, rows, guards, years) => {
+    writeYearEventRows: async (table, rows, idMap, guards, years) => {
       const checked = rows.map((row, i) => guards?.[i] ?? [row.event_id]);
       let archivedEventIds: string[] = [];
       let changed: number[] = [];
-      const insertedIds = await writeTargetRows(table, rows, async (tx) => {
+      const insertedIds = await writeTargetRows(orgId, table, rows, idMap, async (tx) => {
         // Year ownership first: every camp-year mapping writer takes it, so the years re-read here
         // stay as read until this insert commits.
         await lockOrgYearOwnership(tx, orgId);
@@ -290,14 +291,6 @@ export function createRunnerPorts(session: MigrationSessionPayload, signal?: Abo
       });
       return { insertedIds, archivedEventIds, changedYears: changed };
     },
-    recordMappings: (mapKey, entries) =>
-      dbAdmin.transaction((tx) =>
-        recordIdMap(
-          tx,
-          orgId,
-          entries.map((e) => ({ sourceTable: mapKey, sourceUuid: e.sourceUuid, targetId: e.targetId })),
-        ),
-      ),
     loadLookup: (mapKey) => dbAdmin.transaction((tx) => loadIdMap(tx, orgId, mapKey)),
     provisionAuthUsers: (members) => provisionAuthUsers(orgId, members),
   };
@@ -526,10 +519,15 @@ async function lockRowEvents(tx: Tx, orgId: string, rowEventIds: readonly unknow
 /**
  * Insert target rows with conflict-ignore on the PK, chunked, inside one transaction. `prepare` runs
  * first in that transaction and returns the rows to insert (a writer that must lock and recheck).
+ * The id-map entries of the rows actually inserted are recorded in the same transaction
+ * (playa-0i3qp.11.115): a run killed after the insert leaves no unmapped row for the next run to
+ * write again under a fresh id.
  */
 async function writeTargetRows(
+  orgId: string,
   targetTable: TargetTableName,
   rows: TargetRow[],
+  idMap: IdMapWrite,
   prepare?: (tx: Tx) => Promise<TargetRow[]>,
 ): Promise<string[]> {
   if (["containers", "packing_item_placements", "personal_items", "packing_item_status"].includes(targetTable))
@@ -557,6 +555,7 @@ async function writeTargetRows(
           ...(await insertChunk(tx, table, toWrite.slice(i, i + WRITE_CHUNK), strict, KEY_COLUMNS[targetTable])),
         );
       }
+      await recordIdMap(tx, orgId, insertedEntries(idMap, insertedIds));
     })
     .catch((err: unknown) => {
       if (strict && isUniqueViolation(err))

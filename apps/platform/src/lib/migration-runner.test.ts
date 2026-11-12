@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import type { IdMapWrite } from "./migration-id-map-write";
 import type { MappingPlan, TableMapping } from "./migration-mapping-types";
 import {
   type OrphanMember,
@@ -106,24 +107,28 @@ function fakePorts(
   const recorded: Record<string, Map<string, string>> = { ...seeded };
   const provisionCalls: OrphanMember[][] = [];
   const campYearCalls: { rows: { sourceUuid: string; row: TargetRow }[]; mapKey: string }[] = [];
+  /** Target ids whose PK already exists: the fake writer conflict-ignores them, as the real one does. */
+  const conflicts = new Set<string>();
+  /** As the real writers: insert, then record the inserted rows' id-map entries with them. */
+  const insert = (t: string, rows: TargetRow[], idMap: IdMapWrite): string[] => {
+    writes.push({ table: t, rows });
+    // A feed token row is keyed on its profile.
+    const ids = rows.map((r) => String(r.id ?? r.profile_id)).filter((id) => !conflicts.has(id));
+    const m = recorded[idMap.mapKey] ?? new Map();
+    for (const e of idMap.entries) if (ids.includes(e.targetId)) m.set(e.sourceUuid, e.targetId);
+    if (m.size > 0) recorded[idMap.mapKey] = m;
+    return ids;
+  };
   const ports: RunnerPorts = {
     readSource: async (t) => sources[t] ?? [],
-    writeRows: async (t, rows) => {
-      writes.push({ table: t, rows });
-      // Fake DB: every row inserts cleanly, so return each row's key (a feed token row is keyed on its profile).
-      return rows.map((r) => String(r.id ?? r.profile_id));
-    },
+    writeRows: async (t, rows, idMap) => insert(t, rows, idMap),
     // Year-keyed tables go through the event-checked writer; no year maps to an event here.
     resolveYearEvent: async () => ({ status: "missing" }),
-    writeYearEventRows: async (t, rows) => {
-      writes.push({ table: t, rows });
-      return { insertedIds: rows.map((r) => String(r.id)), archivedEventIds: [], changedYears: [] };
-    },
-    recordMappings: async (t, entries) => {
-      const m = recorded[t] ?? new Map();
-      for (const e of entries) m.set(e.sourceUuid, e.targetId);
-      recorded[t] = m;
-    },
+    writeYearEventRows: async (t, rows, idMap) => ({
+      insertedIds: insert(t, rows, idMap),
+      archivedEventIds: [],
+      changedYears: [],
+    }),
     // Fake participation import: every row writes, keyed on its built row id, and maps itself.
     writeCampYearRows: async (rows, mapKey) => {
       campYearCalls.push({ rows, mapKey });
@@ -139,7 +144,7 @@ function fakePorts(
       return provision(members);
     },
   };
-  return { ports, writes, recorded, provisionCalls, campYearCalls };
+  return { ports, writes, recorded, provisionCalls, campYearCalls, conflicts };
 }
 
 describe("runMigration", () => {
@@ -359,18 +364,14 @@ describe("runMigration", () => {
   });
 
   it("records id-map entries only for rows the DB actually inserted (conflict-ignored rows are not mapped)", async () => {
-    const { ports, recorded } = fakePorts({
+    const { ports, recorded, conflicts } = fakePorts({
       members: [
         { id: "m1", auth_user_id: "u1", email: "a@x.co" },
         { id: "m2", auth_user_id: "u2", email: "b@x.co" },
       ],
     });
     // u2's target row already exists (PK conflict) → only u1 is actually inserted.
-    const writeRows = ports.writeRows;
-    ports.writeRows = async (t, rows) => {
-      await writeRows(t, rows);
-      return rows.map((r) => String(r.id)).filter((id) => id !== "u2");
-    };
+    conflicts.add("u2");
 
     const result = await runMigration(plan([PROFILES]), "org-1", ports);
 
@@ -381,7 +382,7 @@ describe("runMigration", () => {
   });
 
   it("drops a child of a member whose profile was conflict-ignored, instead of linking a pre-existing profile", async () => {
-    const { ports, writes } = fakePorts({
+    const { ports, writes, conflicts } = fakePorts({
       members: [
         { id: "m1", auth_user_id: "u1", email: "a@x.co" },
         { id: "m2", auth_user_id: "u2", email: "b@x.co" },
@@ -392,8 +393,7 @@ describe("runMigration", () => {
       ],
     });
     // u2's profile already exists (PK conflict) and isn't ours — it is not inserted this run.
-    const writeRows = ports.writeRows;
-    ports.writeRows = async (t, rows) => (await writeRows(t, rows)).filter((id) => id !== "u2");
+    conflicts.add("u2");
 
     const result = await runMigration(plan([PROFILES, MEMBER_CAMP_YEARS]), "org-1", ports);
 
@@ -1287,9 +1287,9 @@ describe("member_camp_years goes through the participation import (playa-0i3qp.1
     const { ports, campYearCalls } = fakePorts(sources);
     const direct: string[] = [];
     const writeRows = ports.writeRows;
-    ports.writeRows = (t, rows) => {
+    ports.writeRows = (t, rows, idMap) => {
       direct.push(t);
-      return writeRows(t, rows);
+      return writeRows(t, rows, idMap);
     };
 
     await runMigration(plan([PROFILES, MEMBER_CAMP_YEARS]), "org-1", ports);
@@ -1336,5 +1336,87 @@ describe("member_camp_years goes through the participation import (playa-0i3qp.1
       status: "error",
       error: "Camp year migration requires the event participation writer",
     });
+  });
+});
+
+describe("a run killed after a table's write commits (playa-0i3qp.11.115)", () => {
+  /**
+   * The process dies right after `table`'s write returns. The writer committed the rows and their
+   * id-map entries in one transaction, so nothing of that write is left unmapped. Before .11.115 the
+   * runner recorded the map in a second transaction here, and a kill between the two duplicated every
+   * auto-id row on the re-run.
+   */
+  const killAfterWrite = (ports: RunnerPorts, table: string): RunnerPorts => ({
+    ...ports,
+    writeRows: async (t, rows, idMap) => {
+      const ids = await ports.writeRows(t, rows, idMap);
+      if (t === table) throw new Error("process killed");
+      return ids;
+    },
+    writeYearEventRows: async (t, rows, idMap, guards, years) => {
+      const written = await ports.writeYearEventRows?.(t, rows, idMap, guards, years);
+      if (t === table) throw new Error("process killed");
+      if (!written) throw new Error("no year-event writer");
+      return written;
+    },
+  });
+
+  /** Runs once with the kill, then again against the same target, and returns each run's writes. */
+  async function killThenRerun(sources: Record<string, SourceRow[]>, tables: TableMapping[], table: string) {
+    const first = fakePorts(sources);
+    await runMigration(plan(tables), "org-1", killAfterWrite(first.ports, table));
+    const second = fakePorts(sources, first.recorded);
+    await runMigration(plan(tables), "org-1", second.ports);
+    const rowsOf = (writes: { table: string; rows: TargetRow[] }[]) =>
+      writes.filter((w) => w.table === table).flatMap((w) => w.rows);
+    return { firstRun: rowsOf(first.writes), rerun: rowsOf(second.writes) };
+  }
+
+  it("does not duplicate a plain auto-id table", async () => {
+    const DATES: TableMapping = {
+      sourceTable: "important_dates",
+      targetTable: "important_dates",
+      enabled: true,
+      idStrategy: { kind: "auto" },
+      columns: [{ kind: "org_id", targetColumn: "org_id" }],
+      fkRemaps: [],
+    };
+    const { firstRun, rerun } = await killThenRerun(
+      { important_dates: [{ id: "d1" }, { id: "d2" }] },
+      [DATES],
+      "important_dates",
+    );
+
+    expect(firstRun).toHaveLength(2);
+    expect(rerun).toHaveLength(0);
+  });
+
+  it("does not duplicate a year-event table", async () => {
+    const SHIFTS: TableMapping = {
+      sourceTable: "shifts",
+      targetTable: "shifts",
+      enabled: true,
+      idStrategy: { kind: "auto" },
+      columns: [
+        { kind: "org_id", targetColumn: "org_id" },
+        { kind: "copy", sourceColumn: "year", targetColumn: "year" },
+      ],
+      fkRemaps: [],
+    };
+    const { firstRun, rerun } = await killThenRerun({ shifts: [{ id: "s1", year: 2072 }] }, [SHIFTS], "shifts");
+
+    expect(firstRun).toHaveLength(1);
+    expect(rerun).toHaveLength(0);
+  });
+
+  it("does not duplicate a fan-out", async () => {
+    const { firstRun, rerun } = await killThenRerun(
+      { members: [{ id: "m1", auth_user_id: "u1", email: "a@x.co", fee_tier_id: "ft1", year_joined: 2024 }] },
+      [PROFILES],
+      "fee_assignments",
+    );
+
+    expect(firstRun).toHaveLength(1);
+    expect(rerun).toHaveLength(0);
   });
 });
