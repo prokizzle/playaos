@@ -379,6 +379,33 @@ describe("fetchGateCheckInput in an annual scope (playa-0i3qp.11.4.8)", () => {
     expect(m.getActiveYear).not.toHaveBeenCalled();
   });
 
+  it("counts only the year's event-less RV shelters, never an event's (playa-0i3qp.11.104)", async () => {
+    const rvShelter = (id: string, eventId: string | null) => ({
+      id,
+      rvLengthFt: 30,
+      rvAmperage: "30",
+      "shelters.ownerUserId": SELF,
+      "shelters.eventId": eventId,
+      "shelters.year": 2026,
+      "shelters.orgId": ORG,
+    });
+    const withShelters = (...rows: ReturnType<typeof rvShelter>[]) => {
+      m.rows = (table, where) =>
+        table === "shelters"
+          ? rows
+              .filter((row) => matches(where, row))
+              .map(({ id, rvLengthFt, rvAmperage }) => ({ id, rvLengthFt, rvAmperage }))
+          : [];
+    };
+
+    // An event's shelter whose year matches the annual year does not belong to the annual scope.
+    withShelters(rvShelter("event-rv", "event-other"));
+    expect((await fetchGateCheckInput(SELF, ORG, scope)).ownsRvShelter).toBe(false);
+
+    withShelters(rvShelter("event-rv", "event-other"), rvShelter("annual-rv", null));
+    expect((await fetchGateCheckInput(SELF, ORG, scope)).ownsRvShelter).toBe(true);
+  });
+
   it("requires a scope", () => {
     // @ts-expect-error -- a scope is required: no active-year or clock default remains.
     void (() => fetchGateCheckInput(SELF, ORG));

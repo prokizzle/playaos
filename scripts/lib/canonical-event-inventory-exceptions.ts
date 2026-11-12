@@ -20,7 +20,6 @@ import { ACTIVE_YEAR_READERS } from "./active-year-readers";
 export const OPEN_OWNERS: ReadonlySet<string> = new Set([
   "playa-0i3qp.11.102",
   "playa-0i3qp.11.103",
-  "playa-0i3qp.11.104",
   "playa-0i3qp.11.2",
   "playa-0i3qp.11.2.64",
   "playa-0i3qp.11.3",

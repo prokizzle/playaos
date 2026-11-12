@@ -237,7 +237,8 @@ export async function fetchGateCheckInput(
       and(
         eq(shelters.ownerUserId, profileId),
         inArray(shelters.shelterType, RV_SHELTER_TYPES),
-        eventId ? eq(shelters.eventId, eventId) : eq(shelters.year, year),
+        // The annual arm reads the year's event-less shelters, as bulk.ts does (playa-0i3qp.11.104).
+        eventId ? eq(shelters.eventId, eventId) : and(isNull(shelters.eventId), eq(shelters.year, year)),
         eq(shelters.orgId, orgId),
       ),
     )

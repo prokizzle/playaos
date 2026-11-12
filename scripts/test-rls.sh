@@ -328,6 +328,7 @@ pnpm --filter @playa-os/portal-data exec vitest run \
   src/dates/link-year-dates.integration.test.ts \
   src/dates/year-ownership-races.integration.test.ts \
   src/gates/readiness-dues-year.integration.test.ts \
+  src/gates/owned-rv-shelter-scope.integration.test.ts \
   src/settings/camp-year-lifecycle.integration.test.ts \
   src/settings/camp-year-import.integration.test.ts \
   src/participation/import-camp-years.integration.test.ts \

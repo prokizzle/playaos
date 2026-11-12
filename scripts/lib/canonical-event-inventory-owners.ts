@@ -31,11 +31,6 @@ export const OWNER_RULES: readonly OwnerRule[] = [
     "packages/db/src/queries/payments.",
     "apps/portal/src/app/admin/dashboard/dashboard-queries.",
   ]),
-  ...group(
-    "playa-0i3qp.11.104",
-    "the gates' owned-RV-shelter annual arm filters shelters by year alone, with no isNull(event_id)",
-    ["packages/portal-data/src/gates/server."],
-  ),
   ...group("playa-0i3qp.11.2", "portal API routes follow the camp route cutover", ["apps/portal/src/app/api/"]),
   ...group("playa-0i3qp.11.2", "portal route and onboarding cutover to explicit event context", ["apps/portal/"]),
   ...group("playa-0i3qp.11.2", "portal UI components follow their route's event cutover", ["packages/portal-ui/"]),
