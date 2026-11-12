@@ -1,0 +1,240 @@
+"use client";
+
+import { useCallback, useEffect, useState, useTransition } from "react";
+
+import { Button, Card } from "@playaos/ui-kit";
+
+import type {
+  FinalizeYearResult,
+  ImportedYearRow,
+  ListImportedYearsResult,
+} from "@/app/orgs/[orgId]/migration/finalize-action";
+import type { PendingTable } from "@/lib/migration-year-pending";
+
+export interface FinalizeYearsActions {
+  listYears(input: { sessionHandle: string }): Promise<ListImportedYearsResult>;
+  finalizeYear(input: { sessionHandle: string; year: number }): Promise<FinalizeYearResult>;
+}
+
+export const LOAD_FAILED =
+  "The imported years could not be loaded. Check the source connection, then reload this page.";
+export const FINALIZE_FAILED =
+  "The finalize request failed before it returned. Reload this page to see the year's status.";
+
+/** Why a year cannot be finalized from this connection, or null when it can be tried. */
+export function sourceNote(row: ImportedYearRow): string | null {
+  if (row.sourceMatches === null) return "Source project not recorded: run the import again from it.";
+  if (!row.sourceMatches) return "Imported from a different source project than the one connected.";
+  if (!row.requirementsRecorded) return "Imported before its tables were recorded: run the import again.";
+  if (!row.requirementsReadable)
+    return "A table an import recorded for this organization could not be read, so nothing could be counted.";
+  return null;
+}
+
+/** What the operator reads after a finalize attempt. */
+export function finalizeMessage(result: FinalizeYearResult): string {
+  switch (result.outcome) {
+    case "verified":
+      return `Camp year ${result.year} is verified and finalized to its source status.`;
+    case "already_verified":
+      return `Camp year ${result.year} was already verified. Nothing changed.`;
+    case "pending":
+      return `Camp year ${result.year} still has ${result.pending.yearCount} source rows of its own and ${result.pending.orgCount} org-wide source rows to import. Re-run those tables, then finalize.`;
+    case "source_status_changed":
+      // The import records a year's status once, when it creates the year, so a re-run cannot change it.
+      return `Camp year ${result.year} is ${result.source} in the source but was imported as ${result.recorded}. Nothing changed. A re-import keeps the recorded status, so the source status or the import record has to be reconciled before this year can be finalized.`;
+    case "source_missing":
+      return `Camp year ${result.year} is no longer in the source. Nothing changed.`;
+    case "source_unrecorded":
+      return `The import did not record which source project camp year ${result.year} came from. Nothing changed. Run the import again from that project, then finalize.`;
+    case "requirements_unrecorded":
+      return `Camp year ${result.year} was imported before the import recorded which tables it used. Nothing changed. Run the import again, then finalize.`;
+    case "requirements_unreadable":
+      return `Camp year ${result.year} cannot be checked: a table an import recorded for this organization could not be read. Nothing changed.`;
+    case "source_project_mismatch":
+      return `Camp year ${result.year} was imported from a different source project than the one connected. Nothing changed. Connect the project it was imported from, then finalize.`;
+    case "not_imported":
+      return `Camp year ${result.year} was not opened by an import, so there is nothing to finalize here.`;
+    case "busy":
+      return "An import or finalize is already running for this organization. Try again when it ends.";
+    case "source_key_not_service_role":
+    case "error":
+      return result.error;
+  }
+}
+
+/**
+ * Org > Import: the imported camp years, what each still needs from the source, and Finalize
+ * (playa-0i3qp.11.5.13). The list is recomputed from the current source on every load.
+ */
+export function FinalizeYearsPanel({
+  sessionHandle,
+  actions,
+}: {
+  sessionHandle: string;
+  actions: FinalizeYearsActions;
+}) {
+  const [years, setYears] = useState<ImportedYearRow[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [message, setMessage] = useState<string | null>(null);
+  const [pendingYear, setPendingYear] = useState<number | null>(null);
+  const [isPending, startTransition] = useTransition();
+
+  const load = useCallback(async () => {
+    try {
+      const result = await actions.listYears({ sessionHandle });
+      if (result.ok) {
+        setYears(result.years);
+        setError(null);
+      } else {
+        setError(result.error);
+      }
+    } catch {
+      // A failed request (network, or the action threw) must not leave the panel loading forever.
+      setError(LOAD_FAILED);
+    }
+  }, [actions, sessionHandle]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const finalize = (year: number) => {
+    setPendingYear(year);
+    startTransition(async () => {
+      try {
+        const result = await actions.finalizeYear({ sessionHandle, year });
+        setMessage(finalizeMessage(result));
+      } catch {
+        setMessage(FINALIZE_FAILED);
+      } finally {
+        await load();
+        setPendingYear(null);
+      }
+    });
+  };
+
+  return (
+    <Card title="Finalize imported years" className="mt-6 shadow-sm">
+      <p className="text-base-content/70 text-sm">
+        Imported camp years stay planning until you finalize them here. A year can be finalized once every source row of
+        that year is imported.
+      </p>
+      <p className="mt-2 font-medium text-sm text-warning">
+        Freeze writes to the source project before you finalize. The check reads each table twice, but a change made
+        while it runs can still go unnoticed.
+      </p>
+      {error ? <div className="alert alert-error mt-4">{error}</div> : null}
+      {message ? (
+        <div className="alert alert-info mt-4" role="status">
+          {message}
+        </div>
+      ) : null}
+      {years === null && !error ? <p className="mt-4 text-base-content/60 text-sm">Loading…</p> : null}
+      {years?.length === 0 ? <p className="mt-4 text-base-content/60 text-sm">No imported camp years.</p> : null}
+      {years && years.length > 0 ? (
+        <div className="mt-4 overflow-x-auto">
+          <table className="table-sm table">
+            <thead>
+              <tr>
+                <th>Year</th>
+                <th>Status</th>
+                <th>Imported as</th>
+                <th className="text-right">This year</th>
+                <th className="text-right">Org-wide</th>
+                <th />
+              </tr>
+            </thead>
+            <tbody>
+              {years.map((row) => (
+                <YearRow
+                  key={row.year}
+                  row={row}
+                  busy={isPending}
+                  finalizing={pendingYear === row.year}
+                  onFinalize={() => finalize(row.year)}
+                />
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : null}
+    </Card>
+  );
+}
+
+function YearRow({
+  row,
+  busy,
+  finalizing,
+  onFinalize,
+}: {
+  row: ImportedYearRow;
+  busy: boolean;
+  finalizing: boolean;
+  onFinalize(): void;
+}) {
+  const note = sourceNote(row);
+  const pending = row.pending;
+  const ready = pending?.total === 0 && note === null;
+  return (
+    <>
+      <tr>
+        <td className="font-mono">{row.year}</td>
+        <td>{row.status ?? "missing"}</td>
+        <td>{row.recordedStatus}</td>
+        <td className="text-right">{pending ? pending.yearCount.toLocaleString() : "—"}</td>
+        <td className="text-right">{pending ? pending.orgCount.toLocaleString() : "—"}</td>
+        <td className="text-right">
+          {row.verified ? (
+            <span className="badge badge-success badge-sm">Verified</span>
+          ) : (
+            <Button size="sm" disabled={!ready || busy} loading={finalizing} onClick={onFinalize}>
+              Finalize
+            </Button>
+          )}
+        </td>
+      </tr>
+      {!row.verified && note ? (
+        <tr>
+          <td colSpan={6} className="text-warning text-xs">
+            {note}
+          </td>
+        </tr>
+      ) : null}
+      {!row.verified && pending ? (
+        <PendingList title="Pending this year" tables={pending.pending.filter((t) => t.scope === "year")} />
+      ) : null}
+      {!row.verified && pending ? (
+        <PendingList title="Org-wide, blocks every year" tables={pending.pending.filter((t) => t.scope === "org")} />
+      ) : null}
+    </>
+  );
+}
+
+/** One scope's pending tables, by name, with sample source ids. */
+function PendingList({ title, tables }: { title: string; tables: readonly PendingTable[] }) {
+  if (tables.length === 0) return null;
+  return (
+    <tr>
+      <td colSpan={6}>
+        <p className="font-semibold text-base-content/70 text-xs">{title}</p>
+        <ul className="text-base-content/70 text-xs">
+          {tables.map((t) => (
+            <li key={`${t.sourceTable}:${t.targetTable}:${t.via}`}>
+              <span className="font-mono">{t.via === "main" ? t.targetTable : `${t.targetTable} → ${t.via}`}</span> (
+              {t.sourceTable}): {t.count} pending
+              {t.reason === "no_year_attribution"
+                ? " (no camp year recorded for this table: import it with one)"
+                : t.reason === "unresolvable_year"
+                  ? " (a recorded mapping writes year twice, so its rows have no single year)"
+                  : null}
+              <span className="font-mono text-base-content/50"> {t.sampleIds.join(", ")}</span>
+              {t.count > t.sampleIds.length ? "…" : null}
+            </li>
+          ))}
+        </ul>
+      </td>
+    </tr>
+  );
+}

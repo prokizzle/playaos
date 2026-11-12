@@ -78,6 +78,7 @@ import { and, eq, getTableColumns, inArray, sql } from "drizzle-orm";
 import type { PgTable } from "drizzle-orm/pg-core";
 
 import {
+  CAMP_YEAR_INTENT_KEY,
   provisionCampYearsForImport,
   resolveCampYearsForImport,
   writeImportedCampYearRows,
@@ -86,9 +87,11 @@ import { toDrizzleRow } from "./migration-column-remap";
 import { loadLookup as loadIdMap, recordMappings as recordIdMap } from "./migration-id-map";
 import { type IdMapWrite, insertedEntries } from "./migration-id-map-write";
 import type { TargetTableName } from "./migration-mapping-types";
+import { claimImportOrigin, recordImportProvenance } from "./migration-provenance";
 import type { OrphanMember, RunnerPorts, SourceRow, TargetRow } from "./migration-runner";
 import type { MigrationSessionPayload } from "./migration-session";
-import { migrationSourceFetch, normalizeSourceUrl, parseContentRangeCount } from "./migration-source";
+import { normalizeSourceUrl } from "./migration-source";
+import { readSourceRows as readPagedSourceRows, sourceKeysFromSpec } from "./migration-source-read";
 import { changedYears, ownsEventColumn } from "./migration-year-event";
 
 /** Targets the dynamic insert never writes: `member_camp_years` goes through the participation writer. */
@@ -158,11 +161,35 @@ function isPackingTarget(target: TargetTableName): target is (typeof PACKING_TAR
   return (PACKING_TARGETS as readonly string[]).includes(target);
 }
 
-/** Source rows are paged in at this size; target rows are inserted in chunks this big. */
-const PAGE_SIZE = 1000;
+/** Target rows are inserted in chunks this big. */
 const WRITE_CHUNK = 500;
-/** Runaway guard: stop paginating a single source table past this many pages (PAGE_SIZE rows each). */
-const MAX_PAGES = 100_000;
+
+/** The import lease's write fence (`fenceRun`): runs first in every write transaction of a run. */
+export type Fence = (tx: Tx) => Promise<void>;
+
+/** A write transaction of a run: the fence first, so a run that lost its lease writes nothing. */
+function fencedTransaction<T>(fence: Fence | undefined, work: (tx: Tx) => Promise<T>): Promise<T> {
+  return dbAdmin.transaction(async (tx) => {
+    await fence?.(tx);
+    return work(tx);
+  });
+}
+
+/**
+ * The source reader for `session`: every row of a table, or a refusal (`migration-source-read.ts`).
+ * `verify` adds the keys-only second pass that finalize and its listing need to certify a year.
+ */
+export function createSourceReader(
+  session: MigrationSessionPayload,
+  options: { signal?: AbortSignal; verify?: boolean } = {},
+): (table: string) => Promise<SourceRow[]> {
+  const baseUrl = normalizeSourceUrl(session.projectUrl);
+  if (!baseUrl) throw new Error("The migration source URL is not a valid Supabase project URL.");
+  const { serviceRoleKey } = session;
+  const { signal, verify } = options;
+  const source = { baseUrl, serviceRoleKey, keys: sourceKeysFromSpec(baseUrl, serviceRoleKey, signal), signal };
+  return (table) => readPagedSourceRows(source, table, { verify });
+}
 
 /**
  * Build the real {@link RunnerPorts}: source PostgREST read + Drizzle write + PLA-836 id-map. The
@@ -170,10 +197,12 @@ const MAX_PAGES = 100_000;
  * tampered handle can't redirect the read. `signal` (the request's) aborts in-flight source reads when
  * the client disconnects, complementing the runner's between-table abort check.
  */
-export function createRunnerPorts(session: MigrationSessionPayload, signal?: AbortSignal): RunnerPorts {
+export function createRunnerPorts(session: MigrationSessionPayload, signal?: AbortSignal, fence?: Fence): RunnerPorts {
   const baseUrl = normalizeSourceUrl(session.projectUrl);
   if (!baseUrl) throw new Error("The migration source URL is not a valid Supabase project URL.");
-  const { orgId, serviceRoleKey } = session;
+  const { orgId } = session;
+  const write = <T>(work: (tx: Tx) => Promise<T>) => fencedTransaction(fence, work);
+  const readSourceRows = createSourceReader(session, { signal });
 
   return {
     resolvePackingItemSlug: async (kind, targetId, accountId) => {
@@ -193,11 +222,11 @@ export function createRunnerPorts(session: MigrationSessionPayload, signal?: Abo
       return item.overridesSlug ?? `camp:${item.id}`;
     },
     validatePackingOwner: async (supabaseUserId, containerId) => {
-      await dbAdmin.transaction((tx) => validatePackingOwner(tx, orgId, supabaseUserId, containerId));
+      await write((tx) => validatePackingOwner(tx, orgId, supabaseUserId, containerId));
     },
     writeMappedRows: async (target, rows, mapKey, entries) => {
       if (!isPackingTarget(target)) throw new Error("Atomic global writer only supports packing targets");
-      return dbAdmin.transaction(async (tx) => {
+      return write(async (tx) => {
         for (const row of rows) {
           if (
             typeof row.supabase_user_id !== "string" ||
@@ -230,9 +259,15 @@ export function createRunnerPorts(session: MigrationSessionPayload, signal?: Abo
         .where(and(eq(feeTiers.orgId, orgId), inArray(feeTiers.id, [...tierIds])));
       return new Map(tiers.map((tier) => [tier.id, tier.eventId]));
     },
-    provisionCampYears: () =>
-      provisionCampYearsForImport(orgId, (table) => readSourceRows(baseUrl, serviceRoleKey, table, signal)),
+    provisionCampYears: () => provisionCampYearsForImport(orgId, readSourceRows, fence),
     resolveCampYears: () => resolveCampYearsForImport(orgId),
+    checkImportOrigin: () => write((tx) => claimImportOrigin(tx, orgId, baseUrl)),
+    recordImportProvenance: (plan) =>
+      write(async (tx) => {
+        const intents = await loadIdMap(tx, orgId, CAMP_YEAR_INTENT_KEY);
+        const yearEvents = new Map([...intents].map(([key, eventId]) => [Number(key.split(":")[0]), eventId]));
+        await recordImportProvenance(tx, orgId, { origin: baseUrl, plan, yearEvents });
+      }),
     validateBaseDuesTier: async (feeTierId, year) => {
       const tier = await dbAdmin.query.feeTiers.findFirst({
         where: and(
@@ -247,7 +282,7 @@ export function createRunnerPorts(session: MigrationSessionPayload, signal?: Abo
         throw new Error(`The imported base dues fee tier is not this organization's active base_dues tier for ${year}`);
     },
     mergeContractTemplate: async (template) => {
-      await dbAdmin.transaction(async (tx) => {
+      await write(async (tx) => {
         const [org] = await tx
           .select({ settings: organizations.settings })
           .from(organizations)
@@ -269,15 +304,14 @@ export function createRunnerPorts(session: MigrationSessionPayload, signal?: Abo
           .where(eq(organizations.id, orgId));
       });
     },
-    readSource: (sourceTable) => readSourceRows(baseUrl, serviceRoleKey, sourceTable, signal),
-    writeRows: (targetTable, rows, idMap) => writeTargetRows(orgId, targetTable, rows, idMap),
-    writeCampYearRows: (rows, mapKey) =>
-      writeImportedCampYearRows(orgId, rows, mapKey, (table) => readSourceRows(baseUrl, serviceRoleKey, table, signal)),
+    readSource: readSourceRows,
+    writeRows: (targetTable, rows, idMap) => writeTargetRows(fence, orgId, targetTable, rows, idMap),
+    writeCampYearRows: (rows, mapKey) => writeImportedCampYearRows(orgId, rows, mapKey, readSourceRows, fence),
     writeYearEventRows: async (table, rows, idMap, guards, years) => {
       const checked = rows.map((row, i) => guards?.[i] ?? [row.event_id]);
       let archivedEventIds: string[] = [];
       let changed: number[] = [];
-      const insertedIds = await writeTargetRows(orgId, table, rows, idMap, async (tx) => {
+      const insertedIds = await writeTargetRows(fence, orgId, table, rows, idMap, async (tx) => {
         // Year ownership first: every camp-year mapping writer takes it, so the years re-read here
         // stay as read until this insert commits.
         await lockOrgYearOwnership(tx, orgId);
@@ -292,7 +326,7 @@ export function createRunnerPorts(session: MigrationSessionPayload, signal?: Abo
       return { insertedIds, archivedEventIds, changedYears: changed };
     },
     loadLookup: (mapKey) => dbAdmin.transaction((tx) => loadIdMap(tx, orgId, mapKey)),
-    provisionAuthUsers: (members) => provisionAuthUsers(orgId, members),
+    provisionAuthUsers: (members) => provisionAuthUsers(orgId, members, fence),
   };
 }
 
@@ -366,7 +400,7 @@ async function findAuthUserIdByEmail(
  * runner skips its profile. Uses `createServiceClient()` (the TARGET project's service role), NOT the
  * source session key.
  */
-async function provisionAuthUsers(orgId: string, members: OrphanMember[]): Promise<Map<string, string>> {
+async function provisionAuthUsers(orgId: string, members: OrphanMember[], fence?: Fence): Promise<Map<string, string>> {
   const result = new Map<string, string>();
   if (members.length === 0) return result;
 
@@ -417,64 +451,8 @@ async function provisionAuthUsers(orgId: string, members: OrphanMember[]): Promi
     }
   }
 
-  if (toRecord.length > 0) await dbAdmin.transaction((tx) => recordIdMap(tx, orgId, toRecord));
+  if (toRecord.length > 0) await fencedTransaction(fence, (tx) => recordIdMap(tx, orgId, toRecord));
   return result;
-}
-
-/**
- * Read every row of a source table via PostgREST, paginating with the `Range` header until the
- * server reports no more rows. Uses the shared SSRF-safe transport ({@link migrationSourceFetch}).
- */
-async function readSourceRows(
-  baseUrl: string,
-  serviceRoleKey: string,
-  sourceTable: string,
-  signal?: AbortSignal,
-): Promise<SourceRow[]> {
-  const rows: SourceRow[] = [];
-  const tablePath = `${encodeURIComponent(sourceTable)}?select=*`;
-  for (let page = 0; ; page++) {
-    if (page >= MAX_PAGES) {
-      throw new Error(`Reading "${sourceTable}" exceeded ${MAX_PAGES} pages — aborting a likely pagination loop.`);
-    }
-    const from = page * PAGE_SIZE;
-    const to = from + PAGE_SIZE - 1;
-
-    const result = await migrationSourceFetch(baseUrl, serviceRoleKey, tablePath, {
-      headers: { "range-unit": "items", range: `${from}-${to}`, prefer: "count=exact" },
-      signal,
-    });
-    if (!result.ok) {
-      if (result.reason === "redirected") {
-        throw new Error(`The source redirected the read for "${sourceTable}"; a direct Supabase URL is required.`);
-      }
-      if (result.reason === "unauthorized") {
-        throw new Error(`The service role key was rejected reading "${sourceTable}".`);
-      }
-      throw new Error(`Could not reach the source while reading "${sourceTable}".`);
-    }
-    const { response } = result;
-    if (!response.ok && response.status !== 206) {
-      throw new Error(`The source returned ${response.status} reading "${sourceTable}".`);
-    }
-
-    let batch: unknown;
-    try {
-      batch = await response.json();
-    } catch {
-      throw new Error(`The source returned an unreadable body for "${sourceTable}".`);
-    }
-    if (!Array.isArray(batch)) {
-      throw new Error(`The source returned a non-array body for "${sourceTable}".`);
-    }
-    rows.push(...(batch as SourceRow[]));
-
-    const total = parseContentRangeCount(response.headers.get("content-range"));
-    // Stop on a short page (the last one) or once we've read everything the count promised.
-    if (batch.length < PAGE_SIZE) break;
-    if (total !== null && rows.length >= total) break;
-  }
-  return rows;
 }
 
 /**
@@ -524,6 +502,7 @@ async function lockRowEvents(tx: Tx, orgId: string, rowEventIds: readonly unknow
  * write again under a fresh id.
  */
 async function writeTargetRows(
+  fence: Fence | undefined,
   orgId: string,
   targetTable: TargetTableName,
   rows: TargetRow[],
@@ -541,29 +520,28 @@ async function writeTargetRows(
   const table = TARGET_TABLES[targetTable];
   const strict = STRICT_CONFLICT_TABLES.has(targetTable);
   const insertedIds: string[] = [];
-  await dbAdmin
-    .transaction(async (tx) => {
-      // Defer deferrable FK checks to COMMIT. The self-referential `profiles.referred_by_user_id` (made
-      // DEFERRABLE by the PLA-1307 migration) crosses the 500-row chunk boundary: chunk 0 can hold a row
-      // whose referrer is in chunk 1, which an immediate, per-statement check rejects and rolls the whole
-      // table back. Deferring lets it resolve once every profile row is present. Non-deferrable
-      // constraints (every other FK here) still check immediately, so enforcement is unchanged.
-      await tx.execute(sql`set constraints all deferred`);
-      const toWrite = prepare ? await prepare(tx) : rows;
-      for (let i = 0; i < toWrite.length; i += WRITE_CHUNK) {
-        insertedIds.push(
-          ...(await insertChunk(tx, table, toWrite.slice(i, i + WRITE_CHUNK), strict, KEY_COLUMNS[targetTable])),
-        );
-      }
-      await recordIdMap(tx, orgId, insertedEntries(idMap, insertedIds));
-    })
-    .catch((err: unknown) => {
-      if (strict && isUniqueViolation(err))
-        throw new Error(
-          `"${targetTable}" already has a row for this target; reconcile the existing PlayaOS configuration, then re-run this table.`,
-        );
-      throw err;
-    });
+  await fencedTransaction(fence, async (tx) => {
+    // Defer deferrable FK checks to COMMIT. The self-referential `profiles.referred_by_user_id` (made
+    // DEFERRABLE by the PLA-1307 migration) crosses the 500-row chunk boundary: chunk 0 can hold a row
+    // whose referrer is in chunk 1, which an immediate, per-statement check rejects and rolls the whole
+    // table back. Deferring lets it resolve once every profile row is present. Non-deferrable
+    // constraints (every other FK here) still check immediately, so enforcement is unchanged.
+    await tx.execute(sql`set constraints all deferred`);
+    const toWrite = prepare ? await prepare(tx) : rows;
+    for (let i = 0; i < toWrite.length; i += WRITE_CHUNK) {
+      insertedIds.push(
+        ...(await insertChunk(tx, table, toWrite.slice(i, i + WRITE_CHUNK), strict, KEY_COLUMNS[targetTable])),
+      );
+    }
+    // Inside the fence: a run that lost the lease records neither its rows nor their mappings.
+    await recordIdMap(tx, orgId, insertedEntries(idMap, insertedIds));
+  }).catch((err: unknown) => {
+    if (strict && isUniqueViolation(err))
+      throw new Error(
+        `"${targetTable}" already has a row for this target; reconcile the existing PlayaOS configuration, then re-run this table.`,
+      );
+    throw err;
+  });
   return insertedIds;
 }
 

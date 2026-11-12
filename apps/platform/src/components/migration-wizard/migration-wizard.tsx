@@ -5,6 +5,7 @@ import { Button, PageHeader, StepIndicator } from "@playaos/ui-kit";
 import type { ValidationResult } from "@/lib/migration-mapping-validator";
 import type { ConnectMigrationSourceAction, GetSourceSchemaAction } from "@/lib/migration-types";
 
+import type { FinalizeYearsActions } from "./finalize-years-panel";
 import { StepPanel } from "./step-panels";
 import { STEPS } from "./steps";
 import { type ExecuteState, MigrationWizardProvider, useMigrationWizard } from "./wizard-context";
@@ -15,6 +16,8 @@ interface MigrationWizardProps {
   schemaAction: GetSourceSchemaAction;
   /** SSE execute endpoint for this org, bound on the server (`/api/orgs/{orgId}/migration/execute`). */
   executeUrl: string;
+  /** Org > Import finalize of imported camp years, bound on the server to this org. */
+  finalizeActions?: FinalizeYearsActions;
 }
 
 interface GateState {
@@ -42,7 +45,7 @@ export function canAdvanceStep(stepId: string | undefined, state: GateState): bo
   return true;
 }
 
-function WizardBody({ orgName, connectAction, schemaAction, executeUrl }: MigrationWizardProps) {
+function WizardBody({ orgName, connectAction, schemaAction, executeUrl, finalizeActions }: MigrationWizardProps) {
   const { currentStep, isFirst, isLast, completeCurrent, next, back, connection, validation, execute } =
     useMigrationWizard();
 
@@ -61,6 +64,7 @@ function WizardBody({ orgName, connectAction, schemaAction, executeUrl }: Migrat
         schemaAction={schemaAction}
         executeUrl={executeUrl}
         orgName={orgName}
+        finalizeActions={finalizeActions}
       />
 
       <div className="mt-6 flex justify-between">
@@ -86,10 +90,10 @@ function WizardBody({ orgName, connectAction, schemaAction, executeUrl }: Migrat
 }
 
 /** The migration wizard shell: step indicator, the active step panel, and gated navigation. */
-export function MigrationWizard({ orgName, connectAction, schemaAction, executeUrl }: MigrationWizardProps) {
+export function MigrationWizard(props: MigrationWizardProps) {
   return (
     <MigrationWizardProvider>
-      <WizardBody orgName={orgName} connectAction={connectAction} schemaAction={schemaAction} executeUrl={executeUrl} />
+      <WizardBody {...props} />
     </MigrationWizardProvider>
   );
 }

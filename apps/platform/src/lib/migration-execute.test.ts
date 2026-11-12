@@ -129,6 +129,29 @@ vi.mock("@playa-os/portal-data/org/event-writable", async () => {
   };
 });
 
+// The TARGET project's GoTrue admin API, as provisionAuthUsers calls it.
+const authUsers = vi.hoisted(() => ({ byEmail: new Map<string, string>(), created: [] as string[] }));
+const createUser = vi.fn(async ({ email }: { email: string }) => {
+  const existing = authUsers.byEmail.get(email);
+  if (existing) return { data: { user: null }, error: { code: "email_exists", message: "already registered" } };
+  const id = `auth-${authUsers.created.length + 1}`;
+  authUsers.byEmail.set(email, id);
+  authUsers.created.push(id);
+  return { data: { user: { id } }, error: null };
+});
+const listUsers = vi.fn(async () => ({
+  data: { users: [...authUsers.byEmail].map(([email, id]) => ({ email, id })) },
+  error: null,
+}));
+vi.mock("@playa-os/portal-infra/supabase/server", () => ({
+  createServiceClient: () => ({ auth: { admin: { createUser, listUsers } } }),
+}));
+vi.mock("@playa-os/portal-infra/supabase/admin", () => ({
+  buildSupabaseUserMetadata: () => ({}),
+  isDuplicateSupabaseUserError: (error: { code?: string }) => error.code === "email_exists",
+}));
+vi.mock("@playa-os/portal-infra/errors/logger", () => ({ logError: vi.fn() }));
+
 vi.mock("./migration-id-map", () => ({
   recordMappings: vi.fn().mockResolvedValue(undefined),
   loadLookup: vi.fn().mockResolvedValue(new Map([["src", "tgt"]])),
@@ -188,55 +211,90 @@ describe("createRunnerPorts", () => {
   });
 });
 
+/** The source's OpenAPI document, giving `members` an `id` primary key. */
+const SPEC_URL = "https://abcd.supabase.co/rest/v1/";
+function specResponse(): Response {
+  const spec = { definitions: { members: { properties: { id: { description: "This is a Primary Key.<pk/>" } } } } };
+  return {
+    status: 200,
+    ok: true,
+    type: "default",
+    headers: new Headers(),
+    json: async () => spec,
+  } as unknown as Response;
+}
+
+/** Answer the spec fetch from {@link specResponse}, and every table read from `pages` in order. */
+function sourceFetch(...pages: Response[]) {
+  const queue = [...pages];
+  return vi.fn(async (url: string, _init?: RequestInit) =>
+    url === SPEC_URL ? specResponse() : (queue.shift() ?? pageResponse([], "*/0")),
+  );
+}
+
 describe("readSource", () => {
-  it("paginates until a short page and returns every row", async () => {
-    const fetchMock = vi
-      .fn()
-      .mockResolvedValueOnce(pageResponse(makeRows(0, 1000), "0-999/1500"))
-      .mockResolvedValueOnce(pageResponse(makeRows(1000, 1500), "1000-1499/1500"));
+  it("pages by primary key between two counts and returns every row", async () => {
+    const fetchMock = sourceFetch(
+      pageResponse([], "*/1500"),
+      pageResponse(makeRows(0, 1000), "0-999/*"),
+      pageResponse(makeRows(1000, 1500), "0-499/*"),
+      pageResponse([], "*/*"),
+      pageResponse([], "*/1500"),
+    );
     vi.stubGlobal("fetch", fetchMock);
 
     const ports = createRunnerPorts(CONFIG);
     const rows = await ports.readSource("members");
 
     expect(rows).toHaveLength(1500);
-    expect(fetchMock).toHaveBeenCalledTimes(2);
-    // First call requests the first page with a Range header against the normalized source URL.
-    const [url, init] = fetchMock.mock.calls[0];
-    expect(url).toBe("https://abcd.supabase.co/rest/v1/members?select=*");
-    expect((init.headers as Record<string, string>).range).toBe("0-999");
+    const reads = fetchMock.mock.calls.filter(([url]) => url !== SPEC_URL);
+    expect(reads.map(([, init]) => init?.method)).toEqual(["HEAD", "GET", "GET", "GET", "HEAD"]);
+    // The first page is ordered by key against the normalized source URL; later pages start after it.
+    const [url, init] = reads[1] ?? [];
+    expect(url).toBe("https://abcd.supabase.co/rest/v1/members?select=*&order=id.asc&limit=1000");
+    if (!init) throw new Error("the first page read carried no request init");
     expect(init.redirect).toBe("manual");
+    expect(new URL(String(reads[2]?.[0])).searchParams.get("or")).toBe('(id.gt."999")');
+  });
+
+  it("fetches the source's keys once for every table it reads", async () => {
+    const one = () => [pageResponse([], "*/1"), pageResponse(makeRows(0, 1), "0-0/*"), pageResponse([], "*/*")];
+    const fetchMock = sourceFetch(...one(), pageResponse([], "*/1"), ...one(), pageResponse([], "*/1"));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const ports = createRunnerPorts(CONFIG);
+    await ports.readSource("members");
+    await ports.readSource("members");
+
+    expect(fetchMock.mock.calls.filter(([url]) => url === SPEC_URL)).toHaveLength(1);
   });
 
   it("throws when the source rejects the service role key", async () => {
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(statusResponse(401)));
+    vi.stubGlobal("fetch", sourceFetch(statusResponse(401)));
     const ports = createRunnerPorts(CONFIG);
-    await expect(ports.readSource("members")).rejects.toThrow(/rejected/);
+    await expect(ports.readSource("members")).rejects.toThrow(/rejected reading "members"/);
   });
 
   it("throws when the source redirects the read", async () => {
     vi.stubGlobal(
       "fetch",
-      vi.fn().mockResolvedValue({
-        status: 0,
-        ok: false,
-        type: "opaqueredirect",
-        headers: new Headers(),
-      } as unknown as Response),
+      sourceFetch({ status: 0, ok: false, type: "opaqueredirect", headers: new Headers() } as unknown as Response),
     );
     const ports = createRunnerPorts(CONFIG);
-    await expect(ports.readSource("members")).rejects.toThrow(/redirected/);
+    await expect(ports.readSource("members")).rejects.toThrow(/redirected the read for "members"/);
   });
 
   it("forwards the abort signal to the source fetch", async () => {
-    const fetchMock = vi.fn().mockResolvedValue(pageResponse([], "0-0/0"));
+    const fetchMock = sourceFetch(pageResponse([], "*/0"));
     vi.stubGlobal("fetch", fetchMock);
     const controller = new AbortController();
 
     const ports = createRunnerPorts(CONFIG, controller.signal);
     await ports.readSource("members");
 
-    expect(fetchMock.mock.calls[0][1].signal).toBe(controller.signal);
+    // The key lookup, both counts and the page read all carry it.
+    expect(fetchMock.mock.calls.length).toBeGreaterThan(1);
+    expect(fetchMock.mock.calls.every(([, init]) => init?.signal === controller.signal)).toBe(true);
   });
 
   it("rethrows the abort error as-is rather than masking it as a connectivity failure", async () => {
@@ -315,6 +373,8 @@ describe("writeRows", () => {
       rows,
       "member_camp_years",
       expect.any(Function),
+      // No lease fence: these ports were built without one.
+      undefined,
     );
   });
 });
@@ -558,5 +618,37 @@ describe("global packing write boundary", () => {
       ports.writeRows("personal_items", [{ id: "item", supabase_user_id: "unverified" }], NO_MAP),
     ).rejects.toThrow(/atomic/);
     expect(txInsert).not.toHaveBeenCalled();
+  });
+});
+
+describe("provisionAuthUsers after a lost lease (playa-0i3qp.11.5.13)", () => {
+  beforeEach(() => {
+    authUsers.byEmail.clear();
+    authUsers.created.length = 0;
+    vi.mocked(recordIdMap).mockClear();
+  });
+
+  it("a stale run's auth user, created after its lease lapsed, is re-resolved by email on the next run", async () => {
+    // GoTrue is outside the database, so the fence cannot stop the create: the stale run makes the
+    // user, then its id-map write is refused.
+    const lost = new Error("lease lost");
+    const stale = createRunnerPorts(CONFIG, undefined, async () => {
+      throw lost;
+    });
+    const member = { sourceMemberId: "m-1", email: "camper@example.com", name: "Pat Camper" };
+
+    await expect(stale.provisionAuthUsers([member])).rejects.toBe(lost);
+    expect(authUsers.created).toEqual(["auth-1"]);
+    expect(recordIdMap).not.toHaveBeenCalled();
+
+    // The next run (holding the lease) gets "already registered" and links the existing user.
+    const next = createRunnerPorts(CONFIG, undefined, async () => undefined);
+    const resolved = await next.provisionAuthUsers([member]);
+
+    expect(resolved).toEqual(new Map([["m-1", "auth-1"]]));
+    expect(authUsers.created).toEqual(["auth-1"]);
+    expect(recordIdMap).toHaveBeenCalledWith(expect.anything(), CONFIG.orgId, [
+      expect.objectContaining({ sourceUuid: "m-1", targetId: "auth-1" }),
+    ]);
   });
 });

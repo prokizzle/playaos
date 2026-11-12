@@ -95,7 +95,8 @@ function recordIntent(orgId: string) {
     ]);
 }
 
-const loadIntents = async (orgId: string) =>
+/** The years an earlier import provisioned, with the status each recorded. */
+export const loadIntents = async (orgId: string) =>
   parseIntents(await dbAdmin.transaction((tx) => loadLookup(tx, orgId, CAMP_YEAR_INTENT_KEY)));
 
 /** What the run's first step returns: refused years and their warnings. */
@@ -106,12 +107,12 @@ export interface RunYearStates {
 
 /**
  * The note every run that touched an imported year ends with: the importer leaves those years
- * planning, and their finalization is an operator step the console does not offer yet.
+ * planning, and their finalization is an operator step under Org > Import.
  */
 export function importedYearsNote(years: Iterable<number>): string | null {
   const sorted = [...new Set(years)].sort((a, b) => a - b);
   if (sorted.length === 0) return null;
-  return `Imported camp years stay planning (${sorted.join(", ")}). Finalize each year under Org > Import once every row is in; finalizing imported years is not available yet.`;
+  return `Imported camp years stay planning (${sorted.join(", ")}). Finalize each year under Org > Import once every row is in.`;
 }
 
 /**
@@ -122,6 +123,7 @@ export function importedYearsNote(years: Iterable<number>): string | null {
 export async function provisionCampYearsForImport(
   orgId: string,
   readSource: (table: string) => Promise<SourceRow[]>,
+  fence?: (tx: Tx) => Promise<void>,
 ): Promise<RunYearStates> {
   const warnings: string[] = [];
   const sourceYears = sourceCampYears(await readSource("camp_years"), warnings);
@@ -129,6 +131,7 @@ export async function provisionCampYearsForImport(
   const refused = await provisionImportedCampYears(orgId, sourceYears, {
     intents,
     recordIntent: recordIntent(orgId),
+    fence,
   });
   for (const [year, reason] of refused)
     warnings.push(`Camp year ${year} was not opened: ${reason}. Its rows are not imported into any table.`);
@@ -170,6 +173,7 @@ export async function writeImportedCampYearRows(
   rows: readonly { sourceUuid: string; row: TargetRow }[],
   mapKey: string,
   readSource: (table: string) => Promise<SourceRow[]>,
+  fence?: (tx: Tx) => Promise<void>,
 ): Promise<{ insertedIds: string[]; refused: number; warnings: string[] }> {
   const warnings: string[] = [];
   const sourceYears = sourceCampYears(await readSource("camp_years"), warnings);
@@ -180,6 +184,7 @@ export async function writeImportedCampYearRows(
     {
       intents: parseIntents(recorded),
       recordIntent: recordIntent(orgId),
+      fence,
       recordRows: (tx: Tx, entries) =>
         recordMappings(
           tx,

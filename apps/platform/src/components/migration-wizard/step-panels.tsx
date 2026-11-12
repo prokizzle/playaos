@@ -8,6 +8,7 @@ import type { ConnectMigrationSourceAction, GetSourceSchemaAction } from "@/lib/
 
 import { ConnectPanel } from "./connect-panel";
 import { ExecutePanel } from "./execute-panel";
+import type { FinalizeYearsActions } from "./finalize-years-panel";
 import { InspectPanel } from "./inspect-panel";
 import { STEPS } from "./steps";
 import { VerifyPanel } from "./verify-panel";
@@ -28,13 +29,21 @@ interface StepPanelProps {
   schemaAction: GetSourceSchemaAction;
   executeUrl: string;
   orgName: string;
+  finalizeActions?: FinalizeYearsActions;
 }
 
 /**
  * Renders the active step. "connect", "map-fields", "inspect", and "execute" are implemented; the
  * remaining steps still show the shell placeholder until their slices land.
  */
-export function StepPanel({ index, connectAction, schemaAction, executeUrl, orgName }: StepPanelProps) {
+export function StepPanel({
+  index,
+  connectAction,
+  schemaAction,
+  executeUrl,
+  orgName,
+  finalizeActions,
+}: StepPanelProps) {
   const step = STEPS[index];
   if (!step) return null;
 
@@ -51,7 +60,7 @@ export function StepPanel({ index, connectAction, schemaAction, executeUrl, orgN
     return <ExecutePanel executeUrl={executeUrl} />;
   }
   if (step.id === "verify") {
-    return <VerifyPanel orgName={orgName} />;
+    return <VerifyPanel orgName={orgName} finalizeActions={finalizeActions} />;
   }
 
   return (

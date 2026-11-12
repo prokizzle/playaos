@@ -58,6 +58,8 @@ export interface ImportedCampYearStore {
   recordIntent(tx: Tx, year: number, intent: ImportedYearIntent, eventId: string): Promise<void>;
   /** Record written rows' source → participation ids. Runs in the chunk's transaction. */
   recordRows(tx: Tx, entries: { sourceUuid: string; participationId: string }[]): Promise<void>;
+  /** The import lease's write fence: runs first in every transaction this import opens. */
+  fence?: (tx: Tx) => Promise<void>;
 }
 
 export interface ImportCampYearsResult {
@@ -95,7 +97,7 @@ export async function importMemberCampYears(
 export async function provisionImportedCampYears(
   orgId: string,
   sourceYears: readonly ImportedCampYear[],
-  store: Pick<ImportedCampYearStore, "intents" | "recordIntent">,
+  store: Pick<ImportedCampYearStore, "intents" | "recordIntent" | "fence">,
 ): Promise<Map<number, string>> {
   const refused = new Map<number, string>();
   for (const source of [...sourceYears].sort((a, b) => a.year - b.year)) {
@@ -103,6 +105,7 @@ export async function provisionImportedCampYears(
     const target: ImportedCampYear = intent ? { ...source, status: intent.status } : source;
     const opened = await openImportedCampYear(orgId, target, {
       onCreated: (tx, eventId) => store.recordIntent(tx, source.year, { status: target.status }, eventId),
+      fence: store.fence,
     });
     const reason =
       opened.refusal || !opened.eventId
@@ -143,6 +146,7 @@ async function importYear(
   const target: ImportedCampYear = intent ? { ...source, status: intent.status } : source;
   const opened = await openImportedCampYear(orgId, target, {
     onCreated: (tx, eventId) => store.recordIntent(tx, year, { status: target.status }, eventId),
+    fence: store.fence,
   });
   if (opened.refusal || !opened.eventId) {
     if (rows.length > 0) refuse(result, rows.length, refusalMessage(year, opened.refusal));
@@ -167,6 +171,7 @@ async function writeChunk(
   result: ImportCampYearsResult,
 ): Promise<void> {
   const written = await dbAdmin.transaction(async (tx) => {
+    await store.fence?.(tx);
     const entries: { sourceUuid: string; participationId: string; profileId: string }[] = [];
     for (const row of rows) {
       const participationId = await writeRow(tx, orgId, eventId, row, result);

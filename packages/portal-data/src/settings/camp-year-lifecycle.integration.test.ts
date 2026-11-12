@@ -34,6 +34,7 @@ const { campYearEventId, sourceFingerprint } = await import("./camp-year-event-i
 const { ACTIVE_YEAR_NEEDS_DATES } = await import("./camp-year-event-sync");
 const { insertImportantDate } = await import("./important-dates-admin");
 const { lockOrgYearOwnership } = await import("../participation/org-lock");
+const { recordImportedYearVerified, unverifiedImportedYearBlocker } = await import("./camp-year-import-intent");
 const { eventIdsInLockOrder } = await import("../org/event-lock-order");
 const { resolveYearOnlyEvent } = await import("@playa-os/db");
 const { dbAdmin } = await import("@playa-os/db/client");
@@ -71,6 +72,12 @@ const orgs = {
   rolloverNextExists: randomUUID(),
   severalPlanning: randomUUID(),
   importedYear: randomUUID(),
+  verifiedImportedYear: randomUUID(),
+  operatorFinalize: randomUUID(),
+  operatorFinalizeUndated: randomUUID(),
+  operatorFinalizeActivated: randomUUID(),
+  operatorFinalizeAhead: randomUUID(),
+  operatorFinalizeAheadNoIntent: randomUUID(),
 };
 
 function sql() {
@@ -196,6 +203,184 @@ describe.skipIf(!client)("camp-year lifecycle mints and mirrors the main event (
       SELECT status FROM public.camp_years WHERE org_id = ${orgId} AND year = ${YEAR}`;
     expect(year?.status).toBe("active");
     expect(await eventsOf(orgId)).toEqual([{ id: eventId, status: "published", slug: "burn", source_event_id: null }]);
+  });
+
+  it("an imported year the operator verified finalizes from the portal again (playa-0i3qp.11.5.13)", async () => {
+    const orgId = orgs.verifiedImportedYear;
+    await insertYear(orgId, YEAR, "planning");
+    const eventId = await insertEvent(orgId, "burn", burnOf(YEAR));
+    await lifecycle.activateCampYear(orgId, YEAR);
+    await sql()`INSERT INTO public.migration_id_map (org_id, source_table, source_uuid, target_id)
+      VALUES (${orgId}, 'camp_years:import_intent', ${`${YEAR}:finalized`}, ${eventId}),
+             (${orgId}, 'camp_years:import_verified', ${String(YEAR)}, ${eventId})`;
+
+    await lifecycle.finalizeCampYear(orgId, YEAR, { rollover: false });
+
+    const [year] = await sql()<{ status: string }[]>`
+      SELECT status FROM public.camp_years WHERE org_id = ${orgId} AND year = ${YEAR}`;
+    expect(year?.status).toBe("finalized");
+  });
+
+  it("the operator finalize completes an imported planning year and records it verified in the same transaction", async () => {
+    const orgId = orgs.operatorFinalize;
+    await insertYear(orgId, YEAR, "planning");
+    const eventId = await insertEvent(orgId, "burn", burnOf(YEAR));
+    await sql()`INSERT INTO public.migration_id_map (org_id, source_table, source_uuid, target_id)
+      VALUES (${orgId}, 'camp_years:import_intent', ${`${YEAR}:active`}, ${eventId})`;
+    const source = {
+      year: YEAR,
+      status: "active" as const,
+      startedAt: null,
+      finalizedAt: null,
+      rolledFromYear: null,
+      lessonsLearned: null,
+    };
+    const onCompleted = (tx: Parameters<typeof recordImportedYearVerified>[0], completedEventId: string) =>
+      recordImportedYearVerified(tx, orgId, YEAR, completedEventId);
+
+    await lifecycle.completeImportedCampYear(orgId, source, { onCompleted });
+    // A rerun after a crash finds the year at its status and records the marker once.
+    await lifecycle.completeImportedCampYear(orgId, source, { onCompleted });
+
+    const [year] = await sql()<{ status: string }[]>`
+      SELECT status FROM public.camp_years WHERE org_id = ${orgId} AND year = ${YEAR}`;
+    expect(year?.status).toBe("active");
+    const markers = await sql()<{ target_id: string }[]>`
+      SELECT target_id FROM public.migration_id_map
+       WHERE org_id = ${orgId} AND source_table = 'camp_years:import_verified' AND source_uuid = ${String(YEAR)}`;
+    expect(markers).toEqual([{ target_id: eventId }]);
+    const blocker = await dbAdmin.transaction((tx) => unverifiedImportedYearBlocker(tx, orgId, YEAR));
+    expect(blocker).toBeNull();
+  });
+
+  // Copilot 4547546222: an undated active year keeps its event as a draft with the date blocker.
+  it("the operator finalize verifies a source-active year whose event has no dates, keeping the date blocker", async () => {
+    const orgId = orgs.operatorFinalizeUndated;
+    await insertYear(orgId, YEAR, "planning");
+    // No candidate event is dated in the year, so the lifecycle mints the year's event, undated.
+    const eventId = campYearEventId(orgId, YEAR);
+    await sql()`INSERT INTO public.migration_id_map (org_id, source_table, source_uuid, target_id)
+      VALUES (${orgId}, 'camp_years:import_intent', ${`${YEAR}:active`}, ${eventId})`;
+    const source = {
+      year: YEAR,
+      status: "active" as const,
+      startedAt: null,
+      finalizedAt: null,
+      rolledFromYear: null,
+      lessonsLearned: null,
+    };
+
+    await lifecycle.completeImportedCampYear(orgId, source, {
+      onCompleted: (tx, completedEventId) => recordImportedYearVerified(tx, orgId, YEAR, completedEventId),
+    });
+
+    const [year] = await sql()<{ status: string }[]>`
+      SELECT status FROM public.camp_years WHERE org_id = ${orgId} AND year = ${YEAR}`;
+    expect(year?.status).toBe("active");
+    expect(await mappingOf(orgId, YEAR)).toMatchObject({
+      target_event_id: eventId,
+      status: "unresolved",
+      blocking_reason: ACTIVE_YEAR_NEEDS_DATES,
+    });
+    const markers = await sql()<{ target_id: string }[]>`
+      SELECT target_id FROM public.migration_id_map
+       WHERE org_id = ${orgId} AND source_table = 'camp_years:import_verified' AND source_uuid = ${String(YEAR)}`;
+    expect(markers).toEqual([{ target_id: eventId }]);
+  });
+
+  // Copilot 4547546138: an admin may activate an unverified imported year; the finalize still finishes it.
+  it("the operator finalize finishes an imported year an admin activated when the source year is finalized", async () => {
+    const orgId = orgs.operatorFinalizeActivated;
+    await insertYear(orgId, YEAR, "planning");
+    const eventId = await insertEvent(orgId, "burn", burnOf(YEAR));
+    await sql()`INSERT INTO public.migration_id_map (org_id, source_table, source_uuid, target_id)
+      VALUES (${orgId}, 'camp_years:import_intent', ${`${YEAR}:finalized`}, ${eventId})`;
+    await lifecycle.activateCampYear(orgId, YEAR);
+    const source = {
+      year: YEAR,
+      status: "finalized" as const,
+      startedAt: null,
+      finalizedAt: `${YEAR}-09-10T00:00:00.000Z`,
+      rolledFromYear: null,
+      lessonsLearned: null,
+    };
+
+    await lifecycle.completeImportedCampYear(orgId, source, {
+      onCompleted: (tx, completedEventId) => recordImportedYearVerified(tx, orgId, YEAR, completedEventId),
+    });
+
+    const [year] = await sql()<{ status: string; started_at: string | null }[]>`
+      SELECT status, started_at::text FROM public.camp_years WHERE org_id = ${orgId} AND year = ${YEAR}`;
+    expect(year?.status).toBe("finalized");
+    // The source has no start, so the start the activation stamped stays.
+    expect(year?.started_at).not.toBeNull();
+    const [event] = await sql()<{ status: string }[]>`SELECT status FROM public.events WHERE id = ${eventId}`;
+    expect(event?.status).toBe("archived");
+    const markers = await sql()<{ target_id: string }[]>`
+      SELECT target_id FROM public.migration_id_map
+       WHERE org_id = ${orgId} AND source_table = 'camp_years:import_verified' AND source_uuid = ${String(YEAR)}`;
+    expect(markers).toEqual([{ target_id: eventId }]);
+  });
+
+  // Copilot (080758b): a year activated here while the source is still planning is verified, not moved back.
+  it("the operator finalize verifies an imported year activated ahead of a planning source and keeps it active", async () => {
+    const orgId = orgs.operatorFinalizeAhead;
+    await insertYear(orgId, YEAR, "planning");
+    const eventId = await insertEvent(orgId, "burn", burnOf(YEAR));
+    await sql()`INSERT INTO public.migration_id_map (org_id, source_table, source_uuid, target_id)
+      VALUES (${orgId}, 'camp_years:import_intent', ${`${YEAR}:planning`}, ${eventId})`;
+    await lifecycle.activateCampYear(orgId, YEAR);
+    const source = {
+      year: YEAR,
+      status: "planning" as const,
+      startedAt: null,
+      finalizedAt: null,
+      rolledFromYear: null,
+      lessonsLearned: null,
+    };
+
+    await expect(
+      lifecycle.completeImportedCampYear(orgId, source, {
+        onCompleted: (tx, completedEventId) => recordImportedYearVerified(tx, orgId, YEAR, completedEventId),
+      }),
+    ).resolves.toBeNull();
+
+    const [year] = await sql()<{ status: string }[]>`
+      SELECT status FROM public.camp_years WHERE org_id = ${orgId} AND year = ${YEAR}`;
+    expect(year?.status).toBe("active");
+    const markers = await sql()<{ target_id: string }[]>`
+      SELECT target_id FROM public.migration_id_map
+       WHERE org_id = ${orgId} AND source_table = 'camp_years:import_verified' AND source_uuid = ${String(YEAR)}`;
+    expect(markers).toEqual([{ target_id: eventId }]);
+  });
+
+  it("refuses to verify an active year ahead of a planning source when the import did not create it", async () => {
+    const orgId = orgs.operatorFinalizeAheadNoIntent;
+    await insertYear(orgId, YEAR, "planning");
+    await insertEvent(orgId, "burn", burnOf(YEAR));
+    await lifecycle.activateCampYear(orgId, YEAR);
+    const source = {
+      year: YEAR,
+      status: "planning" as const,
+      startedAt: null,
+      finalizedAt: null,
+      rolledFromYear: null,
+      lessonsLearned: null,
+    };
+
+    await expect(
+      lifecycle.completeImportedCampYear(orgId, source, {
+        onCompleted: (tx, completedEventId) => recordImportedYearVerified(tx, orgId, YEAR, completedEventId),
+      }),
+    ).rejects.toMatchObject({ code: "conflict" });
+
+    const [year] = await sql()<{ status: string }[]>`
+      SELECT status FROM public.camp_years WHERE org_id = ${orgId} AND year = ${YEAR}`;
+    expect(year?.status).toBe("active");
+    const markers = await sql()`
+      SELECT 1 FROM public.migration_id_map
+       WHERE org_id = ${orgId} AND source_table = 'camp_years:import_verified'`;
+    expect(markers).toHaveLength(0);
   });
 
   it("closing archives the year's event, which is then read-only, and rolls into a draft next-year event", async () => {

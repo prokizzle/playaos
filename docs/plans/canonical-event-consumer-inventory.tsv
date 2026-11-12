@@ -113,11 +113,15 @@ apps/platform/src/app/orgs/[orgId]/developer/api-keys-panel.test.tsx	apps/platfo
 apps/platform/src/app/orgs/[orgId]/integrations/webhooks-actions.test.ts	apps/platform	tests	owned:playa-0i3qp.11.2	playa-0i3qp.11.2	platform org creation, defaults and migration import follow the camp route cutover
 apps/platform/src/app/orgs/[orgId]/integrations/webhooks-data.ts	apps/platform	source-candidate	owned:playa-0i3qp.11.2	playa-0i3qp.11.2	platform org creation, defaults and migration import follow the camp route cutover
 apps/platform/src/app/orgs/[orgId]/migration/connect-action.test.ts	apps/platform	tests	owned:playa-0i3qp.11.2	playa-0i3qp.11.2	platform org creation, defaults and migration import follow the camp route cutover
+apps/platform/src/app/orgs/[orgId]/migration/finalize-action.test.ts	apps/platform	tests	owned:playa-0i3qp.11.2	playa-0i3qp.11.2	platform org creation, defaults and migration import follow the camp route cutover
+apps/platform/src/app/orgs/[orgId]/migration/finalize-action.ts	apps/platform	source-candidate	owned:playa-0i3qp.11.2	playa-0i3qp.11.2	platform org creation, defaults and migration import follow the camp route cutover
 apps/platform/src/app/orgs/new/page.tsx	apps/platform	source-candidate	owned:playa-0i3qp.11.2	playa-0i3qp.11.2	platform org creation, defaults and migration import follow the camp route cutover
 apps/platform/src/app/page.tsx	apps/platform	source-candidate	owned:playa-0i3qp.11.2	playa-0i3qp.11.2	platform org creation, defaults and migration import follow the camp route cutover
 apps/platform/src/components/migration-wizard/completion-report.test.ts	apps/platform	tests	owned:playa-0i3qp.11.2	playa-0i3qp.11.2	platform org creation, defaults and migration import follow the camp route cutover
 apps/platform/src/components/migration-wizard/connect-panel.test.tsx	apps/platform	tests	owned:playa-0i3qp.11.2	playa-0i3qp.11.2	platform org creation, defaults and migration import follow the camp route cutover
 apps/platform/src/components/migration-wizard/execute-panel.test.tsx	apps/platform	tests	owned:playa-0i3qp.11.2	playa-0i3qp.11.2	platform org creation, defaults and migration import follow the camp route cutover
+apps/platform/src/components/migration-wizard/finalize-years-panel.test.tsx	apps/platform	tests	owned:playa-0i3qp.11.2	playa-0i3qp.11.2	platform org creation, defaults and migration import follow the camp route cutover
+apps/platform/src/components/migration-wizard/finalize-years-panel.tsx	apps/platform	source-candidate	owned:playa-0i3qp.11.2	playa-0i3qp.11.2	platform org creation, defaults and migration import follow the camp route cutover
 apps/platform/src/components/migration-wizard/inspect-panel.test.tsx	apps/platform	tests	owned:playa-0i3qp.11.2	playa-0i3qp.11.2	platform org creation, defaults and migration import follow the camp route cutover
 apps/platform/src/components/migration-wizard/map-fields-panel.test.tsx	apps/platform	tests	owned:playa-0i3qp.11.2	playa-0i3qp.11.2	platform org creation, defaults and migration import follow the camp route cutover
 apps/platform/src/components/migration-wizard/map-fields-panel.tsx	apps/platform	source-candidate	owned:playa-0i3qp.11.2	playa-0i3qp.11.2	platform org creation, defaults and migration import follow the camp route cutover
@@ -128,11 +132,16 @@ apps/platform/src/lib/importer-never-completes.test.ts	apps/platform	tests	owned
 apps/platform/src/lib/migration-camp-year-steps.ts	apps/platform	source-candidate	not-annual	-	no legacy-context word, year predicate, clock year or active-year/camp-years import
 apps/platform/src/lib/migration-camp-years.test.ts	apps/platform	tests	reviewed-exception	ADR-132	follows its subject apps/platform/src/lib/migration-camp-years.ts
 apps/platform/src/lib/migration-camp-years.ts	apps/platform	source-candidate	reviewed-exception	ADR-132	camp-year lifecycle: manages the camp_years rows themselves. The platform importer reads source camp_years rows to open each imported year (openImportedCampYear) and complete it to its source status; member rows are written as event participation through importMemberCampYears, never member_camp_years (playa-0i3qp.11.5.16).
+apps/platform/src/lib/migration-columns.ts	apps/platform	source-candidate	owned:playa-0i3qp.11.2	playa-0i3qp.11.2	platform org creation, defaults and migration import follow the camp route cutover
 apps/platform/src/lib/migration-consumed-columns.ts	apps/platform	source-candidate	owned:playa-0i3qp.11.5.13	playa-0i3qp.11.5.13	the importer attributes year-keyed rows to their camp year's event
 apps/platform/src/lib/migration-dry-run.test.ts	apps/platform	tests	owned:playa-0i3qp.11.2	playa-0i3qp.11.2	platform org creation, defaults and migration import follow the camp route cutover
 apps/platform/src/lib/migration-dry-run.ts	apps/platform	source-candidate	owned:playa-0i3qp.11.2	playa-0i3qp.11.2	platform org creation, defaults and migration import follow the camp route cutover
 apps/platform/src/lib/migration-execute.test.ts	apps/platform	tests	owned:playa-0i3qp.11.2	playa-0i3qp.11.2	platform org creation, defaults and migration import follow the camp route cutover
 apps/platform/src/lib/migration-execute.ts	apps/platform	source-candidate	owned:playa-0i3qp.11.2	playa-0i3qp.11.2	platform org creation, defaults and migration import follow the camp route cutover
+apps/platform/src/lib/migration-finalize.test.ts	apps/platform	tests	owned:playa-0i3qp.11.2	playa-0i3qp.11.2	platform org creation, defaults and migration import follow the camp route cutover
+apps/platform/src/lib/migration-finalize.ts	apps/platform	source-candidate	owned:playa-0i3qp.11.2	playa-0i3qp.11.2	platform org creation, defaults and migration import follow the camp route cutover
+apps/platform/src/lib/migration-lease.test.ts	apps/platform	tests	owned:playa-0i3qp.11.2	playa-0i3qp.11.2	platform org creation, defaults and migration import follow the camp route cutover
+apps/platform/src/lib/migration-lease.ts	apps/platform	source-candidate	owned:playa-0i3qp.11.2	playa-0i3qp.11.2	platform org creation, defaults and migration import follow the camp route cutover
 apps/platform/src/lib/migration-mapping-types.ts	apps/platform	source-candidate	owned:playa-0i3qp.11.2	playa-0i3qp.11.2	platform org creation, defaults and migration import follow the camp route cutover
 apps/platform/src/lib/migration-mapping-validator.test.ts	apps/platform	tests	owned:playa-0i3qp.11.2	playa-0i3qp.11.2	platform org creation, defaults and migration import follow the camp route cutover
 apps/platform/src/lib/migration-mapping-validator.ts	apps/platform	source-candidate	owned:playa-0i3qp.11.2	playa-0i3qp.11.2	platform org creation, defaults and migration import follow the camp route cutover
@@ -140,10 +149,16 @@ apps/platform/src/lib/migration-packing.test.ts	apps/platform	tests	owned:playa-
 apps/platform/src/lib/migration-personal-packing.test.ts	apps/platform	tests	owned:playa-0i3qp.11.2	playa-0i3qp.11.2	platform org creation, defaults and migration import follow the camp route cutover
 apps/platform/src/lib/migration-plan-schema.test.ts	apps/platform	tests	owned:playa-0i3qp.11.2	playa-0i3qp.11.2	platform org creation, defaults and migration import follow the camp route cutover
 apps/platform/src/lib/migration-plan-schema.ts	apps/platform	source-candidate	owned:playa-0i3qp.11.2	playa-0i3qp.11.2	platform org creation, defaults and migration import follow the camp route cutover
+apps/platform/src/lib/migration-provenance.test.ts	apps/platform	tests	owned:playa-0i3qp.11.2	playa-0i3qp.11.2	platform org creation, defaults and migration import follow the camp route cutover
+apps/platform/src/lib/migration-provenance.ts	apps/platform	source-candidate	owned:playa-0i3qp.11.2	playa-0i3qp.11.2	platform org creation, defaults and migration import follow the camp route cutover
+apps/platform/src/lib/migration-requirements.test.ts	apps/platform	tests	owned:playa-0i3qp.11.2	playa-0i3qp.11.2	platform org creation, defaults and migration import follow the camp route cutover
+apps/platform/src/lib/migration-requirements.ts	apps/platform	source-candidate	owned:playa-0i3qp.11.2	playa-0i3qp.11.2	platform org creation, defaults and migration import follow the camp route cutover
 apps/platform/src/lib/migration-runner-camp-years.test.ts	apps/platform	tests	reviewed-exception	ADR-132	test that mocks, seeds through the sanctioned mirror, or forbids an annual read; it runs no product read. drives runMigration with mocked ports and member_camp_years table mappings to assert the camp-year steps' ordering; it runs no product read (playa-0i3qp.11.5.16).
 apps/platform/src/lib/migration-runner-year-tables.test.ts	apps/platform	tests	owned:playa-0i3qp.11.5.13	playa-0i3qp.11.5.13	the importer attributes year-keyed rows to their camp year's event
 apps/platform/src/lib/migration-runner.test.ts	apps/platform	tests	owned:playa-0i3qp.11.2	playa-0i3qp.11.2	platform org creation, defaults and migration import follow the camp route cutover
 apps/platform/src/lib/migration-runner.ts	apps/platform	source-candidate	owned:playa-0i3qp.11.2	playa-0i3qp.11.2	platform org creation, defaults and migration import follow the camp route cutover
+apps/platform/src/lib/migration-source-keyset.test.ts	apps/platform	tests	owned:playa-0i3qp.11.2	playa-0i3qp.11.2	platform org creation, defaults and migration import follow the camp route cutover
+apps/platform/src/lib/migration-source-read.test.ts	apps/platform	tests	owned:playa-0i3qp.11.2	playa-0i3qp.11.2	platform org creation, defaults and migration import follow the camp route cutover
 apps/platform/src/lib/migration-source.test.ts	apps/platform	tests	owned:playa-0i3qp.11.2	playa-0i3qp.11.2	platform org creation, defaults and migration import follow the camp route cutover
 apps/platform/src/lib/migration-storage-adapter.test.ts	apps/platform	tests	owned:playa-0i3qp.11.2	playa-0i3qp.11.2	platform org creation, defaults and migration import follow the camp route cutover
 apps/platform/src/lib/migration-storage-adapter.ts	apps/platform	source-candidate	owned:playa-0i3qp.11.2	playa-0i3qp.11.2	platform org creation, defaults and migration import follow the camp route cutover
@@ -157,6 +172,9 @@ apps/platform/src/lib/migration-widget-event.test.ts	apps/platform	tests	removed
 apps/platform/src/lib/migration-widget-event.ts	apps/platform	source-candidate	removed	-	file deleted or no longer matches a discovery signal
 apps/platform/src/lib/migration-year-event.test.ts	apps/platform	tests	owned:playa-0i3qp.11.5.13	playa-0i3qp.11.5.13	the importer attributes year-keyed rows to their camp year's event
 apps/platform/src/lib/migration-year-event.ts	apps/platform	source-candidate	owned:playa-0i3qp.11.5.13	playa-0i3qp.11.5.13	the importer attributes year-keyed rows to their camp year's event
+apps/platform/src/lib/migration-year-parity.test.ts	apps/platform	tests	owned:playa-0i3qp.11.2	playa-0i3qp.11.2	platform org creation, defaults and migration import follow the camp route cutover
+apps/platform/src/lib/migration-year-pending.test.ts	apps/platform	tests	owned:playa-0i3qp.11.2	playa-0i3qp.11.2	platform org creation, defaults and migration import follow the camp route cutover
+apps/platform/src/lib/migration-year-pending.ts	apps/platform	source-candidate	owned:playa-0i3qp.11.2	playa-0i3qp.11.2	platform org creation, defaults and migration import follow the camp route cutover
 apps/platform/src/lib/waffles-migration-readiness.ts	apps/platform	source-candidate	owned:playa-0i3qp.11.2	playa-0i3qp.11.2	platform org creation, defaults and migration import follow the camp route cutover
 apps/platform/src/lib/wafw-default-mapping.test.ts	apps/platform	tests	owned:playa-0i3qp.11.2	playa-0i3qp.11.2	platform org creation, defaults and migration import follow the camp route cutover
 apps/platform/src/lib/wafw-default-mapping.ts	apps/platform	source-candidate	owned:playa-0i3qp.11.2	playa-0i3qp.11.2	platform org creation, defaults and migration import follow the camp route cutover
@@ -1914,6 +1932,7 @@ packages/db/src/__tests__/member-dues-status-annual-shelters.integration.test.ts
 packages/db/src/__tests__/member-dues-status-logged-in.integration.test.ts	packages/db	tests	reviewed-exception	ADR-132	integration fixture seeds the annual compatibility mirror through withLegacyAnnualSeed
 packages/db/src/__tests__/member-inbox.integration.test.ts	packages/db	tests	not-annual	-	no legacy-context word, year predicate, clock year or active-year/camp-years import
 packages/db/src/__tests__/member-list-event-wizard.integration.test.ts	packages/db	tests	reviewed-exception	ADR-132	integration fixture seeds the annual compatibility mirror through withLegacyAnnualSeed
+packages/db/src/__tests__/migration-runs.integration.test.ts	packages/db	tests	not-annual	-	no legacy-context word, year predicate, clock year or active-year/camp-years import
 packages/db/src/__tests__/packing-per-year.integration.test.ts	packages/db	tests	reviewed-exception	ADR-132	year-keyed table with no event_id: the year is the row's whole scope. seeds and reads packing_item_status by (user, year); the table has no event_id (ADR-071 per-year packing season).
 packages/db/src/__tests__/packing-shelter-scope.integration.test.ts	packages/db	tests	not-annual	-	no legacy-context word, year predicate, clock year or active-year/camp-years import
 packages/db/src/__tests__/packing-template-rls.integration.test.ts	packages/db	tests	not-annual	-	no legacy-context word, year predicate, clock year or active-year/camp-years import

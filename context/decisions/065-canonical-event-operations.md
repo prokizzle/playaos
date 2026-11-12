@@ -62,6 +62,7 @@ The `playa-0i3qp.11.5.11` inventory close makes event participation the only aut
 - [Event scope on published contracts](067-event-scope-on-published-contracts.md)
 - [Browser-session RLS](015-browser-session-rls.md)
 - [Camp year derivation (event scope as authority)](../knowledge/patterns/camp-year-derivation.md)
+- [Platform import lease and operator finalize](069-platform-import-lease.md)
 - [Upsert across feature seams](../knowledge/patterns/upsert-across-feature-seams.md)
 - [Silent partial write](../knowledge/anti-patterns/silent-partial-write.md)
 - [Domain logic pattern](../knowledge/patterns/domain-logic-in-portal-data.md)

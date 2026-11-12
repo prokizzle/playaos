@@ -24,6 +24,7 @@
 
 import type { CampYearEventResolution } from "@playa-os/portal-data/settings/camp-year-event";
 
+import { applyColumns } from "./migration-columns";
 import { consumedSourceColumns } from "./migration-consumed-columns";
 import type { TableMapping, TargetTableName } from "./migration-mapping-types";
 import type { SourceRow, TargetRow } from "./migration-runner";
@@ -85,13 +86,12 @@ function writesYear(column: TableMapping["columns"][number]): boolean {
 }
 
 /**
- * The target row's `year` as the plan's column mappings will write it, so a row is attributed on the
- * year it is stored under, not on a source column the plan renames or drops. A rename or copy reads
- * its source column and a constant is its value. With no mapping onto `year`, the source `year`
- * auto-copies unless a mapping consumes it, and then the target row has no year. A mapping the lookup
- * cannot follow (a value map, a split, a generator) is refused, never attributed on the wrong year.
+ * The target row's `year` as the runner writes it: the plan's one mapping onto `year`, applied with
+ * the runner's own column transform (`applyColumns`). With no mapping onto `year`, the source `year`
+ * auto-copies unless a mapping consumes it, and then the target row has no year. Throws only when
+ * two mappings write `year`, so no single year can be read.
  */
-export function mappedYearOf(mapping: TableMapping): YearOf {
+export function targetYearOf(mapping: TableMapping): YearOf {
   const writes = mapping.columns.filter(writesYear);
   if (writes.length > 1) throw new Error(`${mapping.targetTable}.year has more than one mapping`);
   const write = writes[0];
@@ -99,11 +99,25 @@ export function mappedYearOf(mapping: TableMapping): YearOf {
     // The runner's own rule: a value map reads `year` without consuming it, so it still auto-copies.
     return consumedSourceColumns(mapping).has("year") ? () => null : sourceYearColumn;
   }
-  if (write.kind === "rename" || write.kind === "copy") return (row) => row[write.sourceColumn];
-  if (write.kind === "constant") return () => write.value;
-  throw new Error(
-    `${mapping.targetTable}.year is mapped with ${write.kind}, which the importer cannot attribute to its camp year's event; map it from a source column or a constant`,
-  );
+  return (row) => applyColumns([write], row, "").year;
+}
+
+/** The mappings onto `year` a camp year's event can be attributed through. */
+const ATTRIBUTABLE_YEAR_KINDS: ReadonlySet<string> = new Set(["rename", "copy", "constant"]);
+
+/**
+ * {@link targetYearOf} for a table whose rows attach to their camp year's event. A mapping onto
+ * `year` other than a rename, copy or constant (a value map, a split, a generator) is refused, so a
+ * row is never attributed to the wrong year's event.
+ */
+export function mappedYearOf(mapping: TableMapping): YearOf {
+  const writes = mapping.columns.filter(writesYear);
+  const write = writes.length === 1 ? writes[0] : undefined;
+  if (write && !ATTRIBUTABLE_YEAR_KINDS.has(write.kind))
+    throw new Error(
+      `${mapping.targetTable}.year is mapped with ${write.kind}, which the importer cannot attribute to its camp year's event; map it from a source column or a constant`,
+    );
+  return targetYearOf(mapping);
 }
 
 /** How `attributeYearEvents` reads a row's year and uses a year's event. */
