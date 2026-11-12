@@ -1,6 +1,7 @@
 import type { CampYearEventResolution } from "@playa-os/portal-data/settings/camp-year-event";
 import { describe, expect, it, vi } from "vitest";
 
+import type { IdMapWrite } from "./migration-id-map-write";
 import type { MappingPlan } from "./migration-mapping-types";
 import { type RunnerPorts, runMigration, type SourceRow, type TargetRow } from "./migration-runner";
 import { changedYears } from "./migration-year-event";
@@ -51,21 +52,23 @@ function fakeTarget(
     }
     return inserted;
   };
-  const writeRows = vi.fn(async (_table: string, rows: TargetRow[]) => insert(rows));
+  // The writer records id-map entries in its own transaction (playa-0i3qp.11.115).
+  const record = (idMap: IdMapWrite, insertedIds: string[]) => {
+    const map = recorded.get(idMap.mapKey) ?? new Map<string, string>();
+    for (const e of idMap.entries) if (insertedIds.includes(e.targetId)) map.set(e.sourceUuid, e.targetId);
+    recorded.set(idMap.mapKey, map);
+    return insertedIds;
+  };
+  const writeRows = vi.fn(async (_table: string, rows: TargetRow[], idMap: IdMapWrite) => record(idMap, insert(rows)));
   const ports: RunnerPorts = {
     readSource: async () => sources,
     writeRows,
-    writeYearEventRows: async (_table, rows) => {
+    writeYearEventRows: async (_table, rows, idMap) => {
       const archivedEventIds = [
         ...new Set(rows.map((r) => String(r.event_id)).filter((id) => archivedAtWrite.includes(id))),
       ];
-      const insertedIds = insert(rows.filter((r) => !archivedEventIds.includes(String(r.event_id))));
+      const insertedIds = record(idMap, insert(rows.filter((r) => !archivedEventIds.includes(String(r.event_id)))));
       return { insertedIds, archivedEventIds, changedYears: [] };
-    },
-    recordMappings: async (key, entries) => {
-      const map = recorded.get(key) ?? new Map<string, string>();
-      for (const e of entries) map.set(e.sourceUuid, e.targetId);
-      recorded.set(key, map);
     },
     loadLookup: async (key) => new Map(recorded.get(key) ?? []),
     provisionAuthUsers: async () => new Map(),

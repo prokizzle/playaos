@@ -11,6 +11,7 @@
 
 import { campYearsWaitingYears, fanoutKey, fanoutYear } from "./migration-camp-year-steps";
 import { consumedSourceColumns } from "./migration-consumed-columns";
+import type { IdMapWrite } from "./migration-id-map-write";
 import type {
   ColumnMapping,
   FanoutMapping,
@@ -163,6 +164,7 @@ export interface RunnerPorts {
   writeYearEventRows?: (
     table: TargetTableName,
     rows: TargetRow[],
+    idMap: IdMapWrite,
     guards?: readonly (readonly (string | null)[])[],
     years?: readonly (RowYearCheck | null)[],
   ) => Promise<{ insertedIds: string[]; archivedEventIds: string[]; changedYears: number[] }>;
@@ -193,12 +195,11 @@ export interface RunnerPorts {
   readSource(sourceTable: string): Promise<SourceRow[]>;
   /**
    * Insert target rows (chunked, conflict-ignore on the PK); returns the `id`s of the rows actually
-   * inserted. A conflict-ignored row (its PK already existed) is absent from the result, so the runner
-   * records an id-map entry only for rows it truly wrote.
+   * inserted. The id-map entries of those rows are recorded in the same transaction, so a run killed
+   * after the insert leaves no unmapped row (playa-0i3qp.11.115). A conflict-ignored row (its PK
+   * already existed) is absent from the result and gets no mapping. `writeYearEventRows` does the same.
    */
-  writeRows(targetTable: TargetTableName, rows: TargetRow[]): Promise<string[]>;
-  /** Record source→target id mappings for re-run skip + cross-run FK resolution (PLA-836). */
-  recordMappings(mapKey: string, entries: { sourceUuid: string; targetId: string }[]): Promise<void>;
+  writeRows(targetTable: TargetTableName, rows: TargetRow[], idMap: IdMapWrite): Promise<string[]>;
   /** The (sourceUuid → targetId) map already recorded under a key (PLA-836). */
   loadLookup(mapKey: string): Promise<Map<string, string>>;
   /**
@@ -437,18 +438,6 @@ function buildFanoutRow(f: FanoutMapping, source: SourceRow, parentId: string, o
   row[f.yearColumn] = year;
   row.id = generateUuid();
   return row;
-}
-
-/** Record id-map entries for the subset of built rows whose target id was actually inserted. */
-async function recordInserted(
-  ports: RunnerPorts,
-  mapKey: string,
-  built: { sourceUuid: string; targetId: string }[],
-  insertedIds: ReadonlySet<string>,
-): Promise<void> {
-  if (insertedIds.size === 0 || built.length === 0) return;
-  const recorded = built.filter((m) => insertedIds.has(m.targetId));
-  if (recorded.length > 0) await ports.recordMappings(mapKey, recorded);
 }
 
 /**
@@ -946,6 +935,7 @@ async function attributeTableYears(
 async function writeFanoutEventRows(
   f: FanoutMapping,
   rows: TargetRow[],
+  idMap: IdMapWrite,
   ports: RunnerPorts,
   years: CampYearContext,
   warnings: string[],
@@ -978,7 +968,7 @@ async function writeFanoutEventRows(
   const sourceIds = entries.map((entry) => entry.sourceUuid);
   const guards = rowGuardEvents(attribution, kept, sourceIds);
   const checks = rowYearChecks(attribution, sourceIds);
-  const written = await ports.writeYearEventRows(f.targetTable, kept, guards, checks);
+  const written = await ports.writeYearEventRows(f.targetTable, kept, idMap, guards, checks);
   warnings.push(...changedYearWarnings(f.targetTable, checks, written.changedYears));
   warnings.push(...archivedWriteWarnings(attribution, guards, written.archivedEventIds));
   return { rows: kept, insertedIds: written.insertedIds };
@@ -1170,6 +1160,8 @@ async function runTable(
   }
   let insertedIds: string[];
   let writtenRows = rows.length;
+  // Recorded by the writer, in the row transaction, for the rows it actually inserted.
+  const idMap: IdMapWrite = { mapKey: mapping.idMapKey ?? mapping.sourceTable, entries: mappings };
   if (mapping.targetTable === "member_camp_years") {
     if (!ports.writeCampYearRows) throw new Error("Camp year migration requires the event participation writer");
     if ((mapping.fanouts ?? []).length > 0) throw new Error("Camp year rows cannot carry fan-outs");
@@ -1197,7 +1189,7 @@ async function runTable(
     const sourceIds = mappings.map((entry) => entry.sourceUuid);
     const guards = rowGuardEvents(yearEvents, rows, sourceIds);
     const checks = rowYearChecks(yearEvents, sourceIds);
-    const written = await ports.writeYearEventRows(mapping.targetTable, rows, guards, checks);
+    const written = await ports.writeYearEventRows(mapping.targetTable, rows, idMap, guards, checks);
     insertedIds = written.insertedIds;
     warnings.push(...changedYearWarnings(mapping.targetTable, checks, written.changedYears));
     warnings.push(...archivedWriteWarnings(yearEvents, guards, written.archivedEventIds));
@@ -1208,7 +1200,7 @@ async function runTable(
       if (year !== undefined && changed.has(year)) return false;
       return !ids.some((id) => id !== null && archived.has(id));
     }).length;
-  } else insertedIds = rows.length === 0 ? [] : await ports.writeRows(mapping.targetTable, rows);
+  } else insertedIds = rows.length === 0 ? [] : await ports.writeRows(mapping.targetTable, rows, idMap);
   const inserted = insertedIds.length;
   const insertedSet = new Set(insertedIds);
   // discount_codes.code is UNIQUE across every camp, so a conflict-ignored scholarship code leaves its
@@ -1221,11 +1213,6 @@ async function runTable(
     warnings.push(
       `${writtenRows - inserted} Givebutter widget(s) were not imported: PlayaOS already has a widget for that event or year, category and tier, and keeps it.`,
     );
-  // Record an id-map entry only for rows the DB actually inserted. A conflict-ignored row (its target
-  // PK already existed and wasn't ours) must NOT get a mapping — otherwise a re-run would treat that
-  // source row as already-imported and skip it forever, silently dropping it.
-  await recordInserted(ports, mapping.idMapKey ?? mapping.sourceTable, mappings, insertedSet);
-
   // memberLookup was seeded with every source member before the insert (so self-referential FKs
   // resolve in any order). Drop the members whose profile row was conflict-ignored this run: their
   // target id is a pre-existing profile we did NOT create, so a child must not resolve a member FK to
@@ -1243,7 +1230,7 @@ async function runTable(
     if (isGlobalPackingTarget(f.targetTable)) throw new Error("Global packing cannot be written by a tenant fan-out");
     if (f.targetTable === "givebutter_widgets") throw new Error("Givebutter widgets cannot be written by a fan-out");
     const existing = await ports.loadLookup(fanoutKey(f));
-    let fRows: TargetRow[] = [];
+    const fRows: TargetRow[] = [];
     const fanoutParent = new Map<string, string>();
     for (const s of sourceRows) {
       const sid = str(s.id);
@@ -1262,17 +1249,16 @@ async function runTable(
       fRows.push(row);
       fanoutParent.set(str(row.id), sid);
     }
-    let fInsertedIds: string[];
+    // Same rule as the main rows: the writer records, in the row transaction, only the fan-out rows it
+    // actually inserted, so a conflict-dropped fan-out is re-attempted (and re-dropped) on a re-run
+    // rather than wrongly recorded as done.
+    const fIdMap: IdMapWrite = {
+      mapKey: fanoutKey(f),
+      entries: fRows.map((row) => ({ sourceUuid: fanoutParent.get(str(row.id)) ?? "", targetId: str(row.id) })),
+    };
     if (ownsEventColumn(f.targetTable)) {
-      const written = await writeFanoutEventRows(f, fRows, ports, years, warnings);
-      fRows = written.rows;
-      fInsertedIds = written.insertedIds;
-    } else fInsertedIds = fRows.length === 0 ? [] : await ports.writeRows(f.targetTable, fRows);
-    const fMappings = fRows.map((row) => ({ sourceUuid: fanoutParent.get(str(row.id)) ?? "", targetId: str(row.id) }));
-    // Same rule as the main rows: only record fan-out rows that were actually inserted, so a
-    // conflict-dropped fan-out is re-attempted (and re-dropped) on a re-run rather than wrongly
-    // recorded as done.
-    await recordInserted(ports, fanoutKey(f), fMappings, new Set(fInsertedIds));
+      await writeFanoutEventRows(f, fRows, fIdMap, ports, years, warnings);
+    } else if (fRows.length > 0) await ports.writeRows(f.targetTable, fRows, fIdMap);
   }
 
   warnings.push(...droppedRowWarnings(dropped));

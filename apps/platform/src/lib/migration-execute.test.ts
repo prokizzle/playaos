@@ -148,8 +148,12 @@ import { dbAdmin } from "@playa-os/db";
 
 import { createRunnerPorts } from "./migration-execute";
 import { loadLookup as loadIdMap, recordMappings as recordIdMap } from "./migration-id-map";
+import type { IdMapWrite } from "./migration-id-map-write";
 
 const CONFIG = { orgId: "org-1", projectUrl: "https://abcd.supabase.co", serviceRoleKey: "svc-key" };
+
+/** No source rows to map: the writer records nothing (an empty batch is a no-op in recordMappings). */
+const NO_MAP: IdMapWrite = { mapKey: "t", entries: [] };
 
 /** A PostgREST page Response stub: a JSON array body + a Content-Range total. */
 function pageResponse(rows: unknown[], contentRange: string): Response {
@@ -249,7 +253,7 @@ describe("readSource", () => {
 describe("writeRows", () => {
   it("no-ops on an empty batch without opening a transaction", async () => {
     const ports = createRunnerPorts(CONFIG);
-    const ids = await ports.writeRows("profiles", []);
+    const ids = await ports.writeRows("profiles", [], NO_MAP);
     expect(ids).toEqual([]);
     expect(dbAdmin.transaction).not.toHaveBeenCalled();
   });
@@ -258,7 +262,7 @@ describe("writeRows", () => {
     const ports = createRunnerPorts(CONFIG);
     const rows = Array.from({ length: 600 }, (_, i) => ({ id: String(i) }));
 
-    const ids = await ports.writeRows("profiles", rows);
+    const ids = await ports.writeRows("profiles", rows, NO_MAP);
 
     expect(ids).toHaveLength(600);
     expect(ids[0]).toBe("0");
@@ -272,7 +276,7 @@ describe("writeRows", () => {
     // The chunked profiles insert can place a referrer before its referee; the DEFERRABLE self-FK must
     // be deferred to COMMIT or the whole table rolls back. See the PLA-1307 migration (DE-1307).
     const ports = createRunnerPorts(CONFIG);
-    await ports.writeRows("profiles", [{ id: "1" }]);
+    await ports.writeRows("profiles", [{ id: "1" }], NO_MAP);
     expect(txExecute).toHaveBeenCalledTimes(1);
     expect(String(txExecute.mock.calls[0][0])).toMatch(/set constraints all deferred/i);
   });
@@ -282,7 +286,7 @@ describe("writeRows", () => {
     returning.mockResolvedValueOnce([{ id: "1" }, { id: "3" }]);
     const ports = createRunnerPorts(CONFIG);
 
-    const ids = await ports.writeRows("profiles", [{ id: "1" }, { id: "2" }, { id: "3" }]);
+    const ids = await ports.writeRows("profiles", [{ id: "1" }, { id: "2" }, { id: "3" }], NO_MAP);
 
     expect(ids).toEqual(["1", "3"]);
   });
@@ -291,7 +295,7 @@ describe("writeRows", () => {
     const ports = createRunnerPorts(CONFIG);
     txInsert.mockClear();
 
-    await expect(ports.writeRows("member_camp_years", [{ id: "2" }])).rejects.toThrow(
+    await expect(ports.writeRows("member_camp_years", [{ id: "2" }], NO_MAP)).rejects.toThrow(
       "Camp year rows require the event participation writer",
     );
     expect(txInsert).not.toHaveBeenCalled();
@@ -331,7 +335,7 @@ describe("writeYearEventRows (playa-0i3qp.11.96, playa-0i3qp.11.5.13)", () => {
       { id: "w4", event_id: null },
     ];
 
-    const result = await ports.writeYearEventRows?.("givebutter_widgets", rows);
+    const result = await ports.writeYearEventRows?.("givebutter_widgets", rows, NO_MAP);
 
     expect(lockCalls).toEqual(["year-owner:org-1", "org:org-1", "events:event-b,event-a"]);
     expect(dbAdmin.transaction).toHaveBeenCalledTimes(1);
@@ -342,10 +346,14 @@ describe("writeYearEventRows (playa-0i3qp.11.96, playa-0i3qp.11.5.13)", () => {
     archivedNow.ids = ["event-a"];
     const ports = createRunnerPorts(CONFIG);
 
-    const result = await ports.writeYearEventRows?.("applications", [
-      { id: "w1", event_id: "event-a" },
-      { id: "w2", event_id: null },
-    ]);
+    const result = await ports.writeYearEventRows?.(
+      "applications",
+      [
+        { id: "w1", event_id: "event-a" },
+        { id: "w2", event_id: null },
+      ],
+      NO_MAP,
+    );
 
     expect(values).toHaveBeenCalledWith([{ id: "w2", event_id: null }]);
     expect(result).toEqual({ insertedIds: ["w2"], archivedEventIds: ["event-a"], changedYears: [] });
@@ -361,6 +369,7 @@ describe("writeYearEventRows (playa-0i3qp.11.96, playa-0i3qp.11.5.13)", () => {
         { id: "w1", event_id: null },
         { id: "w2", event_id: null },
       ],
+      NO_MAP,
       [[null, "event-y"], [null]],
     );
 
@@ -381,6 +390,7 @@ describe("writeYearEventRows (playa-0i3qp.11.96, playa-0i3qp.11.5.13)", () => {
         { id: "w2", event_id: "event-2072" },
         { id: "w3", event_id: null },
       ],
+      NO_MAP,
       [[null], ["event-2072"], [null]],
       [{ year: 2071, eventId: null }, { year: 2072, eventId: "event-2072" }, null],
     );
@@ -399,7 +409,11 @@ describe("writeRows — tables keyed on something other than id", () => {
   it("projects a calendar feed token row's profile_id key, not a missing id", async () => {
     returning.mockResolvedValueOnce([{ id: "profile-1" }]);
     const ports = createRunnerPorts(CONFIG);
-    const ids = await ports.writeRows("profile_calendar_feed_tokens", [{ profile_id: "profile-1", token: "t" }]);
+    const ids = await ports.writeRows(
+      "profile_calendar_feed_tokens",
+      [{ profile_id: "profile-1", token: "t" }],
+      NO_MAP,
+    );
     expect(ids).toEqual(["profile-1"]);
     expect(returning).toHaveBeenCalledWith({ id: { profileKeyOf: { __table: "profile_calendar_feed_tokens" } } });
   });
@@ -408,7 +422,7 @@ describe("writeRows — tables keyed on something other than id", () => {
 describe("writeRows — strict-conflict tables", () => {
   it("does not conflict-ignore a givebutter_tier_mappings insert", async () => {
     const ports = createRunnerPorts(CONFIG);
-    const ids = await ports.writeRows("givebutter_tier_mappings", [{ id: "m1" }]);
+    const ids = await ports.writeRows("givebutter_tier_mappings", [{ id: "m1" }], NO_MAP);
     expect(ids).toEqual(["m1"]);
     expect(onConflictDoNothing).not.toHaveBeenCalled();
   });
@@ -416,7 +430,7 @@ describe("writeRows — strict-conflict tables", () => {
   it("fails the table on an existing tier mapping instead of silently keeping either side", async () => {
     returning.mockRejectedValueOnce(Object.assign(new Error("duplicate key"), { code: "23505" }));
     const ports = createRunnerPorts(CONFIG);
-    await expect(ports.writeRows("givebutter_tier_mappings", [{ id: "m1" }])).rejects.toThrow(
+    await expect(ports.writeRows("givebutter_tier_mappings", [{ id: "m1" }], NO_MAP)).rejects.toThrow(
       /already has a row for this target; reconcile/,
     );
   });
@@ -425,7 +439,7 @@ describe("writeRows — strict-conflict tables", () => {
     const boom = new Error("connection reset");
     returning.mockRejectedValueOnce(boom);
     const ports = createRunnerPorts(CONFIG);
-    await expect(ports.writeRows("givebutter_tier_mappings", [{ id: "m1" }])).rejects.toBe(boom);
+    await expect(ports.writeRows("givebutter_tier_mappings", [{ id: "m1" }], NO_MAP)).rejects.toBe(boom);
   });
 });
 
@@ -454,16 +468,67 @@ describe("validateBaseDuesTier", () => {
   });
 });
 
-describe("recordMappings / loadLookup", () => {
-  it("records mappings keyed by the map key, stamped with the org", async () => {
+describe("id-map writes share the row transaction (playa-0i3qp.11.115)", () => {
+  it("records the inserted rows' mappings inside the write transaction", async () => {
     const ports = createRunnerPorts(CONFIG);
-    await ports.recordMappings("members", [{ sourceUuid: "u1", targetId: "p1" }]);
+    await ports.writeRows("profiles", [{ id: "p1" }], {
+      mapKey: "members",
+      entries: [{ sourceUuid: "u1", targetId: "p1" }],
+    });
+
+    expect(dbAdmin.transaction).toHaveBeenCalledTimes(1);
+    expect(recordIdMap).toHaveBeenCalledWith(fakeTx, "org-1", [
+      { sourceTable: "members", sourceUuid: "u1", targetId: "p1" },
+    ]);
+  });
+
+  it("maps only the rows the insert kept", async () => {
+    returning.mockResolvedValueOnce([{ id: "p1" }]);
+    const ports = createRunnerPorts(CONFIG);
+    await ports.writeRows("profiles", [{ id: "p1" }, { id: "p2" }], {
+      mapKey: "members",
+      entries: [
+        { sourceUuid: "u1", targetId: "p1" },
+        { sourceUuid: "u2", targetId: "p2" },
+      ],
+    });
 
     expect(recordIdMap).toHaveBeenCalledWith(fakeTx, "org-1", [
       { sourceTable: "members", sourceUuid: "u1", targetId: "p1" },
     ]);
   });
 
+  it("records nothing when the row insert fails, so the transaction rolls both back", async () => {
+    returning.mockRejectedValueOnce(new Error("connection reset"));
+    const ports = createRunnerPorts(CONFIG);
+    await expect(
+      ports.writeRows("profiles", [{ id: "p1" }], {
+        mapKey: "members",
+        entries: [{ sourceUuid: "u1", targetId: "p1" }],
+      }),
+    ).rejects.toThrow("connection reset");
+
+    expect(recordIdMap).not.toHaveBeenCalled();
+  });
+
+  it("records a year-event table's mappings in its insert transaction", async () => {
+    lockCalls.length = 0;
+    archivedNow.ids = [];
+    yearEventsNow.byYear = {};
+    const ports = createRunnerPorts(CONFIG);
+    await ports.writeYearEventRows?.("shifts", [{ id: "s1", event_id: null }], {
+      mapKey: "shifts",
+      entries: [{ sourceUuid: "src-s1", targetId: "s1" }],
+    });
+
+    expect(dbAdmin.transaction).toHaveBeenCalledTimes(1);
+    expect(recordIdMap).toHaveBeenCalledWith(fakeTx, "org-1", [
+      { sourceTable: "shifts", sourceUuid: "src-s1", targetId: "s1" },
+    ]);
+  });
+});
+
+describe("loadLookup", () => {
   it("loads the lookup for the org + map key", async () => {
     const ports = createRunnerPorts(CONFIG);
     const map = await ports.loadLookup("members");
@@ -478,7 +543,7 @@ describe("event-owned table write boundary (playa-0i3qp.11.96, playa-0i3qp.11.5.
     "rejects %s rows through the generic writer before any database mutation",
     async (table) => {
       const ports = createRunnerPorts(CONFIG);
-      await expect(ports.writeRows(table, [{ id: "r1", event_id: "event-archived" }])).rejects.toThrow(
+      await expect(ports.writeRows(table, [{ id: "r1", event_id: "event-archived" }], NO_MAP)).rejects.toThrow(
         `${table} requires the event-checked writer`,
       );
       expect(txInsert).not.toHaveBeenCalled();
@@ -489,9 +554,9 @@ describe("event-owned table write boundary (playa-0i3qp.11.96, playa-0i3qp.11.5.
 describe("global packing write boundary", () => {
   it("rejects global packing through the generic tenant writer before any database mutation", async () => {
     const ports = createRunnerPorts(CONFIG);
-    await expect(ports.writeRows("personal_items", [{ id: "item", supabase_user_id: "unverified" }])).rejects.toThrow(
-      /atomic/,
-    );
+    await expect(
+      ports.writeRows("personal_items", [{ id: "item", supabase_user_id: "unverified" }], NO_MAP),
+    ).rejects.toThrow(/atomic/);
     expect(txInsert).not.toHaveBeenCalled();
   });
 });

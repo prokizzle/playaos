@@ -21,7 +21,6 @@ function fixture() {
   const ports: RunnerPorts = {
     readSource: async (table) => sources[table] ?? [],
     loadLookup: async (key) => maps.get(key) ?? new Map(),
-    recordMappings: async () => undefined,
     writeRows: async () => {
       throw new Error("global writes must be atomic with maps");
     },
