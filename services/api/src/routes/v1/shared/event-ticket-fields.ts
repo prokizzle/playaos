@@ -24,7 +24,7 @@ import {
 export const eventPutQuery = {
   year: eventScopeQuery.year.openapi({
     description:
-      "Camp-year label for an event with no start date (required for one). For a dated event it may be sent but must match the event's year.",
+      "Camp-year label for an event with no start date or camp-year mapping (required for one). For a dated event it may be sent but must match the event's year. Without it, a mapped event takes its mapped camp year.",
   }),
 };
 

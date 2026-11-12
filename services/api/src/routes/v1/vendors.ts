@@ -6,9 +6,9 @@ import { NotFoundError } from "../../lib/errors";
 import {
   eventRequired409,
   eventScopeQuery,
+  eventScopeYear,
   rejectInvalidScopeParams,
   resolveRequestEventScope,
-  sharedRowsYear,
 } from "../../lib/event-scope";
 import { requireApiScope } from "../../middleware/api-key-auth";
 import { withApiKey } from "../../middleware/with-api-key";
@@ -128,7 +128,7 @@ vendorsRouter.openapi(
     const scope = year === undefined && !eventId ? undefined : await resolveRequestEventScope(orgId, { year, eventId });
     const filter =
       scope?.kind === "event"
-        ? { eventId: scope.event.id, year: sharedRowsYear(scope.event, year) }
+        ? { eventId: scope.event.id, year: await eventScopeYear(orgId, scope.event, year) }
         : { year: scope?.year };
     const rows = await listVendors(orgId, { ...filter, vendorType, serviceType, limit: limit + 1, offset });
     const page = paginate(rows, limit, offset);

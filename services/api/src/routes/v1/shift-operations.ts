@@ -101,7 +101,8 @@ const route = createRoute({
     "legacy `year`. With neither, the year comes from the operation's own dates (`shiftDate`, `dates`, `date` or " +
     "`targetDate`; `bulk_create` dates must share one year), never the server clock, and then resolves like a " +
     "year-only request. An event-scoped write tags new shifts with the event, rejects a date outside the event's " +
-    "year, and clears or copies only that event's shifts; the annual path touches only untagged shifts. A year that " +
+    "dates (main dates plus phases; an undated event: its camp year), and clears or copies only that event's " +
+    "shifts; the annual path touches only untagged shifts. A year that " +
     "matches several events is 409 EVENT_REQUIRED. Id-keyed actions are scoped by the row itself. A write to an " +
     "archived event (the target scope, or the shift or signup's own event) is 403 EVENT_READ_ONLY; `copy_day` may " +
     "still copy from an archived source day.",

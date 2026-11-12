@@ -91,7 +91,7 @@ const createScholarshipRoute = createRoute({
   tags: ["Scholarships"],
   summary: "Create a scholarship",
   description:
-    "Admin-only. Creates the discount code and scholarship and syncs the code to Givebutter: an event code to the campaign mapped to that event's Base Dues tier, an annual code to the campaign mapped to that year's annual Base Dues tier, never another scope's. With no mapping for its scope the code stays local-only. Requires scholarships:write and a member token (PLA-1266). Scope with `eventId` or `year` (ADR-132): a year with one event creates an event scholarship (`event_id` set, no year), a year with none creates an annual one, and with neither the org's configured active camp year is used (400 when none is configured). An unknown or foreign event is 404, a year that disagrees with `eventId` is 400, and a year matching several events is 409 EVENT_REQUIRED. An event scholarship needs a member who takes part in the event (else 409 CONFLICT). Provider-managed (Givebutter) scholarships follow the same rule: on an event their code maps to the event's Base Dues tier, the event must be published, and the member must take part in it (else 409 CONFLICT); an undated event also needs `year`.",
+    "Admin-only. Creates the discount code and scholarship and syncs the code to Givebutter: an event code to the campaign mapped to that event's Base Dues tier, an annual code to the campaign mapped to that year's annual Base Dues tier, never another scope's. With no mapping for its scope the code stays local-only. Requires scholarships:write and a member token (PLA-1266). Scope with `eventId` or `year` (ADR-132): a year with one event creates an event scholarship (`event_id` set, no year), a year with none creates an annual one, and with neither the org's configured active camp year is used (400 when none is configured). An unknown or foreign event is 404, a year that disagrees with `eventId` is 400, and a year matching several events is 409 EVENT_REQUIRED. An event scholarship needs a member who takes part in the event (else 409 CONFLICT). Provider-managed (Givebutter) scholarships follow the same rule: on an event their code maps to the event's Base Dues tier, the event must be published, and the member must take part in it (else 409 CONFLICT); an undated event with no camp-year mapping also needs `year`.",
   security: [{ apiKey: [], memberToken: [] }],
   request: { body: { content: { "application/json": { schema: CreateScholarshipBodySchema } }, required: true } },
   responses: {
@@ -235,7 +235,7 @@ async function listScopeFilter(orgId: string, params: { year?: number; eventId?:
  * Scope for a create (ADR-132). With neither param, the configured active camp year (never the
  * clock). This non-provider event path stores no year, so an undated event can take a scholarship by
  * `eventId` alone. Only the provider-managed path (`resolveYearedEventScope`) needs `year` for an
- * undated event, because its Givebutter code maps to a year's Base Dues tier.
+ * undated event with no camp-year mapping, because its Givebutter code maps to a year's Base Dues tier.
  */
 async function createScope(orgId: string, params: { year?: number; eventId?: string }) {
   const year = params.year ?? (params.eventId ? undefined : await requireConfiguredCampYear(orgId));

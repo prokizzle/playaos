@@ -390,6 +390,24 @@ describe("POST /api/member/bikes", () => {
     expect(query.params).toContain(true);
   });
 
+  it("checks only the year's event-less rentals for a duplicate annual reservation (playa-0i3qp.11.107)", async () => {
+    mockMemberAuth();
+    mockFindFirstBikeType.mockResolvedValue({ depositAmount: 50 });
+    mockFindFirstBikeRental.mockResolvedValue({ id: "rental-1" });
+
+    const res = await POST(makePostRequest({ bikeTypeId: "550e8400-e29b-41d4-a716-446655440000" }));
+    expect(res.status).toBe(409);
+    const args = mockFindFirstBikeRental.mock.calls[0]?.[0] as
+      | { where: Parameters<PgDialect["sqlToQuery"]>[0] }
+      | undefined;
+    if (!args) throw new Error("rental lookup was not called");
+    const query = new PgDialect().sqlToQuery(args.where);
+    // An event rental of the same year (an unmapped event dated in it) is not an annual duplicate.
+    expect(query.sql).toContain('"bike_rentals"."event_id" is null');
+    expect(query.sql).toContain('"bike_rentals"."year" = $');
+    expect(query.params).toContain(2026);
+  });
+
   it("creates reservation without waiver doc (no waiver required)", async () => {
     mockMemberAuth();
     mockFindFirstBikeType.mockResolvedValue({ depositAmount: 50 });

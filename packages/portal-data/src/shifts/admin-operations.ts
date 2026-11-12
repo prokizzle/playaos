@@ -55,12 +55,28 @@ export class ShiftAdminOperationError extends Error {
 /** The year a shift date belongs to; data, never the server clock. */
 const dateYear = (date: string) => Number(date.slice(0, 4));
 
+type WindowDb = Pick<PostgresJsDatabase<DbSchema>, "select" | "execute">;
+
 /**
- * Reject a date outside the scope's year before any write (ADR-132). Without a scope the
- * legacy behaviour stands: each row takes its own date's year.
+ * Reject a date outside the scope before any write (ADR-132). An event with dates is bounded by
+ * its operational window (main dates plus phases, ADR-128, playa-0i3qp.5), not by its camp year:
+ * an event mapped to 2026 that starts in 2027 takes its 2027 dates (playa-0i3qp.11.107). An
+ * undated event has no window and keeps its scope year, as the annual calendar does. Without a
+ * scope the legacy behaviour stands: each row takes its own date's year.
  */
-function assertDatesInScope(dates: string[], scope: ShiftScope | undefined): void {
+async function assertDatesInScope(
+  db: WindowDb,
+  orgId: string,
+  dates: string[],
+  scope: ShiftScope | undefined,
+): Promise<void> {
   if (!scope) return;
+  const window = scope.eventId ? await loadEventShiftWindow(db, orgId, scope.eventId) : null;
+  if (window) {
+    const outside = firstDateOutsideEventWindow(dates, window);
+    if (outside !== undefined) throw new ShiftAdminOperationError("validation", eventWindowMessage(outside, window));
+    return;
+  }
   const outside = dates.find((date) => dateYear(date) !== scope.year);
   if (outside === undefined) return;
   const target = scope.eventId ? `this event's year (${scope.year})` : `year ${scope.year}`;
@@ -68,20 +84,18 @@ function assertDatesInScope(dates: string[], scope: ShiftScope | undefined): voi
 }
 
 /**
- * Reject a new shift date outside the event's operational window (main dates plus phases,
- * ADR-128) before any write (playa-0i3qp.5). Annual scopes and undated events have no window.
+ * Whether a copy's source date falls in the target scope: its event window, else its year. Inside
+ * the copy transaction this takes the window's event lock, so the answer holds until commit.
  */
-async function assertDatesInEventWindow(
-  tx: Pick<PostgresJsDatabase<DbSchema>, "select" | "execute">,
+async function sourceInTargetScope(
+  db: WindowDb,
   orgId: string,
-  dates: string[],
-  scope: ShiftScope | undefined,
-): Promise<void> {
-  if (!scope?.eventId) return;
-  const window = await loadEventShiftWindow(tx, orgId, scope.eventId);
-  const outside = firstDateOutsideEventWindow(dates, window);
-  if (outside !== undefined && window)
-    throw new ShiftAdminOperationError("validation", eventWindowMessage(outside, window));
+  sourceDate: string,
+  scope: ShiftScope,
+): Promise<boolean> {
+  const window = scope.eventId ? await loadEventShiftWindow(db, orgId, scope.eventId) : null;
+  if (window) return firstDateOutsideEventWindow([sourceDate], window) === undefined;
+  return dateYear(sourceDate) === scope.year;
 }
 
 /** Event tag for rows a scoped write inserts; an unscoped (legacy) write sets none. */
@@ -97,25 +111,37 @@ function lockedInScope(row: { event_id: string | null; year: number }, scope: Sh
   return row.event_id === null && row.year === scope.year;
 }
 
+/** A `copy_day` source scope, and whether it was the target scope when resolved. */
+interface CopySource {
+  scope: ShiftScope;
+  inTarget: boolean;
+}
+
+/** The source date moved across the target event's window between resolution and the copy. */
+class CopySourceScopeChanged extends Error {}
+
+/** One fresh resolution is retried when the event's dates move during a copy. */
+const COPY_SCOPE_ATTEMPTS = 2;
+
 /**
  * The scope a `copy_day` reads its source day from (ADR-132).
  *
- * Same year as the target: the target scope. Another year (copying last year's layout): that
- * year resolved like any year-only request, so its single event or, with none, its annual
- * calendar. Several events in the source year are refused rather than mixed. Without a target
- * scope the legacy org-wide read stands.
+ * In the target scope (the target event's window, else its year): the target scope. Otherwise
+ * (copying last year's layout): the source date's year resolved like any year-only request, so
+ * its single event or, with none, its annual calendar. Several events in the source year are
+ * refused rather than mixed. Without a target scope the legacy org-wide read stands.
  */
 async function copySourceScope(
   orgId: string,
   sourceDate: string,
   scope: ShiftScope | undefined,
-): Promise<ShiftScope | undefined> {
+): Promise<CopySource | undefined> {
   if (!scope) return undefined;
+  if (await sourceInTargetScope(dbAdmin, orgId, sourceDate, scope)) return { scope, inTarget: true };
   const year = dateYear(sourceDate);
-  if (year === scope.year) return scope;
   const resolution = await resolveEventScope({ orgId, year });
-  if (resolution.status === "event") return { year, eventId: resolution.event.id };
-  if (resolution.status === "annual") return { year };
+  if (resolution.status === "event") return { scope: { year, eventId: resolution.event.id }, inTarget: false };
+  if (resolution.status === "annual") return { scope: { year }, inTarget: false };
   if (resolution.status === "event_required") {
     const slugs = resolution.candidates.map((event) => event.slug).join(", ");
     throw new ShiftAdminOperationError(
@@ -131,7 +157,7 @@ async function copySourceScope(
  *
  * `scope` (ADR-132) confines the date-keyed actions (`create_shift`, `bulk_create`, `clear_day`,
  * `copy_day`) to one event or to the annual calendar: inserts carry the event tag, dates must
- * fall in the scope year, and day reads see only that scope's shifts. Without it the legacy
+ * fall in the event's window (an undated event or the annual calendar: the scope year), and day reads see only that scope's shifts. Without it the legacy
  * org-wide behaviour stands (the portal batch actions still call it that way). Id-keyed actions
  * ignore it; the row's own `event_id` already scopes them.
  */
@@ -140,10 +166,29 @@ export async function runShiftAdminOperation(
   operation: ShiftAdminOperation,
   scope?: ShiftScope,
 ): Promise<ShiftAdminOperationResult> {
-  // Resolved before the transaction opens: resolveEventScope reads through the shared pool, so
-  // calling it inside the transaction would hold one connection while waiting for another.
-  const copySource =
-    operation.action === "copy_day" ? await copySourceScope(orgId, operation.sourceDate, scope) : undefined;
+  for (let attempt = 1; ; attempt += 1) {
+    // Resolved before the transaction opens: resolveEventScope reads through the shared pool, so
+    // calling it inside the transaction would hold one connection while waiting for another. The
+    // copy re-checks the classification under the window lock and retries on a change.
+    const copySource =
+      operation.action === "copy_day" ? await copySourceScope(orgId, operation.sourceDate, scope) : undefined;
+    try {
+      return await runInTransaction(orgId, operation, scope, copySource);
+    } catch (error) {
+      if (!(error instanceof CopySourceScopeChanged)) throw error;
+      if (attempt >= COPY_SCOPE_ATTEMPTS) {
+        throw new ShiftAdminOperationError("conflict", "The event's dates changed during the copy. Try again.");
+      }
+    }
+  }
+}
+
+function runInTransaction(
+  orgId: string,
+  operation: ShiftAdminOperation,
+  scope: ShiftScope | undefined,
+  copySource: CopySource | undefined,
+): Promise<ShiftAdminOperationResult> {
   return dbAdmin.transaction(async (tx) => {
     if (operation.action === "create_type") {
       const [row] = await tx
@@ -190,8 +235,7 @@ export async function runShiftAdminOperation(
       if (operation.endTime <= operation.startTime)
         throw new ShiftAdminOperationError("validation", "End time must be after start time");
       const dates = operation.action === "create_shift" ? [operation.shiftDate] : operation.dates;
-      assertDatesInScope(dates, scope);
-      await assertDatesInEventWindow(tx, orgId, dates, scope);
+      await assertDatesInScope(tx, orgId, dates, scope);
       const rows = await tx
         .insert(shifts)
         .values(
@@ -231,9 +275,9 @@ export async function runShiftAdminOperation(
       return { id: operation.id };
     }
     if (operation.action === "delete_shift" || operation.action === "clear_day") {
-      // A day outside the scope's year can hold none of its shifts: 400, like create and copy,
-      // rather than a misleading 200 with deletedCount 0 (ADR-132).
-      if (operation.action === "clear_day") assertDatesInScope([operation.date], scope);
+      // A day outside the scope (its event window, else its year) can hold none of its shifts:
+      // 400, like create and copy, rather than a misleading 200 with deletedCount 0 (ADR-132).
+      if (operation.action === "clear_day") await assertDatesInScope(tx, orgId, [operation.date], scope);
       const rows = await tx
         .select({ id: shifts.id })
         .from(shifts)
@@ -269,9 +313,17 @@ export async function runShiftAdminOperation(
       return { deletedCount: ids.length };
     }
     if (operation.action === "copy_day") {
-      assertDatesInScope([operation.targetDate], scope);
-      await assertDatesInEventWindow(tx, orgId, [operation.targetDate], scope);
-      const sourceScope = copySource;
+      await assertDatesInScope(tx, orgId, [operation.targetDate], scope);
+      // Re-classified under the window lock just taken: a concurrent date edit since the
+      // resolution above would read the wrong source day (#2487 review).
+      if (
+        scope &&
+        copySource &&
+        (await sourceInTargetScope(tx, orgId, operation.sourceDate, scope)) !== copySource.inTarget
+      ) {
+        throw new CopySourceScopeChanged();
+      }
+      const sourceScope = copySource?.scope;
       // Serialize copies into the same target day so a retry or double-click cannot duplicate shifts.
       await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`${orgId}:shifts-copy:${operation.targetDate}`}))`);
       const rows = await tx
