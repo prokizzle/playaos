@@ -238,6 +238,8 @@ export async function fetchGateCheckInput(
         eq(shelters.orgId, orgId),
       ),
     )
+    // Deterministic when a member owns more than one RV; bulk.ts picks the same (playa-0i3qp.11.120).
+    .orderBy(shelters.id)
     .limit(1);
 
   // Check if user is admin and has interviewer setup
