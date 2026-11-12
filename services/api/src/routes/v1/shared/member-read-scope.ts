@@ -20,9 +20,11 @@ export async function memberReadScope(
   // The event's storage camp year (getEventCampYear): its legacy camp-year mapping, else its start
   // year, even over a requested `year`. eventMatchesYear accepts both 2026 and 2027 for an event
   // mapped to 2026 that starts in 2027, and `year=2027` must not drop 2026's reusable waiver, which
-  // the bulk readiness gate still requires (Copilot #2476). Only an undated, unmapped event takes the
-  // requested year. The general rule is playa-0i3qp.11.112.
-  const year = (await getEventCampYear(orgId, scope.event)) ?? params.year ?? scope.year;
+  // the bulk readiness gate still requires (Copilot #2476). Without a requested year scope.year is
+  // already that camp year, also on the configured-active-year default (resolveYearedEventScope,
+  // #2487 review). Only an undated, unmapped event keeps the requested year. The general rule is
+  // playa-0i3qp.11.112.
+  const year = params.year === undefined ? scope.year : ((await getEventCampYear(orgId, scope.event)) ?? scope.year);
   return { kind: "event", eventId: scope.event.id, year };
 }
 

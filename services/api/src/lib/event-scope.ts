@@ -201,16 +201,20 @@ function scopeFromResolution(
 }
 
 /**
- * The year whose unscoped (`event_id IS NULL`) rows an event read also returns (ADR-132): the
- * requested year, else the event's start year, else none. Legacy and shared rows that no backfill
- * attributed to an event stay visible, so a year with one event keeps its annual result.
+ * An event scope's camp year (ADR-132, playa-0i3qp.11.107): the requested year, else the event's
+ * camp year by `getEventCampYear` (its legacy camp-year mapping, else its start year), else none.
+ * The one year rule for every event-scoped route: labels, the year whose unscoped
+ * (`event_id IS NULL`) rows an event read also returns, and the year an event write stores. An
+ * event mapped to 2026 that starts in 2027 is 2026, as a year-only request for 2026 already
+ * resolves it, and an undated mapped event needs no `year`.
  */
-export function sharedRowsYear(
+export async function eventScopeYear(
+  orgId: string,
   event: Extract<RequestEventScope, { kind: "event" }>["event"],
   requestedYear: number | undefined,
-): number | undefined {
+): Promise<number | undefined> {
   if (requestedYear !== undefined) return requestedYear;
-  return event.startDate ? Number(event.startDate.slice(0, 4)) : undefined;
+  return (await getEventCampYear(orgId, event)) ?? undefined;
 }
 
 function scopeRequiredError() {
@@ -244,8 +248,12 @@ export type YearedEventScope =
 /**
  * Resolve a scope that must also carry a camp year: a request with neither param uses the
  * configured active camp year, then resolves like any year-only request. On the event path the
- * year is the requested one, else the event's start year. An undated event takes any explicit
- * year (playa-0i3qp.22); without one it is 400 asking for `year`.
+ * year is {@link eventScopeYear}: the requested one, else the event's camp year (legacy mapping,
+ * then start year). The configured active year only finds the event and never stands in for a
+ * requested year: active year 2027 resolving the sole event mapped to 2026 reads 2026 (#2487
+ * review, one more instance of playa-0i3qp.11.112). An event with no camp year takes any explicit
+ * year (playa-0i3qp.22), else the configured year it was found by; with neither it is 400 asking
+ * for `year`.
  */
 export async function resolveYearedEventScope(
   orgId: string,
@@ -253,16 +261,26 @@ export async function resolveYearedEventScope(
   options: EventScopeOptions = {},
 ): Promise<YearedEventScope> {
   const year = params.year ?? (params.eventId ? undefined : await requireConfiguredCampYear(orgId));
-  return withScopeYear(await resolveRequestEventScope(orgId, { year, eventId: params.eventId }, options), year);
+  const scope = await resolveRequestEventScope(orgId, { year, eventId: params.eventId }, options);
+  return withScopeYear(orgId, scope, params.year, year);
 }
 
-/** Label a resolved scope with its year: the requested one, else the event's start year (400 when undated). */
-function withScopeYear(scope: RequestEventScope, year: number | undefined): YearedEventScope {
+/**
+ * Label a resolved scope with its {@link eventScopeYear} for the requested year. `lookupYear`, the
+ * year the event was found by (a configured default included), applies only to an event with no
+ * camp year; 400 when neither gives one.
+ */
+async function withScopeYear(
+  orgId: string,
+  scope: RequestEventScope,
+  requestedYear: number | undefined,
+  lookupYear: number | undefined,
+): Promise<YearedEventScope> {
   if (scope.kind === "annual") return scope;
-  const eventYear = year ?? (scope.event.startDate ? Number(scope.event.startDate.slice(0, 4)) : undefined);
+  const eventYear = (await eventScopeYear(orgId, scope.event, requestedYear)) ?? lookupYear;
   if (eventYear === undefined) {
-    throw new ValidationError("This event has no start date. Specify year to read it", {
-      year: "Required for an event with no start date",
+    throw new ValidationError("This event has no start date or camp year. Specify year to read it", {
+      year: "Required for an event with no start date or camp year",
     });
   }
   return { kind: "event", event: scope.event, year: eventYear };
@@ -289,13 +307,18 @@ export async function resolveEmbedYearedEventScope(
   options: EventScopeOptions = {},
 ): Promise<YearedEventScope> {
   const year = params.year ?? (params.eventId ? undefined : await requireConfiguredCampYear(orgId));
-  return withScopeYear(await resolveMemberVisibleEventScope(orgId, { year, eventId: params.eventId }, options), year);
+  return withScopeYear(
+    orgId,
+    await resolveMemberVisibleEventScope(orgId, { year, eventId: params.eventId }, options),
+    params.year,
+    year,
+  );
 }
 
 /**
  * {@link resolveEmbedYearedEventScope} for a member write that needs only the event's identity: an
- * undated event sent without `year` resolves with `year: null` instead of 400, since the event write
- * takes `{ eventId }`. The year is still the requested one, else the event's start year. The member
+ * event with no camp year sent without `year` resolves with `year: null` instead of 400, since the
+ * event write takes `{ eventId }`. The year is still {@link eventScopeYear}. The member
  * visibility rule and the `access: "write"` archived-event guard apply unchanged. Never defaults a
  * year: the caller sends `year`, `eventId`, or both.
  */
@@ -309,7 +332,7 @@ export async function resolveEmbedEventIdentity(
 > {
   const scope = await resolveMemberVisibleEventScope(orgId, params, options);
   if (scope.kind === "annual") return scope;
-  return { kind: "event", event: scope.event, year: sharedRowsYear(scope.event, params.year) ?? null };
+  return { kind: "event", event: scope.event, year: (await eventScopeYear(orgId, scope.event, params.year)) ?? null };
 }
 
 /**
@@ -536,9 +559,9 @@ export async function resolvePaymentScope(
 /**
  * Finance scope for a write keyed on the event alone (widget upsert, fee tier, catalog tier, manual
  * payment, reminder, fee assignment, dues line). An event named by `eventId` is enough even when it
- * has no start date: on the event path `year` is only a label, so it falls back to the event's start
- * year, then the configured active camp year, and is 400 only when neither exists. Everything else
- * resolves like `resolvePaymentScope`.
+ * has no start date: on the event path `year` is only a label, so it falls back to the event's camp
+ * year ({@link eventScopeYear}: legacy mapping, then start year), then the configured active camp
+ * year, and is 400 only when none exists. Everything else resolves like `resolvePaymentScope`.
  *
  * Read access by default, so reconciliation (manual payments, dues lines, fee assignments) keeps
  * working on an archived event. A configuration write or reminder passes `{ access: "write" }`
@@ -554,8 +577,7 @@ export async function resolvePaymentWriteScope(
   if (!params.eventId || params.year !== undefined) return resolvePaymentScope(orgId, params, options);
   const scope = await resolveRequestEventScope(orgId, { eventId: params.eventId }, options);
   if (scope.kind === "annual") return { year: scope.year };
-  const startYear = scope.event.startDate ? Number(scope.event.startDate.slice(0, 4)) : undefined;
-  const label = startYear ?? (await configuredCampYear(orgId));
+  const label = (await eventScopeYear(orgId, scope.event, undefined)) ?? (await configuredCampYear(orgId));
   if (label === null) {
     throw new ValidationError("This event has no start date and no camp year is configured. Specify year", {
       year: "Required for an undated event when no camp year is configured",

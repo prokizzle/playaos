@@ -30,12 +30,12 @@ import {
   eventRequiredOrConflict409,
   eventScopeBody,
   eventScopeQuery,
+  eventScopeYear,
   rejectInvalidScopeParams,
   requireConfiguredCampYear,
   resolveOptionalEventIdentity,
   resolveRequestEventScope,
   resolveYearedEventScope,
-  sharedRowsYear,
 } from "../../lib/event-scope";
 import { assertRowEventsWritable, assertRowEventWritable, withDomainNotFound } from "../../lib/event-writable";
 import { requireApiScope } from "../../middleware/api-key-auth";
@@ -517,7 +517,7 @@ documentsRouter.openapi(
     const rows = await listDocuments(
       orgId,
       scope?.kind === "event"
-        ? { documentType: type, eventId: scope.event.id, year: sharedRowsYear(scope.event, scopeYear) }
+        ? { documentType: type, eventId: scope.event.id, year: await eventScopeYear(orgId, scope.event, scopeYear) }
         : { documentType: type, year: scope?.year },
     );
     const documentIds = rows.map((row) => row.id);

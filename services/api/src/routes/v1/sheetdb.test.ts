@@ -12,6 +12,9 @@ const mocks = vi.hoisted(() => ({
 vi.mock("@playa-os/portal-data/org/event-scope", async (original) => ({
   ...(await original<typeof import("@playa-os/portal-data/org/event-scope")>()),
   resolveEventScope: mocks.resolve,
+  // No legacy camp-year mapping: an event's camp year is its start year (playa-0i3qp.11.107).
+  getEventCampYear: async (_orgId: string, event: { startDate: string | null }) =>
+    event.startDate ? Number(event.startDate.slice(0, 4)) : null,
 }));
 vi.mock("@playa-os/portal-data/sheetdb/service", () => ({ syncGoogleSheets: mocks.sync }));
 vi.mock("@playa-os/portal-data/settings/camp-year-lifecycle-reads", () => ({ getActiveYear: mocks.active }));

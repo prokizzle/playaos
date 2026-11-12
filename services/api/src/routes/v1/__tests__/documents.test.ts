@@ -89,6 +89,9 @@ vi.mock("@playa-os/portal-data/org/event-scope", () => ({
   resolveEventScope: resolveEventScopeMock,
   MIN_EVENT_SCOPE_YEAR: 2000,
   MAX_EVENT_SCOPE_YEAR: 2100,
+  // No legacy camp-year mapping: an event's camp year is its start year (playa-0i3qp.11.107).
+  getEventCampYear: async (_orgId: string, event: { startDate: string | null }) =>
+    event.startDate ? Number(event.startDate.slice(0, 4)) : null,
 }));
 vi.mock("@playa-os/portal-data/documents/admin", async () => ({
   ...(await vi.importActual<typeof import("@playa-os/portal-data/documents/admin")>(
@@ -866,7 +869,8 @@ describe("documents with an event scope (ADR-132)", () => {
 
   it("keeps the annual page for a member with no participation who sends no scope", async () => {
     asMember("member");
-    resolveEventScopeMock.mockResolvedValueOnce({ status: "event", event });
+    // The active year's sole event is that year's camp year (#2487 review).
+    resolveEventScopeMock.mockResolvedValueOnce({ status: "event", event: { ...event, startDate: "2026-08-30" } });
     listMemberEventsMock.mockResolvedValueOnce([]);
     management.page.mockResolvedValue({ defaultLegalName: "Name", documents: [], pastYearGroups: [] });
     const res = await documentsRouter.request("/members/documents/page", { headers });

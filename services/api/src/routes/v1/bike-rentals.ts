@@ -15,7 +15,6 @@ import {
   DUSTJUNKIE_WAIVER_TEXT,
   dustjunkieWaiverVersion,
 } from "@playa-os/portal-data/dustjunkie/waiver";
-import { getEventCampYear } from "@playa-os/portal-data/org/event-scope";
 import {
   ConflictError as PortalConflictError,
   NotFoundError as PortalNotFoundError,
@@ -159,7 +158,10 @@ const InterestedMemberSchema = z
 
 const InterestedResponseSchema = z
   .object({
-    year: z.number().int().openapi({ description: "Camp year of the list; for an event, its start year" }),
+    year: z
+      .number()
+      .int()
+      .openapi({ description: "Camp year of the list; for an event, its camp year (legacy mapping, else start year)" }),
     eventId: z.string().uuid().nullable().openapi({ description: "Event the list is for; null on the annual path" }),
     items: z.array(InterestedMemberSchema),
   })
@@ -405,10 +407,10 @@ async function resolveBikeInterestScope(
 ): Promise<BikeInterestScope> {
   const scope = await resolveYearedEventScope(orgId, query);
   if (scope.kind === "annual") return scope;
-  // The event's camp year, not its start year: the main-event fallback joins member_camp_years and
-  // legacy_camp_year_details on it, so an event mapped to 2026 that starts in 2027 reads 2026.
-  const year = query.year ?? (await getEventCampYear(orgId, scope.event)) ?? scope.year;
-  return { kind: "event", eventId: scope.event.id, year };
+  // scope.year is the event's camp year, not its start year (eventScopeYear, playa-0i3qp.11.107): the
+  // main-event fallback joins member_camp_years and legacy_camp_year_details on it, so an event
+  // mapped to 2026 that starts in 2027 reads 2026.
+  return { kind: "event", eventId: scope.event.id, year: scope.year };
 }
 
 bikeRentalsRouter.openapi(

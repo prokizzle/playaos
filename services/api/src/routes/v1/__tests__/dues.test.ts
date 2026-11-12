@@ -39,6 +39,9 @@ vi.mock("@playa-os/portal-data/org/event-scope", () => ({
   resolveEventScope: resolveEventScopeMock,
   MIN_EVENT_SCOPE_YEAR: 2000,
   MAX_EVENT_SCOPE_YEAR: 2100,
+  // No legacy camp-year mapping: an event's camp year is its start year (playa-0i3qp.11.107).
+  getEventCampYear: async (_orgId: string, event: { startDate: string | null }) =>
+    event.startDate ? Number(event.startDate.slice(0, 4)) : null,
 }));
 
 vi.mock("@playa-os/portal-data/payments/event-dues-status", () => ({
@@ -168,7 +171,8 @@ describe("GET /dues with an event scope (ADR-132)", () => {
   });
 
   it("reads the active year's single event when neither eventId nor year is sent", async () => {
-    resolveEventScopeMock.mockResolvedValue({ status: "event", event });
+    // The active year's sole event is that year's camp year (#2487 review).
+    resolveEventScopeMock.mockResolvedValue({ status: "event", event: { ...event, startDate: "2026-08-30" } });
     listEventDuesStatusMock.mockResolvedValue([
       { userId: USER_ID, eventId: EVENT, paymentStatus: "paid", amountOwed: "100", amountPaid: "100", balance: "0" },
     ]);
@@ -559,8 +563,8 @@ describe("admin dues views with an event scope (ADR-132)", () => {
     expect(res.status).toBe(400);
     expect(await res.json()).toMatchObject({
       code: "VALIDATION",
-      error: "This event has no start date. Specify year to read it",
-      details: { fields: { year: "Required for an event with no start date" } },
+      error: "This event has no start date or camp year. Specify year to read it",
+      details: { fields: { year: "Required for an event with no start date or camp year" } },
     });
     expect(listEventMemberDuesStatusMock).not.toHaveBeenCalled();
   });
