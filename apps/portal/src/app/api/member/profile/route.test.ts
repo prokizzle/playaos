@@ -31,6 +31,8 @@ vi.mock("@playa-os/db/client", () => ({
   dbAdmin: { update: m.update, query: { profiles: { findFirst: m.findProfile } } },
 }));
 vi.mock("@playa-os/db/queries", () => ({
+  adminTeamScopeOf: (s: { kind: string; event?: { id: string }; year?: number }) =>
+    s.kind === "event" ? { kind: "event", eventId: s.event?.id } : { kind: "annual", year: s.year },
   formatAdminTeamLabel: (names: string[] | undefined) => names?.join(", ") ?? null,
   getAdminTeamNamesByProfile: m.teams,
 }));
@@ -105,14 +107,14 @@ afterEach(() => {
 });
 
 describe("GET /api/member/profile request scope", () => {
-  it("reads the scope event's participation and the scope year's admin teams", async () => {
+  it("reads the scope event's participation and admin teams", async () => {
     const res = await GET(request("GET"));
     expect(res.status).toBe(200);
     expect(m.readEvent).toHaveBeenCalledWith({ orgId: "org-1", profileId: "member-1", eventId: "event-a" }, CAMP_YEAR, {
       memberVisibleOnly: true,
     });
     expect(m.readYear).not.toHaveBeenCalled();
-    expect(m.teams).toHaveBeenCalledWith("org-1", CAMP_YEAR, ["member-1"]);
+    expect(m.teams).toHaveBeenCalledWith("org-1", { kind: "event", eventId: "event-a" }, ["member-1"]);
     expect(m.getMemberApiEventScope).toHaveBeenCalledWith(expect.anything(), "read_description");
     const { data } = await res.json();
     expect(data).toMatchObject({
@@ -128,7 +130,7 @@ describe("GET /api/member/profile request scope", () => {
     m.getMemberApiEventScope.mockResolvedValue(ANNUAL_SCOPE);
     const { data } = await (await GET(request("GET"))).json();
     expect(m.readYear).toHaveBeenCalledWith({ orgId: "org-1", profileId: "member-1", year: CAMP_YEAR });
-    expect(m.teams).toHaveBeenCalledWith("org-1", CAMP_YEAR, ["member-1"]);
+    expect(m.teams).toHaveBeenCalledWith("org-1", { kind: "annual", year: CAMP_YEAR }, ["member-1"]);
     expect(data.isAttendingThisYear).toBe(false);
   });
 

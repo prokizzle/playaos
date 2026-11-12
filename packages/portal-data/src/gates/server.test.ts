@@ -278,10 +278,10 @@ describe("fetchGateCheckInput in an event scope (playa-0i3qp.11.4.8)", () => {
     expect((await fetchGateCheckInput(SELF, ORG, scope)).hasPaidBaseDues).toBe(false);
   });
 
-  it("reads admin teams for the scope's year, never the active camp year", async () => {
+  it("reads the event's admin teams, never the year's (playa-0i3qp.11.2.66)", async () => {
     await fetchGateCheckInput(SELF, ORG, scope);
 
-    expect(m.adminTeams).toHaveBeenCalledWith(ORG, YEAR, [SELF]);
+    expect(m.adminTeams).toHaveBeenCalledWith(ORG, { kind: "event", eventId: "event-a" }, [SELF]);
     expect(m.getActiveYear).not.toHaveBeenCalled();
   });
 });
@@ -298,7 +298,7 @@ describe("fetchGateCheckInput in an annual scope (playa-0i3qp.11.4.8)", () => {
     expect(whereOn("memberDuesStatus")).toMatchObject({ "memberDuesStatus.year": 2026 });
     expect(whereOn("documents")).toMatchObject({ "documents.year": 2026 });
     expect(whereOn("shelters")).toMatchObject({ "shelters.year": 2026 });
-    expect(m.adminTeams).toHaveBeenCalledWith(ORG, 2026, [SELF]);
+    expect(m.adminTeams).toHaveBeenCalledWith(ORG, { kind: "annual", year: 2026 }, [SELF]);
     expect(m.getActiveYear).not.toHaveBeenCalled();
   });
 

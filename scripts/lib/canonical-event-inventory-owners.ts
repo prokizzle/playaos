@@ -43,13 +43,11 @@ export const OWNER_RULES: readonly OwnerRule[] = [
     "apps/portal/src/app/admin/bookkeeping/export-actions.",
   ]),
 
-  ...group("playa-0i3qp.11.2.66", "admin team names read the event's teams, not every team of the year", [
-    "packages/db/src/queries/admin-teams.",
-    "apps/portal/src/app/api/member/directory/route.",
-    "apps/portal/src/app/api/member/profile/route-scope.",
-    "apps/portal/src/app/api/member/profile/route.",
-    "packages/portal-data/src/gates/server.",
-  ]),
+  ...group(
+    "playa-0i3qp.11.104",
+    "the gates' owned-RV-shelter annual arm filters shelters by year alone, with no isNull(event_id)",
+    ["packages/portal-data/src/gates/server."],
+  ),
   ...group("playa-0i3qp.11.100", "annual year filters exclude event-owned rows (isNull(event_id))", [
     "packages/db/src/queries/tasks.",
     "packages/db/src/queries/budget.",

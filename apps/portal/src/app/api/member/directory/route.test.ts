@@ -572,9 +572,48 @@ describe("GET /api/member/directory", () => {
       expect(join.params).toEqual(expect.arrayContaining(["event-a", "confirmed", "attending"]));
       expect(join.params).not.toContain("event-b");
     }
-    const teams = compile(whereCalls).find(({ sql }) => sql.includes('"admin_teams"."year"'));
-    expect(teams?.params).toContain(2025);
+    const teams = compile(whereCalls).find(({ sql }) => sql.includes('"admin_teams"'));
+    // The event's teams (and legacy teams of its provenance year), never the configured year's.
+    expect(teams?.sql).toContain('"admin_teams"."event_id" = $');
+    expect(teams?.params).toContain("event-a");
+    expect(teams?.params).not.toContain("event-b");
     expect(teams?.params).not.toContain(ACTIVE_YEAR);
+  });
+
+  it("reads each of two same-year events' admin teams, never the other's (playa-0i3qp.11.2.66)", async () => {
+    mockAuth("u1");
+    const admin = { ...ALICE, role: "admin" };
+    const teamsFor = async (event: ReturnType<typeof published>) => {
+      whereCalls.length = 0;
+      selectEvent(event);
+      h.loadEventComparisonYear.mockResolvedValue(ACTIVE_YEAR);
+      mockSelectSequence({
+        profiles: [admin],
+        count: [{ count: 1 }],
+        attending: [{ id: "u1" }],
+        adminTeams: [{ userId: "u1", name: `${event.name} Leads` }],
+      });
+      const res = await GET(makeRequest({ eventId: event.id }));
+      expect(res.status).toBe(200);
+      const where = compile(whereCalls).find(({ sql }) => sql.includes('"admin_teams"'));
+      return { where, title: (await res.json()).members[0].adminTitle };
+    };
+
+    // EVENT_A and EVENT_B both start in 2026.
+    const a = await teamsFor(published(EVENT_A));
+    const b = await teamsFor(published(EVENT_B));
+
+    expect(a.where?.params).toContain("event-a");
+    expect(a.where?.params).not.toContain("event-b");
+    expect(b.where?.params).toContain("event-b");
+    expect(b.where?.params).not.toContain("event-a");
+    // A team is never matched by the shared year alone: a year-keyed team needs the event's provenance.
+    for (const { where } of [a, b]) {
+      expect(where?.sql).not.toMatch(/"admin_teams"\."year" = \$/);
+      expect(where?.sql).toContain("legacy_camp_year_details");
+    }
+    expect(a.title).toBe("Burn A Leads");
+    expect(b.title).toBe("Burn B Leads");
   });
 
   it("returns 409 with the candidates when the configured year has several events", async () => {

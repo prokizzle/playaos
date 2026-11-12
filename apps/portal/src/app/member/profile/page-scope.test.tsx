@@ -62,6 +62,8 @@ vi.mock("@/components/member-scope-unavailable", () => ({
   ),
 }));
 vi.mock("@playa-os/db/queries", () => ({
+  adminTeamScopeOf: (s: { kind: string; event?: { id: string }; year?: number }) =>
+    s.kind === "event" ? { kind: "event", eventId: s.event?.id } : { kind: "annual", year: s.year },
   getAdminTeamNamesByProfile: h.mockGetAdminTeamNames,
   formatAdminTeamLabel: (names: string[] | undefined) => names?.join(", ") ?? null,
 }));
@@ -153,7 +155,7 @@ describe("member profile page scope", () => {
     // Assert
     expect(h.mockGetScope).toHaveBeenCalledWith(ACTOR, "read_member_event", h.memberOptions);
     expect(h.mockLoadProfileForScope).toHaveBeenCalledWith({ orgId: "org-1", profileId: "member-1" }, EVENT_A);
-    expect(h.mockGetAdminTeamNames).toHaveBeenCalledWith("org-1", 2026, ["member-1"]);
+    expect(h.mockGetAdminTeamNames).toHaveBeenCalledWith("org-1", { kind: "event", eventId: "event-a" }, ["member-1"]);
     expect(lastFormProps()).toMatchObject({
       scopeToken: "event-a",
       year: 2026,
@@ -174,7 +176,7 @@ describe("member profile page scope", () => {
 
     // Assert
     expect(h.mockLoadProfileForScope).toHaveBeenCalledWith({ orgId: "org-1", profileId: "member-1" }, annual);
-    expect(h.mockGetAdminTeamNames).toHaveBeenCalledWith("org-1", 2026, ["member-1"]);
+    expect(h.mockGetAdminTeamNames).toHaveBeenCalledWith("org-1", { kind: "annual", year: 2026 }, ["member-1"]);
     const props = lastFormProps();
     expect(props).toMatchObject({ scopeToken: "annual:2026", year: 2026 });
     expect(props.eventName).toBeUndefined();

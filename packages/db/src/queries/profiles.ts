@@ -5,7 +5,7 @@ import { buildRlsToken } from "../rls";
 import { MEMBER_VISIBLE_PARTICIPATION_STATUSES } from "../schema/event-participation";
 import { eventParticipations, memberCampYears, profiles, shelterAssignments, shelters } from "../schema/schema";
 import { shiftSignups, shifts } from "../schema/shifts";
-import { formatAdminTeamLabel, getAdminTeamNamesByProfile } from "./admin-teams";
+import { type AdminTeamScope, formatAdminTeamLabel, getAdminTeamNamesByProfile } from "./admin-teams";
 import { escapeLikePattern, memberNameSearch } from "./member-name-search";
 
 export type ProfileSortColumn = "name" | "email" | "role" | "status" | "createdAt";
@@ -448,12 +448,12 @@ export interface DirectoryFilters {
 
 /** Safe-projection directory list for an org. Selects ONLY display-safe columns (no PII).
  *  Excludes test accounts; restricts to directory roles; name-ordered. Optional name search
- *  and profile-id filter. Admin titles come from `teamYear`'s teams: the caller passes its
+ *  and profile-id filter. Admin titles come from `teamScope`'s teams: the caller passes its
  *  resolved scope's year, never the server clock (playa-0i3qp.11.73). */
 export async function listDirectoryProfiles(
   orgId: string,
   filters: DirectoryFilters,
-  teamYear: number,
+  teamScope: AdminTeamScope,
 ): Promise<DirectoryProfileRow[]> {
   if (filters.profileIds?.length === 0) return [];
   const conditions: SQL[] = [
@@ -489,7 +489,7 @@ export async function listDirectoryProfiles(
 
   const teamNames = await getAdminTeamNamesByProfile(
     orgId,
-    teamYear,
+    teamScope,
     rows.map((r) => r.id),
   );
   return rows.map((row) => ({ ...row, adminTitle: formatAdminTeamLabel(teamNames.get(row.id)) }));
@@ -523,11 +523,12 @@ export function toStringMap(raw: unknown): Record<string, string> | null {
  *  bio, camp-year history, and socials — the last gated by the member's
  *  showSocialsInDirectory. Returns null when the id is not a directory-eligible member
  *  in the org. Arrival and departure are the caller's, from its resolved scope; admin
- *  titles come from `teamYear`, never the server clock (playa-0i3qp.11.73). */
+ *  titles come from `teamScope` (the event's teams, or the year's event-less ones), never the
+ *  server clock (playa-0i3qp.11.73, playa-0i3qp.11.2.66). */
 export async function getDirectoryMemberDetail(
   orgId: string,
   memberId: string,
-  teamYear: number,
+  teamScope: AdminTeamScope,
 ): Promise<DirectoryMemberDetail | null> {
   const [member] = await dbAdmin
     .select({
@@ -569,7 +570,7 @@ export async function getDirectoryMemberDetail(
     )
     .orderBy(asc(memberCampYears.year));
 
-  const teamNames = await getAdminTeamNamesByProfile(orgId, teamYear, [memberId]);
+  const teamNames = await getAdminTeamNamesByProfile(orgId, teamScope, [memberId]);
 
   const showSocials = member.showSocialsInDirectory === true;
   return {
