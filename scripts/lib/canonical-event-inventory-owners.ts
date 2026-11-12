@@ -18,36 +18,7 @@ function group(owner: string, reason: string, prefixes: readonly string[]): Owne
 }
 
 export const OWNER_RULES: readonly OwnerRule[] = [
-  // Real annual readers found at inventory close (playa-0i3qp.11.5.11).
-  ...group("playa-0i3qp.11.3.21", "Monarch export drops its server-clock default start date", [
-    "apps/portal/src/app/admin/payments/actions.",
-  ]),
-  ...group("playa-0i3qp.11.4.20", "native companion camp year and dashboard/profile queries drop the device clock", [
-    "apps/wafflecamp-mobile/lib/camp-year.",
-    "apps/wafflecamp-mobile/lib/queries/dashboard.",
-    "apps/wafflecamp-mobile/lib/queries/profiles.",
-    "apps/wafflecamp-mobile/types/application.",
-  ]),
-  ...group("playa-0i3qp.11.2.64", "member bike rental route reads and writes the request's event", [
-    "apps/portal/src/app/api/member/bikes/route.",
-  ]),
-  ...group("playa-0i3qp.11.4.21", "bike-interest nudge gates on the event's shelters and documents", [
-    "packages/portal-data/src/members/admin-bike-notifications.",
-  ]),
-  ...group("playa-0i3qp.11.2.69", "the member list's event columns stop copying annual camp-year fields", [
-    // getMemberListEnrichment replaces only attendance on the event branch; shelterWizardDone and
-    // the other camp-year fields still come from member_camp_years.
-    "packages/db/src/queries/profiles.",
-  ]),
-  ...group("playa-0i3qp.11.3.23", "the bookkeeping year export includes event dues lines, whose year is NULL", [
-    "apps/portal/src/app/admin/bookkeeping/export-actions.",
-  ]),
-
-  ...group(
-    "playa-0i3qp.11.104",
-    "the gates' owned-RV-shelter annual arm filters shelters by year alone, with no isNull(event_id)",
-    ["packages/portal-data/src/gates/server."],
-  ),
+  ...group("playa-0i3qp.11.10", "SDK dues widgets for same-year events", ["packages/sdk/"]),
   ...group("playa-0i3qp.11.100", "annual year filters exclude event-owned rows (isNull(event_id))", [
     "packages/db/src/queries/tasks.",
     "packages/db/src/queries/budget.",
@@ -135,96 +106,28 @@ export const OWNER_RULES: readonly OwnerRule[] = [
   ...group("playa-0i3qp.11.102", "summer camp RSVPs move off the year-keyed summer_camp_events table", [
     "packages/portal-data/src/summer-camp/rsvp.",
   ]),
+
   ...group(
-    "playa-0i3qp.11.5.9",
-    "upsertCampYear annual participation writer retires behind the shared event-participation writer",
-    ["packages/portal-data/src/queries/camp-years."],
+    "playa-0i3qp.11.104",
+    "the gates' owned-RV-shelter annual arm filters shelters by year alone, with no isNull(event_id)",
+    ["packages/portal-data/src/gates/server."],
   ),
-  ...group("playa-0i3qp.11.5.16", "imported camp years open as drafts and complete to their source status", [
-    "packages/portal-data/src/settings/camp-year-import.",
-  ]),
-  ...group("playa-0i3qp.11.5.16", "platform importer writes member camp years through the participation writer", [
-    "apps/platform/src/lib/migration-camp-year-steps.",
-    "apps/platform/src/lib/migration-camp-years.",
-    "apps/platform/src/lib/migration-runner-camp-years.",
-    "packages/portal-data/src/participation/import-camp-years-errors.",
-    "packages/portal-data/src/participation/import-camp-years.",
-  ]),
-  ...group("playa-0i3qp.11.5.8", "active-year helpers retire as operational read authority", [
-    "packages/portal-data/src/settings/camp-year-lifecycle-reads.",
-  ]),
-  ...group("playa-0i3qp.11.5.2", "shared event-participation writer with annual compatibility mirror", [
-    "packages/portal-data/src/participation/",
-  ]),
-  ...group(
-    "playa-0i3qp.11.5.4",
-    "member profile, onboarding and group writers move to the shared participation writer",
-    ["packages/portal-data/src/members/"],
-  ),
-  ...group("playa-0i3qp.11.5.3", "membership-lifecycle writers move to the shared participation writer", [
-    "packages/portal-data/src/applications/",
-  ]),
-  ...group("playa-0i3qp.11.5.5", "shelter wizard and owner-shelter writers move to the shared participation writer", [
-    "packages/portal-data/src/shelters/",
-  ]),
-  ...group("playa-0i3qp.11.4.9", "portal-data settings reads drop active-year defaults", [
-    "packages/portal-data/src/settings/",
-  ]),
-  ...group("playa-0i3qp.11.4.8", "gates readiness and waiver vars take explicit event scope", [
-    "packages/portal-data/src/gates.",
-    "packages/portal-data/src/gates/",
-  ]),
-  ...group("playa-0i3qp.11.4.8", "onboarding progress takes explicit event scope", [
-    "packages/portal-data/src/onboarding/",
-  ]),
-  ...group("playa-0i3qp.11.4.11", "scholarship scope resolves through the ADR-132 event resolver", [
-    "packages/portal-data/src/scholarships/",
-  ]),
-  ...group("playa-0i3qp.11.4.13", "event-scoped email contact properties, segments and templates", [
-    "packages/portal-data/src/email/",
-  ]),
-  ...group("playa-0i3qp.11.4.10", "event-scoped push audience and logistics notifications", [
-    "packages/portal-data/src/notifications/",
-  ]),
-  ...group("playa-0i3qp.11.4.12", "Givebutter campaign, discount and dues attribution follow the event", [
-    "packages/portal-data/src/givebutter/",
-  ]),
-  ...group("playa-0i3qp.11.4.6", "Crowded payments attribute to the payment's event", [
-    "packages/portal-data/src/crowded/",
-    "apps/portal/src/app/api/webhooks/crowded/",
-  ]),
-  ...group(
-    "playa-0i3qp.11.5",
-    "shared schema, views and query layer; annual compatibility retires with the legacy writers",
-    ["packages/db/"],
-  ),
-  ...group("playa-0i3qp.11.5", "shared domain layer; remaining annual readers and writers close with the inventory", [
-    "packages/portal-data/",
+  ...group("playa-0i3qp.11.2", "portal API routes follow the camp route cutover", ["apps/portal/src/app/api/"]),
+  ...group("playa-0i3qp.11.2", "portal route and onboarding cutover to explicit event context", ["apps/portal/"]),
+  ...group("playa-0i3qp.11.2", "portal UI components follow their route's event cutover", ["packages/portal-ui/"]),
+  ...group("playa-0i3qp.11.2", "portal event context authorization", ["packages/portal-auth/"]),
+  ...group("playa-0i3qp.11.2", "platform org creation, defaults and migration import follow the camp route cutover", [
+    "apps/platform/",
   ]),
   ...group("playa-0i3qp.11.2.10", "admin shifts page and Server Actions read the selected event", [
     "apps/portal/src/app/admin/shifts/",
   ]),
-  ...group("playa-0i3qp.11.2.9", "admin tickets and vehicle passes read the selected event", [
-    "apps/portal/src/app/admin/tickets/",
-    "apps/portal/src/app/admin/vehicle-passes/",
-  ]),
-  ...group("playa-0i3qp.11.2.8", "admin headcount, roster and logistics read the selected event", [
-    "apps/portal/src/app/admin/headcounts/",
-    "apps/portal/src/app/admin/logistics/",
-    "apps/portal/src/app/admin/roster/",
-  ]),
-  ...group("playa-0i3qp.11.2.8", "admin reports read the selected event", ["apps/portal/src/app/admin/reports/"]),
   ...group("playa-0i3qp.11.2.11", "admin tasks, meetings, calendar and important dates read the selected event", [
     "apps/portal/src/app/admin/tasks/",
     "apps/portal/src/app/admin/meetings/",
     "apps/portal/src/app/admin/important-dates/",
     "apps/portal/src/app/admin/calendar/",
   ]),
-  ...group(
-    "playa-0i3qp.11.3.8",
-    "bookkeeping summary becomes event-aware; annual years/close/rollover stay ADR-132 exceptions",
-    ["apps/portal/src/app/admin/bookkeeping/"],
-  ),
   ...group("playa-0i3qp.11.2.12", "admin shelters and SAP read the selected event", [
     "apps/portal/src/app/admin/shelters/",
     "apps/portal/src/app/admin/sap/",
@@ -241,21 +144,21 @@ export const OWNER_RULES: readonly OwnerRule[] = [
     "apps/portal/src/app/admin/kitchen/",
     "apps/portal/src/app/admin/shopping/",
   ]),
-  ...group("playa-0i3qp.11.2.18", "admin settings dates and teams read the selected event", [
-    "apps/portal/src/app/admin/settings/dates/",
-    "apps/portal/src/app/admin/settings/teams/",
+  ...group("playa-0i3qp.11.2.16", "admin dashboard, export, email and contacts read the selected event", [
+    "apps/portal/src/app/admin/",
   ]),
   ...group(
     "playa-0i3qp.11.2.17",
     "admin dues definitions (fees, discounts, add-ons, commitments) read the selected event",
     ["apps/portal/src/app/admin/settings/"],
   ),
+  ...group("playa-0i3qp.11.2.18", "admin settings dates and teams read the selected event", [
+    "apps/portal/src/app/admin/settings/dates/",
+    "apps/portal/src/app/admin/settings/teams/",
+  ]),
   ...group("playa-0i3qp.11.2.19", "admin scholarships, dues and payments read the selected event", [
     "apps/portal/src/app/admin/scholarships/",
     "apps/portal/src/app/admin/dues/",
-  ]),
-  ...group("playa-0i3qp.11.3.16", "admin payment Server Actions and reads become event-aware", [
-    "apps/portal/src/app/admin/payments/",
   ]),
   ...group(
     "playa-0i3qp.11.2.20",
@@ -267,18 +170,7 @@ export const OWNER_RULES: readonly OwnerRule[] = [
     "admin application approval writes event participation, not clock-year member_camp_years",
     ["apps/portal/src/app/admin/applications/"],
   ),
-  ...group("playa-0i3qp.11.2.16", "admin dashboard, export, email and contacts read the selected event", [
-    "apps/portal/src/app/admin/",
-  ]),
-  ...group("playa-0i3qp.11.2.25", "member operational API routes accept eventId", ["apps/portal/src/app/api/member/"]),
-  ...group("playa-0i3qp.11.2.24", "member onboarding API routes accept eventId", [
-    "apps/portal/src/app/api/member/onboarding-routes-scope.",
-    "apps/portal/src/app/api/member/gates/",
-    "apps/portal/src/app/api/member/dashboard/",
-    "apps/portal/src/app/api/member/documents/",
-    "apps/portal/src/app/api/member/profile/",
-    "apps/portal/src/app/api/member/application/",
-  ]),
+  ...group("playa-0i3qp.11.2.21", "member clock-year pages use event scope", ["apps/portal/src/app/member/"]),
   ...group("playa-0i3qp.11.2.22", "member bikes, packing, group and meetings pages use event scope", [
     "apps/portal/src/app/member/bikes/",
     "apps/portal/src/app/member/packing/",
@@ -295,11 +187,23 @@ export const OWNER_RULES: readonly OwnerRule[] = [
     "apps/portal/src/app/member/profile/",
     "apps/portal/src/app/member/documents/",
   ]),
-  ...group("playa-0i3qp.11.2.21", "member clock-year pages use event scope", ["apps/portal/src/app/member/"]),
-  ...group("playa-0i3qp.11.4.6", "Givebutter refunds and payments attribute to the payment's event", [
-    "apps/portal/src/app/api/webhooks/givebutter/",
+  ...group("playa-0i3qp.11.2.24", "member onboarding API routes accept eventId", [
+    "apps/portal/src/app/api/member/onboarding-routes-scope.",
+    "apps/portal/src/app/api/member/gates/",
+    "apps/portal/src/app/api/member/dashboard/",
+    "apps/portal/src/app/api/member/documents/",
+    "apps/portal/src/app/api/member/profile/",
+    "apps/portal/src/app/api/member/application/",
   ]),
-  ...group("playa-0i3qp.11.2", "portal API routes follow the camp route cutover", ["apps/portal/src/app/api/"]),
+  ...group("playa-0i3qp.11.2.25", "member operational API routes accept eventId", ["apps/portal/src/app/api/member/"]),
+  ...group("playa-0i3qp.11.2.64", "member bike rental route reads and writes the request's event", [
+    "apps/portal/src/app/api/member/bikes/route.",
+  ]),
+  ...group("playa-0i3qp.11.2.69", "the member list's event columns stop copying annual camp-year fields", [
+    // getMemberListEnrichment replaces only attendance on the event branch; shelterWizardDone and
+    // the other camp-year fields still come from member_camp_years.
+    "packages/db/src/queries/profiles.",
+  ]),
   ...group("playa-0i3qp.11.2.7", "portal request event scope resolver", [
     "apps/portal/src/middleware-cache-headers.",
     "apps/portal/src/middleware.",
@@ -307,19 +211,27 @@ export const OWNER_RULES: readonly OwnerRule[] = [
   ...group("playa-0i3qp.11.2.7", "portal request event scope resolver and shared portal helpers", [
     "apps/portal/src/lib/",
   ]),
-  ...group("playa-0i3qp.11.2", "portal route and onboarding cutover to explicit event context", ["apps/portal/"]),
-  ...group("playa-0i3qp.11.2", "portal UI components follow their route's event cutover", ["packages/portal-ui/"]),
-  ...group("playa-0i3qp.11.2", "portal event context authorization", ["packages/portal-auth/"]),
-  ...group("playa-0i3qp.11.2", "platform org creation, defaults and migration import follow the camp route cutover", [
-    "apps/platform/",
+  ...group("playa-0i3qp.11.2.8", "admin headcount, roster and logistics read the selected event", [
+    "apps/portal/src/app/admin/headcounts/",
+    "apps/portal/src/app/admin/logistics/",
+    "apps/portal/src/app/admin/roster/",
   ]),
-  ...group("playa-0i3qp.11.3.5", "event-aware shifts and schedule (v1)", [
-    "services/api/src/routes/v1/shift-member-mobile.",
-    "services/api/src/routes/v1/shift-member-view.",
-    "services/api/src/routes/v1/shift-operations.",
-    "services/api/src/routes/v1/shift-planner.",
-    "services/api/src/routes/v1/shift-workflow.",
-    "services/api/src/routes/v1/shifts.",
+  ...group("playa-0i3qp.11.2.8", "admin reports read the selected event", ["apps/portal/src/app/admin/reports/"]),
+  ...group("playa-0i3qp.11.2.9", "admin tickets and vehicle passes read the selected event", [
+    "apps/portal/src/app/admin/tickets/",
+    "apps/portal/src/app/admin/vehicle-passes/",
+  ]),
+  ...group("playa-0i3qp.11.3", "published REST contract accepts eventId under ADR-132", ["services/api/"]),
+  ...group("playa-0i3qp.11.3", "camp website consumes the published event-aware contracts", [
+    "apps/brc-pickleball-club/",
+  ]),
+  ...group("playa-0i3qp.11.3.10", "event-keyed bikes and camp packing (v1)", [
+    "services/api/src/routes/v1/bike-interest-admin.",
+    "services/api/src/routes/v1/bike-rentals.",
+    "services/api/src/routes/v1/bikes.",
+    "services/api/src/routes/v1/member-bikes.",
+    "services/api/src/routes/v1/packing-organizer.",
+    "services/api/src/routes/v1/packing.",
   ]),
   ...group("playa-0i3qp.11.3.11", "event-aware documents, meetings, dates, vendors, email and scheduling feed (v1)", [
     "services/api/src/routes/v1/scheduling-admin.",
@@ -335,6 +247,20 @@ export const OWNER_RULES: readonly OwnerRule[] = [
     "services/api/src/routes/v1/emails.",
     "services/api/src/routes/v1/public-booking.",
   ]),
+  ...group("playa-0i3qp.11.3.12", "event-aware embed routes", ["services/api/src/routes/embed/"]),
+  ...group("playa-0i3qp.11.3.12", "embed custom elements take an event-id attribute", ["packages/embed-sdk/"]),
+  ...group("playa-0i3qp.11.3.13", "event-aware MCP tools", ["packages/mcp/"]),
+  ...group("playa-0i3qp.11.3.14", "typed client releases event-aware contracts", ["packages/api-client/"]),
+  ...group("playa-0i3qp.11.3.14", "React bindings release event-aware contracts", ["packages/react/"]),
+  ...group("playa-0i3qp.11.3.16", "admin payment Server Actions and reads become event-aware", [
+    "apps/portal/src/app/admin/payments/",
+  ]),
+  ...group("playa-0i3qp.11.3.21", "Monarch export drops its server-clock default start date", [
+    "apps/portal/src/app/admin/payments/actions.",
+  ]),
+  ...group("playa-0i3qp.11.3.23", "the bookkeeping year export includes event dues lines, whose year is NULL", [
+    "apps/portal/src/app/admin/bookkeeping/export-actions.",
+  ]),
   ...group("playa-0i3qp.11.3.4", "event-aware dues and payments writes plus ADR-129 config surfaces (v1)", [
     "services/api/src/routes/v1/dues.",
     "services/api/src/routes/v1/payments-admin.",
@@ -347,29 +273,19 @@ export const OWNER_RULES: readonly OwnerRule[] = [
     "services/api/src/routes/v1/givebutter.",
     "services/api/src/routes/v1/camp-settings-admin.",
   ]),
-  ...group("playa-0i3qp.11.3.9", "event-keyed SAP and shelters (v1)", [
-    "services/api/src/routes/v1/sap.",
-    "services/api/src/routes/v1/shelter-payer-requests.",
-    "services/api/src/routes/v1/shelter-self.",
-    "services/api/src/routes/v1/shelter-social.",
-    "services/api/src/routes/v1/shelters-admin-operations.",
-    "services/api/src/routes/v1/shelters.",
-  ]),
-  ...group("playa-0i3qp.11.3.10", "event-keyed bikes and camp packing (v1)", [
-    "services/api/src/routes/v1/bike-interest-admin.",
-    "services/api/src/routes/v1/bike-rentals.",
-    "services/api/src/routes/v1/bikes.",
-    "services/api/src/routes/v1/member-bikes.",
-    "services/api/src/routes/v1/packing-organizer.",
-    "services/api/src/routes/v1/packing.",
+  ...group("playa-0i3qp.11.3.5", "event-aware shifts and schedule (v1)", [
+    "services/api/src/routes/v1/shift-member-mobile.",
+    "services/api/src/routes/v1/shift-member-view.",
+    "services/api/src/routes/v1/shift-operations.",
+    "services/api/src/routes/v1/shift-planner.",
+    "services/api/src/routes/v1/shift-workflow.",
+    "services/api/src/routes/v1/shifts.",
   ]),
   ...group("playa-0i3qp.11.3.6", "event-aware member self surfaces and attending list (v1)", [
-    "services/api/src/routes/v1/member-bikes.",
     "services/api/src/routes/v1/member-bootstrap.",
     "services/api/src/routes/v1/member-directory-options.",
     "services/api/src/routes/v1/member-mobile-dashboard.",
     "services/api/src/routes/v1/member-onboarding.",
-    "services/api/src/routes/v1/member-payments.",
     "services/api/src/routes/v1/member-presenter.",
     "services/api/src/routes/v1/member-push-preferences.",
     "services/api/src/routes/v1/member-self-profile.",
@@ -388,31 +304,79 @@ export const OWNER_RULES: readonly OwnerRule[] = [
     "services/api/src/routes/v1/tickets.",
     "services/api/src/routes/v1/vehicle-passes.",
   ]),
+  ...group(
+    "playa-0i3qp.11.3.8",
+    "bookkeeping summary becomes event-aware; annual years/close/rollover stay ADR-132 exceptions",
+    ["apps/portal/src/app/admin/bookkeeping/"],
+  ),
   ...group("playa-0i3qp.11.3.8", "event-aware logistics, reports, bookkeeping summary and sheet sync (v1)", [
     "services/api/src/routes/v1/logistics.",
     "services/api/src/routes/v1/reports.",
     "services/api/src/routes/v1/bookkeeping-admin.",
     "services/api/src/routes/v1/bookkeeping.",
     "services/api/src/routes/v1/sheetdb.",
-    "services/api/src/routes/v1/export.",
   ]),
-  ...group("playa-0i3qp.11.3.12", "event-aware embed routes", ["services/api/src/routes/embed/"]),
-  ...group("playa-0i3qp.11.3", "published REST contract accepts eventId under ADR-132", ["services/api/"]),
-  ...group("playa-0i3qp.11.3.14", "typed client releases event-aware contracts", ["packages/api-client/"]),
-  ...group("playa-0i3qp.11.10", "SDK dues widgets for same-year events", ["packages/sdk/"]),
-  ...group("playa-0i3qp.11.3.14", "React bindings release event-aware contracts", ["packages/react/"]),
-  ...group("playa-0i3qp.11.3.12", "embed custom elements take an event-id attribute", ["packages/embed-sdk/"]),
-  ...group("playa-0i3qp.11.3.13", "event-aware MCP tools", ["packages/mcp/"]),
-  ...group("playa-0i3qp.11.3", "camp website consumes the published event-aware contracts", [
-    "apps/brc-pickleball-club/",
-  ]),
-  ...group("playa-0i3qp.11.4.7", "native companion types and offline queue carry versioned event context", [
-    "apps/wafflecamp-mobile/",
+  ...group("playa-0i3qp.11.3.9", "event-keyed SAP and shelters (v1)", [
+    "services/api/src/routes/v1/sap.",
+    "services/api/src/routes/v1/shelter-payer-requests.",
+    "services/api/src/routes/v1/shelter-self.",
+    "services/api/src/routes/v1/shelter-social.",
+    "services/api/src/routes/v1/shelters-admin-operations.",
+    "services/api/src/routes/v1/shelters.",
   ]),
   ...group("playa-0i3qp.11.4", "queued job payloads carry event identity", ["packages/queue/"]),
   ...group("playa-0i3qp.11.4", "shared infra, cache and realtime become event-aware", ["packages/portal-infra/"]),
   ...group("playa-0i3qp.11.4", "queue consumers and scheduled jobs carry event identity", ["supabase/functions/"]),
   ...group("playa-0i3qp.11.4", "AI service jobs carry event context", ["services/ai/"]),
+  ...group("playa-0i3qp.11.4.10", "event-scoped push audience and logistics notifications", [
+    "packages/portal-data/src/notifications/",
+  ]),
+  ...group("playa-0i3qp.11.4.11", "scholarship scope resolves through the ADR-132 event resolver", [
+    "packages/portal-data/src/scholarships/",
+  ]),
+  ...group("playa-0i3qp.11.4.12", "Givebutter campaign, discount and dues attribution follow the event", [
+    "packages/portal-data/src/givebutter/",
+  ]),
+  ...group("playa-0i3qp.11.4.13", "event-scoped email contact properties, segments and templates", [
+    "packages/portal-data/src/email/",
+  ]),
+  ...group("playa-0i3qp.11.4.20", "native companion camp year and dashboard/profile queries drop the device clock", [
+    "apps/wafflecamp-mobile/lib/camp-year.",
+    "apps/wafflecamp-mobile/lib/queries/dashboard.",
+    "apps/wafflecamp-mobile/lib/queries/profiles.",
+    "apps/wafflecamp-mobile/types/application.",
+  ]),
+  ...group("playa-0i3qp.11.4.21", "bike-interest nudge gates on the event's shelters and documents", [
+    "packages/portal-data/src/members/admin-bike-notifications.",
+  ]),
+  ...group("playa-0i3qp.11.4.6", "Crowded payments attribute to the payment's event", [
+    "packages/portal-data/src/crowded/",
+    "apps/portal/src/app/api/webhooks/crowded/",
+  ]),
+  ...group("playa-0i3qp.11.4.6", "Givebutter refunds and payments attribute to the payment's event", [
+    "apps/portal/src/app/api/webhooks/givebutter/",
+  ]),
+  ...group("playa-0i3qp.11.4.7", "native companion types and offline queue carry versioned event context", [
+    "apps/wafflecamp-mobile/",
+  ]),
+  ...group("playa-0i3qp.11.4.8", "gates readiness and waiver vars take explicit event scope", [
+    "packages/portal-data/src/gates.",
+    "packages/portal-data/src/gates/",
+  ]),
+  ...group("playa-0i3qp.11.4.8", "onboarding progress takes explicit event scope", [
+    "packages/portal-data/src/onboarding/",
+  ]),
+  ...group("playa-0i3qp.11.4.9", "portal-data settings reads drop active-year defaults", [
+    "packages/portal-data/src/settings/",
+  ]),
+  ...group(
+    "playa-0i3qp.11.5",
+    "shared schema, views and query layer; annual compatibility retires with the legacy writers",
+    ["packages/db/"],
+  ),
+  ...group("playa-0i3qp.11.5", "shared domain layer; remaining annual readers and writers close with the inventory", [
+    "packages/portal-data/",
+  ]),
   ...group("playa-0i3qp.11.5", "shared constants and helpers reviewed at inventory close", ["packages/shared/"]),
   ...group("playa-0i3qp.11.5", "kit component copy/types reviewed at inventory close", [
     "packages/ui-default/",
@@ -424,4 +388,36 @@ export const OWNER_RULES: readonly OwnerRule[] = [
   ]),
   ...group("playa-0i3qp.11.5", "repo scripts reviewed at inventory close", ["scripts/"]),
   ...group("playa-0i3qp.11.5", "nightly E2E fixtures follow their routes' cutover", ["e2e/"]),
+  ...group("playa-0i3qp.11.5.16", "imported camp years open as drafts and complete to their source status", [
+    "packages/portal-data/src/settings/camp-year-import.",
+  ]),
+  ...group("playa-0i3qp.11.5.16", "platform importer writes member camp years through the participation writer", [
+    "apps/platform/src/lib/migration-camp-year-steps.",
+    "apps/platform/src/lib/migration-camp-years.",
+    "apps/platform/src/lib/migration-runner-camp-years.",
+    "packages/portal-data/src/participation/import-camp-years-errors.",
+    "packages/portal-data/src/participation/import-camp-years.",
+  ]),
+  ...group("playa-0i3qp.11.5.2", "shared event-participation writer with annual compatibility mirror", [
+    "packages/portal-data/src/participation/",
+  ]),
+  ...group("playa-0i3qp.11.5.3", "membership-lifecycle writers move to the shared participation writer", [
+    "packages/portal-data/src/applications/",
+  ]),
+  ...group(
+    "playa-0i3qp.11.5.4",
+    "member profile, onboarding and group writers move to the shared participation writer",
+    ["packages/portal-data/src/members/"],
+  ),
+  ...group("playa-0i3qp.11.5.5", "shelter wizard and owner-shelter writers move to the shared participation writer", [
+    "packages/portal-data/src/shelters/",
+  ]),
+  ...group("playa-0i3qp.11.5.8", "active-year helpers retire as operational read authority", [
+    "packages/portal-data/src/settings/camp-year-lifecycle-reads.",
+  ]),
+  ...group(
+    "playa-0i3qp.11.5.9",
+    "upsertCampYear annual participation writer retires behind the shared event-participation writer",
+    ["packages/portal-data/src/queries/camp-years."],
+  ),
 ];

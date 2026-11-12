@@ -46,6 +46,26 @@ describe("owner sets", () => {
     expect(misplaced).toEqual([]);
   });
 
+  it("gives every OPEN_OWNERS entry an OWNER_RULES group", () => {
+    // A merge that keeps an open owner whose group another PR removed would otherwise pass unseen.
+    const ruleOwners = new Set(OWNER_RULES.map((rule) => rule.owner));
+    expect([...OPEN_OWNERS].filter((owner) => !ruleOwners.has(owner))).toEqual([]);
+  });
+
+  it("gives every OWNER_RULES prefix exactly one owner", () => {
+    // Two rules with the same prefix tie on specificity, so array order alone would pick the owner.
+    const prefixes = OWNER_RULES.map((rule) => rule.prefix);
+    expect(prefixes.filter((prefix, index) => prefixes.indexOf(prefix) !== index)).toEqual([]);
+  });
+
+  it("keeps OWNER_RULES groups and the owner sets sorted by bead id, so adjacent edits merge cleanly", () => {
+    const sorted = (ids: readonly string[]) => [...ids].sort();
+    const ruleOwners = OWNER_RULES.map((rule) => rule.owner);
+    expect(ruleOwners).toEqual(sorted(ruleOwners));
+    expect([...OPEN_OWNERS]).toEqual(sorted([...OPEN_OWNERS]));
+    expect([...CLOSED_OWNERS]).toEqual(sorted([...CLOSED_OWNERS]));
+  });
+
   it("fails a row owned by a closed bead", () => {
     const path = "apps/portal/src/app/admin/closed.ts";
     const row: InventoryRow = {
