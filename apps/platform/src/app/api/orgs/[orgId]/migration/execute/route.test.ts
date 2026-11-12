@@ -52,6 +52,7 @@ vi.mock("@/lib/migration-runner", () => ({
 
 import { createRunnerPorts } from "@/lib/migration-execute";
 import { openRun } from "@/lib/migration-lease";
+import { RunPrerequisiteError } from "@/lib/migration-run-errors";
 import { runMigration } from "@/lib/migration-runner";
 import { openMigrationSession } from "@/lib/migration-session";
 import { verifyServiceRoleKey } from "@/lib/migration-source";
@@ -264,6 +265,20 @@ describe("POST /api/orgs/[orgId]/migration/execute", () => {
     const events = await readEvents(res);
     expect(events.at(-1)).toEqual({ type: "run_failed", error: "boom" });
     expect(lease.close).toHaveBeenCalledWith("failed", { error: "unexpected" });
+  });
+
+  // Copilot round fifteen: the panel offers "Record source project" when the run names origin_unrecorded.
+  it("names the prerequisite a run failed on, so the panel can offer its recovery", async () => {
+    vi.mocked(runMigration).mockRejectedValueOnce(
+      new RunPrerequisiteError("origin_unrecorded", "The import's source project was not recorded before it ran."),
+    );
+    const res = await POST(req({ sessionHandle: "h", plan: PLAN }), ctx);
+    const events = await readEvents(res);
+    expect(events.at(-1)).toEqual({
+      type: "run_failed",
+      error: "The import's source project was not recorded before it ran.",
+      reason: "origin_unrecorded",
+    });
   });
 
   it("treats an empty `only` array as a full-plan run, not a zero-table run", async () => {

@@ -30,6 +30,8 @@ export interface ExecuteState {
   tables: ExecuteTable[];
   /** Set when the whole run failed (the SSE `run_failed` event), distinct from a per-table error. */
   error?: string;
+  /** The named prerequisite the run failed on, e.g. `origin_unrecorded`, when the route sent one. */
+  errorReason?: string;
   /**
    * Run-level warnings from the runner's final step (e.g. imported camp years held planning), which
    * belong to no table result — a retry without a camp-year table still has to show them.
@@ -151,7 +153,12 @@ export function applyExecuteEvent(prev: ExecuteState | null, event: ProgressEven
       return prev ? { ...prev, status: "done", ...warnings } : { status: "done", tables: [], ...warnings };
     }
     case "run_failed":
-      return { status: "done", tables: prev?.tables ?? [], error: event.error };
+      return {
+        status: "done",
+        tables: prev?.tables ?? [],
+        error: event.error,
+        ...(event.reason ? { errorReason: event.reason } : {}),
+      };
   }
 }
 

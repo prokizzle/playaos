@@ -23,7 +23,8 @@ export const LEASE_STALE_AFTER = "15 minutes";
 export const HEARTBEAT_EVERY_MS = 60_000;
 
 const UNIQUE_VIOLATION = "23505";
-const LOCK_NOT_AVAILABLE = "55P03";
+/** Postgres lock_not_available: a `lock_timeout` expired. */
+export const LOCK_NOT_AVAILABLE = "55P03";
 
 export type RunKind = "import" | "finalize";
 export type RunOutcome = "done" | "failed";
@@ -44,7 +45,8 @@ export class LeaseLostError extends Error {
   }
 }
 
-function sqlState(err: unknown): string | undefined {
+/** The SQLSTATE of a Postgres error, possibly wrapped by Drizzle. */
+export function sqlState(err: unknown): string | undefined {
   const own = (err as { code?: unknown } | null)?.code;
   if (typeof own === "string") return own;
   const cause = (err as { cause?: { code?: unknown } } | null)?.cause?.code;

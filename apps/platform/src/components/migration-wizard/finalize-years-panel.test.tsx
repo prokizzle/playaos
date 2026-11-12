@@ -10,6 +10,7 @@ import {
   finalizeMessage,
   LOAD_FAILED,
 } from "./finalize-years-panel";
+import { RunActivityProvider, useRunActivity } from "./run-activity";
 
 const nothingPending = (year: number) => ({ year, pending: [], yearCount: 0, orgCount: 0, total: 0, vanished: [] });
 
@@ -77,6 +78,55 @@ describe("finalizeMessage", () => {
     [
       { ok: false, outcome: "busy", year: 2026 },
       "An import or finalize is already running for this organization. Try again when it ends.",
+    ],
+    // Copilot round fourteen (overview): a lifecycle refusal names the prerequisite that blocks it.
+    [
+      {
+        ok: false,
+        outcome: "lifecycle_refused",
+        year: 2026,
+        refusal: { refusal: "another_year_active", activeYear: 2025 },
+      },
+      "Camp year 2026 is active in the source, but camp year 2025 is already active here. Nothing changed. Finalize camp year 2025 from the camp's Bookkeeping page, without a rollover, then finalize 2026 here again.",
+    ],
+    [
+      {
+        ok: false,
+        outcome: "lifecycle_refused",
+        year: 2026,
+        refusal: { refusal: "year_not_completable", status: "finalized" },
+      },
+      "Camp year 2026 is finalized here. Finalize completes only an imported planning year, or an active one that is finalized in the source. Nothing changed.",
+    ],
+    [
+      {
+        ok: false,
+        outcome: "lifecycle_refused",
+        year: 2026,
+        refusal: { refusal: "year_event_unmapped", eventReason: "ambiguous_events" },
+      },
+      "Camp year 2026 has no mapped event to verify against (ambiguous_events). Nothing changed. Resolve the year's event, then finalize.",
+    ],
+    [
+      {
+        ok: false,
+        outcome: "lifecycle_refused",
+        year: 2026,
+        refusal: { refusal: "year_event_unmapped", eventReason: null },
+      },
+      "Camp year 2026 has no mapped event to verify against. Nothing changed. Resolve the year's event, then finalize.",
+    ],
+    [
+      { ok: false, outcome: "lifecycle_refused", year: 2026, refusal: { refusal: "year_missing" } },
+      "Camp year 2026 no longer exists in this organization, so there is nothing to complete. Nothing changed.",
+    ],
+    [
+      { ok: false, outcome: "lifecycle_conflict", year: 2026, message: "Year 2027 already exists" },
+      "Camp year 2026 could not be completed: Year 2027 already exists. Nothing changed.",
+    ],
+    [
+      { ok: false, outcome: "lease_lost", year: 2026 },
+      "The finalize of camp year 2026 lost the organization's import lease: the run was cleared or expired. Nothing changed. Reload this page and try again.",
     ],
     [
       { ok: false, outcome: "error", error: "Your migration session expired." } as FinalizeYearResult,
@@ -291,5 +341,41 @@ describe("FinalizeYearsPanel", () => {
     expect(await screen.findByRole("status")).toHaveTextContent(FINALIZE_FAILED);
     await waitFor(() => expect(actions.listYears).toHaveBeenCalledTimes(2));
     await waitFor(() => expect(screen.getByRole("button", { name: "Finalize" })).toBeEnabled());
+  });
+
+  // Copilot round fifteen: the console's run history reloads after a finalize, and the years reload
+  // once "Record source project" ends, since what each year can be finalized against changed.
+  it("reports a finalize to the console, and reloads its years once an origin is recorded", async () => {
+    const actions = actionsFor([[yearRow({ year: 2026, sourceMatches: null })], [yearRow({ year: 2026 })]], {
+      ok: true,
+      outcome: "verified",
+      year: 2026,
+    });
+    function Console() {
+      const { version, originRecorded } = useRunActivity();
+      return (
+        <>
+          <span data-testid="runs-version">{version}</span>
+          <button type="button" onClick={originRecorded}>
+            origin recorded
+          </button>
+        </>
+      );
+    }
+    render(
+      <RunActivityProvider>
+        <Console />
+        <FinalizeYearsPanel sessionHandle="h" actions={actions} />
+      </RunActivityProvider>,
+    );
+    expect(await screen.findByText(/Source project not recorded/)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "origin recorded" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Finalize" })).toBeEnabled());
+    expect(actions.listYears).toHaveBeenCalledTimes(2);
+
+    fireEvent.click(screen.getByRole("button", { name: "Finalize" }));
+    await waitFor(() => expect(screen.getByTestId("runs-version")).toHaveTextContent("2"));
+    expect(actions.listYears).toHaveBeenCalledTimes(3);
   });
 });

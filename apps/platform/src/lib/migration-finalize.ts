@@ -1,6 +1,11 @@
 import "server-only";
 
 import { dbAdmin, type Tx } from "@playa-os/db";
+import { SettingsError } from "@playa-os/portal-data/settings/admin";
+import {
+  ImportedYearCompletionError,
+  type ImportedYearCompletionRefusal,
+} from "@playa-os/portal-data/settings/camp-year-import-completion";
 import {
   importedYearVerified,
   recordImportedYearVerified,
@@ -9,7 +14,7 @@ import { completeImportedCampYear } from "@playa-os/portal-data/settings/camp-ye
 import { logError } from "@playa-os/portal-infra/errors/logger";
 
 import { loadIntents, sourceCampYears } from "./migration-camp-years";
-import { LeaseHeldError, type RunSummary, withRun } from "./migration-lease";
+import { LeaseHeldError, LeaseLostError, type RunSummary, withRun } from "./migration-lease";
 import type { TableMapping } from "./migration-mapping-types";
 import {
   loadRequirements,
@@ -43,14 +48,47 @@ export type FinalizeOutcome =
   | { ok: false; outcome: "requirements_unrecorded"; year: number }
   | { ok: false; outcome: "requirements_unreadable"; year: number }
   | { ok: false; outcome: "source_status_changed"; year: number; recorded: string; source: string }
-  | { ok: false; outcome: "pending"; year: number; pending: ImportedYearPending };
+  | { ok: false; outcome: "pending"; year: number; pending: ImportedYearPending }
+  /** The year's lifecycle refused the completion, naming the prerequisite that blocks it. */
+  | { ok: false; outcome: "lifecycle_refused"; year: number; refusal: ImportedYearCompletionRefusal }
+  /** Another lifecycle conflict, with its message. */
+  | { ok: false; outcome: "lifecycle_conflict"; year: number; message: string }
+  /** The run's lease was cleared or expired while it ran; nothing it had not committed was written. */
+  | { ok: false; outcome: "lease_lost"; year: number };
 
-/** The run's stored summary: the outcome and counts only. */
+/** Longest lifecycle conflict message the run summary keeps. */
+const CONFLICT_SUMMARY_MAX = 200;
+
+/**
+ * What blocked the finalize, as scalar summary fields the run history renders: the refusal and its
+ * prerequisite (the year's status, the active year, the event's reason), a conflict's message (fixed
+ * lifecycle text naming only years and statuses), or the two statuses that disagree. Codes, years and
+ * statuses only, so the summary holds no personal data.
+ */
+function blockingDetail(result: FinalizeOutcome): RunSummary {
+  if (result.outcome === "lifecycle_refused") {
+    const detail = result.refusal;
+    return {
+      refusal: detail.refusal,
+      blockedStatus: detail.refusal === "year_not_completable" ? detail.status : null,
+      activeYear: detail.refusal === "another_year_active" ? detail.activeYear : null,
+      eventReason: detail.refusal === "year_event_unmapped" ? detail.eventReason : null,
+    };
+  }
+  if (result.outcome === "lifecycle_conflict")
+    return { refusal: null, conflict: result.message.slice(0, CONFLICT_SUMMARY_MAX) };
+  if (result.outcome === "source_status_changed")
+    return { refusal: null, recordedStatus: result.recorded, sourceStatus: result.source };
+  return { refusal: null };
+}
+
+/** The run's stored summary: the outcome, what blocked it, and counts. */
 function summarize(result: FinalizeOutcome): { status: "done"; summary: RunSummary } {
   return {
     status: "done",
     summary: {
       outcome: result.outcome,
+      ...blockingDetail(result),
       pending: result.outcome === "pending" ? result.pending.total : 0,
       pendingOrgWide: result.outcome === "pending" ? result.pending.orgCount : 0,
     },
@@ -148,15 +186,36 @@ export async function finalizeImportedYear(
       const pending = await importedYearPending(year, ports, context);
       if (pending.total > 0) return { ok: false, outcome: "pending", year, pending };
 
-      await completeImportedCampYear(orgId, sourceYear, {
-        fence: run.fence,
-        onCompleted: (tx, eventId) => recordImportedYearVerified(tx, orgId, year, eventId),
-      });
-      return { ok: true, outcome: "verified", year };
+      return await complete(orgId, sourceYear, run.fence);
     });
   } catch (err) {
     if (err instanceof LeaseHeldError) return { ok: false, outcome: "busy", year };
+    if (err instanceof LeaseLostError) return { ok: false, outcome: "lease_lost", year };
     logError(err, { action: "migrationFinalize", extra: { orgId, year } });
+    throw err;
+  }
+}
+
+/**
+ * Move the verified year to its source status, or return the lifecycle's refusal by name: the run's
+ * summary records it, and the panel shows the operator which prerequisite blocks the year.
+ */
+async function complete(
+  orgId: string,
+  sourceYear: Parameters<typeof completeImportedCampYear>[1],
+  fence: (tx: Tx) => Promise<void>,
+): Promise<FinalizeOutcome> {
+  const { year } = sourceYear;
+  try {
+    await completeImportedCampYear(orgId, sourceYear, {
+      fence,
+      onCompleted: (tx, eventId) => recordImportedYearVerified(tx, orgId, year, eventId),
+    });
+    return { ok: true, outcome: "verified", year };
+  } catch (err) {
+    if (err instanceof ImportedYearCompletionError)
+      return { ok: false, outcome: "lifecycle_refused", year, refusal: err.detail };
+    if (err instanceof SettingsError) return { ok: false, outcome: "lifecycle_conflict", year, message: err.message };
     throw err;
   }
 }

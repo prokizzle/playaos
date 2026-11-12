@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { ConnectMigrationSourceAction, GetSourceSchemaAction } from "@/lib/migration-types";
 
 import { canAdvanceStep, MigrationWizard } from "./migration-wizard";
+import type { RecordOrigin } from "./record-origin-section";
 import type { ExecuteState, ExecuteTable } from "./wizard-context";
 
 // Navigation test: keep the validator green so the map-fields gate passes once the plan is seeded.
@@ -49,6 +50,7 @@ function stubSchema(): GetSourceSchemaAction {
 function renderWizard(
   connectAction: ConnectMigrationSourceAction = stubConnect(),
   schemaAction: GetSourceSchemaAction = stubSchema(),
+  recordOrigin?: RecordOrigin,
 ) {
   return render(
     <MigrationWizard
@@ -56,6 +58,7 @@ function renderWizard(
       connectAction={connectAction}
       schemaAction={schemaAction}
       executeUrl="/api/orgs/org-1/migration/execute"
+      recordOrigin={recordOrigin}
     />,
   );
 }
@@ -96,6 +99,25 @@ describe("MigrationWizard", () => {
 
     await connectSource();
     expect(screen.getByRole("button", { name: "Continue" })).toBeEnabled();
+  });
+
+  // Copilot round fifteen: a legacy org (id-map rows, no recorded origin) fails every import at
+  // Execute, so "Record source project" is reachable as soon as the source is connected.
+  it("offers Record source project once connected, without passing Execute", async () => {
+    const recordOrigin = vi.fn<RecordOrigin>(async () => ({
+      ok: true,
+      outcome: "recorded",
+      origin: "https://source.supabase.co",
+    }));
+    renderWizard(stubConnect(), stubSchema(), recordOrigin);
+    expect(screen.queryByRole("button", { name: "Record connected project as source" })).toBeNull();
+
+    await connectSource();
+    fireEvent.click(screen.getByRole("button", { name: "Record connected project as source" }));
+
+    expect(recordOrigin).toHaveBeenCalledWith({ sessionHandle: "handle" });
+    expect(await screen.findByText(/Recorded https:\/\/source\.supabase\.co/)).toBeInTheDocument();
+    expect(screen.getByTestId("step-1")).toHaveAttribute("data-active", "true");
   });
 
   it("advances onto the map-fields step after connecting, marking the connect step completed", async () => {

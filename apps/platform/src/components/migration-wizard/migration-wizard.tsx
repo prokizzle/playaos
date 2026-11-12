@@ -6,6 +6,8 @@ import type { ValidationResult } from "@/lib/migration-mapping-validator";
 import type { ConnectMigrationSourceAction, GetSourceSchemaAction } from "@/lib/migration-types";
 
 import type { FinalizeYearsActions } from "./finalize-years-panel";
+import { type RecordOrigin, RecordOriginSection } from "./record-origin-section";
+import { useRunActivity } from "./run-activity";
 import { StepPanel } from "./step-panels";
 import { STEPS } from "./steps";
 import { type ExecuteState, MigrationWizardProvider, useMigrationWizard } from "./wizard-context";
@@ -18,6 +20,12 @@ interface MigrationWizardProps {
   executeUrl: string;
   /** Org > Import finalize of imported camp years, bound on the server to this org. */
   finalizeActions?: FinalizeYearsActions;
+  /**
+   * "Record source project", bound on the server to this org. Offered as soon as a source is
+   * connected: an org imported before its origin was recorded fails every import at Execute
+   * (`origin_unrecorded`), so the recovery cannot wait behind the Execute gate.
+   */
+  recordOrigin?: RecordOrigin;
 }
 
 interface GateState {
@@ -45,12 +53,22 @@ export function canAdvanceStep(stepId: string | undefined, state: GateState): bo
   return true;
 }
 
-function WizardBody({ orgName, connectAction, schemaAction, executeUrl, finalizeActions }: MigrationWizardProps) {
+function WizardBody({
+  orgName,
+  connectAction,
+  schemaAction,
+  executeUrl,
+  finalizeActions,
+  recordOrigin,
+}: MigrationWizardProps) {
   const { currentStep, isFirst, isLast, completeCurrent, next, back, connection, validation, execute } =
     useMigrationWizard();
+  const { originRecorded } = useRunActivity();
 
   const stepId = STEPS[currentStep]?.id;
   const canAdvance = canAdvanceStep(stepId, { connection, validation, execute });
+  // The execute panel shows the action itself, in its error, when the run failed for this reason.
+  const originInExecute = stepId === "execute" && execute?.errorReason === "origin_unrecorded";
 
   return (
     <div className="mx-auto max-w-3xl">
@@ -65,7 +83,16 @@ function WizardBody({ orgName, connectAction, schemaAction, executeUrl, finalize
         executeUrl={executeUrl}
         orgName={orgName}
         finalizeActions={finalizeActions}
+        recordOrigin={recordOrigin}
       />
+
+      {recordOrigin && connection && !originInExecute ? (
+        <RecordOriginSection
+          sessionHandle={connection.sessionHandle}
+          recordOrigin={recordOrigin}
+          onRecorded={originRecorded}
+        />
+      ) : null}
 
       <div className="mt-6 flex justify-between">
         <Button type="button" variant="ghost" onClick={back} disabled={isFirst}>
