@@ -185,6 +185,9 @@ export async function fetchAllMemberReadiness(orgId: string, year: number): Prom
         AND s.year = ${year}
         AND s.event_id IS NULL
         AND s.org_id = ${orgId}
+      -- An owned RV wins over one the member only pays for, as in the single-member gate
+      -- (server.ts), so the shelter gate sees the RV they own (playa-0i3qp.11.120).
+      ORDER BY (s.owner_user_id = p.id) DESC NULLS LAST, s.id
       LIMIT 1
     ) rv ON true
     LEFT JOIN interviewers i ON i.user_id = p.id AND i.is_active = true AND i.org_id = ${orgId}
@@ -370,6 +373,9 @@ export async function fetchEventMemberReadiness(orgId: string, eventId: string):
         AND s.shelter_type IN ('rv', 'trailer')
         AND s.event_id = ${eventId}
         AND s.org_id = ${orgId}
+      -- An owned RV wins over one the member only pays for, as in the single-member gate
+      -- (server.ts), so the shelter gate sees the RV they own (playa-0i3qp.11.120).
+      ORDER BY (s.owner_user_id = p.id) DESC NULLS LAST, s.id
       LIMIT 1
     ) rv ON true
     LEFT JOIN interviewers i ON i.user_id = p.id AND i.is_active = true AND i.org_id = ${orgId}

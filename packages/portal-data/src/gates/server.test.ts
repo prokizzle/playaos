@@ -79,7 +79,8 @@ vi.mock("@playa-os/db/client", () => {
       innerJoin: () => builder,
       where: (where: Cond) => {
         m.wheres.push({ table: from, where });
-        return { limit: async () => m.rows(from, where) };
+        const limit = async () => m.rows(from, where);
+        return { limit, orderBy: () => ({ limit }) };
       },
     };
     return builder;

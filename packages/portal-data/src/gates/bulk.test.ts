@@ -538,3 +538,17 @@ it("never rounds an unfinished member up to 100", async () => {
   const [member] = await fetchEventMemberReadiness("org-1", "event-1");
   expect(member?.readinessPercent).toBe(99);
 });
+
+it.each([
+  ["annual", () => fetchAllMemberReadiness("org-1", 2026)],
+  ["event", () => fetchEventMemberReadiness("org-1", "event-1")],
+])(
+  "%s readiness picks the RV a member owns before one they only pay for (playa-0i3qp.11.120)",
+  async (_scope, read) => {
+    await read();
+    const { sql } = new PgDialect().sqlToQuery(execute.mock.calls[0][0]);
+    const rv = sql.slice(sql.indexOf("SELECT s.owner_user_id, s.rv_length_ft"), sql.indexOf(") rv ON true"));
+    // NULLS LAST: an ownerless RV the member pays for compares as NULL, and DESC alone sorts NULL first.
+    expect(rv).toMatch(/ORDER BY \(s\.owner_user_id = p\.id\) DESC NULLS LAST, s\.id\s+LIMIT 1/);
+  },
+);
