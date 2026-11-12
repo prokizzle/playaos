@@ -48,8 +48,8 @@ function signedWaiverScope(scope: ResolvedReadScope) {
 /**
  * Fetch gate check input for one member in the caller's resolved scope (ADR-132,
  * playa-0i3qp.11.4.8). An event scope reads the event's participation dates, dues, waiver
- * signature and RV shelter; the annual scope reads `scope.year`'s rows. Admin teams have no event
- * linkage yet, so both read `scope.year`. No year comes from the active camp year or the clock.
+ * signature, RV shelter and admin teams; the annual scope reads `scope.year`'s event-less rows. No
+ * year comes from the active camp year or the clock.
  */
 export async function fetchGateCheckInput(
   profileId: string,
@@ -75,7 +75,11 @@ export async function fetchGateCheckInput(
     .limit(1)
     .then((rows) => rows[0] ?? null);
 
-  const adminTeamNames = await getAdminTeamNamesByProfile(orgId, year, [profileId]);
+  const adminTeamNames = await getAdminTeamNamesByProfile(
+    orgId,
+    eventId ? { kind: "event", eventId } : { kind: "annual", year },
+    [profileId],
+  );
 
   // Fetch year-scoped fields from member_camp_years
   const campYear = eventId
