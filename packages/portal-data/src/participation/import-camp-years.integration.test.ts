@@ -32,7 +32,7 @@ if (requested && (!databaseUrl || !localDatabase)) {
 }
 const client = requested && databaseUrl && localDatabase ? postgres(databaseUrl, { max: 4, prepare: false }) : null;
 
-const { completeImportedCampYears, importMemberCampYears } = await import("./import-camp-years");
+const { importMemberCampYears } = await import("./import-camp-years");
 const { assertEventWritable } = await import("../org/event-writable");
 const { resolveYearOnlyEvent } = await import("@playa-os/db");
 const { dbAdmin } = await import("@playa-os/db/client");
@@ -241,7 +241,7 @@ describe.skipIf(!client)("imported member camp years match the backfill", () => 
     expect(Object.keys(VALUES).sort()).toEqual([...ANNUAL_COLUMNS].sort());
   });
 
-  it("writes every mapped column and status as the backfill does, and archives the year only on completion", async () => {
+  it("writes every mapped column and status as the backfill does, and leaves the year planning", async () => {
     const store = memoryStore();
     const rows = [
       ...DECISIONS.map((decision) => ({
@@ -268,26 +268,13 @@ describe.skipIf(!client)("imported member camp years match the backfill", () => 
     expect(store.rows.has("mcy-bad")).toBe(false);
     expect(store.intents.get(YEAR)).toEqual({ status: "finalized" });
 
-    // The year stays a draft until completion, so a later event-scoped import still lands on it: the
+    // The importer never completes a year, so a later event-scoped import still lands on it: the
     // widget importer's year-only lookup finds the draft, and the event is writable.
     const pending = await resolveYearOnlyEvent(orgs.imported, YEAR);
     expect(pending).toMatchObject({ status: "matched", event: { status: "draft" } });
     const eventId = pending.status === "matched" ? pending.event.id : "";
     // Throws EventReadOnlyError for an archived event.
     await dbAdmin.transaction((tx) => assertEventWritable(tx, orgs.imported, eventId));
-
-    // A held completion keeps the year planning and says why.
-    const held = await completeImportedCampYears(
-      orgs.imported,
-      { sourceYears: [SOURCE_YEAR], intents: store.intents },
-      "held for the test",
-    );
-    expect(held.warnings).toEqual(["held for the test"]);
-    expect((await participationOf(sql(), orgs.imported, parityMembers.approved.imported))?.event).toBe("draft");
-
-    expect(
-      await completeImportedCampYears(orgs.imported, { sourceYears: [SOURCE_YEAR], intents: store.intents }, null),
-    ).toEqual({ warnings: [] });
 
     const rollback = new Error("roll back the backfill");
     await expect(
@@ -299,8 +286,8 @@ describe.skipIf(!client)("imported member camp years match the backfill", () => 
           const backfilled = await participationOf(tx, orgs.backfilled, parityMembers[decision].backfilled);
           statuses[decision] = imported?.status;
           expect(imported?.status, decision).toBe(backfilled?.status);
-          expect(imported?.event).toBe("archived");
-          expect(imported?.event).toBe(backfilled?.event);
+          // The backfilled year is archived; the imported one stays a draft until an operator finalizes it.
+          expect(imported?.event).toBe("draft");
           expect(pick(imported?.participation, PARTICIPATION_COLUMNS)).toEqual(
             pick(backfilled?.participation, PARTICIPATION_COLUMNS),
           );
@@ -335,38 +322,26 @@ describe.skipIf(!client)("imported member camp years match the backfill", () => 
     const store = memoryStore();
     const rows = [{ sourceUuid: "mcy-r", profileId: members.rerun, year: YEAR, values: VALUES }];
     await importMemberCampYears(orgs.rerun, { rows, sourceYears: [SOURCE_YEAR] }, store);
-    await completeImportedCampYears(orgs.rerun, { sourceYears: [SOURCE_YEAR], intents: store.intents }, null);
     const before = await participationOf(sql(), orgs.rerun);
     expect(before?.status).toBe("legacy_unknown");
 
-    // The runner drops mapped rows, so a rerun passes none; the year is archived and is not reopened.
+    // The runner drops mapped rows, so a rerun passes none; the year stays planning on its draft event.
     const rerun = await importMemberCampYears(orgs.rerun, { rows: [], sourceYears: [SOURCE_YEAR] }, store);
     expect(rerun).toEqual({ participationIds: [], refused: 0, warnings: [] });
     const after = await participationOf(sql(), orgs.rerun);
     expect(after?.annual.updated_at).toBe(before?.annual.updated_at);
-    expect(after?.event).toBe("archived");
+    expect(after?.event).toBe("draft");
   });
 
-  it("a rerun completes a year an interrupted run provisioned but never completed", async () => {
+  it("a rerun writes into a year an interrupted run provisioned, and leaves it planning", async () => {
     const orgId = orgs.refused;
     const store = memoryStore();
-    // The interrupted run: the year opened (and its intent recorded), no completion.
+    // The interrupted run: the year opened and its intent recorded, no rows written.
     await lifecycle.openImportedCampYear(orgId, SOURCE_YEAR, {
       onCreated: (tx, eventId) => store.recordIntent(tx, YEAR, { status: "finalized" }, eventId),
     });
-    const [planning] = await sql()<{ status: string }[]>`
-      SELECT status FROM public.camp_years WHERE org_id = ${orgId} AND year = ${YEAR}`;
-    expect(planning?.status).toBe("planning");
 
-    expect(
-      await completeImportedCampYears(orgId, { sourceYears: [SOURCE_YEAR], intents: store.intents }, null),
-    ).toEqual({ warnings: [] });
-    const [year] = await sql()<{ status: string }[]>`
-      SELECT status FROM public.camp_years WHERE org_id = ${orgId} AND year = ${YEAR}`;
-    expect(year?.status).toBe("finalized");
-
-    // Rows that arrive for the archived year now are refused, and nothing is written.
-    const late = await importMemberCampYears(
+    const rerun = await importMemberCampYears(
       orgId,
       {
         rows: [{ sourceUuid: "mcy-late", profileId: members.refused, year: YEAR, values: VALUES }],
@@ -374,9 +349,12 @@ describe.skipIf(!client)("imported member camp years match the backfill", () => 
       },
       store,
     );
-    expect(late).toMatchObject({ participationIds: [], refused: 1 });
-    expect(late.warnings[0]).toMatch(/finalized in PlayaOS/);
-    expect(await participationOf(sql(), orgId)).toBeUndefined();
+    expect(rerun).toMatchObject({ refused: 0 });
+    expect(rerun.participationIds).toHaveLength(1);
+    expect((await participationOf(sql(), orgId))?.event).toBe("draft");
+    const [year] = await sql()<{ status: string }[]>`
+      SELECT status FROM public.camp_years WHERE org_id = ${orgId} AND year = ${YEAR}`;
+    expect(year?.status).toBe("planning");
   });
 
   it("refuses a year the source does not have", async () => {

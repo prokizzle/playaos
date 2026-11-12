@@ -1,11 +1,40 @@
 // @vitest-environment node
 import { describe, expect, it, vi } from "vitest";
 
-vi.mock("server-only", () => ({}));
-vi.mock("@playa-os/db", () => ({ dbAdmin: {} }));
-vi.mock("@playa-os/portal-data/participation/import-camp-years", () => ({ importMemberCampYears: vi.fn() }));
+const mocks = vi.hoisted(() => ({
+  provisionImportedCampYears: vi.fn(),
+  loadLookup: vi.fn(),
+  recordMappings: vi.fn(),
+  campYearEvent: vi.fn(),
+}));
 
-const { parseIntents, sourceCampYears } = await import("./migration-camp-years");
+vi.mock("server-only", () => ({}));
+vi.mock("@playa-os/db", () => ({
+  dbAdmin: { transaction: (fn: (tx: unknown) => unknown) => fn({}) },
+}));
+vi.mock("@playa-os/portal-data/participation/import-camp-years", () => ({
+  importMemberCampYears: vi.fn(),
+  provisionImportedCampYears: mocks.provisionImportedCampYears,
+}));
+vi.mock("@playa-os/portal-data/settings/camp-year-event", () => ({ campYearEvent: mocks.campYearEvent }));
+vi.mock("./migration-id-map", () => ({ loadLookup: mocks.loadLookup, recordMappings: mocks.recordMappings }));
+
+const { importedYearsNote, parseIntents, provisionCampYearsForImport, resolveCampYearsForImport, sourceCampYears } =
+  await import("./migration-camp-years");
+const { CAMP_YEAR_INTENT_KEY } = await import("./migration-camp-years");
+
+/** The id-map an earlier run left, by key; `loadLookup` reads it whatever transaction it is given. */
+function idMap(recorded: Record<string, string[]>) {
+  mocks.loadLookup.mockReset();
+  mocks.recordMappings.mockReset();
+  mocks.loadLookup.mockImplementation(
+    async (_tx: unknown, _orgId: string, key: string) => new Map((recorded[key] ?? []).map((k) => [k, "org-1"])),
+  );
+}
+
+/** The `<sourceTable> <sourceUuid>` entries one `recordMappings` call wrote. */
+const entriesOf = (call: unknown[] | undefined) =>
+  ((call?.[2] ?? []) as { sourceTable: string; sourceUuid: string }[]).map((e) => `${e.sourceTable} ${e.sourceUuid}`);
 
 describe("sourceCampYears", () => {
   it("reads a source year and drops a row with no valid status, with a warning", () => {
@@ -55,5 +84,73 @@ describe("parseIntents", () => {
         ]),
       ),
     ).toThrow("Camp year 2024 has more than one import record");
+  });
+});
+
+describe("provisionCampYearsForImport", () => {
+  it("opens the source years with the recorded intents, warns for each refused year, and notes the imported years", async () => {
+    idMap({ [CAMP_YEAR_INTENT_KEY]: ["2024:active"] });
+    mocks.provisionImportedCampYears.mockResolvedValue(new Map([[2023, "2023 has no single event to write to"]]));
+    const readSource = vi.fn(async () => [
+      { year: 2023, status: "finalized" },
+      { year: 2024, status: "finalized" },
+    ]);
+
+    const result = await provisionCampYearsForImport("org-1", readSource);
+
+    expect(readSource).toHaveBeenCalledWith("camp_years");
+    const [orgId, years, store] = mocks.provisionImportedCampYears.mock.calls[0];
+    expect(orgId).toBe("org-1");
+    expect(years.map((y: { year: number }) => y.year)).toEqual([2023, 2024]);
+    expect(store.intents).toEqual(new Map([[2024, { status: "active" }]]));
+    expect(result.refused).toEqual(new Map([[2023, "2023 has no single event to write to"]]));
+    expect(result.warnings).toEqual([
+      "Camp year 2023 was not opened: 2023 has no single event to write to. Its rows are not imported into any table.",
+      importedYearsNote([2024]),
+    ]);
+  });
+
+  it("writes only the created year's intent, in the transaction that creates it (playa-0i3qp.11.5.13)", async () => {
+    idMap({});
+    const creation = { tx: "creation" };
+    mocks.provisionImportedCampYears.mockImplementation(async (_orgId, _years, store) => {
+      await store.recordIntent(creation, 2024, { status: "finalized" }, "ev-2024");
+      return new Map();
+    });
+
+    await provisionCampYearsForImport("org-1", async () => [{ year: 2024, status: "finalized" }]);
+
+    expect(mocks.recordMappings).toHaveBeenCalledTimes(1);
+    expect(mocks.recordMappings.mock.calls[0]?.[0]).toBe(creation);
+    expect(entriesOf(mocks.recordMappings.mock.calls[0])).toEqual([`${CAMP_YEAR_INTENT_KEY} 2024:finalized`]);
+  });
+});
+
+describe("resolveCampYearsForImport", () => {
+  it("refuses a provisioned year whose event cannot take rows and writes nothing", async () => {
+    idMap({ [CAMP_YEAR_INTENT_KEY]: ["2023:finalized", "2024:finalized", "2025:active"] });
+    mocks.campYearEvent.mockImplementation(async (_db: unknown, _orgId: string, year: number) => {
+      if (year === 2023) return { status: "missing" };
+      if (year === 2024) return { status: "mapped", event: { id: "ev-2024", name: "Camp 2024", status: "archived" } };
+      return { status: "mapped", event: { id: "ev-2025", name: "Camp 2025", status: "draft" } };
+    });
+
+    const result = await resolveCampYearsForImport("org-1");
+
+    expect([...result.refused.keys()]).toEqual([2023, 2024]);
+    expect(result.warnings[0]).toBe(
+      "Camp year 2023 cannot take rows: its camp-year mapping is missing. Its rows are not imported into any table.",
+    );
+    expect(result.warnings.at(-1)).toBe(importedYearsNote([2023, 2024, 2025]));
+    expect(mocks.recordMappings).not.toHaveBeenCalled();
+  });
+});
+
+describe("importedYearsNote", () => {
+  it("says the years stay planning and that finalizing them is not available yet", () => {
+    expect(importedYearsNote([2025, 2024, 2025])).toBe(
+      "Imported camp years stay planning (2024, 2025). Finalize each year under Org > Import once every row is in; finalizing imported years is not available yet.",
+    );
+    expect(importedYearsNote([])).toBeNull();
   });
 });

@@ -80,6 +80,31 @@ describe("validateMappingPlan — rules", () => {
     });
   });
 
+  it("blocks a fan-out that maps the event of a table whose event the importer owns", () => {
+    const plan = planWith({
+      targetTable: "member_camp_years",
+      fanouts: [
+        {
+          sourceColumn: "tier",
+          targetTable: "applications",
+          whenNull: "skip",
+          parentUserIdColumn: "user_id",
+          yearColumn: "year",
+          yearFrom: "year_joined_or_created_at",
+          columns: [{ kind: "constant", targetColumn: "event_id", value: "event-elsewhere" }],
+        },
+      ],
+    });
+
+    const { errors } = validateMappingPlan(plan, [src("src", ["tier"])]);
+
+    expect(errors).toContainEqual({
+      table: "applications",
+      column: "event_id",
+      message: "event_id is set by the importer from the camp year; remove its mapping (fan-out)",
+    });
+  });
+
   it("flags a required target column with no mapping and no same-name source", () => {
     // member_camp_years requires `year` (NOT NULL, no default). No mapping, source lacks it.
     const plan = planWith({

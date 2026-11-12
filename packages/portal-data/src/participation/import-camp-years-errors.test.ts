@@ -15,8 +15,8 @@ const mocks = vi.hoisted(() => {
     tx,
     writeParticipation: vi.fn(),
     openImportedCampYear: vi.fn(),
-    completeImportedCampYear: vi.fn(),
     releaseEventShiftSeats: vi.fn(),
+    campYearEvent: vi.fn(),
   };
 });
 
@@ -26,9 +26,9 @@ vi.mock("@playa-os/db/client", () => ({
 vi.mock("./write", () => ({ writeParticipation: mocks.writeParticipation }));
 vi.mock("../settings/camp-year-lifecycle", () => ({
   openImportedCampYear: mocks.openImportedCampYear,
-  completeImportedCampYear: mocks.completeImportedCampYear,
 }));
 vi.mock("../shifts/release-event-seats", () => ({ releaseEventShiftSeats: mocks.releaseEventShiftSeats }));
+vi.mock("../settings/camp-year-event", () => ({ campYearEvent: mocks.campYearEvent }));
 
 const { importMemberCampYears, rowDataError } = await import("./import-camp-years");
 
@@ -82,12 +82,33 @@ describe("importMemberCampYears row failures", () => {
   beforeEach(() => {
     vi.resetAllMocks();
     mocks.openImportedCampYear.mockResolvedValue({ year: YEAR, created: false, eventId: "event-1", refusal: null });
+    mocks.campYearEvent.mockResolvedValue({
+      status: "mapped",
+      event: { id: "event-1", name: "Burn", status: "active" },
+    });
     mocks.writeParticipation.mockImplementation(async (_tx, target: { profileId: string }) => {
       if (target.profileId === "profile-bad") {
         throw failedQuery({ code: "22007", column_name: "arrival_date" });
       }
       return { event: { status: "written", participationId: `p-${target.profileId}` } };
     });
+  });
+
+  it("refuses every row of a year whose camp-year mapping is unresolved and records none for a retry", async () => {
+    mocks.campYearEvent.mockResolvedValue({ status: "blocked", reason: "its event has no dates" });
+    const ids = store();
+
+    const result = await importMemberCampYears("org-1", { rows: [row("a"), row("b")], sourceYears: [SOURCE] }, ids);
+
+    expect(result).toEqual({
+      participationIds: [],
+      refused: 2,
+      warnings: [
+        `2 camp year row(s) not imported: ${YEAR}'s camp-year mapping is unresolved (its event has no dates).`,
+      ],
+    });
+    expect(mocks.writeParticipation).not.toHaveBeenCalled();
+    expect(ids.recordRows).not.toHaveBeenCalled();
   });
 
   it("refuses a negative container count before writing, and the rest of the chunk lands", async () => {
@@ -103,9 +124,8 @@ describe("importMemberCampYears row failures", () => {
       `1 camp year row(s) not imported: ${YEAR} row neg: container_item_count -2 must be zero or more.`,
     ]);
     expect(mocks.writeParticipation).toHaveBeenCalledTimes(2);
-    // Every source row is an annual row, and the year waits for the runner's final completion step.
+    // Every source row is an annual row.
     expect(mocks.writeParticipation.mock.calls[0]?.[3]).toMatchObject({ ensureAnnualRow: true });
-    expect(mocks.completeImportedCampYear).not.toHaveBeenCalled();
   });
 
   it("refuses a row the database rejects for its data, naming the column and SQLSTATE", async () => {

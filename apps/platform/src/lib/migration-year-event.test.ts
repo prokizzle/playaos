@@ -1,8 +1,9 @@
+import type { CampYearEventResolution } from "@playa-os/portal-data/settings/camp-year-event";
 import { describe, expect, it, vi } from "vitest";
 
 import type { MappingPlan } from "./migration-mapping-types";
 import { type RunnerPorts, runMigration, type SourceRow, type TargetRow } from "./migration-runner";
-import type { WidgetYearEventResolution } from "./migration-widget-event";
+import { changedYears } from "./migration-year-event";
 import { WAFW_DEFAULT_PLAN } from "./wafw-default-mapping";
 
 /**
@@ -31,14 +32,15 @@ function uniqueKey(row: TargetRow): string {
 
 function fakeTarget(
   sources: SourceRow[],
-  resolve: (year: number) => WidgetYearEventResolution,
+  resolve: (year: number) => CampYearEventResolution,
   existing: TargetRow[] = [],
   /** Events archived between the year lookup and the insert transaction. */
   archivedAtWrite: string[] = [],
 ) {
   const target = [...existing];
   const resolveYearEvent = vi.fn(async (year: number) => resolve(year));
-  const recorded = new Map<string, string>();
+  // One map per id-map key, as `migration_id_map` scopes rows by source table.
+  const recorded = new Map<string, Map<string, string>>();
   // ON CONFLICT DO NOTHING against both partial unique indexes; returns the inserted ids.
   const insert = (rows: TargetRow[]) => {
     const inserted: string[] = [];
@@ -53,24 +55,26 @@ function fakeTarget(
   const ports: RunnerPorts = {
     readSource: async () => sources,
     writeRows,
-    writeWidgetRows: async (rows) => {
+    writeYearEventRows: async (_table, rows) => {
       const archivedEventIds = [
         ...new Set(rows.map((r) => String(r.event_id)).filter((id) => archivedAtWrite.includes(id))),
       ];
       const insertedIds = insert(rows.filter((r) => !archivedEventIds.includes(String(r.event_id))));
-      return { insertedIds, archivedEventIds };
+      return { insertedIds, archivedEventIds, changedYears: [] };
     },
-    recordMappings: async (_t, entries) => {
-      for (const e of entries) recorded.set(e.sourceUuid, e.targetId);
+    recordMappings: async (key, entries) => {
+      const map = recorded.get(key) ?? new Map<string, string>();
+      for (const e of entries) map.set(e.sourceUuid, e.targetId);
+      recorded.set(key, map);
     },
-    loadLookup: async () => recorded,
+    loadLookup: async (key) => new Map(recorded.get(key) ?? []),
     provisionAuthUsers: async () => new Map(),
     resolveYearEvent,
   };
   return { ports, target, resolveYearEvent, writeRows };
 }
 
-const matched = (event = EVENT): WidgetYearEventResolution => ({ status: "matched", event });
+const matched = (event = EVENT): CampYearEventResolution => ({ status: "mapped", event });
 
 async function run(ports: RunnerPorts) {
   const result = await runMigration(PLAN, ORG, ports);
@@ -114,19 +118,26 @@ describe("givebutter_widgets import attributes the camp year's event (playa-0i3q
     expect(target.map((r) => [r.event_id ?? null, r.year])).toEqual([[null, 2024]]);
   });
 
-  it("refuses a year with several events and still imports the other years", async () => {
+  it("refuses a year whose camp-year mapping is unresolved and still imports the other years", async () => {
     const { ports, target } = fakeTarget([widget("w1", 2025), widget("w2", 2026)], (year) =>
-      year === 2025 ? { status: "ambiguous", candidates: [{ name: "Spring" }, { name: "Main Burn" }] } : matched(),
+      year === 2025 ? { status: "blocked", reason: "camp_year_event_ambiguous" } : matched(),
     );
 
     const table = await run(ports);
 
     expect(target.map((r) => r.year)).toEqual([2026]);
     expect(table.warnings).toEqual([
-      expect.stringMatching(
-        /^Givebutter widgets for 2025 were not imported: 2025 has several events \(Spring, Main Burn\)/,
-      ),
+      "Givebutter widgets for 2025 were not imported (1 row(s)): its camp year has no usable event (camp_year_event_ambiguous).",
     ]);
+  });
+
+  it("leaves a widget annual when its year has a native event but no camp-year mapping", async () => {
+    // campYearEvent reads the mapping only, so an event merely dated in 2026 resolves to `missing`.
+    const { ports, target } = fakeTarget([widget("w1", 2026)], () => ({ status: "missing" }));
+
+    await run(ports);
+
+    expect(target.map((r) => [r.event_id ?? null, r.year])).toEqual([[null, 2026]]);
   });
 
   it("refuses a year whose one event is archived", async () => {
@@ -138,7 +149,7 @@ describe("givebutter_widgets import attributes the camp year's event (playa-0i3q
 
     expect(target).toEqual([]);
     expect(table.warnings).toEqual([
-      "Givebutter widgets for 2023 were not imported: its event Old Burn is archived and read-only.",
+      "Givebutter widgets for 2023 were not imported (1 row(s)): its event Old Burn is archived and read-only.",
     ]);
   });
 
@@ -185,7 +196,7 @@ describe("givebutter_widgets import attributes the camp year's event (playa-0i3q
     expect(target.map((r) => [r.event_id ?? null, r.year])).toEqual([[null, 2024]]);
     expect(table.inserted).toBe(1);
     expect(table.warnings).toEqual([
-      "Givebutter widgets for 2026 were not imported: its event Main Burn is archived and read-only.",
+      "Givebutter widgets for 2026 were not imported (1 row(s)): its event Main Burn is archived and read-only.",
     ]);
   });
 
@@ -267,6 +278,39 @@ describe("givebutter_widgets import attributes the camp year's event (playa-0i3q
     const table = await run({ ...ports, resolveYearEvent: undefined });
 
     expect(table.status).toBe("error");
-    expect(table.error).toBe("Givebutter widget migration requires the year event lookup");
+    expect(table.error).toBe("Givebutter widgets migration requires the camp year event lookup");
+  });
+});
+
+describe("changedYears (playa-0i3qp.11.5.13)", () => {
+  const now: Record<number, CampYearEventResolution> = {
+    2070: { status: "mapped", event: { id: "event-new", name: "New", status: "draft" } },
+    2071: { status: "mapped", event: { id: "event-same", name: "Same", status: "draft" } },
+    2072: { status: "missing" },
+    2073: { status: "blocked", reason: "camp_year_event_mapping_unresolved" },
+  };
+  const resolve = vi.fn(async (year: number) => now[year] ?? { status: "missing" as const });
+
+  it("names a year read as unmapped that is now mapped, and one whose mapping became blocked", async () => {
+    resolve.mockClear();
+    const years = await changedYears(
+      [
+        { year: 2073, eventId: "event-old" },
+        { year: 2070, eventId: null },
+        null,
+        { year: 2071, eventId: "event-same" },
+        { year: 2072, eventId: null },
+        { year: 2070, eventId: null },
+      ],
+      resolve,
+    );
+
+    expect(years).toEqual([2070, 2073]);
+    // Each year is re-read once.
+    expect(resolve.mock.calls.map(([year]) => year)).toEqual([2073, 2070, 2071, 2072]);
+  });
+
+  it("names a year whose mapping now points at another event", async () => {
+    await expect(changedYears([{ year: 2071, eventId: "event-old" }], resolve)).resolves.toEqual([2071]);
   });
 });
