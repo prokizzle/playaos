@@ -73,7 +73,7 @@ describe.skipIf(!client)("event participation summary", () => {
     await client.end();
   });
 
-  it("reports counts for each same-year event independently and scopes by organization", async () => {
+  it("reports counts for each same-year event independently, scopes by organization, and refuses browser reads", async () => {
     if (!client) throw new Error("DATABASE_URL must point at an isolated migration test database");
     await client.begin(async (tx) => {
       await tx`INSERT INTO public.organizations (id, name, slug) VALUES
@@ -156,67 +156,16 @@ describe.skipIf(!client)("event participation summary", () => {
     });
     await expect(getEventParticipationSummary(ids.org, ids.other)).resolves.toBeUndefined();
 
+    // Readers are dbAdmin only; browser sessions lost the grant (playa-0i3qp.11.114 per-view pass).
+    // drizzle wraps the driver error; the Postgres code lives on `cause`.
     const adminToken = buildRlsToken({ supabaseUserId: ids.adminUser, orgId: ids.org });
-    const memberToken = buildRlsToken({ supabaseUserId: ids.memberUser, orgId: ids.org });
     await expect(
       dbRls.rls(adminToken, (tx) =>
-        tx
-          .select({
-            orgId: eventParticipationSummary.orgId,
-            eventId: eventParticipationSummary.eventId,
-            confirmedParticipants: eventParticipationSummary.confirmedParticipants,
-            attendingParticipants: eventParticipationSummary.attendingParticipants,
-            awaitingAttendanceResponse: eventParticipationSummary.awaitingAttendanceResponse,
-            notAttendingParticipants: eventParticipationSummary.notAttendingParticipants,
-            waitlistedParticipants: eventParticipationSummary.waitlistedParticipants,
-            pendingParticipants: eventParticipationSummary.pendingParticipants,
-            legacyUnknownParticipants: eventParticipationSummary.legacyUnknownParticipants,
-            confirmedBuildCrew: eventParticipationSummary.confirmedBuildCrew,
-            confirmedStrikeCrew: eventParticipationSummary.confirmedStrikeCrew,
-          })
-          .from(eventParticipationSummary)
-          .where(and(eq(eventParticipationSummary.orgId, ids.org), eq(eventParticipationSummary.eventId, ids.main))),
-      ),
-    ).resolves.toEqual([populatedSummary]);
-    await expect(
-      dbRls.rls(adminToken, (tx) =>
-        tx
-          .select({
-            eventId: eventParticipationSummary.eventId,
-            confirmedParticipants: eventParticipationSummary.confirmedParticipants,
-            attendingParticipants: eventParticipationSummary.attendingParticipants,
-            awaitingAttendanceResponse: eventParticipationSummary.awaitingAttendanceResponse,
-            notAttendingParticipants: eventParticipationSummary.notAttendingParticipants,
-            waitlistedParticipants: eventParticipationSummary.waitlistedParticipants,
-            pendingParticipants: eventParticipationSummary.pendingParticipants,
-            legacyUnknownParticipants: eventParticipationSummary.legacyUnknownParticipants,
-            confirmedBuildCrew: eventParticipationSummary.confirmedBuildCrew,
-            confirmedStrikeCrew: eventParticipationSummary.confirmedStrikeCrew,
-          })
-          .from(eventParticipationSummary)
-          .where(and(eq(eventParticipationSummary.orgId, ids.org), eq(eventParticipationSummary.eventId, ids.empty))),
-      ),
-    ).resolves.toEqual([
-      {
-        eventId: ids.empty,
-        confirmedParticipants: 0,
-        attendingParticipants: 0,
-        awaitingAttendanceResponse: 0,
-        notAttendingParticipants: 0,
-        waitlistedParticipants: 0,
-        pendingParticipants: 0,
-        legacyUnknownParticipants: 0,
-        confirmedBuildCrew: 0,
-        confirmedStrikeCrew: 0,
-      },
-    ]);
-    await expect(
-      dbRls.rls(memberToken, (tx) =>
         tx
           .select({ eventId: eventParticipationSummary.eventId })
           .from(eventParticipationSummary)
           .where(and(eq(eventParticipationSummary.orgId, ids.org), eq(eventParticipationSummary.eventId, ids.main))),
       ),
-    ).resolves.toEqual([]);
+    ).rejects.toMatchObject({ cause: { code: "42501" } });
   });
 });
