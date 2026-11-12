@@ -30,6 +30,11 @@ vi.mock("../client", () => ({
   },
 }));
 
+const mockPlacements = vi.fn();
+vi.mock("./camp-year-finance-summary", () => ({
+  getEventYearPlacements: (...args: unknown[]) => mockPlacements(...args),
+}));
+
 import { getExportPreviewCounts, getYearsAttended, listCampYearsWithCounts } from "./camp-years";
 
 describe("camp-years queries", () => {
@@ -38,6 +43,7 @@ describe("camp-years queries", () => {
     mockFindMany.mockReset();
     mockSelect.mockClear();
     selectResults = [];
+    mockPlacements.mockReset().mockResolvedValue([]);
   });
 
   it("getYearsAttended maps year column", async () => {
@@ -59,6 +65,28 @@ describe("camp-years queries", () => {
     expect(rows).toEqual([
       expect.objectContaining({ year: 2026, memberCount: 42, dateCount: 7 }),
       expect.objectContaining({ year: 2025, memberCount: 0, dateCount: 0 }),
+    ]);
+  });
+
+  it("listCampYearsWithCounts counts a year's annual dates plus its placed events' dates", async () => {
+    mockPlacements.mockResolvedValue([
+      { id: "ev-2026", name: "Main 2026", year: 2026 },
+      { id: "ev-2024", name: "Old", year: 2024 },
+      { id: "ev-undated", name: "Undated", year: null },
+    ]);
+    selectResults = [
+      [
+        { year: 2026, status: "active", orgId: "org-1" },
+        { year: 2025, status: "finalized", orgId: "org-1" },
+      ],
+      [],
+      [{ year: 2026, count: 2 }],
+      [{ eventId: "ev-2026", count: 5 }],
+    ];
+    const rows = await listCampYearsWithCounts("org-1");
+    expect(rows).toEqual([
+      expect.objectContaining({ year: 2026, dateCount: 7 }),
+      expect.objectContaining({ year: 2025, dateCount: 0 }),
     ]);
   });
 

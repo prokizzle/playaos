@@ -1224,7 +1224,7 @@ export class PlayaOSClient {
       opts?: { signal?: AbortSignal },
     ): Promise<Paginated<DailyHeadcount>> =>
       request(buildUrl(this.baseUrl, "/logistics/headcount", params), this.auth, opts?.signal),
-    /** Without a scope, every camp year. */
+    /** Without a scope, the configured camp year: its event, or its annual rows. */
     unsureDates: (
       params?: EventScopeParams & PaginationParams,
       opts?: { signal?: AbortSignal },

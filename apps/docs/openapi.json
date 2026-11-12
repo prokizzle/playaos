@@ -6726,7 +6726,15 @@
             "format": "uuid"
           },
           "year": {
-            "type": "integer"
+            "type": "integer",
+            "nullable": true,
+            "description": "Camp year; may be null on an event row"
+          },
+          "eventId": {
+            "type": "string",
+            "nullable": true,
+            "format": "uuid",
+            "description": "The shift's event; null for an annual shift"
           },
           "shiftDate": {
             "type": "string"
@@ -6759,6 +6767,7 @@
           "id",
           "orgId",
           "year",
+          "eventId",
           "shiftDate",
           "startTime",
           "endTime",
@@ -29851,7 +29860,7 @@
       "get": {
         "tags": ["Logistics"],
         "summary": "List members missing travel dates",
-        "description": "Attending members with no arrival or departure date. An event lists its confirmed, attending participants (`id` is the participation id). With neither param, every camp year. Scope with `eventId` or `year` (ADR-132). An event outside the organization is 404, a year that disagrees with `eventId` is 400, and a year matching several events fails with 409 EVENT_REQUIRED. A year with no event reads the annual data. Requires the logistics:read scope.",
+        "description": "Attending members with no arrival or departure date. An event lists its confirmed, attending participants (`id` is the participation id). With neither param, the configured camp year (its event, or its annual rows). Scope with `eventId` or `year` (ADR-132). An event outside the organization is 404, a year that disagrees with `eventId` is 400, and a year matching several events fails with 409 EVENT_REQUIRED. A year with no event reads the annual data. Requires the logistics:read scope.",
         "security": [
           {
             "apiKey": []
@@ -29983,7 +29992,7 @@
       "get": {
         "tags": ["Vehicle Passes"],
         "summary": "List member vehicle pass statuses",
-        "description": "Returns vehicle-pass tracking rows per member/year. Requires the vehicle-passes:read scope. Requires a member token; a non-admin member sees only their own rows, an admin may filter by any member or none. Send `eventId` (or a `year` that matches one event) to list that event's participations; a `year` with no event lists annual rows; an ambiguous `year` is 409 EVENT_REQUIRED (ADR-132). With neither, every annual row is listed.",
+        "description": "Returns vehicle-pass tracking rows per member/year. Requires the vehicle-passes:read scope. Requires a member token; a non-admin member sees only their own rows, an admin may filter by any member or none. Send `eventId` (or a `year` that matches one event) to list that event's participations; a `year` with no event lists annual rows; an ambiguous `year` is 409 EVENT_REQUIRED (ADR-132). With neither, the configured camp year is used the same way (its event, or its annual rows), so a list never mixes years or labels an event year's rows as annual.",
         "security": [
           {
             "apiKey": [],
@@ -30790,7 +30799,7 @@
       "get": {
         "tags": ["Tickets"],
         "summary": "List member ticket statuses",
-        "description": "Returns Burning Man ticket tracking rows per member/year. Requires the tickets:read scope. Requires a member token; a non-admin member sees only their own rows, an admin may filter by any member or none. Send `eventId` (or a `year` that matches one event) to list that event's participations; a `year` with no event lists annual rows; an ambiguous `year` is 409 EVENT_REQUIRED (ADR-132). With neither, every annual row is listed.",
+        "description": "Returns Burning Man ticket tracking rows per member/year. Requires the tickets:read scope. Requires a member token; a non-admin member sees only their own rows, an admin may filter by any member or none. Send `eventId` (or a `year` that matches one event) to list that event's participations; a `year` with no event lists annual rows; an ambiguous `year` is 409 EVENT_REQUIRED (ADR-132). With neither, the configured camp year is used the same way (its event, or its annual rows), so a list never mixes years or labels an event year's rows as annual.",
         "security": [
           {
             "apiKey": [],
@@ -30945,7 +30954,7 @@
       "get": {
         "tags": ["Tickets"],
         "summary": "List admin ticket and vehicle-pass rows",
-        "description": "Admin projection for ticket tracking pages. Requires tickets:read, vehicle-passes:read, members:read, and an admin member token. Send `eventId` (or a `year` that matches one event) to list that event's participations; a `year` with no event lists annual rows; an ambiguous `year` is 409 EVENT_REQUIRED (ADR-132). With neither, every annual row is listed.",
+        "description": "Admin projection for ticket tracking pages. Requires tickets:read, vehicle-passes:read, members:read, and an admin member token. Send `eventId` (or a `year` that matches one event) to list that event's participations; a `year` with no event lists annual rows; an ambiguous `year` is 409 EVENT_REQUIRED (ADR-132). With neither, the configured camp year is used the same way (its event, or its annual rows), so a list never mixes years or labels an event year's rows as annual.",
         "security": [
           {
             "apiKey": [],
@@ -38697,7 +38706,7 @@
       "get": {
         "tags": ["Export"],
         "summary": "Export shift schedule rows",
-        "description": "Flat shift rows for spreadsheet export (portal calendar export). Cursor-paginated. Requires the export:read scope.",
+        "description": "Flat shift rows for spreadsheet export (portal calendar export). Cursor-paginated. Requires the export:read scope. With neither `year` nor `eventId` the export spans every year and every event. `eventId` (or a `year` that matches one event) exports that event's shifts; a `year` with no event exports that year's annual shifts; an ambiguous `year` is 409 EVENT_REQUIRED (ADR-132).",
         "security": [
           {
             "apiKey": []
@@ -38707,12 +38716,24 @@
           {
             "schema": {
               "type": "integer",
-              "nullable": true,
-              "description": "Filter by camp year"
+              "minimum": 2000,
+              "maximum": 2100,
+              "description": "Legacy camp year. Accepted when it matches at most one event; when it matches several, the request fails with EVENT_REQUIRED."
             },
             "required": false,
-            "description": "Filter by camp year",
+            "description": "Legacy camp year. Accepted when it matches at most one event; when it matches several, the request fails with EVENT_REQUIRED.",
             "name": "year",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree."
+            },
+            "required": false,
+            "description": "Canonical event ID. Takes precedence over year; when both are sent they must agree.",
+            "name": "eventId",
             "in": "query"
           },
           {
@@ -38750,6 +38771,16 @@
               }
             }
           },
+          "400": {
+            "description": "Invalid or mismatched scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExportError"
+                }
+              }
+            }
+          },
           "401": {
             "description": "Unauthorized",
             "content": {
@@ -38762,6 +38793,26 @@
           },
           "403": {
             "description": "Insufficient scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExportError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Event not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExportError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "EVENT_REQUIRED: the year matches several events",
             "content": {
               "application/json": {
                 "schema": {
@@ -46950,7 +47001,7 @@
       "patch": {
         "tags": ["Members"],
         "summary": "Update the acting member's onboarding profile and camp-year state",
-        "description": "Requires members:write and a member token. Yearly fields use the requested camp year or the camp's active year. Password completion records a dismissed gate; passwords are changed through Supabase Auth.",
+        "description": "Requires members:write and a member token. Participation fields (transportMode, attendanceResponse, shelterWizardDone) are written to the request's event scope (ADR-132): `eventId`, or the requested `year` (else the camp's active year) resolved like any year request, so a year with one visible event writes that event's participation and a year with several is 409 EVENT_REQUIRED. A year with no event writes its annual row. Password completion records a dismissed gate; passwords are changed through Supabase Auth.",
         "security": [
           {
             "apiKey": [],
@@ -47034,6 +47085,10 @@
                   },
                   "year": {
                     "type": "integer"
+                  },
+                  "eventId": {
+                    "type": "string",
+                    "format": "uuid"
                   }
                 },
                 "additionalProperties": false
@@ -47101,7 +47156,7 @@
             }
           },
           "403": {
-            "description": "Insufficient scope",
+            "description": "Insufficient scope, or the event is archived",
             "content": {
               "application/json": {
                 "schema": {
@@ -47120,7 +47175,26 @@
             }
           },
           "404": {
-            "description": "Member not found",
+            "description": "Member or event not found, or no participation in the event",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["error", "code"]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "EVENT_REQUIRED: the year matches several events",
             "content": {
               "application/json": {
                 "schema": {

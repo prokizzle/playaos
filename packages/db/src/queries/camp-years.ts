@@ -1,10 +1,11 @@
-import { and, asc, count, desc, eq, inArray } from "drizzle-orm";
+import { and, asc, count, desc, eq, inArray, isNull } from "drizzle-orm";
 
 import { dbAdmin } from "../client";
 import { menuItems } from "../schema/kitchen";
 import { campYears, importantDates, memberCampYears } from "../schema/schema";
 import { shelters } from "../schema/shelters";
 import { annualRows } from "./annual-rows";
+import { getEventYearPlacements } from "./camp-year-finance-summary";
 
 /**
  * Get all years a member has attended (replaces years_attended array).
@@ -24,15 +25,21 @@ export async function getYearsAttended(userId: string, orgId: string) {
 }
 
 /**
- * Camp years for the bookkeeping hub (PLA-1345): every year with its status,
- * plus per-year member and important-date counts.
+ * Camp years for the bookkeeping hub (PLA-1345): every year with its status, plus per-year member
+ * and important-date counts. The date count is the whole camp year (playa-0i3qp.11.100): the year's
+ * annual dates plus the dates of every event placed in that year (`getEventYearPlacements`, the
+ * finance summary's rule), each once; an event date is never counted by its own `year` column.
  */
 export async function listCampYearsWithCounts(orgId: string) {
   const years = await dbAdmin.select().from(campYears).where(eq(campYears.orgId, orgId)).orderBy(desc(campYears.year));
   if (years.length === 0) return [];
 
   const yearInts = years.map((y) => y.year);
-  const [memberCounts, dateCounts] = await Promise.all([
+  const placed = (await getEventYearPlacements(orgId)).filter(
+    (event): event is typeof event & { year: number } => event.year !== null && yearInts.includes(event.year),
+  );
+  const eventIds = placed.map((event) => event.id);
+  const [memberCounts, annualDateCounts, eventDateCounts] = await Promise.all([
     dbAdmin
       .select({ year: memberCampYears.year, count: count() })
       .from(memberCampYears)
@@ -41,12 +48,26 @@ export async function listCampYearsWithCounts(orgId: string) {
     dbAdmin
       .select({ year: importantDates.year, count: count() })
       .from(importantDates)
-      .where(and(eq(importantDates.orgId, orgId), inArray(importantDates.year, yearInts)))
+      .where(
+        and(eq(importantDates.orgId, orgId), isNull(importantDates.eventId), inArray(importantDates.year, yearInts)),
+      )
       .groupBy(importantDates.year),
+    eventIds.length === 0
+      ? Promise.resolve([])
+      : dbAdmin
+          .select({ eventId: importantDates.eventId, count: count() })
+          .from(importantDates)
+          .where(and(eq(importantDates.orgId, orgId), inArray(importantDates.eventId, eventIds)))
+          .groupBy(importantDates.eventId),
   ]);
 
   const memberByYear = new Map(memberCounts.map((row) => [row.year, Number(row.count)]));
-  const dateByYear = new Map(dateCounts.map((row) => [row.year, Number(row.count)]));
+  const dateByYear = new Map(annualDateCounts.map((row) => [row.year, Number(row.count)]));
+  const yearByEvent = new Map(placed.map((event) => [event.id, event.year]));
+  for (const row of eventDateCounts) {
+    const year = row.eventId === null ? undefined : yearByEvent.get(row.eventId);
+    if (year !== undefined) dateByYear.set(year, (dateByYear.get(year) ?? 0) + Number(row.count));
+  }
 
   return years.map((year) => ({
     ...year,

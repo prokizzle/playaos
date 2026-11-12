@@ -186,12 +186,22 @@ describe("listShifts", () => {
     expect(query.sql).toContain('"shifts"."event_id" is null');
   });
 
-  it("keeps the legacy year-only filter when eventId is omitted", async () => {
+  it("reads a year alone as that year's annual rows, never an event's rows carrying the year", async () => {
     await listShifts("org-1", { year: 2026 });
 
     const query = new PgDialect().sqlToQuery(mockShiftsFindMany.mock.calls[0][0].where);
     expect(query.params).toEqual(["org-1", 2026]);
+    expect(query.sql).toContain('"shifts"."year" =');
+    expect(query.sql).toContain('"shifts"."event_id" is null');
+  });
+
+  it("adds no scope condition when neither year nor eventId is given", async () => {
+    await listShifts("org-1", {});
+
+    const query = new PgDialect().sqlToQuery(mockShiftsFindMany.mock.calls[0][0].where);
+    expect(query.params).toEqual(["org-1"]);
     expect(query.sql).not.toContain('"shifts"."event_id"');
+    expect(query.sql).not.toContain('"shifts"."year"');
   });
 
   it("annualOnly limits a year read to the year-scoped rows and is ignored on the event path", async () => {

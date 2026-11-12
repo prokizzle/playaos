@@ -4,8 +4,11 @@ import { dbAdmin } from "../client";
 import { memberCampYears } from "../schema/camp-years";
 
 type VehiclePassFilters = {
-  /** Filter by camp year. */
-  year?: number;
+  /**
+   * The camp year (required): `member_camp_years` has no event_id, so the year is the row's whole
+   * scope, and callers resolve the request scope first (an event reads its participations instead).
+   */
+  year: number;
   /** Filter by vehicle pass status. */
   vehiclePassStatus?: NonNullable<(typeof memberCampYears.$inferSelect)["vehiclePassStatus"]>;
   /** Filter to a single member. */
@@ -26,10 +29,10 @@ const VEHICLE_PASS_COLUMNS = {
 } as const;
 
 /** List member vehicle-pass rows (member_camp_years), scoped to org. */
-export async function listVehiclePasses(orgId: string, filters: VehiclePassFilters = {}) {
+export async function listVehiclePasses(orgId: string, filters: VehiclePassFilters) {
   const conditions: SQL[] = [eq(memberCampYears.orgId, orgId)];
 
-  if (filters.year !== undefined) conditions.push(eq(memberCampYears.year, filters.year));
+  conditions.push(eq(memberCampYears.year, filters.year));
   if (filters.vehiclePassStatus !== undefined) {
     conditions.push(eq(memberCampYears.vehiclePassStatus, filters.vehiclePassStatus));
   }

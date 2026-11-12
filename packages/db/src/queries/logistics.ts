@@ -182,13 +182,17 @@ export async function listDailyHeadcount(orgId: string, filters: HeadcountFilter
 }
 
 type UnsureDateFilters = {
-  year?: number;
+  /**
+   * The camp year (required, playa-0i3qp.11.100): `member_camp_years` has no event_id, so callers
+   * resolve the request scope first and read an event's participants with the event reader.
+   */
+  year: number;
   limit?: number;
   offset?: number;
 };
 
 /** Attending camp members missing arrival or departure, scoped to org. */
-export async function listUnsureDateMembers(orgId: string, filters: UnsureDateFilters = {}) {
+export async function listUnsureDateMembers(orgId: string, filters: UnsureDateFilters) {
   return dbAdmin
     .select({
       id: memberCampYears.id,
@@ -206,7 +210,7 @@ export async function listUnsureDateMembers(orgId: string, filters: UnsureDateFi
         eq(memberCampYears.attendanceResponse, "attending"),
         inArray(profiles.role, CAMP_ROLES),
         or(isNull(memberCampYears.arrivalDate), isNull(memberCampYears.departureDate)),
-        filters.year !== undefined ? eq(memberCampYears.year, filters.year) : undefined,
+        eq(memberCampYears.year, filters.year),
       ),
     )
     .orderBy(memberCampYears.year, memberCampYears.userId)

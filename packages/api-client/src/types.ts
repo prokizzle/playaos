@@ -1914,7 +1914,13 @@ export interface MemberOnboardingUpdate {
     | null;
   attendanceResponse?: "attending" | "not_attending" | "undecided";
   shelterWizardDone?: true;
+  /** The camp year whose participation fields are written; without it, the configured camp year. */
   year?: number;
+  /**
+   * The event whose participation fields are written (ADR-132). A year with several events needs it
+   * (409 EVENT_REQUIRED otherwise). An archived event answers 403.
+   */
+  eventId?: string;
 }
 
 export type ApplicationWorkflowInput =

@@ -103,7 +103,7 @@ async function lockOrganization(tx: Tx, orgId: string): Promise<void> {
  * row's lock, and locking it first would take the participation lock ahead of the member-year
  * lock and break the shared order.
  */
-async function isVisibleParticipation(tx: Tx, orgId: string, participationId: string): Promise<boolean> {
+export async function isVisibleParticipation(tx: Tx, orgId: string, participationId: string): Promise<boolean> {
   const [row] = await tx
     .select({ status: eventParticipations.status })
     .from(eventParticipations)

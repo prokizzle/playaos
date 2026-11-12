@@ -10,7 +10,12 @@ const { select, annualStatus, filters, results, orders, activeYear } = vi.hoiste
   orders: [] as unknown[],
 }));
 vi.mock("@playa-os/db/client", () => ({ dbAdmin: { select } }));
-vi.mock("@playa-os/db", () => ({ getAnnualMemberDuesStatus: annualStatus }));
+vi.mock("@playa-os/db", async () => ({
+  ...(await vi.importActual<typeof import("../../../db/src/queries/annual-rows")>(
+    "../../../db/src/queries/annual-rows",
+  )),
+  getAnnualMemberDuesStatus: annualStatus,
+}));
 vi.mock("../settings/camp-year-lifecycle-reads", () => ({ getActiveYear: activeYear }));
 
 import { getMemberPaymentsPage, MemberPaymentsUnavailableError } from "./member-page";
@@ -45,9 +50,17 @@ it("scopes every annual read to the org, member data to the verified profile, an
   expect(annualStatus).toHaveBeenCalledWith("org-1", "profile-1", 2026);
   const queries = filters.map((filter) => new PgDialect().sqlToQuery(filter as Parameters<PgDialect["sqlToQuery"]>[0]));
   expect(queries.map((q) => q.params)).toEqual([
-    ["org-1", "profile-1"],
+    ["org-1", "profile-1", "org-1", 2026, "org-1"],
     ["org-1", 2026, true, "donation", "default"],
   ]);
+  // A payment has no year: the annual history is the payments with an annual dues line of the year,
+  // plus the payments with no dues line at all (a donation). An event's payment has a line of its event.
+  expect(queries[0].sql).toContain('"dues_payments"."year" = $4');
+  expect(queries[0].sql).toContain('"dues_payments"."event_id" is null');
+  expect(queries[0].sql).toContain('"dues_payments"."payment_id" = "payments"."id"');
+  expect(queries[0].sql).toMatch(
+    /or not exists \(select 1 from "dues_payments" where "dues_payments"."org_id" = \$5 and "dues_payments"."payment_id" = "payments"."id"\)/,
+  );
   expect(new PgDialect().sqlToQuery(orders[0] as Parameters<PgDialect["sqlToQuery"]>[0]).sql).toContain(
     'coalesce("payments"."payment_date", "payments"."created_at")',
   );
