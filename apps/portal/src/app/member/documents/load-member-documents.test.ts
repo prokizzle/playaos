@@ -79,16 +79,19 @@ afterEach(() => {
 });
 
 describe("getMemberDocumentsData", () => {
-  it("reads event A's documents, reusable A-year documents and A's legacy provenance, never B", async () => {
+  it("reads event A's documents and the year's reusable event-less documents, never B's", async () => {
     // Act
     const data = await getMemberDocumentsData("org-1", "member-1", EVENT_A);
 
     // Assert
     const { sql, params } = docsWhere();
     const text = sql.replace(/\s+/g, " ");
-    expect(text).toMatch(/\("documents"\."event_id" = \$\d+ or /);
-    expect(text).toMatch(/"documents"\."document_type" not in \(\$\d+, \$\d+, \$\d+\) and "documents"\."year" = \$\d+/);
-    expect(text).toMatch(/lcy\.org_id = \$\d+ and lcy\.event_id = \$\d+ and lcy\.source_year = "documents"\."year"/);
+    expect(text).toMatch(
+      /\("documents"\."event_id" = \$\d+ or \("documents"\."event_id" is null and "documents"\."year" = \$\d+\)\)/,
+    );
+    // Reusable for every event of the year (playa-0i3qp.11.101): no document-type split, no provenance join.
+    expect(text).not.toContain("document_type");
+    expect(text).not.toContain("legacy_camp_year_details");
     expect(text).toContain('"documents"."org_id" = $');
     expect(text).toContain('"documents"."published_at" is not null');
     expect(params).toEqual(expect.arrayContaining(["event-a", "org-1", 2026, true]));

@@ -168,7 +168,7 @@ describe("hasPaidBaseDues", () => {
 });
 
 describe("fetchRequiredAndSignedDocs", () => {
-  it("loads event A's signable documents, A-year reusable and A's legacy-year ones, never B's", async () => {
+  it("loads event A's signable documents and, for an applicant to A, the year's reusable ones, never B's", async () => {
     // Act
     await fetchRequiredAndSignedDocs("member-1", "org-1", EVENT_A);
 
@@ -179,9 +179,11 @@ describe("fetchRequiredAndSignedDocs", () => {
     expect(flat).toContain('"documents"."is_active" = $');
     expect(flat).toContain('"documents"."published_at" is not null');
     expect(flat).toContain('"documents"."org_id" = $');
-    expect(flat).toMatch(/\("documents"\."event_id" = \$\d+ or \("documents"\."event_id" is null and/);
-    expect(flat).toMatch(/lcy\.org_id = \$\d+ and lcy\.event_id = \$\d+ and lcy\.source_year = "documents"\."year"/);
-    expect(params).toEqual(expect.arrayContaining(["required", "waiver", true, "org-1", "event-a", 2026]));
+    expect(flat).toMatch(
+      /\("documents"\."event_id" = \$\d+ or \("documents"\."event_id" is null and "documents"\."year" = \$\d+ and exists \(select 1 from "applications" as gate_app where gate_app\.org_id = \$\d+ and gate_app\.event_id = \$\d+ and gate_app\.user_id = \$\d+\)\)\)/,
+    );
+    expect(flat).not.toContain("legacy_camp_year_details");
+    expect(params).toEqual(expect.arrayContaining(["required", "waiver", true, "org-1", "event-a", 2026, "member-1"]));
     expect(params).not.toContain("event-b");
   });
 

@@ -140,12 +140,16 @@ function waiverExists() {
   return { waiver: sql.slice(sql.indexOf("EXISTS ("), sql.indexOf("AS has_signed_waiver")), params };
 }
 
-it("event waiver readiness accepts reusable org-wide waivers signed for this event", async () => {
+it("event waiver readiness accepts its camp year's reusable waivers signed for this event by an applicant", async () => {
   await fetchEventMemberReadiness("org-1", "event-1");
   const { waiver } = waiverExists();
   expect(waiver).toMatch(/dsig\.org_id = \$\d+/);
   expect(waiver).toMatch(/doc\.org_id = \$\d+/);
-  expect(waiver).toMatch(/\(doc\.event_id = \$\d+ OR doc\.event_id IS NULL\)/);
+  // The member gate's rule: the event's waivers, plus its camp year's reusable ones for an applicant.
+  expect(waiver).toMatch(
+    /\(doc\.event_id = \$\d+ or \(doc\.event_id is null and doc\.year = coalesce\([\s\S]*?\) and exists \(select 1 from "applications" as gate_app where gate_app\.org_id = \$\d+ and gate_app\.event_id = \$\d+ and gate_app\.user_id = p\.id\)\)\)/,
+  );
+  expect(waiver).toContain("ylcy.source_year");
 });
 
 it("event waiver readiness requires the signature itself to carry this event", async () => {
@@ -157,17 +161,21 @@ it("event waiver readiness requires the signature itself to carry this event", a
   // A legacy year-scoped signature has event_id NULL; no branch may accept it for a new event,
   // even on a reusable (NULL-event) document.
   expect(waiver).not.toMatch(/dsig\.event_id IS NULL/);
-  expect(waiver).not.toMatch(/doc\.year/);
 });
 
-it("event admin title matches teams linked to the event, with legacy year fallback only for unlinked teams", async () => {
+it("event admin title matches teams linked to the event, with legacy year teams only for the year's sole mapped event", async () => {
   await fetchEventMemberReadiness("org-1", "event-1");
   const sql = eventSql();
   const titleJoin = sql.slice(sql.indexOf("AS admin_title\n"), sql.indexOf(") at ON true"));
   expect(titleJoin).toMatch(/t\.event_id = \$\d+/);
-  expect(titleJoin).toMatch(/t\.event_id IS NULL\s+AND EXISTS/);
+  expect(titleJoin).toMatch(/t\.event_id IS NULL AND exists/);
   expect(titleJoin).toMatch(/lcy\.source_year = t\.year/);
-  expect(sql).toContain("AS admin_teams_applicable");
+  // Only the year's sole camp-year mapping reads its legacy teams (playa-0i3qp.11.101).
+  expect(titleJoin).toMatch(/lcy_other\.source_year = lcy\.source_year\s+and lcy_other\.event_id <> lcy\.event_id/);
+  const applicable = sql.slice(sql.indexOf("FROM admin_teams et"), sql.indexOf("AS admin_teams_applicable"));
+  expect(applicable).toMatch(/et\.event_id IS NULL AND exists/);
+  expect(applicable).toMatch(/lcy\.source_year = et\.year/);
+  expect(applicable).toContain("lcy_other.event_id <> lcy.event_id");
 });
 
 const adminRow = {
@@ -434,7 +442,9 @@ it("event readiness derives dues and waiver applicability from the event's own f
   expect(gate).toContain("COALESCE(bfa.fee_type, 'base') = 'base'");
   expect(gate.indexOf("THEN EXISTS")).toBeLessThan(gate.indexOf("FROM fee_assignments efa"));
   expect(gate.indexOf("ELSE EXISTS")).toBeLessThan(gate.indexOf("FROM fee_tiers eft"));
-  expect(sql).toMatch(/\(wdoc\.event_id = \$\d+ OR wdoc\.event_id IS NULL\)/);
+  // A reusable waiver applies only for its camp year and only to an applicant (playa-0i3qp.11.101).
+  expect(sql).toMatch(/\(wdoc\.event_id = \$\d+ or \(wdoc\.event_id is null and wdoc\.year = coalesce\(/);
+  expect(sql).toMatch(/wdoc\.year = coalesce\([\s\S]*?\) and exists \(select 1 from "applications" as gate_app/);
   expect(sql).toContain("AS waiver_applicable");
 });
 

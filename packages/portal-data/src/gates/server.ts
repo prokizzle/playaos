@@ -1,5 +1,5 @@
 import { dbAdmin } from "@playa-os/db/client";
-import { formatAdminTeamLabel, getAdminTeamNamesByProfile } from "@playa-os/db/queries";
+import { adminTeamsExistInScope, formatAdminTeamLabel, getAdminTeamNamesByProfile } from "@playa-os/db/queries";
 import {
   adminGoogleTokens,
   campParticipationDetails,
@@ -21,6 +21,7 @@ import { and, eq, ilike, inArray, isNotNull, isNull, or } from "drizzle-orm";
 import { isAdminRole } from "../contracts/profile-role";
 import { RV_SHELTER_TYPES } from "../contracts/shelters";
 import { memberOwnsSignature } from "../documents/event-signature";
+import { eventRequiredDocumentSql } from "../documents/member-document-scope";
 import {
   isEventCampLogisticsEnabled,
   isEventKitchenEnabled,
@@ -30,19 +31,32 @@ import type { ResolvedReadScope } from "../org/resolved-read-scope";
 import { checkAllGates, type GateCheckInput } from "./index";
 
 /**
- * A signed waiver in the scope. For an event: a signature made for this event, on this event's
- * document or a reusable (no-event) one, as bulk readiness (`fetchEventMemberReadiness`). The
- * `sync_document_signature_event_id` trigger copies the signature's event from its document or
- * application, so a same-year event B waiver never satisfies event A. A legacy null-event signature
- * stays legacy until provenance backfill assigns its event (ADR-128).
+ * The waivers a member must sign in the scope. For an event: the member gate's document rule
+ * (`memberRequiredDocumentScope`), the event's waivers plus its year's reusable (event-less) ones for
+ * a member with an application to the event, as the bulk readiness read applies it. The annual scope
+ * reads the year's waivers.
  */
-function signedWaiverScope(scope: ResolvedReadScope) {
+function waiverDocumentScope(scope: ResolvedReadScope, orgId: string, profileId: string) {
   return scope.kind === "event"
-    ? and(
-        eq(documentSignatures.eventId, scope.eventId),
-        or(eq(documents.eventId, scope.eventId), isNull(documents.eventId)),
-      )
+    ? eventRequiredDocumentSql(documents, { orgId, eventId: scope.eventId, year: scope.year, profileId })
     : eq(documents.year, scope.year);
+}
+
+const WAIVER_DOCUMENT = or(
+  eq(documents.documentType, "waiver"),
+  and(eq(documents.documentType, "required"), ilike(documents.name, "%waiver%")),
+);
+
+/**
+ * A signed waiver in the scope. For an event, only a signature made for this event counts, as bulk
+ * readiness (`fetchEventMemberReadiness`) reads it. The `sync_document_signature_event_id` trigger
+ * copies the signature's event from its document or application, so a same-year event B waiver never
+ * satisfies event A. A legacy null-event signature stays legacy until provenance backfill assigns its
+ * event (ADR-128).
+ */
+function signedWaiverScope(scope: ResolvedReadScope, orgId: string, profileId: string) {
+  const documentScope = waiverDocumentScope(scope, orgId, profileId);
+  return scope.kind === "event" ? and(eq(documentSignatures.eventId, scope.eventId), documentScope) : documentScope;
 }
 
 /**
@@ -185,17 +199,34 @@ export async function fetchGateCheckInput(
     )
     .where(
       and(
-        signedWaiverScope(scope),
+        signedWaiverScope(scope, orgId, profileId),
         eq(documents.isActive, true),
         isNotNull(documents.publishedAt),
-        or(
-          eq(documents.documentType, "waiver"),
-          and(eq(documents.documentType, "required"), ilike(documents.name, "%waiver%")),
-        ),
+        WAIVER_DOCUMENT,
         eq(documents.orgId, orgId),
       ),
     )
     .limit(1);
+
+  // On an event, the waiver gate applies only when the member has a published waiver to sign, as the
+  // bulk read's waiver_applicable. The annual view always asks for one.
+  const waiverApplicable = eventId
+    ? (
+        await dbAdmin
+          .select({ id: documents.id })
+          .from(documents)
+          .where(
+            and(
+              eq(documents.orgId, orgId),
+              waiverDocumentScope(scope, orgId, profileId),
+              eq(documents.isActive, true),
+              isNotNull(documents.publishedAt),
+              WAIVER_DOCUMENT,
+            ),
+          )
+          .limit(1)
+      ).length > 0
+    : undefined;
 
   // Check if user OWNS an RV shelter (not just assigned to one)
   // This is the key distinction: RV dues only required for the shelter OWNER
@@ -214,6 +245,11 @@ export async function fetchGateCheckInput(
 
   // Check if user is admin and has interviewer setup
   const isAdmin = isAdminRole(profile?.role);
+  // On an event, the admin-title gate applies only when the event has a team to join, as the bulk
+  // read's admin_teams_applicable (same predicate: the event's teams, plus legacy year teams only
+  // for the year's sole mapped event). The annual view always asks for one.
+  const adminTeamsApplicable =
+    isAdmin && eventId ? await adminTeamsExistInScope(orgId, { kind: "event", eventId }) : undefined;
   let hasInterviewerSetup = false;
 
   if (isAdmin) {
@@ -262,6 +298,7 @@ export async function fetchGateCheckInput(
     ownsRvShelter: ownedRvShelter.length > 0,
     // Documents
     hasSignedWaiver: signedWaiver.length > 0,
+    waiverApplicable,
     // Profile dates (from member_camp_years)
     arrivalDate: campYear?.arrivalDate ?? null,
     departureDate: campYear?.departureDate ?? null,
@@ -281,6 +318,7 @@ export async function fetchGateCheckInput(
     // Admin fields
     isAdmin,
     adminTitle: formatAdminTeamLabel(adminTeamNames.get(profileId)),
+    adminTeamsApplicable,
     hasInterviewerSetup,
   };
 }

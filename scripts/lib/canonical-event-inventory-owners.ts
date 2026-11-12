@@ -19,38 +19,6 @@ function group(owner: string, reason: string, prefixes: readonly string[]): Owne
 
 export const OWNER_RULES: readonly OwnerRule[] = [
   ...group("playa-0i3qp.11.10", "SDK dues widgets for same-year events", ["packages/sdk/"]),
-  ...group("playa-0i3qp.11.101", "event views stop reading the year's unscoped rows for every event of the year", [
-    "packages/db/src/queries/event-scope-rows.",
-    "packages/db/src/queries/documents.",
-    "packages/portal-data/src/scheduling/calendar-feed.",
-    "packages/portal-data/src/queries/bike-interest-admin-event.",
-    // memberDocumentPage includes the year's event-less documents for any selected event.
-    "packages/portal-data/src/documents/admin.",
-    // Reviewed-exception audit (#2465 round 5): event arms that also return the year's
-    // event-less rows. The legacy_camp_year_details source_year provenance (ADR-128) narrows
-    // them, but the rows are still event-less.
-    "apps/portal/src/app/admin/settings/teams/teams-scope.",
-    "packages/db/src/queries/important-dates-scope.",
-    "packages/db/src/queries/meeting-scope.",
-    "packages/portal-data/src/members/bike-rental-scope.",
-    "packages/db/src/queries/bikes.",
-    "packages/portal-data/src/documents/member-document-scope.",
-    "packages/portal-data/src/email/broadcast-scope.",
-    // vendors has no event_id: the event path lists the year's whole vendor roster.
-    "apps/portal/src/app/admin/vendors/page.",
-    "apps/portal/src/app/admin/vendors/[id]/page.",
-    // The main-event read merges the annual member_camp_years row into event fields
-    // (withCarriedAnnualValues), and returns it as the event values when no participation exists.
-    "packages/portal-data/src/participation/member-profile-read.",
-    "packages/portal-data/src/applications/approval-participation.",
-    "apps/portal/src/app/member/profile/load-profile.",
-    "apps/portal/src/lib/scope-participation.",
-    "packages/portal-data/src/dustjunkie/interest.",
-    // Main-event fallbacks that never check the selected event is the year's sole mapping: when
-    // two events map to one year, both read the annual rows.
-    "packages/portal-data/src/sheetdb/unified-export-event.",
-    "packages/portal-data/src/participation/member-bike-interest.",
-  ]),
   ...group("playa-0i3qp.11.102", "summer camp RSVPs move off the year-keyed summer_camp_events table", [
     "packages/portal-data/src/summer-camp/rsvp.",
   ]),

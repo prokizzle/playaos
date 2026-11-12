@@ -126,7 +126,7 @@ describe("menu planning page event scope", () => {
     // event_id = A, or no event and A's legacy_camp_year_details maps the row's year.
     expect(sql).toMatch(/"important_dates"\."event_id" is null and exists/i);
     expect(sql).toMatch(
-      /from "legacy_camp_year_details" lcy\s+where lcy\.org_id = \$\d+ and lcy\.event_id = \$\d+ and lcy\.source_year = "important_dates"\."year"/i,
+      /from legacy_camp_year_details lcy\s+where lcy\.org_id = \$\d+ and lcy\.event_id = \$\d+ and lcy\.source_year = "important_dates"\."year"/i,
     );
     expect(params.filter((p) => p === "event-a")).toHaveLength(2);
     expect(params).toContain("org-1");

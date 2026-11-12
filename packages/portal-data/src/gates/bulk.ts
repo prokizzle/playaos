@@ -1,9 +1,10 @@
 import { dbAdmin } from "@playa-os/db/client";
-import { annualDuesLinesFor, duesPaidFlagColumns } from "@playa-os/db/queries";
+import { annualDuesLinesFor, duesPaidFlagColumns, soleMappedEventSql } from "@playa-os/db/queries";
 import { MEMBER_VISIBLE_PARTICIPATION_STATUSES } from "@playa-os/db/schema/event-participation";
 import { sql } from "drizzle-orm";
 
 import { isAdminRole } from "../contracts/profile-role";
+import { eventRequiredDocumentSql } from "../documents/member-document-scope";
 import {
   type EventRequirementCompletion,
   isEventCampLogisticsEnabled,
@@ -211,6 +212,17 @@ export async function fetchEventMemberReadiness(orgId: string, eventId: string):
     MEMBER_VISIBLE_PARTICIPATION_STATUSES.map((status) => sql`${status}`),
     sql`, `,
   );
+  // The member gate's document rule (memberRequiredDocumentScope): the event's documents, plus the
+  // event-less ones of its camp year (legacy mapping, else start year) for an applicant to the event.
+  const campYear = sql`coalesce(
+    (select ylcy.source_year from legacy_camp_year_details ylcy where ylcy.org_id = ${orgId} and ylcy.event_id = ${eventId}),
+    (select extract(year from yev.start_date)::int from events yev where yev.org_id = ${orgId} and yev.id = ${eventId})
+  )`;
+  const requiredDocument = (alias: string) =>
+    eventRequiredDocumentSql(
+      { eventId: sql.raw(`${alias}.event_id`), year: sql.raw(`${alias}.year`) },
+      { orgId, eventId, year: campYear, profileId: sql.raw("p.id") },
+    );
   const rowsPromise = dbAdmin.execute<ReadinessRow>(sql`
     SELECT
       p.id,
@@ -245,13 +257,8 @@ export async function fetchEventMemberReadiness(orgId: string, eventId: string):
         WHERE et.org_id = ${orgId}
           AND (
             et.event_id = ${eventId}
-            OR (
-              et.event_id IS NULL
-              AND EXISTS (
-                SELECT 1 FROM legacy_camp_year_details elcy
-                WHERE elcy.org_id = ${orgId} AND elcy.event_id = ${eventId} AND elcy.source_year = et.year
-              )
-            )
+            -- Legacy year-keyed teams count only for the year's sole camp-year mapping (playa-0i3qp.11.101).
+            OR (et.event_id IS NULL AND ${soleMappedEventSql(orgId, eventId, sql`et.year`)})
           )
       ) AS admin_teams_applicable,
       p.whatsapp_joined_at,
@@ -279,7 +286,7 @@ export async function fetchEventMemberReadiness(orgId: string, eventId: string):
           -- a legacy year-scoped or eventless signature never satisfies a new event.
           AND dsig.event_id = ${eventId}
           AND doc.org_id = ${orgId}
-          AND (doc.event_id = ${eventId} OR doc.event_id IS NULL)
+          AND ${requiredDocument("doc")}
           AND doc.is_active = true
           AND doc.published_at IS NOT NULL
           AND (
@@ -318,11 +325,12 @@ export async function fetchEventMemberReadiness(orgId: string, eventId: string):
             AND eft.amount > 0
         )
       END AS dues_applicable,
-      -- A waiver applies only when this event has a published waiver to sign (event-scoped or reusable).
+      -- A waiver applies only when the member has a published waiver to sign for this event: the
+      -- event's own, or its camp year's reusable one for an applicant (playa-0i3qp.11.101).
       EXISTS (
         SELECT 1 FROM documents wdoc
         WHERE wdoc.org_id = ${orgId}
-          AND (wdoc.event_id = ${eventId} OR wdoc.event_id IS NULL)
+          AND ${requiredDocument("wdoc")}
           AND wdoc.is_active = true
           AND wdoc.published_at IS NOT NULL
           AND (
@@ -350,14 +358,9 @@ export async function fetchEventMemberReadiness(orgId: string, eventId: string):
         AND atm.org_id = ${orgId}
         AND (
           t.event_id = ${eventId}
-          -- Legacy year-keyed teams count only through this event's camp-year provenance (ADR-128).
-          OR (
-            t.event_id IS NULL
-            AND EXISTS (
-              SELECT 1 FROM legacy_camp_year_details lcy
-              WHERE lcy.org_id = ${orgId} AND lcy.event_id = ${eventId} AND lcy.source_year = t.year
-            )
-          )
+          -- Legacy year-keyed teams count only when this event is the year's sole camp-year mapping
+          -- (ADR-128 provenance, playa-0i3qp.11.101): two events mapped to one year read neither.
+          OR (t.event_id IS NULL AND ${soleMappedEventSql(orgId, eventId, sql`t.year`)})
         )
     ) at ON true
     LEFT JOIN LATERAL (

@@ -1,3 +1,4 @@
+import { soleMappedEventSql } from "@playa-os/db";
 import { dbAdmin } from "@playa-os/db/client";
 import {
   campParticipationDetails,
@@ -63,9 +64,9 @@ export async function listBikeInterestForYear(orgId: string, year: number): Prom
  * Interim read fallback (playa-0i3qp.24): admin edits now also write the main
  * event's tables, but rows saved before that exist only in `member_camp_years`
  * until the backfill script in `scripts/sql/` is applied. For the year's main
- * event (the one with a `legacy_camp_year_details` row for `year`), the
+ * event (the only event with a `legacy_camp_year_details` row for `year`), the
  * member's row for that year (same org) is used when the details row has no
- * answer or is older. Other events in the same year read details only, so
+ * answer or is older. When two events map to the year, neither falls back. Other events in the same year read details only, so
  * annual interest never leaks into a work weekend.
  */
 export async function listBikeInterestForEvent(
@@ -103,6 +104,8 @@ export async function listBikeInterestForEvent(
         eq(legacyCampYearDetails.orgId, orgId),
         eq(legacyCampYearDetails.eventId, eventId),
         eq(legacyCampYearDetails.sourceYear, year),
+        // Only the year's sole camp-year mapping falls back; two mapped events both read details.
+        soleMappedEventSql(orgId, eventId, year),
       ),
     )
     .leftJoin(

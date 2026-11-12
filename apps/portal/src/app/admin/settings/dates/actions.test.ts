@@ -84,7 +84,7 @@ function render(where: unknown) {
 }
 
 const LEGACY_PROVENANCE =
-  'exists ( select 1 from "legacy_camp_year_details" lcy where lcy.org_id = $4 and lcy.event_id = $5 and lcy.source_year = "important_dates"."year" )';
+  'exists ( select 1 from legacy_camp_year_details lcy where lcy.org_id = $4 and lcy.event_id = $5 and lcy.source_year = "important_dates"."year" and not exists ( select 1 from legacy_camp_year_details lcy_other where lcy_other.org_id = lcy.org_id and lcy_other.source_year = lcy.source_year and lcy_other.event_id <> lcy.event_id ) )';
 
 function form(overrides: Record<string, string> = {}, checks: string[] = []): FormData {
   const fd = new FormData();

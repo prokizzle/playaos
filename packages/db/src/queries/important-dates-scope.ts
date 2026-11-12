@@ -1,6 +1,7 @@
 import { type SQL, sql } from "drizzle-orm";
 
-import { importantDates, legacyCampYearDetails } from "../schema/schema";
+import { importantDates } from "../schema/schema";
+import { eventOrSoleMappedYearRows } from "./sole-mapped-event";
 
 /**
  * Which important dates a surface reads (ADR-132): one event's, or an annual year's. An event scope
@@ -15,8 +16,8 @@ export type ImportantDatesScope = { kind: "event"; eventId: string; year?: numbe
  * never reads another event's dates or the annual path's.
  *
  * - Event path: dates stamped with the event, plus legacy year-keyed dates (no `event_id`) whose
- *   year is this event's camp-year provenance — the same rule as the gate bulk read (ADR-128).
- *   The provenance subquery is pinned to `orgId`.
+ *   year this event is the sole camp-year mapping of (ADR-128 provenance). When two events map to
+ *   one year neither reads them. The provenance subquery is pinned to `orgId`.
  * - Annual path: year-keyed dates for the scope's year that no event has claimed.
  *
  * Callers still add `eq(importantDates.orgId, orgId)` themselves; this predicate only narrows by scope.
@@ -27,9 +28,5 @@ export function importantDatesScopeCondition(orgId: string, scope: ImportantDate
   if (scope.kind === "annual") {
     return sql`(${importantDates.eventId} is null and ${importantDates.year} = ${scope.year})`;
   }
-  const legacyYearMatches = sql`exists (
-    select 1 from ${legacyCampYearDetails} lcy
-    where lcy.org_id = ${orgId} and lcy.event_id = ${scope.eventId} and lcy.source_year = ${importantDates.year}
-  )`;
-  return sql`(${importantDates.eventId} = ${scope.eventId} or (${importantDates.eventId} is null and ${legacyYearMatches}))`;
+  return eventOrSoleMappedYearRows(importantDates, orgId, scope.eventId);
 }

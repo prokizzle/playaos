@@ -15,6 +15,7 @@ import {
   DUSTJUNKIE_WAIVER_TEXT,
   dustjunkieWaiverVersion,
 } from "@playa-os/portal-data/dustjunkie/waiver";
+import { getEventCampYear } from "@playa-os/portal-data/org/event-scope";
 import {
   ConflictError as PortalConflictError,
   NotFoundError as PortalNotFoundError,
@@ -403,7 +404,11 @@ async function resolveBikeInterestScope(
   query: { year?: number; eventId?: string },
 ): Promise<BikeInterestScope> {
   const scope = await resolveYearedEventScope(orgId, query);
-  return scope.kind === "event" ? { kind: "event", eventId: scope.event.id, year: scope.year } : scope;
+  if (scope.kind === "annual") return scope;
+  // The event's camp year, not its start year: the main-event fallback joins member_camp_years and
+  // legacy_camp_year_details on it, so an event mapped to 2026 that starts in 2027 reads 2026.
+  const year = query.year ?? (await getEventCampYear(orgId, scope.event)) ?? scope.year;
+  return { kind: "event", eventId: scope.event.id, year };
 }
 
 bikeRentalsRouter.openapi(

@@ -92,7 +92,9 @@ it("pins every self and year read and tenant join, including admins", async () =
   expect(sql(m.profile.mock.calls[0][0].where).params).toEqual(["org", "self"]);
   expect(sql(m.annual.mock.calls[0][0].where).params).toEqual(["org", "self", 2027]);
   expect(sql(m.docs.mock.calls[0][0].where).params).toEqual(["org", 2027, true, true]);
-  expect(sql(m.signatures.mock.calls[0][0].where).params).toEqual(["org", "self"]);
+  // The member's own signature, or an embed one on their application (memberOwnsSignature).
+  expect(sql(m.signatures.mock.calls[0][0].where).params).toEqual(["org", "self", "org", "self"]);
+  expect(sql(m.signatures.mock.calls[0][0].where).sql).toContain('"document_signatures"."user_id" is null and exists');
   expect(sql(m.signatures.mock.calls[0][0].where).sql).toContain('"signed_at" is not null');
   const dates = sql(m.dates.mock.calls[0][0].where);
   expect(dates.params).toEqual(["org", 2027, true, "2027-08-19"]);
@@ -162,15 +164,17 @@ it("reads the event's balance, base-dues flag, attendance, shelter, shifts, docu
   expect(shelter?.sql).toContain('"shelter_assignments"."event_id" = $');
   expect(shelter?.sql).not.toContain('"shelters"."year"');
 
-  // The portal's document rule: the event's own, plus the legacy waivers of its source camp year.
+  // The portal's gate rule: the event's own, plus the year's reusable (event-less) documents for a
+  // member with an application to the event.
   const docs = sql(m.docs.mock.calls[0][0].where);
-  expect(docs.sql).toContain('"documents"."event_id" = $');
-  expect(docs.sql).toContain("legacy_camp_year_details");
+  expect(docs.sql).toContain(
+    '("documents"."event_id" = $2 or ("documents"."event_id" is null and "documents"."year" = $3 and exists (select 1 from "applications" as gate_app where gate_app.org_id = $4 and gate_app.event_id = $5 and gate_app.user_id = $6))',
+  );
   expect(docs.params).toEqual(expect.arrayContaining(["org", "event-1", 2027]));
   // Only a signature made for the event counts, so a same-year event B signature does not.
   const signatures = sql(m.signatures.mock.calls[0][0].where);
   expect(signatures.sql).toContain('"document_signatures"."event_id" = $');
-  expect(signatures.params).toEqual(["org", "self", "event-1"]);
+  expect(signatures.params).toEqual(["org", "self", "org", "self", "event-1"]);
   const dates = sql(m.dates.mock.calls[0][0].where);
   expect(dates.sql).toContain('"important_dates"."event_id" = $');
   expect(dates.sql).toContain("lcy.event_id = $");

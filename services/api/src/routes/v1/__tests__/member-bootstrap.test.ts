@@ -1,14 +1,17 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { validateApiKey, gatePlan, bootstrap, dashboard, mobile, resolveScope, activeYear } = vi.hoisted(() => ({
-  validateApiKey: vi.fn(),
-  resolveScope: vi.fn(),
-  activeYear: vi.fn(),
-  bootstrap: vi.fn(),
-  gatePlan: vi.fn(),
-  dashboard: vi.fn(),
-  mobile: vi.fn(),
-}));
+const { validateApiKey, gatePlan, bootstrap, dashboard, mobile, resolveScope, activeYear, comparisonYear } = vi.hoisted(
+  () => ({
+    validateApiKey: vi.fn(),
+    comparisonYear: vi.fn(),
+    resolveScope: vi.fn(),
+    activeYear: vi.fn(),
+    bootstrap: vi.fn(),
+    gatePlan: vi.fn(),
+    dashboard: vi.fn(),
+    mobile: vi.fn(),
+  }),
+);
 vi.mock("@playa-os/db", async () => ({
   ...(await vi.importActual<typeof import("@playa-os/db")>("@playa-os/db")),
   validateApiKey,
@@ -23,6 +26,7 @@ vi.mock("@playa-os/auth", async () => ({
 vi.mock("@playa-os/portal-data/org/event-scope", async (original) => ({
   ...(await original<typeof import("@playa-os/portal-data/org/event-scope")>()),
   resolveEventScope: resolveScope,
+  getEventCampYear: comparisonYear,
 }));
 vi.mock("@playa-os/portal-data/settings/camp-year-lifecycle-reads", () => ({ getActiveYear: activeYear }));
 vi.mock("@playa-os/portal-data/members/bootstrap", () => ({
@@ -128,6 +132,12 @@ const dashboardBody = {
 };
 beforeEach(() => {
   vi.clearAllMocks();
+  // No legacy mapping by default: the event's year is its start year.
+  comparisonYear
+    .mockReset()
+    .mockImplementation(async (_org: string, event: { startDate: string | null }) =>
+      event.startDate ? Number(event.startDate.slice(0, 4)) : null,
+    );
   bootstrap.mockReset();
   gatePlan.mockReset().mockResolvedValue(gates);
   dashboard.mockReset().mockResolvedValue(dashboardBody);
@@ -308,6 +318,39 @@ describe.each(scoped)("%s event scope (ADR-132)", (_name, path, loader, args) =>
     expect(resolveScope).toHaveBeenCalledWith({ orgId: ORG_ID, year: undefined, eventId: EVENT_A });
     expect(loader).toHaveBeenCalledWith(...args({ kind: "event", eventId: EVENT_A, year: 2026 }));
     expect((await response.json()).eventId).toBe(EVENT_A);
+  });
+
+  it("reads an eventId-only event at its mapped camp year, not its start year (#2476)", async () => {
+    // Mapped to camp year 2026 but starting in 2027: the scope's year, which picks the event-less
+    // documents the gate needs signed, must be 2026, as getEventCampYear and the portal read it.
+    resolveScope.mockResolvedValue({ status: "event", event: { ...eventA, startDate: "2027-01-02" } });
+    comparisonYear.mockResolvedValueOnce(2026);
+    const response = await get(path, `eventId=${EVENT_A}`);
+    expect(response.status).toBe(200);
+    expect(comparisonYear).toHaveBeenCalledWith(
+      ORG_ID,
+      expect.objectContaining({ id: EVENT_A, startDate: "2027-01-02" }),
+    );
+    expect(loader).toHaveBeenCalledWith(...args({ kind: "event", eventId: EVENT_A, year: 2026 }));
+  });
+
+  it("reads a mapped event at its storage year even when year names its start year (#2476)", async () => {
+    // eventMatchesYear accepts year=2027 for an event mapped to 2026 that starts in 2027. The read must
+    // still pick 2026's event-less documents, the ones the bulk readiness gate requires
+    // (resolveOptionalEventStorageYear's rule; the general rule is playa-0i3qp.11.112).
+    resolveScope.mockResolvedValue({ status: "event", event: { ...eventA, startDate: "2027-01-02" } });
+    comparisonYear.mockResolvedValueOnce(2026);
+    const response = await get(path, `eventId=${EVENT_A}&year=2027`);
+    expect(response.status).toBe(200);
+    expect(loader).toHaveBeenCalledWith(...args({ kind: "event", eventId: EVENT_A, year: 2026 }));
+  });
+
+  it("keeps an explicit year for an undated event with no camp-year mapping", async () => {
+    resolveScope.mockResolvedValue({ status: "event", event: { ...eventA, startDate: null } });
+    comparisonYear.mockResolvedValueOnce(null);
+    const response = await get(path, `eventId=${EVENT_A}&year=2026`);
+    expect(response.status).toBe(200);
+    expect(loader).toHaveBeenCalledWith(...args({ kind: "event", eventId: EVENT_A, year: 2026 }));
   });
 
   it("resolves an unambiguous year to its one event", async () => {

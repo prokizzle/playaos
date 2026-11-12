@@ -303,6 +303,7 @@ pnpm --filter @playa-os/portal-data exec vitest run \
   src/bikes/archived-bike-write.integration.test.ts \
   src/bikes/same-year-bike-events.integration.test.ts \
   src/payments/member-page-history.integration.test.ts \
+  src/documents/two-mapped-events-one-year.integration.test.ts \
   src/queries/packing-unpack-all-races.integration.test.ts \
   src/applications/transition-lock-order.integration.test.ts \
   src/applications/approval-participation.integration.test.ts \

@@ -258,15 +258,19 @@ describe("member bootstrap on an event (ADR-132)", () => {
     expect(shelter.sql).toContain('"shelter_assignments"."event_id" = $');
     expect(shelter.sql).not.toContain('"shelters"."year"');
 
-    // The portal's document rule: A's own, plus the legacy waivers of A's source camp year.
+    // The portal's gate rule: A's own, plus the year's reusable (event-less) documents for a member
+    // with an application to A.
     const docs = dialect.sqlToQuery(documents.mock.calls[0][0].where);
-    expect(docs.sql).toContain('"documents"."event_id" = $');
-    expect(docs.sql).toContain("legacy_camp_year_details");
-    expect(docs.params).toEqual(expect.arrayContaining(["org-a", "event-a", 2027]));
+    expect(docs.sql).toContain(
+      '("documents"."event_id" = $2 or ("documents"."event_id" is null and "documents"."year" = $3 and exists (select 1 from "applications" as gate_app where gate_app.org_id = $4 and gate_app.event_id = $5 and gate_app.user_id = $6))',
+    );
+    expect(docs.params).toEqual(expect.arrayContaining(["org-a", "event-a", 2027, "self"]));
     // Only a signature made for event A satisfies it, never a same-year event B one.
     const signed = dialect.sqlToQuery(signatures.mock.calls[0][0].where);
     expect(signed.sql).toContain('"document_signatures"."event_id" = $');
-    expect(signed.params).toEqual(["org-a", "self", "event-a"]);
+    // The member's own signature, or an embed one on their application (memberOwnsSignature).
+    expect(signed.sql).toContain('"document_signatures"."user_id" is null and exists');
+    expect(signed.params).toEqual(["org-a", "self", "org-a", "self", "event-a"]);
   });
 
   it("takes the event's profile-field applicability", async () => {

@@ -4,6 +4,10 @@ export * from "./account-deletion";
 
 // Drizzle-based query helpers with org_id filtering
 
+// Drizzle-based query helpers with org_id filtering
+
+// Drizzle-based query helpers with org_id filtering
+
 export * from "./accounts";
 export * from "./admin-teams";
 export * from "./annual-rows";
@@ -25,6 +29,7 @@ export * from "./dues-paid-flags";
 export * from "./event-finance-summary";
 export * from "./event-logistics";
 export * from "./event-reports";
+export * from "./event-scope-rows";
 export * from "./event-tickets";
 export * from "./events";
 export * from "./finance-summary";
@@ -62,6 +67,7 @@ export * from "./shelters";
 export * from "./shift-policy";
 export * from "./shift-queue";
 export * from "./shifts";
+export * from "./sole-mapped-event";
 export * from "./tasks";
 export * from "./tickets";
 export * from "./vehicle-passes";

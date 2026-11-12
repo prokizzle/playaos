@@ -180,7 +180,12 @@ describe("listBikeInterestForEvent (ADR-132)", () => {
       expect(mainOn.sql).toContain('"legacy_camp_year_details"."org_id" = $1');
       expect(mainOn.sql).toContain('"legacy_camp_year_details"."event_id" = $2');
       expect(mainOn.sql).toContain('"legacy_camp_year_details"."source_year" = $3');
-      expect(mainOn.params).toEqual(["org-1", "event-1", 2027]);
+      expect(mainOn.params).toEqual(["org-1", "event-1", 2027, "org-1", "event-1", 2027]);
+    });
+
+    it("falls back only when the event is the year's sole camp-year mapping (playa-0i3qp.11.101)", async () => {
+      await listBikeInterestForEvent("org-1", "event-1", 2027);
+      expect(render(mocks.joinOn[2]).sql).toContain("lcy_other.event_id <> lcy.event_id");
     });
 
     it("joins the member's row for the scope year, scoped to the org", async () => {
@@ -195,7 +200,7 @@ describe("listBikeInterestForEvent (ADR-132)", () => {
     it("excludes another org's rows by binding only the caller's orgId", async () => {
       await listBikeInterestForEvent("org-b", "event-1", 2027);
       expect(render(mocks.joinOn[0]).params).toEqual(["org-b"]);
-      expect(render(mocks.joinOn[2]).params).toEqual(["org-b", "event-1", 2027]);
+      expect(render(mocks.joinOn[2]).params).toEqual(["org-b", "event-1", 2027, "org-b", "event-1", 2027]);
       expect(render(mocks.joinOn[3]).params).toEqual(["org-b", 2027]);
     });
 
