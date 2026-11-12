@@ -11,7 +11,7 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date("2026-10-11T12:00:00Z"));
   mocks.select.mockReturnValue({ from: mocks.from });
-  mocks.from.mockReturnValue({ where: mocks.where });
+  mocks.from.mockReturnValue({ where: mocks.where, leftJoin: () => ({ where: mocks.where }) });
   mocks.where.mockReturnValue({ orderBy: mocks.orderBy });
   mocks.orderBy.mockResolvedValue([
     { userId: "p1", year: 2023, attendanceResponse: "attending" },
@@ -71,6 +71,36 @@ describe("member directory enrichment", () => {
     const result = await getMemberListEnrichment("org-1", ["p1"], 2030, { eventId: "event-1" });
     expect(result.get("p1")?.attendanceResponse).toBeNull();
   });
+  it("reads the shelter-wizard state from the selected event's participation details (playa-0i3qp.11.2.69)", async () => {
+    // The annual row says the wizard is done; the member finished it only for the other event.
+    mocks.orderBy.mockResolvedValue([
+      { userId: "p1", year: 2030, attendanceResponse: "attending", shelterWizardDone: true },
+    ]);
+    const eventRows = {
+      "event-done": [{ userId: "p1", attendanceResponse: "attending", shelterWizardDone: true }],
+      "event-open": [{ userId: "p1", attendanceResponse: "attending", shelterWizardDone: false }],
+      "event-none": [{ userId: "p1", attendanceResponse: "attending", shelterWizardDone: null }],
+    };
+    for (const [eventId, rows] of Object.entries(eventRows)) {
+      mocks.where.mockReset();
+      mocks.where.mockReturnValueOnce({ orderBy: mocks.orderBy }).mockResolvedValueOnce(rows).mockResolvedValueOnce([]);
+      const result = await getMemberListEnrichment("org-1", ["p1"], 2030, { eventId });
+      expect(result.get("p1")?.shelterWizardDone).toBe(rows[0]?.shelterWizardDone);
+    }
+  });
+  it("clears the camp-year wizard state for members with no visible row in the selected event", async () => {
+    mocks.orderBy.mockResolvedValue([
+      { userId: "p1", year: 2030, attendanceResponse: "attending", shelterWizardDone: true },
+    ]);
+    mocks.where.mockReturnValueOnce({ orderBy: mocks.orderBy }).mockResolvedValueOnce([]).mockResolvedValueOnce([]);
+    const result = await getMemberListEnrichment("org-1", ["p1"], 2030, { eventId: "event-1" });
+    expect(result.get("p1")?.shelterWizardDone).toBeNull();
+  });
+  it("keeps the camp-year wizard state on the annual path", async () => {
+    mocks.where.mockReturnValueOnce({ orderBy: mocks.orderBy }).mockResolvedValueOnce([]);
+    const result = await getMemberListEnrichment("org-1", ["p1"], 2030);
+    expect(result.get("p1")?.shelterWizardDone).toBe(true);
+  });
   it("reads the selected event's shelters, never its year's (ADR-132)", async () => {
     mocks.where.mockReturnValueOnce({ orderBy: mocks.orderBy }).mockResolvedValueOnce([]).mockResolvedValueOnce([]);
     await getMemberListEnrichment("org-1", ["p1"], 2030, { eventId: "event-1" });
@@ -79,11 +109,13 @@ describe("member directory enrichment", () => {
     expect(shelterQuery.sql).not.toContain('"shelters"."year"');
     expect(shelterQuery.params).toEqual(["org-1", "event-1"]);
   });
-  it("reads the year's shelters on the annual path", async () => {
+  it("reads the year's event-less shelters on the annual path", async () => {
     mocks.where.mockReturnValueOnce({ orderBy: mocks.orderBy }).mockResolvedValueOnce([]);
     await getMemberListEnrichment("org-1", ["p1"], 2030);
     const shelterQuery = new PgDialect().sqlToQuery(mocks.where.mock.calls[1][0]);
     expect(shelterQuery.sql).toContain('"shelters"."year"');
+    // An event's shelter of the same year is never an annual shelter.
+    expect(shelterQuery.sql).toContain('"shelters"."event_id" is null');
     expect(shelterQuery.params).toEqual(["org-1", 2030]);
   });
   it("reads no shelter context with no configured year and no event", async () => {

@@ -155,11 +155,6 @@ export const OWNER_RULES: readonly OwnerRule[] = [
   ...group("playa-0i3qp.11.2.64", "member bike rental route reads and writes the request's event", [
     "apps/portal/src/app/api/member/bikes/route.",
   ]),
-  ...group("playa-0i3qp.11.2.69", "the member list's event columns stop copying annual camp-year fields", [
-    // getMemberListEnrichment replaces only attendance on the event branch; shelterWizardDone and
-    // the other camp-year fields still come from member_camp_years.
-    "packages/db/src/queries/profiles.",
-  ]),
   ...group("playa-0i3qp.11.2.7", "portal request event scope resolver", [
     "apps/portal/src/middleware-cache-headers.",
     "apps/portal/src/middleware.",

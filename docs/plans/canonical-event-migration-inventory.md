@@ -195,7 +195,7 @@ Open cutover owners after closure:
 
 | Bead | Owns |
 |---|---|
-| `.11.2`, `.11.2.62`, `.11.2.64`, `.11.2.69` | remaining portal pages and member routes (`.11.2.62`: the admin readiness report's bulk reader; `.11.2.69`: `getMemberListEnrichment`, whose event branch replaces only attendance and still copies `shelterWizardDone` and the other camp-year fields from `member_camp_years`) |
+| `.11.2`, `.11.2.62`, `.11.2.64` | remaining portal pages and member routes (`.11.2.62`: the admin readiness report's bulk reader) |
 | `.11.3`, `.11.3.14`, `.11.3.21` | REST, SDK, embed and MCP readers |
 | `.11.3.23` | the bookkeeping year export (`export-actions.ts`), which filters dues by year and so omits event dues lines, whose year is NULL |
 | `.11.4`, `.11.4.20` | jobs and integrations |

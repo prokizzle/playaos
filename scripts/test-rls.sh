@@ -148,6 +148,7 @@ pnpm --filter @playa-os/db exec vitest run \
   src/__tests__/event-query.integration.test.ts \
   src/__tests__/event-shared-rows.integration.test.ts \
   src/__tests__/profiles-event-attending.integration.test.ts \
+  src/__tests__/member-list-event-wizard.integration.test.ts \
   src/__tests__/event-dues-payment-queries.integration.test.ts \
   src/__tests__/year-finance-summary.integration.test.ts \
   src/__tests__/annual-rows.integration.test.ts \
