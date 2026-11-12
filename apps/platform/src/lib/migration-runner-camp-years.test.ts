@@ -8,6 +8,7 @@ import { describe, expect, it, vi } from "vitest";
 import { APPLICATIONS_PENDING_REASON } from "./migration-camp-year-steps";
 import type { IdMapWrite } from "./migration-id-map-write";
 import type { MappingPlan, TableMapping } from "./migration-mapping-types";
+import { RunPrerequisiteError } from "./migration-run-errors";
 import { type RunnerPorts, runMigration, type SourceRow, type TargetRow } from "./migration-runner";
 
 const PROFILES: TableMapping = {
@@ -184,6 +185,60 @@ describe("runMigration camp years", () => {
 
     expect(provisionCampYears).toHaveBeenCalledTimes(1);
     expect(written.applications?.map((r) => r.event_id)).toEqual(["event-2072"]);
+  });
+
+  it("records the import's provenance once the years are open, and only then", async () => {
+    const { ports, calls } = fakePorts();
+    const recordImportProvenance = vi.fn(async () => {
+      calls.push("provenance");
+    });
+    const runPlan = plan(ALL);
+    await runMigration(runPlan, ORG, { ...ports, recordImportProvenance });
+
+    expect(recordImportProvenance).toHaveBeenCalledWith(runPlan);
+    expect(calls.slice(0, 2)).toEqual(["provision", "provenance"]);
+  });
+
+  // Copilot (c88c97958): an earlier run's requirements marker would hide a new mapping's rows.
+  it("aborts before any table write when recording provenance fails", async () => {
+    const { ports, written } = fakePorts({ seeded: { members: new Map([["m1", "u1"]]) } });
+    const run = runMigration(plan(ALL), ORG, {
+      ...ports,
+      recordImportProvenance: vi.fn(async () => {
+        throw new Error("lease lost");
+      }),
+    });
+    await expect(run).rejects.toMatchObject({ name: "RunPrerequisiteError", reason: "provenance_unrecorded" });
+    expect(written).toEqual({});
+  });
+
+  // Copilot round six: id maps are org-wide, so a second project's ids would land beside the first's.
+  it("refuses a run from another project before opening a year or writing a row", async () => {
+    const { ports, written, recorded, provisionCampYears } = fakePorts({
+      seeded: { members: new Map([["m1", "u1"]]) },
+    });
+    const recordImportProvenance = vi.fn(async () => undefined);
+    const mismatch = new RunPrerequisiteError("source_project_mismatch", "imported from another project");
+    const run = runMigration(plan(ALL), ORG, {
+      ...ports,
+      checkImportOrigin: vi.fn(async () => {
+        throw mismatch;
+      }),
+      recordImportProvenance,
+    });
+
+    await expect(run).rejects.toBe(mismatch);
+    expect(provisionCampYears).not.toHaveBeenCalled();
+    expect(recordImportProvenance).not.toHaveBeenCalled();
+    expect(written).toEqual({});
+    expect(recorded).toEqual({ members: new Map([["m1", "u1"]]) });
+  });
+
+  it("records provenance even when the years cannot be opened, since other tables still import", async () => {
+    const failed = fakePorts({ failProvision: true });
+    const recordImportProvenance = vi.fn(async () => undefined);
+    await runMigration(plan(ALL), ORG, { ...failed.ports, recordImportProvenance });
+    expect(recordImportProvenance).toHaveBeenCalledTimes(1);
   });
 
   it("resolves, rather than opens, the years for a plan that imports no camp years", async () => {

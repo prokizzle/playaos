@@ -45,3 +45,13 @@ export async function loadLookup(tx: Tx, orgId: string, sourceTable: string): Pr
     .where(and(eq(migrationIdMap.orgId, orgId), eq(migrationIdMap.sourceTable, sourceTable)));
   return new Map(rows.map((r) => [r.sourceUuid, r.targetId]));
 }
+
+/** Whether any import recorded an id mapping for the org (a row of any key). */
+export async function hasMappings(tx: Tx, orgId: string): Promise<boolean> {
+  const rows = await tx
+    .select({ orgId: migrationIdMap.orgId })
+    .from(migrationIdMap)
+    .where(eq(migrationIdMap.orgId, orgId))
+    .limit(1);
+  return rows.length > 0;
+}

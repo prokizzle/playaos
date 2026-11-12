@@ -57,6 +57,25 @@ export function parseTableColumns(definition: unknown): SourceColumn[] {
   );
 }
 
+/** PostgREST tags each primary-key column's OpenAPI description with this marker. */
+const PRIMARY_KEY_MARKER = "<pk/>";
+
+/**
+ * The primary-key columns of `table` in a PostgREST OpenAPI doc, sorted; empty when the table is
+ * absent or exposes no key (a view, or a table without one).
+ */
+export function primaryKeyOf(spec: unknown, table: string): string[] {
+  const properties = definitionsOf(spec)?.[table]?.properties;
+  if (!properties || typeof properties !== "object" || Array.isArray(properties)) return [];
+  return Object.entries(properties)
+    .filter(([, schema]) => {
+      const description = (schema as { description?: unknown } | null)?.description;
+      return typeof description === "string" && description.includes(PRIMARY_KEY_MARKER);
+    })
+    .map(([name]) => name)
+    .sort((a, b) => a.localeCompare(b));
+}
+
 /** Full per-table column schema from a PostgREST OpenAPI doc (tables sorted by name). */
 export function extractSourceSchema(spec: unknown): SourceTableSchema[] {
   const defs = definitionsOf(spec);
@@ -116,6 +135,8 @@ export type SourceFetch =
 
 interface SourceFetchInit {
   method?: string;
+  /** The Supabase API the path is under: PostgREST (`rest/v1`, the default) or GoTrue (`auth/v1`). */
+  api?: "rest/v1" | "auth/v1";
   /** Extra request headers (auth headers are always added by this helper). */
   headers?: Record<string, string>;
   signal?: AbortSignal;
@@ -138,7 +159,7 @@ export async function migrationSourceFetch(
 ): Promise<SourceFetch> {
   let response: Response;
   try {
-    response = await fetch(`${baseUrl}/rest/v1/${path}`, {
+    response = await fetch(`${baseUrl}/${init.api ?? "rest/v1"}/${path}`, {
       method: init.method ?? "GET",
       redirect: "manual",
       signal: init.signal,
@@ -160,4 +181,72 @@ export async function migrationSourceFetch(
     return { ok: false, reason: "unauthorized" };
   }
   return { ok: true, response };
+}
+
+export type SpecResult = { ok: true; spec: unknown } | { ok: false; error: string };
+
+/**
+ * Fetch the source's PostgREST OpenAPI document from the project root via the shared SSRF-safe
+ * transport. The OpenAPI `definitions` carry both the table names and per-column schema.
+ */
+export async function fetchOpenApiSpec(
+  baseUrl: string,
+  serviceRoleKey: string,
+  signal?: AbortSignal,
+): Promise<SpecResult> {
+  const result = await migrationSourceFetch(baseUrl, serviceRoleKey, "", {
+    headers: { accept: "application/openapi+json" },
+    signal,
+  });
+  if (!result.ok) {
+    if (result.reason === "unreachable") {
+      return { ok: false, error: `Could not reach ${baseUrl}. Check the project URL and try again.` };
+    }
+    if (result.reason === "redirected") {
+      return { ok: false, error: "The source redirected the request; a direct Supabase URL is required." };
+    }
+    return { ok: false, error: "The service role key was rejected. Check the key and try again." };
+  }
+
+  if (!result.response.ok) {
+    return { ok: false, error: `The source returned ${result.response.status} when reading its schema.` };
+  }
+
+  try {
+    return { ok: true, spec: await result.response.json() };
+  } catch {
+    return { ok: false, error: "The source did not return a readable PostgREST schema." };
+  }
+}
+
+/** Why a source key may not drive an import or a finalize. */
+export const SOURCE_KEY_NOT_SERVICE_ROLE = "source_key_not_service_role";
+
+export type ServiceRoleCheck = { ok: true } | { ok: false; reason: typeof SOURCE_KEY_NOT_SERVICE_ROLE; error: string };
+
+/**
+ * Whether `serviceRoleKey` is the source project's service-role (or secret) key, playa-0i3qp.11.5.13.
+ * A successful PostgREST read does not prove it: an anon or publishable key reads whatever RLS lets
+ * it, so an import or a finalize would treat an RLS-filtered source as the whole source. Only a key
+ * that bypasses RLS may list auth users, so the probe asks GoTrue's admin API for one user.
+ *
+ * Fails closed: anything but a 200 (a rejected key, a redirect, an outage, a network error) refuses.
+ * Neither the key nor the response body is read into a message or logged; the body is discarded.
+ */
+export async function verifyServiceRoleKey(baseUrl: string, serviceRoleKey: string): Promise<ServiceRoleCheck> {
+  const result = await migrationSourceFetch(baseUrl, serviceRoleKey, "admin/users?page=1&per_page=1", {
+    api: "auth/v1",
+  });
+  if (result.ok) {
+    await result.response.body?.cancel().catch(() => undefined);
+    if (result.response.status === 200) return { ok: true };
+  }
+  const rejected = !result.ok && result.reason === "unauthorized";
+  return {
+    ok: false,
+    reason: SOURCE_KEY_NOT_SERVICE_ROLE,
+    error: rejected
+      ? "The source key is not a service role key: it cannot read the whole source past its row-level security. Connect with the project's service role key."
+      : "The source key could not be verified as a service role key. Nothing was read; check the connection and try again.",
+  };
 }

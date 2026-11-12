@@ -10,24 +10,14 @@
  */
 
 import { campYearsWaitingYears, fanoutKey, fanoutYear } from "./migration-camp-year-steps";
+import { applyColumns } from "./migration-columns";
 import { consumedSourceColumns } from "./migration-consumed-columns";
 import type { IdMapWrite } from "./migration-id-map-write";
-import type {
-  ColumnMapping,
-  FanoutMapping,
-  MappingPlan,
-  TableMapping,
-  TargetTableName,
-} from "./migration-mapping-types";
+import type { FanoutMapping, MappingPlan, TableMapping, TargetTableName } from "./migration-mapping-types";
+import { assertResolvableRequirements } from "./migration-requirements";
+import { RunPrerequisiteError } from "./migration-run-errors";
 import { targetColumnMeta } from "./migration-target-schema";
-import {
-  applyGenerator,
-  applySplit,
-  generateUuid,
-  isWafwPayerRequest,
-  requirePayerRequestYear,
-  resolveMemberFk,
-} from "./migration-transforms";
+import { generateUuid, isWafwPayerRequest, requirePayerRequestYear, resolveMemberFk } from "./migration-transforms";
 import {
   ANNUAL_ONLY_TABLES,
   archivedWriteWarnings,
@@ -181,6 +171,16 @@ export interface RunnerPorts {
    */
   resolveCampYears?(): Promise<ProvisionedCampYears>;
   /**
+   * After the years are open: record each imported year's source project and the plan's camp-year
+   * attributions for year-less tables (`migration-provenance.ts`), which finalize verifies against.
+   */
+  recordImportProvenance?(plan: MappingPlan): Promise<void>;
+  /**
+   * Before anything writes: throw {@link RunPrerequisiteError} (`source_project_mismatch`) when the
+   * org's imports recorded a source project other than the connected one.
+   */
+  checkImportOrigin?(): Promise<void>;
+  /**
    * Write `member_camp_years` rows as event participation (playa-0i3qp.11.5.16): each year's event is
    * opened and the rows are written with their id mappings in the same transaction. A year the
    * import provisioned stays planning: the importer never completes one. Records its own mappings.
@@ -230,6 +230,8 @@ export interface RunResult {
   tables: TableResult[];
   /** Run-level warnings, such as the camp years an import left planning. */
   warnings?: string[];
+  /** Tables the run did not start because its time budget ran out; "Re-run incomplete" runs them. */
+  remaining?: TargetTableName[];
 }
 
 /**
@@ -255,48 +257,14 @@ export interface RunMigrationOptions {
   only?: ReadonlySet<TargetTableName>;
   /** Aborts the run between tables when the client disconnects. */
   signal?: AbortSignal;
+  /**
+   * True once the request's time budget is spent. Checked only before a table starts, so a table in
+   * progress always finishes and no write transaction is cut.
+   */
+  outOfTime?: () => boolean;
 }
 
 const str = (v: unknown): string => (v == null ? "" : String(v));
-
-/** Apply a table's column mappings to one source row (FK + id columns are set separately). */
-function applyColumns(columns: ColumnMapping[], source: SourceRow, orgId: string): TargetRow {
-  const out: TargetRow = {};
-  for (const c of columns) {
-    switch (c.kind) {
-      case "rename":
-      case "copy":
-        out[c.targetColumn] = source[c.sourceColumn] ?? null;
-        break;
-      case "split": {
-        const parts = applySplit(c.transform, str(source[c.sourceColumn]));
-        c.targetColumns.forEach((col, i) => {
-          out[col] = parts[i] ?? "";
-        });
-        break;
-      }
-      case "constant":
-        out[c.targetColumn] = c.value;
-        break;
-      case "generated":
-        out[c.targetColumn] = applyGenerator(c.generator);
-        break;
-      case "org_id":
-        out[c.targetColumn] = orgId;
-        break;
-      case "value_map": {
-        const raw = source[c.sourceColumn];
-        // A source null stays null (a nullable target column); an unmapped non-null value falls back.
-        // Without a fallback an unmapped value passes through unchanged (a rename of a few legacy values).
-        out[c.targetColumn] = raw == null ? null : (c.map[str(raw)] ?? c.fallback ?? raw);
-        break;
-      }
-      case "drop":
-        break;
-    }
-  }
-  return out;
-}
 
 function stampRouteOrg(row: TargetRow, orgId: string): void {
   delete row.orgId;
@@ -350,19 +318,48 @@ async function loadFkRemapLookups(
   return lookups;
 }
 
-/** Transform one source row into a main target row, or skip it (FK `skip_row`). */
-function transformMain(
+/**
+ * Whether `mapping` writes `source` at all. Two mappings split one WAFW source table by row kind
+ * (shelter assignments and payer requests); a row of the other kind is not this mapping's row.
+ */
+export function mappingSelectsRow(mapping: TableMapping, source: SourceRow): boolean {
+  if (mapping.rowTransform === "wafw_shelter_payer_request") return isWafwPayerRequest(source);
+  if (mapping.rowTransform === "wafw_shelter_assignment") return !isWafwPayerRequest(source);
+  return true;
+}
+
+/**
+ * The source rows a mapping imports, each with the `id` the runner records for it, before any FK or
+ * year check (playa-0i3qp.11.5.13). A row transform's deliberate drops are left out: the provider
+ * selections other than base dues, profiles without a usable calendar feed token, and duplicate
+ * refund ids (`PENDING_EXCLUSIONS` in `migration-year-pending.ts`). The runner applies the same
+ * transforms, so a row kept here is one the import writes or refuses.
+ */
+export function importableSourceRows(mapping: TableMapping, rows: readonly SourceRow[]): SourceRow[] {
+  const selected = rows.filter((row) => mappingSelectsRow(mapping, row));
+  switch (mapping.rowTransform) {
+    case "wafw_base_dues_provider":
+      return selected.filter(isBaseDuesSelection).map((s) => ({ ...s, id: BASE_DUES_TIER }));
+    case "wafw_calendar_feed_token":
+      return prepareCalendarFeedTokens(selected, []);
+    case "wafw_refund_event":
+      return prepareRefundEvents(selected, []);
+    default:
+      return selected;
+  }
+}
+
+/**
+ * A main row's columns, before its FKs and id: the plan's column transform, the same-name auto-copy
+ * and the payer-request year. The finalize pending check reads a row's year from this same builder
+ * ({@link builtMainYear}), so the year it waits on is the year the import writes.
+ */
+function buildMainColumns(
   mapping: TableMapping,
   source: SourceRow,
   orgId: string,
-  memberLookup: ReadonlyMap<string, string>,
-  fkRemapLookups: ReadonlyMap<string, ReadonlyMap<string, string>>,
-  targetId: string,
-  isMemberSource: boolean,
   autoCopy: AutoCopyContext,
-): MainOutcome {
-  if (mapping.rowTransform === "wafw_shelter_payer_request" && !isWafwPayerRequest(source)) return { kind: "skip" };
-  if (mapping.rowTransform === "wafw_shelter_assignment" && isWafwPayerRequest(source)) return { kind: "skip" };
+): TargetRow {
   const row = applyColumns(mapping.columns, source, orgId);
   // Same-name auto-copy — the premise the validator's required-coverage check relies on, and without
   // which every unmapped NOT NULL column (`referral_code`, `payment_id`, `amount`, …) would be absent
@@ -376,6 +373,43 @@ function transformMain(
   }
   stampRouteOrg(row, orgId);
   if (mapping.rowTransform === "wafw_shelter_payer_request") row.year = requirePayerRequestYear(row.year);
+  return row;
+}
+
+/**
+ * The camp year the runner stores on `source`'s main row under `mapping`, or null when it stores none
+ * (playa-0i3qp.11.5.13). Built with {@link buildMainColumns} and written nowhere.
+ */
+export function builtMainYear(mapping: TableMapping, source: SourceRow): number | null {
+  const autoCopy: AutoCopyContext = {
+    consumed: consumedSourceColumns(mapping),
+    target: targetColumnMeta(mapping.targetTable).autoCopyable,
+  };
+  return storedYear(buildMainColumns(mapping, source, "", autoCopy).year);
+}
+
+/**
+ * The camp year the runner stores on `source`'s fan-out row, or null when it builds none (its
+ * `year_joined` and `created_at` give no year). Built with {@link buildFanoutRow} and written nowhere.
+ */
+export function builtFanoutYear(f: FanoutMapping, source: SourceRow): number | null {
+  const row = buildFanoutRow(f, source, "", "");
+  return row === null ? null : storedYear(row[f.yearColumn]);
+}
+
+/** Transform one source row into a main target row, or skip it (FK `skip_row`). */
+function transformMain(
+  mapping: TableMapping,
+  source: SourceRow,
+  orgId: string,
+  memberLookup: ReadonlyMap<string, string>,
+  fkRemapLookups: ReadonlyMap<string, ReadonlyMap<string, string>>,
+  targetId: string,
+  isMemberSource: boolean,
+  autoCopy: AutoCopyContext,
+): MainOutcome {
+  if (!mappingSelectsRow(mapping, source)) return { kind: "skip" };
+  const row = buildMainColumns(mapping, source, orgId, autoCopy);
   for (const fk of mapping.fkRemaps) {
     // Member FKs resolve through the member map; table FKs through the referenced table's id-map.
     const lookup = fk.resolveVia === "table_id" ? (fkRemapLookups.get(fk.mapKey ?? "") ?? EMPTY_LOOKUP) : memberLookup;
@@ -492,6 +526,8 @@ async function provisionMembersForAuth(
 
 /** The source `givebutter_active_tier` selection (and target fee tier name) for base dues. */
 const BASE_DUES_TIER = "base_dues";
+/** The one provider selection with a target mapping; the import and the pending check share it. */
+const isBaseDuesSelection = (s: SourceRow): boolean => s.tier === BASE_DUES_TIER;
 /** Source fee tier names that denote base dues: legacy Waffles `base` is renamed to `base_dues` on import. */
 const SOURCE_BASE_TIER_NAMES: ReadonlySet<string> = new Set(["base", BASE_DUES_TIER]);
 /** The id-map the base-dues selection resolves its target fee tier through (the fee_tiers mapping's key). */
@@ -517,12 +553,12 @@ async function prepareBaseDuesProvider(
     throw new Error("The base dues fee tier is resolved from the imported fee tiers; remove the fee_tier_id mapping");
   if (!ports.validateBaseDuesTier) throw new Error("Base dues fee tier validation support is required");
 
-  const others = sourceRows.filter((s) => s.tier !== BASE_DUES_TIER).map((s) => str(s.tier));
+  const others = sourceRows.filter((s) => !isBaseDuesSelection(s)).map((s) => str(s.tier));
   if (others.length > 0)
     warnings.push(
       `Givebutter selections not migrated (only base_dues has a target mapping): ${others.join(", ")}. Configure them in PlayaOS after cutover.`,
     );
-  const selected = sourceRows.filter((s) => s.tier === BASE_DUES_TIER);
+  const selected = sourceRows.filter(isBaseDuesSelection);
   if (selected.length !== 1) throw new Error("Exactly one source base_dues provider selection is required");
   const [source] = selected;
   if (!source?.campaign_id || !source.item_id)
@@ -1301,7 +1337,7 @@ export async function runMigration(
   ports: RunnerPorts,
   options: RunMigrationOptions = {},
 ): Promise<RunResult> {
-  const { onProgress, only, signal } = options;
+  const { onProgress, only, signal, outOfTime } = options;
   const emit = (event: ProgressEvent): void => onProgress?.(event);
 
   const memberSource = plan.tables.find((t) => t.targetTable === "profiles")?.sourceTable;
@@ -1319,13 +1355,28 @@ export async function runMigration(
     tables: ordered.map((t) => ({ targetTable: t.targetTable, sourceTable: t.sourceTable })),
   });
 
+  // The run's first steps, before any write: a plan finalize could not read a year for, and a run
+  // from another project, which would write into the same org-wide id maps.
+  assertResolvableRequirements(plan);
+  await ports.checkImportOrigin?.();
   const runWarnings: string[] = [];
   const years = await provisionCampYears(plan, ports, signal?.aborted === true, runWarnings);
+  // A prerequisite, even when the years could not open: the plan's non-year tables still import, and
+  // finalize must know which tables this run used. A failure aborts the run before any table write.
+  if (!signal?.aborted) await recordProvenance(plan, ports);
   const tables: TableResult[] = [];
-  for (const mapping of ordered) {
+  let remaining: TargetTableName[] = [];
+  for (const [index, mapping] of ordered.entries()) {
     // The client disconnected — stop before doing more source reads / writes. Already-written rows
     // are mapped in the id-map, so a re-run resumes idempotently from where this left off.
     if (signal?.aborted) break;
+    if (outOfTime?.()) {
+      remaining = ordered.slice(index).map((t) => t.targetTable);
+      runWarnings.push(
+        `The import stopped before the time limit with ${remaining.length} table(s) not started. Press "Re-run incomplete" to continue.`,
+      );
+      break;
+    }
     emit({ type: "table_started", targetTable: mapping.targetTable, sourceTable: mapping.sourceTable });
     try {
       // Only the profiles mapping itself is the member source; another mapping that reads the same source
@@ -1357,9 +1408,30 @@ export async function runMigration(
     }
   }
 
-  const result: RunResult = runWarnings.length > 0 ? { tables, warnings: runWarnings } : { tables };
+  const result: RunResult = {
+    tables,
+    ...(runWarnings.length > 0 ? { warnings: runWarnings } : {}),
+    ...(remaining.length > 0 ? { remaining } : {}),
+  };
   emit({ type: "run_done", result });
   return result;
+}
+
+/**
+ * Record the run's provenance. A failure throws {@link RunPrerequisiteError}: a run whose year already
+ * has a requirements marker would otherwise import a new mapping's rows that finalize never checks.
+ */
+async function recordProvenance(plan: MappingPlan, ports: RunnerPorts): Promise<void> {
+  if (!ports.recordImportProvenance) return;
+  try {
+    await ports.recordImportProvenance(plan);
+  } catch (err) {
+    if (err instanceof RunPrerequisiteError) throw err;
+    throw new RunPrerequisiteError(
+      "provenance_unrecorded",
+      `The import's source and tables could not be recorded (${err instanceof Error ? err.message : "unknown error"}). Nothing was imported. Run the import again.`,
+    );
+  }
 }
 
 /**

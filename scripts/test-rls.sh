@@ -199,6 +199,7 @@ src/__tests__/kitchen-allergy-alerts-year.integration.test.ts \
   src/__tests__/pla1295-org-scope-rollover-year.integration.test.ts \
   src/__tests__/rollover-year-important-dates-event.integration.test.ts \
   src/__tests__/legacy-annual-write-guard.integration.test.ts \
+  src/__tests__/migration-runs.integration.test.ts \
   src/__tests__/member-tags-count.integration.test.ts \
   src/__tests__/member-name-search.integration.test.ts \
   src/__tests__/dues-summary-discount-codes-rls.integration.test.ts \

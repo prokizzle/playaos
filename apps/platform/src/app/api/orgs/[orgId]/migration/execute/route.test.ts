@@ -21,6 +21,21 @@ vi.mock("@/lib/migration-session", () => ({
 
 vi.mock("@/lib/migration-execute", () => ({ createRunnerPorts: vi.fn(() => ({})) }));
 
+vi.mock("@/lib/migration-source", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/migration-source")>()),
+  verifyServiceRoleKey: vi.fn(async () => ({ ok: true })),
+}));
+
+const lease = vi.hoisted(() => ({
+  fence: vi.fn(),
+  close: vi.fn(async () => undefined),
+  signal: new AbortController().signal,
+}));
+vi.mock("@/lib/migration-lease", () => ({
+  openRun: vi.fn(async () => ({ runId: "run-1", ...lease })),
+  failureSummary: () => ({ error: "unexpected" }),
+}));
+
 vi.mock("@/lib/migration-runner", () => ({
   runMigration: vi.fn(async (_plan: MappingPlan, _orgId: string, _ports: unknown, opts: RunMigrationOptions) => {
     opts.onProgress?.({ type: "run_started", tables: [{ targetTable: "profiles", sourceTable: "members" }] });
@@ -29,15 +44,20 @@ vi.mock("@/lib/migration-runner", () => ({
       result: { targetTable: "profiles", sourceTable: "members", read: 1, inserted: 1, skipped: 0, status: "done" },
     });
     opts.onProgress?.({ type: "run_done", result: { tables: [] } });
+    return {
+      tables: [{ targetTable: "profiles", sourceTable: "members", read: 1, inserted: 1, skipped: 0, status: "done" }],
+    };
   }),
 }));
 
 import { createRunnerPorts } from "@/lib/migration-execute";
+import { openRun } from "@/lib/migration-lease";
 import { runMigration } from "@/lib/migration-runner";
 import { openMigrationSession } from "@/lib/migration-session";
+import { verifyServiceRoleKey } from "@/lib/migration-source";
 import { getPlatformUser, requireOrgAccess } from "@/lib/platform-auth";
 
-import { POST } from "./route";
+import { maxDuration, POST } from "./route";
 
 const PLAN: MappingPlan = {
   version: 1,
@@ -119,6 +139,20 @@ describe("POST /api/orgs/[orgId]/migration/execute", () => {
     expect(res.status).toBe(401);
   });
 
+  // Copilot 4550242101: connect verified the key, and the import re-checks it before any read.
+  it.each([
+    ["a restricted key", "The source key is not a service role key."],
+    ["a probe that could not reach the source", "The source key could not be verified as a service role key."],
+  ])("refuses %s with source_key_not_service_role, before the lease", async (_label, error) => {
+    vi.mocked(verifyServiceRoleKey).mockResolvedValueOnce({ ok: false, reason: "source_key_not_service_role", error });
+    const res = await POST(req({ sessionHandle: "h", plan: PLAN }), ctx);
+    expect(res.status).toBe(403);
+    await expect(res.json()).resolves.toEqual({ error, reason: "source_key_not_service_role" });
+    expect(verifyServiceRoleKey).toHaveBeenCalledWith("https://abcd.supabase.co", "svc");
+    expect(openRun).not.toHaveBeenCalled();
+    expect(runMigration).not.toHaveBeenCalled();
+  });
+
   it("streams the runner's progress events as SSE", async () => {
     const res = await POST(req({ sessionHandle: "h", plan: PLAN }), ctx);
     expect(res.status).toBe(200);
@@ -141,7 +175,95 @@ describe("POST /api/orgs/[orgId]/migration/execute", () => {
     expect(vi.mocked(createRunnerPorts)).toHaveBeenCalledWith(
       expect.objectContaining({ orgId: "org-1" }),
       expect.any(AbortSignal),
+      lease.fence,
     );
+  });
+
+  it("409s without running anything while another run holds the org", async () => {
+    vi.mocked(openRun).mockResolvedValueOnce(null);
+    const res = await POST(req({ sessionHandle: "h", plan: PLAN }), ctx);
+    expect(res.status).toBe(409);
+    expect(vi.mocked(runMigration)).not.toHaveBeenCalled();
+    expect(vi.mocked(openRun)).toHaveBeenCalledWith("org-1", "import", null, "user-1");
+  });
+
+  it("releases the run as done with counts only", async () => {
+    const res = await POST(req({ sessionHandle: "h", plan: PLAN }), ctx);
+    await res.text();
+    expect(lease.close).toHaveBeenCalledWith("done", {
+      tables: 1,
+      errors: 0,
+      read: 1,
+      inserted: 1,
+      skipped: 0,
+      aborted: false,
+    });
+  });
+
+  it("states the 300 s platform limit and starts no table after 240 s", async () => {
+    expect(maxDuration).toBe(300);
+    const now = vi.spyOn(Date, "now").mockReturnValue(1_000_000);
+    const res = await POST(req({ sessionHandle: "h", plan: PLAN }), ctx);
+    await res.text();
+    const { outOfTime } = vi.mocked(runMigration).mock.calls[0]?.[3] ?? {};
+    now.mockReturnValue(1_000_000 + 239_999);
+    expect(outOfTime?.()).toBe(false);
+    now.mockReturnValue(1_000_000 + 240_000);
+    expect(outOfTime?.()).toBe(true);
+    now.mockRestore();
+  });
+
+  // Copilot round eleven: the 300 s limit counts from the request, so preflight spends the budget.
+  it("counts the budget from the request, not from the runner's start", async () => {
+    const now = vi.spyOn(Date, "now").mockReturnValue(1_000_000);
+    vi.mocked(verifyServiceRoleKey).mockImplementationOnce(async () => {
+      now.mockReturnValue(1_000_000 + 200_000);
+      return { ok: true };
+    });
+    const res = await POST(req({ sessionHandle: "h", plan: PLAN }), ctx);
+    await res.text();
+    const { outOfTime } = vi.mocked(runMigration).mock.calls[0]?.[3] ?? {};
+    now.mockReturnValue(1_000_000 + 239_999);
+    expect(outOfTime?.()).toBe(false);
+    now.mockReturnValue(1_000_000 + 240_000);
+    expect(outOfTime?.()).toBe(true);
+    now.mockRestore();
+  });
+
+  it("releases the lease and starts no table when a slow preflight spent the budget", async () => {
+    const now = vi.spyOn(Date, "now").mockReturnValue(1_000_000);
+    vi.mocked(openRun).mockImplementationOnce(async () => {
+      now.mockReturnValue(1_000_000 + 240_000);
+      return { runId: "run-1", ...lease } as never;
+    });
+    const res = await POST(req({ sessionHandle: "h", plan: PLAN }), ctx);
+    now.mockRestore();
+
+    expect(res.status).toBe(503);
+    await expect(res.json()).resolves.toMatchObject({ reason: "preflight_budget_exhausted" });
+    expect(lease.close).toHaveBeenCalledWith("failed", { error: "preflight_budget_exhausted" });
+    expect(runMigration).not.toHaveBeenCalled();
+  });
+
+  it("releases a run that ran out of budget as done, naming what remains", async () => {
+    vi.mocked(runMigration).mockResolvedValueOnce({
+      tables: [{ targetTable: "profiles", sourceTable: "members", read: 1, inserted: 1, skipped: 0, status: "done" }],
+      remaining: ["member_camp_years", "payments"],
+    });
+    const res = await POST(req({ sessionHandle: "h", plan: PLAN }), ctx);
+    await res.text();
+    expect(lease.close).toHaveBeenCalledWith(
+      "done",
+      expect.objectContaining({ outcome: "budget_exhausted", remaining: 2 }),
+    );
+  });
+
+  it("releases the run as failed when the runner throws", async () => {
+    vi.mocked(runMigration).mockRejectedValueOnce(new Error("boom"));
+    const res = await POST(req({ sessionHandle: "h", plan: PLAN }), ctx);
+    const events = await readEvents(res);
+    expect(events.at(-1)).toEqual({ type: "run_failed", error: "boom" });
+    expect(lease.close).toHaveBeenCalledWith("failed", { error: "unexpected" });
   });
 
   it("treats an empty `only` array as a full-plan run, not a zero-table run", async () => {

@@ -1,8 +1,9 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import type { IdMapWrite } from "./migration-id-map-write";
 import type { MappingPlan, TableMapping } from "./migration-mapping-types";
 import {
+  importableSourceRows,
   type OrphanMember,
   type ProgressEvent,
   type RunnerPorts,
@@ -402,6 +403,29 @@ describe("runMigration", () => {
     const camp = writes.find((w) => w.table === "member_camp_years");
     expect(camp?.rows.map((r) => r.user_id)).toEqual(["u1"]);
     expect(result.tables.find((t) => t.targetTable === "member_camp_years")).toMatchObject({ inserted: 1, skipped: 1 });
+  });
+
+  it("finishes the table in progress when the time budget runs out, then starts no new table", async () => {
+    const { ports, writes } = fakePorts({
+      members: [{ id: "m1", auth_user_id: "u1", email: "a@x.co" }],
+      member_camp_years: [{ id: "y1", member_id: "m1", year: 2024 }],
+    });
+    // In budget when profiles starts; spent by the time it ends.
+    const outOfTime = vi.fn().mockReturnValueOnce(false).mockReturnValue(true);
+    const events: ProgressEvent[] = [];
+
+    const result = await runMigration(plan([PROFILES, MEMBER_CAMP_YEARS]), "org-1", ports, {
+      outOfTime,
+      onProgress: (e) => events.push(e),
+    });
+
+    expect(result.tables).toEqual([expect.objectContaining({ targetTable: "profiles", status: "done", inserted: 1 })]);
+    expect(writes.map((w) => w.table)).toEqual(["profiles"]);
+    expect(result.remaining).toEqual(["member_camp_years"]);
+    expect(result.warnings).toContain(
+      'The import stopped before the time limit with 1 table(s) not started. Press "Re-run incomplete" to continue.',
+    );
+    expect(events.filter((e) => e.type === "table_started")).toHaveLength(1);
   });
 
   it("stops before processing any table when the abort signal is already aborted", async () => {
@@ -1226,6 +1250,69 @@ it("skips a calendar feed token whose profile was not imported", async () => {
   expect(writes[0]?.rows).toEqual([
     { org_id: "org-a", token: "0f8fad5b-d9cb-469f-a165-70867728950e", profile_id: "target-a" },
   ]);
+});
+
+// 22, round five: the pending check must count exactly the rows the runner writes, for each rule that
+// drops source rows on purpose (PENDING_EXCLUSIONS). After a clean run, every importable row is mapped
+// (the runner dropped nothing the check would count) and every mapped id is importable (the check
+// excludes nothing the runner wrote).
+describe("importableSourceRows matches what the runner writes", () => {
+  const expectParity = (mapping: TableMapping, rows: SourceRow[], recorded: Map<string, string> | undefined) => {
+    const importable = importableSourceRows(mapping, rows).map((row) => String(row.id));
+    expect(new Set(importable)).toEqual(new Set(recorded?.keys() ?? []));
+    expect(importable.length).toBeLessThan(rows.length);
+  };
+
+  it("for the base-dues provider selection", async () => {
+    const mapping = await defaultMapping("givebutter_tier_mappings", { campYear: 2026 });
+    const rows = [
+      { tier: "base_dues", campaign_id: 12, item_id: 34 },
+      { tier: "rv_30amp", campaign_id: 56, item_id: 78 },
+    ];
+    const { ports, recorded } = fakePorts(
+      { givebutter_active_tier: rows, fee_tiers: [{ id: "src-base-2026", name: "base", year: 2026 }] },
+      { fee_tiers: new Map([["src-base-2026", "target-tier-2026"]]) },
+    );
+    ports.validateBaseDuesTier = async () => undefined;
+    await runMigration(plan([mapping]), "org-a", ports);
+    expectParity(mapping, rows, recorded.givebutter_active_tier);
+  });
+
+  it("for calendar feed tokens", async () => {
+    const tokens = await defaultMapping("profile_calendar_feed_tokens");
+    const token = "0f8fad5b-d9cb-469f-a165-70867728950e";
+    const rows = [
+      { id: "a", email: "a@example.com", calendar_feed_token: token },
+      { id: "b", email: "b@example.com", calendar_feed_token: token },
+      { id: "c", email: "c@example.com", calendar_feed_token: null },
+      { id: "d", email: "d@example.com", calendar_feed_token: "not-a-uuid" },
+    ];
+    const { ports, recorded } = fakePorts({ profiles: rows });
+    await runMigration(plan([PROFILES_AUTH_PROVISIONED, tokens]), "org-a", ports);
+    expectParity(tokens, rows, recorded["profiles:calendar_feed_tokens"]);
+  });
+
+  it("for duplicate refund ids", async () => {
+    const mapping = await defaultMapping("refund_events");
+    const refund = (id: string, refundId: number, createdAt: string) => ({
+      id,
+      givebutter_refund_id: refundId,
+      amount: 10,
+      refunded_at: createdAt,
+      payment_id: null,
+      linked_by: null,
+      raw_payload: {},
+      created_at: createdAt,
+    });
+    const rows = [
+      refund("r2", 7001, "2026-02-03T00:00:00Z"),
+      refund("r1", 7001, "2026-02-01T00:00:00Z"),
+      refund("r3", 7002, "2026-02-04T00:00:00Z"),
+    ];
+    const { ports, recorded } = fakePorts({ refund_events: rows });
+    await runMigration(plan([mapping]), "org-a", ports);
+    expectParity(mapping, rows, recorded.refund_events);
+  });
 });
 
 it("imports interviewer availability overrides against the imported interviewer", async () => {

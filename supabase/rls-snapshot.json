@@ -2043,6 +2043,12 @@
       ]
     },
     {
+      "table": "migration_runs",
+      "rls_enabled": true,
+      "realtime_published": false,
+      "policies": []
+    },
+    {
       "table": "migration_sessions",
       "rls_enabled": true,
       "realtime_published": false,

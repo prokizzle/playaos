@@ -6,7 +6,9 @@ import { and, eq, sql } from "drizzle-orm";
 import { sameUuid } from "../org/uuid";
 import { lockOrgYearOwnership } from "../participation/org-lock";
 import { SettingsError } from "./admin";
+import { campYearEvent } from "./camp-year-event";
 import {
+  ACTIVE_YEAR_NEEDS_DATES,
   linkYearEvent,
   lockYearEventSet,
   mappedYearEventId,
@@ -16,7 +18,7 @@ import {
   type YearEventSync,
   type YearEventTarget,
 } from "./camp-year-event-sync";
-import { unverifiedImportedYearBlocker } from "./camp-year-import-intent";
+import { hasImportIntent, unverifiedImportedYearBlocker } from "./camp-year-import-intent";
 
 /**
  * The camp-year lifecycle (playa-0i3qp.11.5.6): planning → active → finalized, then rollover into
@@ -275,6 +277,19 @@ export interface OpenImportedCampYearOptions {
    * records there that it provisioned the year, so the record commits if and only if the year does.
    */
   onCreated?: (tx: Tx, eventId: string) => Promise<void>;
+  /** Runs first in the open's transaction, after the org lock: the import lease's write fence. */
+  fence?: (tx: Tx) => Promise<void>;
+}
+
+export interface CompleteImportedCampYearOptions {
+  /** Runs first in the transaction, after the org lock: the import lease's write fence. */
+  fence?: (tx: Tx) => Promise<void>;
+  /**
+   * Runs in the transaction once the year is at its source status, with the year's event id, also when
+   * it already was. The operator finalize records the verified marker there, so the marker commits if
+   * and only if the transition does, and a rerun after a crash still records it.
+   */
+  onCompleted?: (tx: Tx, eventId: string) => Promise<void>;
 }
 
 /**
@@ -320,6 +335,7 @@ function openImportedYearInTransaction(
   options: OpenImportedCampYearOptions,
 ): Promise<ImportedYearOpen> {
   return inLifecycle(orgId, async (tx) => {
+    await options.fence?.(tx);
     const { year } = source;
     const [existing] = await tx
       .select({ status: campYears.status, rolledFromYear: campYears.rolledFromYear })
@@ -374,25 +390,47 @@ async function isDraftEvent(tx: Tx, orgId: string, eventId: string): Promise<boo
  * source's finalized_at. Idempotent: a year already at `source.status` changes nothing, so a rerun
  * after a crash between the archive and the session update is a no-op.
  *
- * Only a planning year completes. This is the import's planning → finalized step, which the admin
- * lifecycle never takes (a finalize needs an active year).
+ * A planning year completes, which for a finalized source is the import's planning → finalized step
+ * the admin lifecycle never takes (a finalize needs an active year). So does an active year whose
+ * source is finalized and that the import created (its intent record): an admin may activate an
+ * unverified imported year, and only its terminal steps wait for this. An active imported year whose
+ * source is still planning is verified without a status change: a locally advanced year is never
+ * moved back. A year the org had before the import is never completed here.
  *
- * No caller until the operator finalize under Org > Import (playa-0i3qp.11.5.13 PR 2). The importer
+ * Its one caller is the operator finalize under Org > Import (playa-0i3qp.11.5.13). The importer
  * run must never call it: an imported year stays planning until an operator finalizes it. It does not
  * read the intent record or the import's rows, so call it only after the recompute check that every
- * source row is mapped, under the import lease. `importer-never-completes.test.ts` in apps/platform
+ * source row is mapped, under the import lease (`fence`). `importer-never-completes.test.ts` in apps/platform
  * fails if the importer run imports it.
  */
 export async function completeImportedCampYear(
   orgId: string,
   source: ImportedCampYear,
+  options: CompleteImportedCampYearOptions = {},
 ): Promise<CampYearTransition | null> {
   return inLifecycle(orgId, async (tx) => {
+    await options.fence?.(tx);
     const { year } = source;
     const { status, rolledFromYear } = await lockCampYear(tx, orgId, year);
-    if (status === source.status) return null;
-    if (status !== "planning") {
-      throw new SettingsError("conflict", `Camp year ${year} is ${status}; only an imported planning year completes.`);
+    if (status === source.status) {
+      await completed(tx, orgId, year, options);
+      return null;
+    }
+    // An admin may activate an unverified imported year (only its terminal steps are refused). For a
+    // year the import created (its intent record), finishing a source-finalized one is the active →
+    // finalized step, and one still planning in the source is only verified: a year advanced here is
+    // never moved back. A year the org already ran (no intent record) is never completed.
+    const imported = status === "active" && source.status !== "active" && (await hasImportIntent(tx, orgId, year));
+    if (imported && source.status === "planning") {
+      await completed(tx, orgId, year, options);
+      return null;
+    }
+    const fromActive = imported && source.status === "finalized";
+    if (status !== "planning" && !fromActive) {
+      throw new SettingsError(
+        "conflict",
+        `Camp year ${year} is ${status}; only an imported planning year, or an active one finalized in the source, completes.`,
+      );
     }
     if (source.status === "active") {
       const [active] = await tx
@@ -408,11 +446,37 @@ export async function completeImportedCampYear(
       status: source.status,
       // A source year with no start keeps none: the import time would put the start after a
       // historical finalization. camp_years.started_at is nullable.
-      startedAt: source.startedAt,
+      // An activated year keeps the start its activation stamped unless the source has one.
+      ...(fromActive && source.startedAt === null ? {} : { startedAt: source.startedAt }),
       ...(source.status === "finalized" ? { finalizedAt: source.finalizedAt ?? now } : {}),
     });
-    return { year, event: await syncYear(tx, orgId, year) };
+    const event = await syncYear(tx, orgId, year);
+    await completed(tx, orgId, year, options);
+    return { year, event };
   });
+}
+
+/** Hand the completed year's event to `onCompleted`; a year with no event to verify cannot complete. */
+async function completed(tx: Tx, orgId: string, year: number, options: CompleteImportedCampYearOptions) {
+  if (!options.onCompleted) return;
+  const eventId = await verifiableYearEventId(tx, orgId, year);
+  if (!eventId) {
+    throw new SettingsError("conflict", `Camp year ${year} has no mapped event, so it cannot be verified.`);
+  }
+  await options.onCompleted(tx, eventId);
+}
+
+/**
+ * The event a completed year is verified against. A mapped year has one. So does an active year whose
+ * event has no dates yet: `syncYearEvent` keeps it draft and leaves the mapping unresolved with
+ * {@link ACTIVE_YEAR_NEEDS_DATES}, which stays as the date blocker. Any other unresolved or missing
+ * mapping has no event to verify.
+ */
+async function verifiableYearEventId(tx: Tx, orgId: string, year: number): Promise<string | null> {
+  const resolution = await campYearEvent(tx, orgId, year);
+  if (resolution.status === "mapped") return resolution.event.id;
+  if (resolution.status !== "blocked" || resolution.reason !== ACTIVE_YEAR_NEEDS_DATES) return null;
+  return mappedYearEventId(tx, orgId, year);
 }
 
 /** The source's rolled-from year when the org has that year, else null (its FK needs the row). */

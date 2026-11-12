@@ -13,6 +13,7 @@ import {
   text,
   timestamp,
   unique,
+  uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
 
@@ -267,3 +268,49 @@ export const migrationIdMap = pgTable(
     unique("migration_id_map_org_source_unique").on(table.orgId, table.sourceTable, table.sourceUuid),
   ],
 );
+
+/**
+ * Platform importer runs and finalizes, one row each (playa-0i3qp.11.5.13). At most one 'running'
+ * row per org is the import lease. Server-only: RLS on with no policy, and every client role revoked
+ * (20261112153000_migration_runs.sql). Indexes use the type-default operator classes, as prod does.
+ */
+export const migrationRuns = pgTable(
+  "migration_runs",
+  {
+    id: uuid().defaultRandom().primaryKey().notNull(),
+    orgId: uuid("org_id").notNull(),
+    kind: text().notNull(),
+    year: integer(),
+    holder: text().notNull(),
+    status: text().default("running").notNull(),
+    startedAt: timestamp("started_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
+    heartbeatAt: timestamp("heartbeat_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
+    endedAt: timestamp("ended_at", { withTimezone: true, mode: "string" }),
+    summary: jsonb(),
+  },
+  (table) => [
+    uniqueIndex("migration_runs_one_running_per_org")
+      .using("btree", table.orgId.asc().nullsLast())
+      .where(sql`(status = 'running'::text)`),
+    index("migration_runs_org_started_idx").using(
+      "btree",
+      table.orgId.asc().nullsLast(),
+      table.startedAt.desc().nullsFirst(),
+    ),
+    foreignKey({
+      columns: [table.orgId],
+      foreignColumns: [organizations.id],
+      name: "migration_runs_org_id_fkey",
+    }).onDelete("cascade"),
+    check("migration_runs_ended", sql`(status = 'running'::text) = (ended_at IS NULL)`),
+    check("migration_runs_holder_check", sql`(length(holder) >= 1) AND (length(holder) <= 200)`),
+    check("migration_runs_kind_check", sql`kind = ANY (ARRAY['import'::text, 'finalize'::text])`),
+    check(
+      "migration_runs_status_check",
+      sql`status = ANY (ARRAY['running'::text, 'done'::text, 'failed'::text, 'expired'::text])`,
+    ),
+    check("migration_runs_summary_object", sql`(summary IS NULL) OR (jsonb_typeof(summary) = 'object'::text)`),
+    check("migration_runs_year_kind", sql`(kind = 'finalize'::text) = (year IS NOT NULL)`),
+    // RLS on and no policy (server-only via dbAdmin); `.enableRLS()` keeps the schema matching the migration.
+  ],
+).enableRLS();

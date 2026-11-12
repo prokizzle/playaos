@@ -39,6 +39,7 @@ A calendar year does not identify an activity. Making organizers create another 
 - Members can choose only published events where their profile has a participation; a remembered choice is revalidated on every request and does not grant access by itself.
 - Volunteers register for, cancel and re-register for a published event, and prepare through its checklist. A full open event places new registrations on its waitlist, an organizer's earlier decline stands, and a cancellation keeps the volunteer's preparation history. Organizers add and edit an event's preparation requirements, choose whether an edit asks everyone to acknowledge it again, and see who is still missing what.
 - Member onboarding reads and writes the selected event's participation, versioned requirement completions, camp details, event documents and event shelter assignments. It does not use year-derived identity or operational fallbacks.
+- A camp year brought in by the platform import stays planning until a platform admin finalizes it under Org > Import. Finalize refuses while any of the year's source rows is not yet imported, or when the source year is gone or its status changed. Otherwise it moves the year to its source status, and from then on the portal and the API may finalize or archive it like any other year. Only one import or finalize runs for an organization at a time, and every finalize attempt records who ran it and its outcome (playa-0i3qp.11.5.13).
 
 ## Implementation boundary
 
@@ -114,6 +115,7 @@ The member profile page follows the selected event. It reads that event's partic
 - [Pattern: camp year derivation](../knowledge/patterns/camp-year-derivation.md)
 - [ADR-132: event scope on published contracts](../../docs/decisions/132-event-scope-on-published-contracts.md)
 - [Anti-pattern: scope-bound form survives a scope change](../knowledge/anti-patterns/scope-bound-form-survives-scope-change.md)
+- [Decision: platform import lease and operator finalize](../decisions/069-platform-import-lease.md)
 
 Scheduled member reminders and the kitchen prep briefing run per published event rather than per camp year. Reminders go to events whose dates and phases have not ended in the event's timezone. Briefings go to events whose dates include that event's local day. Their delivery ledgers are keyed by event, so two festivals in the same week or on the same date never suppress each other or send twice on retry.
 

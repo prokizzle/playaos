@@ -4,6 +4,7 @@ import { MigrationWizard } from "@/components/migration-wizard/migration-wizard"
 import { requireOrgAccess, requirePlatformUser } from "@/lib/platform-auth";
 
 import { connectMigrationSource, getSourceSchema } from "./connect-action";
+import { finalizeImportedYearAction, listImportedYears } from "./finalize-action";
 
 export const dynamic = "force-dynamic";
 
@@ -33,6 +34,10 @@ export default async function MigrationPage({ params }: MigrationPageProps) {
       connectAction={connectMigrationSource.bind(null, orgId)}
       schemaAction={getSourceSchema.bind(null, orgId)}
       executeUrl={`/api/orgs/${orgId}/migration/execute`}
+      finalizeActions={{
+        listYears: listImportedYears.bind(null, orgId),
+        finalizeYear: finalizeImportedYearAction.bind(null, orgId),
+      }}
     />
   );
 }
