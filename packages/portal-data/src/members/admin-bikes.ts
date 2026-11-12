@@ -14,7 +14,7 @@ import {
 import { assertEventWritable } from "../org/event-writable";
 import { lockOrgKeyShare } from "../participation/org-lock";
 import { AdminBikeError } from "./admin-bike-error";
-import { nudgeBikeInterest, sendBikeBookingLink } from "./admin-bike-notifications";
+import { type BikeNudgeScope, nudgeBikeInterest, sendBikeBookingLink } from "./admin-bike-notifications";
 
 export type AdminBikeOperation =
   | { action: "checkout"; rentalId: string; bikeInventoryId: string }
@@ -23,8 +23,8 @@ export type AdminBikeOperation =
   | { action: "mark_paid"; rentalId: string; confirmationNumber: string }
   | { action: "bike_status"; bikeId: string; status: BikeStatus; notes?: string }
   | { action: "rental_status"; rentalId: string; status: RentalStatus }
-  /** `year` is the caller's camp year (ADR-132); the v1 route supplies its configured one. */
-  | { action: "nudge_interest"; year: number }
+  /** The caller's resolved scope (ADR-132): an event of its year, or the annual year. */
+  | { action: "nudge_interest"; scope: BikeNudgeScope }
   | { action: "booking_link"; memberId: string };
 export interface AdminBikeOperationResult {
   success: true;
@@ -38,7 +38,7 @@ export async function runAdminBikeOperation(
   actorId: string,
   input: AdminBikeOperation,
 ): Promise<AdminBikeOperationResult> {
-  if (input.action === "nudge_interest") return { success: true, ...(await nudgeBikeInterest(orgId, input.year)) };
+  if (input.action === "nudge_interest") return { success: true, ...(await nudgeBikeInterest(orgId, input.scope)) };
   if (input.action === "booking_link") {
     await sendBikeBookingLink(orgId, input.memberId);
     return { success: true, sent: 1 };

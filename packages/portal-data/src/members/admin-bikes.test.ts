@@ -179,3 +179,19 @@ describe("bike_status (playa-0i3qp.11.40)", () => {
     ).rejects.toBe(refusal);
   });
 });
+
+describe("bike interest nudge operation", () => {
+  it("passes the resolved scope to the nudge and returns its counts, outside a transaction", async () => {
+    mocks.nudge.mockResolvedValue({ sent: 2, failed: 1 });
+    const scope = { eventId: "event-burn", year: 2026 };
+
+    await expect(runAdminBikeOperation("org", "admin", { action: "nudge_interest", scope })).resolves.toEqual({
+      success: true,
+      sent: 2,
+      failed: 1,
+    });
+
+    expect(mocks.nudge).toHaveBeenCalledWith("org", scope);
+    expect(mocks.transaction).not.toHaveBeenCalled();
+  });
+});
