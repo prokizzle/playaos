@@ -74,7 +74,7 @@ describe.skipIf(!client)("event daily headcount", () => {
     await client.end();
   });
 
-  it("keeps same-year attendance, phase windows, dietary totals, and tenant reads event-scoped", async () => {
+  it("keeps same-year attendance, phase windows and dietary totals event-scoped, and refuses browser reads", async () => {
     if (!client) throw new Error("DATABASE_URL must point at an isolated migration test database");
     await client.begin(async (tx) => {
       await tx`INSERT INTO public.organizations (id, name, slug) VALUES
@@ -149,35 +149,17 @@ describe.skipIf(!client)("event daily headcount", () => {
     expect(unknownOnlyDays.map((day) => day.unknownDates)).toEqual([2, 2, 2]);
     await expect(getEventDailyHeadcount(ids.org, ids.otherEvent)).resolves.toEqual([]);
 
+    // Readers are dbAdmin only; browser sessions lost the grant (playa-0i3qp.11.114 per-view pass).
+    // drizzle wraps the driver error; the Postgres code lives on `cause`.
     const adminToken = buildRlsToken({ supabaseUserId: ids.adminUser, orgId: ids.org });
-    const memberToken = buildRlsToken({ supabaseUserId: ids.memberUser, orgId: ids.org });
-    const adminDay = await dbRls.rls(adminToken, (tx) =>
-      tx
-        .select({ totalPresent: eventDailyHeadcount.totalPresent })
-        .from(eventDailyHeadcount)
-        .where(
-          and(
-            eq(eventDailyHeadcount.orgId, ids.org),
-            eq(eventDailyHeadcount.eventId, ids.mainEvent),
-            eq(eventDailyHeadcount.dateValue, "2036-09-02"),
-          ),
-        ),
-    );
-    expect(adminDay).toEqual([{ totalPresent: 1 }]);
     await expect(
-      dbRls.rls(memberToken, (tx) =>
+      dbRls.rls(adminToken, (tx) =>
         tx
           .select({ totalPresent: eventDailyHeadcount.totalPresent })
           .from(eventDailyHeadcount)
-          .where(
-            and(
-              eq(eventDailyHeadcount.orgId, ids.org),
-              eq(eventDailyHeadcount.eventId, ids.mainEvent),
-              eq(eventDailyHeadcount.dateValue, "2036-09-02"),
-            ),
-          ),
+          .where(and(eq(eventDailyHeadcount.orgId, ids.org), eq(eventDailyHeadcount.eventId, ids.mainEvent))),
       ),
-    ).resolves.toEqual([]);
+    ).rejects.toMatchObject({ cause: { code: "42501" } });
   });
 
   it("falls back to the profile's dietary answer until the member answers for the event (playa-0i3qp.11.2.28)", async () => {
