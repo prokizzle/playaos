@@ -4,12 +4,16 @@ import { Button, Card } from "@playaos/ui-kit";
 
 import type { TargetTableName } from "@/lib/migration-mapping-types";
 
+import { type RecordOrigin, RecordOriginSection } from "./record-origin-section";
+import { useRunActivity } from "./run-activity";
 import { useMigrationExecute } from "./use-migration-execute";
 import { type ExecuteTable, useMigrationWizard } from "./wizard-context";
 
 interface ExecutePanelProps {
   /** The SSE execute endpoint for this org, bound on the server (`/api/orgs/{orgId}/migration/execute`). */
   executeUrl: string;
+  /** "Record source project", offered when the run failed because the org's origin is unrecorded. */
+  recordOrigin?: RecordOrigin;
 }
 
 const STATUS_BADGE: Record<ExecuteTable["status"], { label: string; className: string }> = {
@@ -26,8 +30,9 @@ const num = (n: number): string => n.toLocaleString();
  * progress (pending→running→done/error) with row counts and error samples. When the run finishes with
  * failed tables, the operator can re-run just those — already-imported rows are skipped, so it's safe.
  */
-export function ExecutePanel({ executeUrl }: ExecutePanelProps) {
+export function ExecutePanel({ executeUrl, recordOrigin }: ExecutePanelProps) {
   const { connection, mappingPlan, execute, applyExecuteEvent } = useMigrationWizard();
+  const { runEnded, originRecorded } = useRunActivity();
   // applyExecuteEvent is already a stable useCallback from the wizard context.
   const { run, isRunning } = useMigrationExecute(executeUrl, applyExecuteEvent);
 
@@ -40,7 +45,8 @@ export function ExecutePanel({ executeUrl }: ExecutePanelProps) {
   }
 
   const handleRun = (only?: TargetTableName[]): void => {
-    void run({ sessionHandle: connection.sessionHandle, plan: mappingPlan, only });
+    // The run's row ends with the stream, so the run history reloads then.
+    void run({ sessionHandle: connection.sessionHandle, plan: mappingPlan, only }).finally(runEnded);
   };
 
   const tables = execute?.tables ?? [];
@@ -142,6 +148,14 @@ export function ExecutePanel({ executeUrl }: ExecutePanelProps) {
         <p className="mt-3 text-error text-sm" role="alert">
           {execute.error}
         </p>
+      ) : null}
+
+      {execute?.errorReason === "origin_unrecorded" && recordOrigin ? (
+        <RecordOriginSection
+          sessionHandle={connection.sessionHandle}
+          recordOrigin={recordOrigin}
+          onRecorded={originRecorded}
+        />
       ) : null}
 
       {done ? (

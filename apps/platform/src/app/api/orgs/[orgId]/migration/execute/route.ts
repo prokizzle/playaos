@@ -5,6 +5,7 @@ import { z } from "zod/v4";
 import { createRunnerPorts } from "@/lib/migration-execute";
 import { failureSummary, openRun, type RunOutcome, type RunSummary } from "@/lib/migration-lease";
 import { migrationPlanSchema, targetTableNameSchema } from "@/lib/migration-plan-schema";
+import { RunPrerequisiteError, SourceReadError } from "@/lib/migration-run-errors";
 import { type ProgressEvent, type RunResult, runMigration } from "@/lib/migration-runner";
 import { openMigrationSession } from "@/lib/migration-session";
 import { normalizeSourceUrl, verifyServiceRoleKey } from "@/lib/migration-source";
@@ -48,6 +49,11 @@ function summarizeImport(result: RunResult, aborted: boolean): { status: RunOutc
       aborted,
     },
   };
+}
+
+/** The named prerequisite a run failed on, so the panel can offer its recovery (`origin_unrecorded`). */
+function failureReason(err: unknown): string | null {
+  return err instanceof RunPrerequisiteError || err instanceof SourceReadError ? err.reason : null;
 }
 
 function jsonError(status: number, error: string, reason?: string): Response {
@@ -144,7 +150,8 @@ export async function POST(request: NextRequest, ctx: { params: Promise<{ orgId:
         const message = err instanceof Error ? err.message : "The migration failed unexpectedly.";
         // biome-ignore lint/suspicious/noConsole: platform app has no shared logger yet.
         console.error("[migration][execute] run failed", err);
-        send({ type: "run_failed", error: message });
+        const reason = failureReason(err);
+        send({ type: "run_failed", error: message, ...(reason ? { reason } : {}) });
       } finally {
         await run.close(outcome.status, outcome.summary);
         // Guard the close: if the client disconnected, the controller may already be closed and

@@ -372,7 +372,7 @@ describe.skipIf(!client)("camp-year lifecycle mints and mirrors the main event (
       lifecycle.completeImportedCampYear(orgId, source, {
         onCompleted: (tx, completedEventId) => recordImportedYearVerified(tx, orgId, YEAR, completedEventId),
       }),
-    ).rejects.toMatchObject({ code: "conflict" });
+    ).rejects.toMatchObject({ code: "conflict", detail: { refusal: "year_not_completable", status: "active" } });
 
     const [year] = await sql()<{ status: string }[]>`
       SELECT status FROM public.camp_years WHERE org_id = ${orgId} AND year = ${YEAR}`;

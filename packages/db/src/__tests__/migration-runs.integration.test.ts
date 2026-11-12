@@ -5,6 +5,8 @@
  * - the row checks: kind/year, the ended_at rule, summary shape;
  * - the lease: one 'running' row per org, two concurrent acquirers yield exactly one winner, a stale
  *   run is expired and taken over only past the threshold, and a fenced write by an expired run is refused;
+ * - "Clear stuck import" (PR 2b): clears only a run whose heartbeat stopped, records cleared_by and
+ *   cleared_at, fences the cleared run and frees the org for the next acquire;
  * - access: anon, authenticated, rls_client and service_role hold no privilege and are refused at
  *   runtime; the connection role (dbAdmin's) owns the table and can select/insert/update/delete.
  *
@@ -60,6 +62,27 @@ async function codeOf(tx: postgres.TransactionSql, fn: (sp: postgres.Transaction
     if (err instanceof Error && err.message === SAVEPOINT_ROLLBACK) return null;
     return errorCode(err) ?? "unknown";
   }
+}
+
+/** Must match CLEAR_STUCK_AFTER (180 seconds) in apps/platform/src/lib/migration-run-stuck.ts. */
+const CLEAR_AFTER = "3 minutes";
+
+/**
+ * "Clear stuck import" (PR 2b), as apps/platform/src/lib/migration-runs.ts runs it: under the org
+ * lock, only a running row whose heartbeat is older than CLEAR_AFTER. Returns the rows it cleared.
+ */
+async function clearStuck(sql: postgres.Sql, orgId: string, runId: string, clearedBy: string): Promise<number> {
+  return sql.begin(async (tx) => {
+    await tx`SELECT id FROM public.organizations WHERE id = ${orgId} FOR NO KEY UPDATE`;
+    const rows = await tx`UPDATE public.migration_runs
+      SET status = 'expired', ended_at = now(),
+        summary = coalesce(summary, '{}'::jsonb)
+          || jsonb_build_object('cleared_by', ${clearedBy}::text, 'cleared_at', now())
+      WHERE id = ${runId} AND org_id = ${orgId} AND status = 'running'
+        AND heartbeat_at < now() - ${CLEAR_AFTER}::interval
+      RETURNING id`;
+    return rows.length;
+  });
 }
 
 /** The acquire transaction from the migration header. Returns the run id, or null on a 409. */
@@ -250,7 +273,7 @@ describe.skipIf(!hasDb || !requireRlsTests)("migration_runs constraints and acce
 
 describe.skipIf(!hasDb || !requireRlsTests)("migration_runs lease (integration)", () => {
   const sql = postgres(databaseUrl ?? "", { max: 4, prepare: false });
-  const orgs = { race: randomUUID(), stale: randomUUID(), fresh: randomUUID() };
+  const orgs = { race: randomUUID(), stale: randomUUID(), fresh: randomUUID(), cleared: randomUUID() };
   const orgIds = Object.values(orgs);
 
   beforeAll(async () => {
@@ -298,5 +321,25 @@ describe.skipIf(!hasDb || !requireRlsTests)("migration_runs lease (integration)"
     expect(await fencedWrite(sql, orgs.stale, next ?? "")).toBe("written");
     // The stale holder's release in `finally` changes nothing: it is conditional on 'running'.
     expect((await release(sql, stale, "failed")).count).toBe(0);
+  });
+
+  it("clears only a run whose heartbeat stopped, records who cleared it, and frees the org at once", async () => {
+    const run = (await acquire(sql, orgs.cleared, "crashed")) ?? "";
+    // A live run (fresh heartbeat) is left alone.
+    expect(await clearStuck(sql, orgs.cleared, run, "operator-1")).toBe(0);
+
+    await sql`UPDATE public.migration_runs SET heartbeat_at = now() - ${CLEAR_AFTER}::interval - interval '1 second'
+      WHERE id = ${run}`;
+    expect(await clearStuck(sql, orgs.cleared, run, "operator-1")).toBe(1);
+    // A second press changes nothing.
+    expect(await clearStuck(sql, orgs.cleared, run, "operator-2")).toBe(0);
+
+    const [row] = await sql<{ status: string; by: string; at: boolean }[]>`SELECT status,
+        summary->>'cleared_by' AS by, (summary ? 'cleared_at') AS at
+      FROM public.migration_runs WHERE id = ${run}`;
+    expect(row).toEqual({ status: "expired", by: "operator-1", at: true });
+
+    expect(await fencedWrite(sql, orgs.cleared, run)).toBe("fenced");
+    expect(await acquire(sql, orgs.cleared, "next")).not.toBeNull();
   });
 });

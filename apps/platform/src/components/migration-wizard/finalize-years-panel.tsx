@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState, useTransition } from "react";
 
+import type { ImportedYearCompletionRefusal } from "@playa-os/portal-data/settings/camp-year-import-completion";
 import { Button, Card } from "@playaos/ui-kit";
 
 import type {
@@ -10,6 +11,8 @@ import type {
   ListImportedYearsResult,
 } from "@/app/orgs/[orgId]/migration/finalize-action";
 import type { PendingTable } from "@/lib/migration-year-pending";
+
+import { useRunActivity } from "./run-activity";
 
 export interface FinalizeYearsActions {
   listYears(input: { sessionHandle: string }): Promise<ListImportedYearsResult>;
@@ -29,6 +32,23 @@ export function sourceNote(row: ImportedYearRow): string | null {
   if (!row.requirementsReadable)
     return "A table an import recorded for this organization could not be read, so nothing could be counted.";
   return null;
+}
+
+/** The lifecycle prerequisite that blocks completing `year`, as the operator reads it. */
+export function refusalMessage(year: number, detail: ImportedYearCompletionRefusal): string {
+  switch (detail.refusal) {
+    case "year_missing":
+      return `Camp year ${year} no longer exists in this organization, so there is nothing to complete. Nothing changed.`;
+    case "year_not_completable":
+      return `Camp year ${year} is ${detail.status} here. Finalize completes only an imported planning year, or an active one that is finalized in the source. Nothing changed.`;
+    case "another_year_active":
+      // Finalize here cannot close that year: for a verified or non-imported year it changes nothing.
+      return `Camp year ${year} is active in the source, but camp year ${detail.activeYear} is already active here. Nothing changed. Finalize camp year ${detail.activeYear} from the camp's Bookkeeping page, without a rollover, then finalize ${year} here again.`;
+    case "year_event_unmapped": {
+      const why = detail.eventReason ? ` (${detail.eventReason})` : "";
+      return `Camp year ${year} has no mapped event to verify against${why}. Nothing changed. Resolve the year's event, then finalize.`;
+    }
+  }
 }
 
 /** What the operator reads after a finalize attempt. */
@@ -57,6 +77,12 @@ export function finalizeMessage(result: FinalizeYearResult): string {
       return `Camp year ${result.year} was not opened by an import, so there is nothing to finalize here.`;
     case "busy":
       return "An import or finalize is already running for this organization. Try again when it ends.";
+    case "lifecycle_refused":
+      return refusalMessage(result.year, result.refusal);
+    case "lifecycle_conflict":
+      return `Camp year ${result.year} could not be completed: ${result.message.replace(/\.?$/, ".")} Nothing changed.`;
+    case "lease_lost":
+      return `The finalize of camp year ${result.year} lost the organization's import lease: the run was cleared or expired. Nothing changed. Reload this page and try again.`;
     case "source_key_not_service_role":
     case "error":
       return result.error;
@@ -65,7 +91,8 @@ export function finalizeMessage(result: FinalizeYearResult): string {
 
 /**
  * Org > Import: the imported camp years, what each still needs from the source, and Finalize
- * (playa-0i3qp.11.5.13). The list is recomputed from the current source on every load.
+ * (playa-0i3qp.11.5.13). The list is recomputed from the current source on every load, and again
+ * when "Record source project" ends in this console (`useRunActivity`).
  */
 export function FinalizeYearsPanel({
   sessionHandle,
@@ -79,6 +106,7 @@ export function FinalizeYearsPanel({
   const [message, setMessage] = useState<string | null>(null);
   const [pendingYear, setPendingYear] = useState<number | null>(null);
   const [isPending, startTransition] = useTransition();
+  const { originVersion, runEnded } = useRunActivity();
 
   const load = useCallback(async () => {
     try {
@@ -95,9 +123,10 @@ export function FinalizeYearsPanel({
     }
   }, [actions, sessionHandle]);
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `originVersion` is the reload signal itself.
   useEffect(() => {
     void load();
-  }, [load]);
+  }, [load, originVersion]);
 
   const finalize = (year: number) => {
     setPendingYear(year);
@@ -108,6 +137,7 @@ export function FinalizeYearsPanel({
       } catch {
         setMessage(FINALIZE_FAILED);
       } finally {
+        runEnded();
         await load();
         setPendingYear(null);
       }

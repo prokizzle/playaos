@@ -7,18 +7,28 @@ import type { MappingPlan } from "@/lib/migration-mapping-types";
 import type { ProgressEvent } from "@/lib/migration-runner";
 import type { ConnectionInfo } from "@/lib/migration-types";
 
-const { runSpy } = vi.hoisted(() => ({ runSpy: vi.fn() }));
+const { runSpy } = vi.hoisted(() => ({ runSpy: vi.fn(async () => undefined) }));
 vi.mock("./use-migration-execute", () => ({
   useMigrationExecute: () => ({ run: runSpy, isRunning: false }),
 }));
 
 import { ExecutePanel } from "./execute-panel";
+import type { RecordOrigin } from "./record-origin-section";
+import { RunActivityProvider, useRunActivity } from "./run-activity";
 import { MigrationWizardProvider, useMigrationWizard } from "./wizard-context";
 
 const CONNECTION: ConnectionInfo = { sessionHandle: "h", tables: [], totalTableCount: 0, truncated: false };
 const PLAN: MappingPlan = { version: 1, sourceProfile: "wafw", unmappedSourcePolicy: "warn", tables: [] };
 
-function Harness({ withState, events }: { withState: boolean; events?: ProgressEvent[] }) {
+function Harness({
+  withState,
+  events,
+  recordOrigin,
+}: {
+  withState: boolean;
+  events?: ProgressEvent[];
+  recordOrigin?: RecordOrigin;
+}) {
   const { connection, setConnection, setMappingPlan, applyExecuteEvent } = useMigrationWizard();
   useEffect(() => {
     if (withState && !connection) {
@@ -28,14 +38,22 @@ function Harness({ withState, events }: { withState: boolean; events?: ProgressE
     }
   }, [withState, connection, events, setConnection, setMappingPlan, applyExecuteEvent]);
   if (withState && !connection) return null;
-  return <ExecutePanel executeUrl="/exec" />;
+  return <ExecutePanel executeUrl="/exec" recordOrigin={recordOrigin} />;
 }
 
-function renderPanel(opts: { withState: boolean; events?: ProgressEvent[] }) {
+/** The console's run-activity version, so a test sees the run history asked to reload. */
+function Version() {
+  return <span data-testid="runs-version">{useRunActivity().version}</span>;
+}
+
+function renderPanel(opts: { withState: boolean; events?: ProgressEvent[]; recordOrigin?: RecordOrigin }) {
   return render(
-    <MigrationWizardProvider>
-      <Harness {...opts} />
-    </MigrationWizardProvider>,
+    <RunActivityProvider>
+      <MigrationWizardProvider>
+        <Harness {...opts} />
+      </MigrationWizardProvider>
+      <Version />
+    </RunActivityProvider>,
   );
 }
 
@@ -70,6 +88,37 @@ describe("ExecutePanel", () => {
     const button = await screen.findByRole("button", { name: "Run migration" });
     fireEvent.click(button);
     expect(runSpy).toHaveBeenCalledWith({ sessionHandle: "h", plan: PLAN, only: undefined });
+    // The run's row ended with the stream: the run history reloads.
+    expect(await screen.findByTestId("runs-version")).toHaveTextContent("1");
+  });
+
+  // Copilot round fifteen: an org imported before its origin was recorded fails here, so the recovery
+  // has to be offered here, not behind the Execute gate.
+  it("offers Record source project in the error of a run refused for an unrecorded origin", async () => {
+    const recordOrigin = vi.fn<RecordOrigin>(async () => ({
+      ok: true,
+      outcome: "recorded",
+      origin: "https://source.supabase.co",
+    }));
+    renderPanel({
+      withState: true,
+      recordOrigin,
+      events: [
+        { type: "run_failed", error: "The import's source project was not recorded.", reason: "origin_unrecorded" },
+      ],
+    });
+
+    fireEvent.click(await screen.findByRole("button", { name: "Record connected project as source" }));
+
+    expect(recordOrigin).toHaveBeenCalledWith({ sessionHandle: "h" });
+    expect(await screen.findByRole("status")).toHaveTextContent("Recorded https://source.supabase.co");
+    expect(screen.getByRole("button", { name: "Try again" })).toBeInTheDocument();
+  });
+
+  it("does not offer it for a run that failed for another reason", async () => {
+    renderPanel({ withState: true, recordOrigin: vi.fn(), events: [{ type: "run_failed", error: "boom" }] });
+    expect(await screen.findByRole("alert")).toHaveTextContent("boom");
+    expect(screen.queryByRole("button", { name: "Record connected project as source" })).toBeNull();
   });
 
   it("renders per-table progress with an error sample and a re-run-failed action", async () => {
