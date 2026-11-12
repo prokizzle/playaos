@@ -176,6 +176,7 @@ src/__tests__/kitchen-allergy-alerts-year.integration.test.ts \
   src/__tests__/security-definer-grants.integration.test.ts \
   src/__tests__/public-view-grants.integration.test.ts \
   src/__tests__/browser-table-privileges.integration.test.ts \
+  src/__tests__/packing-catalog-vote-score.integration.test.ts \
   src/__tests__/browser-function-privileges.integration.test.ts \
   src/__tests__/member-dues-status-logged-in.integration.test.ts \
   src/__tests__/dues-status-paid-flags-net.integration.test.ts \
