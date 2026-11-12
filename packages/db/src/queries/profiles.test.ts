@@ -51,6 +51,7 @@ import {
 } from "./profiles";
 
 const dialect = new PgDialect();
+const ANNUAL_2031 = { kind: "annual", year: 2031 } as const;
 function rendered(where: SQL): { sql: string; params: unknown[] } {
   const query = dialect.sqlToQuery(where);
   return { sql: query.sql, params: query.params };
@@ -301,7 +302,7 @@ describe("listDirectoryProfiles", () => {
     };
     // First orderBy resolves the profile rows, second resolves the admin-teams join.
     mockOrderBy.mockResolvedValueOnce([row]).mockResolvedValueOnce([]);
-    const rows = await listDirectoryProfiles("org-1", {}, 2031);
+    const rows = await listDirectoryProfiles("org-1", {}, ANNUAL_2031);
     expect(rows).toEqual([{ ...row, adminTitle: null }]);
     expect(mockWhere).toHaveBeenCalled();
     expect(mockOrderBy).toHaveBeenCalled();
@@ -309,7 +310,7 @@ describe("listDirectoryProfiles", () => {
 
   it("applies a name search", async () => {
     mockOrderBy.mockResolvedValueOnce([{ id: "p1", name: "Ada" }]).mockResolvedValueOnce([]);
-    const rows = await listDirectoryProfiles("org-1", { search: "ada" }, 2031);
+    const rows = await listDirectoryProfiles("org-1", { search: "ada" }, ANNUAL_2031);
     const predicate = rendered(mockWhere.mock.calls[0][0]);
     expect(predicate.sql).toContain("public.word_similarity");
     expect(predicate.sql).not.toContain('"profiles"."email"');
@@ -322,19 +323,19 @@ describe("listDirectoryProfiles", () => {
 
   it("narrows to the given profiles, and an empty list reads nothing", async () => {
     mockOrderBy.mockResolvedValueOnce([{ id: "p2", name: "Bo" }]).mockResolvedValueOnce([]);
-    await listDirectoryProfiles("org-1", { profileIds: ["p2"] }, 2031);
+    await listDirectoryProfiles("org-1", { profileIds: ["p2"] }, ANNUAL_2031);
     const predicate = rendered(mockWhere.mock.calls[0][0]);
     expect(predicate.sql).toContain('"profiles"."id" in');
     expect(predicate.params).toContain("p2");
 
     mockWhere.mockClear();
-    await expect(listDirectoryProfiles("org-1", { profileIds: [] }, 2031)).resolves.toEqual([]);
+    await expect(listDirectoryProfiles("org-1", { profileIds: [] }, ANNUAL_2031)).resolves.toEqual([]);
     expect(mockWhere).not.toHaveBeenCalled();
   });
 
   it("labels admin teams with the caller's year, never the active camp year or the clock (playa-0i3qp.11.73)", async () => {
     mockOrderBy.mockResolvedValueOnce([{ id: "p1", name: "Ada" }]).mockResolvedValueOnce([]);
-    await listDirectoryProfiles("org-1", {}, 2031);
+    await listDirectoryProfiles("org-1", {}, ANNUAL_2031);
     const teams = rendered(mockWhere.mock.calls[1][0]);
     expect(teams.params).toContain(2031);
     expect(teams.params).not.toContain(new Date().getFullYear());
@@ -369,7 +370,7 @@ describe("getDirectoryMemberDetail", () => {
   it("returns detail with socials + camp-year history when the member allows socials", async () => {
     mockLimit.mockResolvedValueOnce([memberRow({})]);
     mockOrderBy.mockResolvedValue([{ year: 2024 }, { year: 2026 }]);
-    const d = await getDirectoryMemberDetail("org-1", "m1", 2031);
+    const d = await getDirectoryMemberDetail("org-1", "m1", ANNUAL_2031);
     expect(d?.socialMedia).toEqual({ instagram: "ada" });
     expect(d?.bio).toBe("hi");
     expect(d?.yearsAttended).toEqual([2024, 2026]);
@@ -389,7 +390,7 @@ describe("getDirectoryMemberDetail", () => {
     );
     mockLimit.mockResolvedValueOnce([memberRow({ socialMedia: rawSocials })]);
     mockOrderBy.mockResolvedValue([]);
-    const d = await getDirectoryMemberDetail("org-1", "m1", 2031);
+    const d = await getDirectoryMemberDetail("org-1", "m1", ANNUAL_2031);
     expect(d?.socialMedia).toEqual({ instagram: "ada", facebook: "fb" }); // trimmed + filtered
     expect(Object.keys(d?.socialMedia ?? {})).not.toContain("__proto__");
   });
@@ -397,13 +398,13 @@ describe("getDirectoryMemberDetail", () => {
   it("nulls socials when the member hides them (showSocialsInDirectory=false)", async () => {
     mockLimit.mockResolvedValueOnce([memberRow({ showSocialsInDirectory: false })]);
     mockOrderBy.mockResolvedValue([]);
-    const d = await getDirectoryMemberDetail("org-1", "m1", 2031);
+    const d = await getDirectoryMemberDetail("org-1", "m1", ANNUAL_2031);
     expect(d?.socialMedia).toBeNull();
   });
 
   it("returns null for a non-directory member", async () => {
     mockLimit.mockResolvedValueOnce([]);
-    const d = await getDirectoryMemberDetail("org-1", "nope", 2031);
+    const d = await getDirectoryMemberDetail("org-1", "nope", ANNUAL_2031);
     expect(d).toBeNull();
     expect(mockOrderBy).not.toHaveBeenCalled();
   });

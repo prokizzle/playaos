@@ -55,6 +55,8 @@ vi.mock("@playa-os/db/client", () => ({
   },
 }));
 vi.mock("@playa-os/db/queries", () => ({
+  adminTeamScopeOf: (s: { kind: string; event?: { id: string }; year?: number }) =>
+    s.kind === "event" ? { kind: "event", eventId: s.event?.id } : { kind: "annual", year: s.year },
   formatAdminTeamLabel: () => null,
   getAdminTeamNamesByProfile: async () => new Map(),
 }));

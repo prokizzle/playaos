@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 
-import { formatAdminTeamLabel, getAdminTeamNamesByProfile } from "@playa-os/db/queries";
+import { adminTeamScopeOf, formatAdminTeamLabel, getAdminTeamNamesByProfile } from "@playa-os/db/queries";
 import { requireOrgContext } from "@playa-os/portal-auth/context";
 import { Card, PageHeader } from "@playaos/ui-kit";
 
@@ -71,7 +71,7 @@ export default async function ProfilePage() {
   };
   const [referrer, teamNames] = await Promise.all([
     memberWithExtras.referred_by_user_id ? getReferrerById(memberWithExtras.referred_by_user_id) : null,
-    getAdminTeamNamesByProfile(orgId, scope.year, [member.id]),
+    getAdminTeamNamesByProfile(orgId, adminTeamScopeOf(scope), [member.id]),
   ]);
 
   // Keyed by scope: switching events remounts the form, so event A's dirty values never reach event B.

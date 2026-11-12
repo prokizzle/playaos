@@ -46,6 +46,8 @@ export const REVIEWED_EXCEPTION_ENTRIES: readonly ReviewedException[] = [
       "the promote batch reads every application of the year FOR UPDATE to refuse a profile with applications to several events; each promoted row keeps its own event_id (playa-0i3qp.11.5.3).",
   }),
   ...under("test-fixture", {
+    "apps/portal/src/app/api/member/profile/route-scope.test.ts":
+      "mocks the event reader, the participation lookup and the admin-team queries to pin that GET /api/member/profile reads the request scope's event or annual row and its admin teams (playa-0i3qp.11.2.66); it runs no product read.",
     "e2e/helpers/main-event-seed.ts":
       "E2E seed: reads the org's camp_years rows only to pick startCampYear or activateCampYear, then writes the main event and participations through the camp-year lifecycle and writeParticipation (playa-0i3qp.11.5.19).",
     "apps/portal/src/app/admin/bookkeeping/setup/page-scope.test.tsx":
@@ -206,6 +208,14 @@ export const REVIEWED_EXCEPTION_ENTRIES: readonly ReviewedException[] = [
       "Reads camp_years rows themselves: the active year, the latest planning year, and whether the org has any camp_years rows.",
     "packages/portal-data/src/settings/camp-year-lifecycle.ts":
       "Creates, activates, finalizes, rolls over, resyncs and lists camp_years rows (via flagLegacyMirrorWrite) and keeps each year's main event in step.",
+  }),
+  ...under("annual-scope-branch", {
+    "packages/db/src/queries/admin-teams.ts":
+      "adminTeamScopeCondition is the one admin-team scope rule (playa-0i3qp.11.2.66): the event path takes teams with event_id = E plus legacy event-less teams whose year is the event's legacy_camp_year_details.source_year; `event_id is null and year = Y` is the annual arm.",
+    "apps/portal/src/app/api/member/directory/route.ts":
+      "attending reads event_participations by event id on the event path; the member_camp_years year join (no event_id) runs only on the annual scope. Admin teams follow adminTeamScopeOf(scope), and the unfiltered member_camp_years read is the years-attended history.",
+    "apps/portal/src/app/api/member/profile/route.ts":
+      "Participation reads and writes go through the request scope (event or annual); admin teams follow adminTeamScopeOf(scope). The camp-years import is getYearsAttended, the years-attended history that ADR-132 names annual-only.",
   }),
   ...under("annual-scope-branch", {
     "apps/portal/src/app/member/dashboard/queries/dues.ts":

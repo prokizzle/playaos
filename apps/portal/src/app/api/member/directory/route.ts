@@ -1,7 +1,12 @@
 import type { NextRequest } from "next/server";
 
 import { dbAdmin } from "@playa-os/db/client";
-import { formatAdminTeamLabel, getAdminTeamNamesByProfile, memberNameSearch } from "@playa-os/db/queries";
+import {
+  adminTeamScopeOf,
+  formatAdminTeamLabel,
+  getAdminTeamNamesByProfile,
+  memberNameSearch,
+} from "@playa-os/db/queries";
 import { eventParticipations, memberCampYears, profiles } from "@playa-os/db/schema";
 import { apiError, apiSuccess, getAuthenticatedUser } from "@playa-os/portal-infra/api/auth";
 import { logError } from "@playa-os/portal-infra/errors/logger";
@@ -153,9 +158,9 @@ export async function GET(request: NextRequest) {
             .innerJoin(attendance.table, attendance.join)
             .where(and(eq(profiles.orgId, orgId), inArray(profiles.id, memberIds)))
         : Promise.resolve([]),
-      // admin_teams is keyed by camp year: the scoped event's year, or the configured annual year.
-      attendance
-        ? getAdminTeamNamesByProfile(orgId, attendance.year, memberIds)
+      // The scoped event's teams, or the annual year's event-less ones (ADR-132, playa-0i3qp.11.2.66).
+      attendance && (scope.kind === "event" || scope.kind === "annual")
+        ? getAdminTeamNamesByProfile(orgId, adminTeamScopeOf(scope), memberIds)
         : Promise.resolve(new Map<string, string[]>()),
     ]);
     const attendingSet = new Set(attendingRows.map((row) => row.id));

@@ -1,7 +1,7 @@
 import type { NextRequest } from "next/server";
 
 import { dbAdmin } from "@playa-os/db/client";
-import { formatAdminTeamLabel, getAdminTeamNamesByProfile } from "@playa-os/db/queries";
+import { adminTeamScopeOf, formatAdminTeamLabel, getAdminTeamNamesByProfile } from "@playa-os/db/queries";
 import { profiles } from "@playa-os/db/schema";
 import { insertProfileSchema } from "@playa-os/db/schemas";
 import {
@@ -155,7 +155,7 @@ export async function GET(request: NextRequest) {
 
     const campYear: CampFields | null = fields;
     const teamNames = renderable
-      ? await getAdminTeamNamesByProfile(orgId, renderable.year, [profile.id])
+      ? await getAdminTeamNamesByProfile(orgId, adminTeamScopeOf(renderable), [profile.id])
       : new Map<string, string[]>();
 
     // Transform to camelCase for mobile consumption

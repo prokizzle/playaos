@@ -1,6 +1,6 @@
 import type { NextRequest } from "next/server";
 
-import { directoryDisplayName, getDirectoryMemberDetail, listDirectoryProfiles } from "@playa-os/db";
+import { adminTeamScopeOf, directoryDisplayName, getDirectoryMemberDetail, listDirectoryProfiles } from "@playa-os/db";
 import {
   canAccessDirectoryInScope,
   type DirectoryScope,
@@ -86,7 +86,7 @@ embedDirectory.get("/", async (c) => {
   const rows = await listDirectoryProfiles(
     authed.orgId,
     { search, profileIds: attendingProfileIds },
-    authed.scope.year,
+    adminTeamScopeOf(authed.scope),
   );
   const members = rows.map((r) =>
     DirectoryMemberSchema.parse({
@@ -118,7 +118,7 @@ embedDirectory.get("/:memberId", async (c) => {
     return notFound();
   }
 
-  const detail = await getDirectoryMemberDetail(authed.orgId, memberId, authed.scope.year);
+  const detail = await getDirectoryMemberDetail(authed.orgId, memberId, adminTeamScopeOf(authed.scope));
   if (!detail) {
     return notFound();
   }

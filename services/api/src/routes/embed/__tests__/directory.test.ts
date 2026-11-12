@@ -10,6 +10,8 @@ const detailMock = vi.hoisted(() => vi.fn());
 const attendanceMock = vi.hoisted(() => vi.fn());
 const scopeMock = vi.hoisted(() => vi.fn());
 vi.mock("@playa-os/db", () => ({
+  adminTeamScopeOf: (s: { kind: string; event?: { id: string }; year?: number }) =>
+    s.kind === "event" ? { kind: "event", eventId: s.event?.id } : { kind: "annual", year: s.year },
   listDirectoryProfiles: (...a: unknown[]) => listMock(...a),
   getDirectoryMemberDetail: (...a: unknown[]) => detailMock(...a),
   directoryDisplayName: (name: string) => `${name.split(" ")[0]} X.`,
@@ -33,6 +35,8 @@ embedDirectory.onError(errorHandler);
 const ANNUAL = { kind: "annual", year: 2031 } as const;
 const EVENT_ID = "33333333-3333-4333-8333-333333333333";
 const EVENT = { kind: "event", event: { id: EVENT_ID }, year: 2031 } as const;
+// The admin-team scope the annual request scope reads (playa-0i3qp.11.2.66).
+const ANNUAL_TEAMS = { kind: "annual", year: 2031 } as const;
 
 beforeEach(() => {
   auth.fn.mockReset();
@@ -78,7 +82,7 @@ describe("GET /api/embed/v1/directory", () => {
       },
     ]);
     expect(JSON.stringify(body)).not.toContain("ada@x.com"); // no PII leaks even if the row carries it
-    expect(listMock).toHaveBeenCalledWith("org-1", { search: undefined, profileIds: undefined }, 2031);
+    expect(listMock).toHaveBeenCalledWith("org-1", { search: undefined, profileIds: undefined }, ANNUAL_TEAMS);
   });
   it("narrows attending=true to the members attending the resolved scope", async () => {
     auth.fn.mockResolvedValue({ orgId: "org-1", profileId: "p1", error: null });
@@ -87,13 +91,20 @@ describe("GET /api/embed/v1/directory", () => {
     listMock.mockResolvedValue([]);
     await embedDirectory.request(`/?search=%20Ada%20&attending=true&eventId=${EVENT_ID}`);
     expect(attendanceMock).toHaveBeenCalledWith("org-1", EVENT);
-    expect(listMock).toHaveBeenCalledWith("org-1", { search: "Ada", profileIds: ["p2"] }, 2031);
+    expect(listMock).toHaveBeenCalledWith(
+      "org-1",
+      { search: "Ada", profileIds: ["p2"] },
+      {
+        kind: "event",
+        eventId: EVENT_ID,
+      },
+    );
   });
   it("treats attending values other than 'true' as false and omits blank search", async () => {
     auth.fn.mockResolvedValue({ orgId: "org-1", profileId: "p1", error: null });
     listMock.mockResolvedValue([]);
     await embedDirectory.request("/?search=%20%20&attending=1");
-    expect(listMock).toHaveBeenCalledWith("org-1", { search: undefined, profileIds: undefined }, 2031);
+    expect(listMock).toHaveBeenCalledWith("org-1", { search: undefined, profileIds: undefined }, ANNUAL_TEAMS);
     expect(attendanceMock).not.toHaveBeenCalled();
   });
   it("401 on auth failure", async () => {
@@ -172,7 +183,7 @@ describe("GET /api/embed/v1/directory/:memberId", () => {
       departureDate: "2026-09-02",
       yearsAttended: [2024, 2026],
     });
-    expect(detailMock).toHaveBeenCalledWith("org-1", MID, 2031);
+    expect(detailMock).toHaveBeenCalledWith("org-1", MID, ANNUAL_TEAMS);
     expect(attendanceMock).toHaveBeenCalledWith("org-1", ANNUAL, MID);
   });
   it("passes through null socials when the member hides them", async () => {
@@ -207,7 +218,7 @@ describe("GET /api/embed/v1/directory/:memberId", () => {
     const res = await embedDirectory.request(`/${MID}`);
     expect(res.status).toBe(404);
     expect(await res.json()).toEqual({ error: "Member not found", code: "not_found" });
-    expect(detailMock).toHaveBeenCalledWith("org-1", MID, 2031);
+    expect(detailMock).toHaveBeenCalledWith("org-1", MID, ANNUAL_TEAMS);
     expect(attendanceMock).not.toHaveBeenCalled();
   });
   it("403 when the caller lacks directory access (detail not fetched)", async () => {
