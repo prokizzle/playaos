@@ -177,9 +177,6 @@ export const OWNER_RULES: readonly OwnerRule[] = [
   ...group("playa-0i3qp.11.3.21", "Monarch export drops its server-clock default start date", [
     "apps/portal/src/app/admin/payments/actions.",
   ]),
-  ...group("playa-0i3qp.11.3.23", "the bookkeeping year export includes event dues lines, whose year is NULL", [
-    "apps/portal/src/app/admin/bookkeeping/export-actions.",
-  ]),
   ...group("playa-0i3qp.11.3.4", "event-aware dues and payments writes plus ADR-129 config surfaces (v1)", [
     "services/api/src/routes/v1/dues.",
     "services/api/src/routes/v1/payments-admin.",
