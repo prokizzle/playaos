@@ -18,6 +18,7 @@ A calendar year does not identify an activity. Making organizers create another 
 - Participants see event requirement snapshots only after an event is published; draft event details remain admin-only.
 - Event registration never changes organization administrative permissions or another event's state.
 - Event-scoped records and reports identify the correct event explicitly; a year-only ambiguous request fails clearly.
+- The admin member list's event columns come from the selected event: attendance, shelter-wizard state (`camp_participation_details`) and shelter-assignment status (that event's shelters). A member with no visible participation shows none, never the annual value. The annual columns read the year's camp-year row and event-less shelters (playa-0i3qp.11.2.69).
 - A year-only request takes the year's single event only when that event's camp year (legacy provenance, else start year) is the requested year. An event that starts in the year but belongs to another camp year is never substituted. The two resolvers block it differently:
   - `getRequestEventScope` (active-year request scope) returns `event_required` with no candidates (playa-0i3qp.11.2.67).
   - `getYearEventScope` (explicit-year reads such as bookkeeping setup) returns `year_event_unresolved` with blocker `YEAR_EVENT_OTHER_YEAR`, which those pages handle separately (#2467).
