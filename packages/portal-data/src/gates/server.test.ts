@@ -406,6 +406,15 @@ describe("fetchGateCheckInput in an annual scope (playa-0i3qp.11.4.8)", () => {
     expect((await fetchGateCheckInput(SELF, ORG, scope)).ownsRvShelter).toBe(true);
   });
 
+  it("counts only the year's event-less waivers, never an event's (playa-0i3qp.11.122)", async () => {
+    // An event's waiver whose year is the annual year is that event's, as the bulk read treats it.
+    withSignedWaivers(signedWaiver("waiver-event", "event-x", 2026));
+    expect((await fetchGateCheckInput(SELF, ORG, scope)).hasSignedWaiver).toBe(false);
+
+    withSignedWaivers(signedWaiver("waiver-event", "event-x", 2026), signedWaiver("waiver-annual", null, 2026));
+    expect((await fetchGateCheckInput(SELF, ORG, scope)).hasSignedWaiver).toBe(true);
+  });
+
   it("requires a scope", () => {
     // @ts-expect-error -- a scope is required: no active-year or clock default remains.
     void (() => fetchGateCheckInput(SELF, ORG));
