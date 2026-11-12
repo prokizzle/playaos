@@ -109,20 +109,27 @@ async function freshObjectGrants(): Promise<{ table: string[]; sequence: string[
   return result;
 }
 
-/** The Tier A list, read from its migration so the test and the migration cannot drift. */
+/** A tier's table list, read from its migration so the test and the migration cannot drift. */
 const MIGRATIONS_DIR = resolve(dirname(fileURLToPath(import.meta.url)), "../../../../supabase/migrations");
 const TIER_A_SUFFIX = "_revoke_browser_writes_tier_a.sql";
+const TIER_B_SUFFIX = "_revoke_browser_writes_tier_b.sql";
 
-function tierATables(): { table: string; keepSelect: boolean }[] {
-  const [file] = readdirSync(MIGRATIONS_DIR).filter((name) => name.endsWith(TIER_A_SUFFIX));
-  if (!file) throw new Error(`no migration ending in ${TIER_A_SUFFIX}`);
-  const rows = [...readFileSync(resolve(MIGRATIONS_DIR, file), "utf8").matchAll(/^\s*\('([a-z_]+)', (true|false), /gm)];
-  return rows.map((match) => ({ table: match[1] ?? "", keepSelect: match[2] === "true" }));
+/**
+ * Tier A rows are `('table', keep_select, 'policy')`; Tier B rows are `('table', ARRAY[...])` and
+ * all keep SELECT.
+ */
+function tierTables(suffix: string): { table: string; keepSelect: boolean }[] {
+  const [file] = readdirSync(MIGRATIONS_DIR).filter((name) => name.endsWith(suffix));
+  if (!file) throw new Error(`no migration ending in ${suffix}`);
+  const rows = [
+    ...readFileSync(resolve(MIGRATIONS_DIR, file), "utf8").matchAll(/^\s*\('([a-z_]+)', (true|false|ARRAY\[)/gm),
+  ];
+  return rows.map((match) => ({ table: match[1] ?? "", keepSelect: match[2] !== "false" }));
 }
 
-async function tierALeaks(): Promise<string[]> {
+async function tierLeaks(tables: { table: string; keepSelect: boolean }[]): Promise<string[]> {
   const leaks: string[] = [];
-  for (const { table, keepSelect } of tierATables()) {
+  for (const { table, keepSelect } of tables) {
     const [row] = await dbAdmin.execute<
       { anon: boolean; auth_write: boolean; rls_write: boolean; auth_select: boolean; rls_select: boolean } & Record<
         string,
@@ -164,8 +171,16 @@ describe.skipIf(!hasDb)("browser roles hold no privilege outside RLS (playa-0i3q
   });
 
   it("Tier A tables grant browser roles only the SELECT their policy filters", async () => {
-    expect(tierATables()).toHaveLength(46);
-    expect(await tierALeaks()).toEqual([]);
+    const tables = tierTables(TIER_A_SUFFIX);
+    expect(tables).toHaveLength(46);
+    expect(await tierLeaks(tables)).toEqual([]);
+  });
+
+  it("Tier B tables grant browser roles only the SELECT their policies filter", async () => {
+    const tables = tierTables(TIER_B_SUFFIX);
+    expect(tables).toHaveLength(38);
+    expect(tables.every(({ keepSelect }) => keepSelect)).toBe(true);
+    expect(await tierLeaks(tables)).toEqual([]);
   });
 });
 
@@ -210,6 +225,57 @@ describe.skipIf(!hasRls)("Tier A keeps the policy-filtered read for dbRls (playa
       );
 
     expect((await read(orgId)).map((row) => row.id)).toEqual([tierId]);
+    expect(await read(otherOrgId)).toEqual([]);
+  });
+});
+
+/**
+ * The SELECT Tier B keeps is the one that matters: an rls_client session (dbRls) still reads its own
+ * org's shifts through shifts_select_org, and another org's session reads none.
+ */
+describe.skipIf(!hasRls)("Tier B keeps the policy-filtered read for dbRls (playa-0i3qp.11.114)", () => {
+  const supabaseUserId = randomUUID();
+  const suffix = randomUUID().slice(0, 8);
+  let orgId = "";
+  let otherOrgId = "";
+  let shiftTypeId = "";
+  let shiftId = "";
+
+  beforeAll(async () => {
+    const [org] = await dbAdmin.execute<{ id: string }>(sql`
+      INSERT INTO organizations (name, slug) VALUES ('11.114 Tier B read', ${`tier-b-read-${suffix}`}) RETURNING id`);
+    const [other] = await dbAdmin.execute<{ id: string }>(sql`
+      INSERT INTO organizations (name, slug) VALUES ('11.114 Tier B other', ${`tier-b-other-${suffix}`}) RETURNING id`);
+    if (!org || !other) throw new Error("org seed failed");
+    orgId = org.id;
+    otherOrgId = other.id;
+    const [shiftType] = await dbAdmin.execute<{ id: string }>(sql`
+      INSERT INTO shift_types (org_id, name) VALUES (${orgId}, ${`tier-b-${suffix}`}) RETURNING id`);
+    if (!shiftType) throw new Error("shift_types seed failed");
+    shiftTypeId = shiftType.id;
+    const [shift] = await dbAdmin.execute<{ id: string }>(sql`
+      INSERT INTO shifts (org_id, shift_type_id, shift_date, year)
+      VALUES (${orgId}, ${shiftTypeId}, '2026-08-30', 2026) RETURNING id`);
+    if (!shift) throw new Error("shifts seed failed");
+    shiftId = shift.id;
+  });
+
+  afterAll(async () => {
+    if (shiftId) await dbAdmin.execute(sql`DELETE FROM shifts WHERE id = ${shiftId}`);
+    if (shiftTypeId) await dbAdmin.execute(sql`DELETE FROM shift_types WHERE id = ${shiftTypeId}`);
+    if (orgId || otherOrgId) {
+      await dbAdmin.execute(sql`DELETE FROM organizations WHERE id IN (${orgId}, ${otherOrgId})`);
+    }
+  });
+
+  it("returns the caller's org rows and nothing from another org", async () => {
+    const rls = createRlsClient(process.env.DATABASE_URL_RLS!);
+    const read = (org: string) =>
+      rls.rls(buildRlsToken({ supabaseUserId, orgId: org }), (tx) =>
+        tx.execute<{ id: string }>(sql`SELECT id FROM shifts WHERE id = ${shiftId}`),
+      );
+
+    expect((await read(orgId)).map((row) => row.id)).toEqual([shiftId]);
     expect(await read(otherOrgId)).toEqual([]);
   });
 });
