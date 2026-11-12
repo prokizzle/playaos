@@ -293,6 +293,26 @@ export async function resolveEmbedYearedEventScope(
 }
 
 /**
+ * {@link resolveEmbedYearedEventScope} for a member write that needs only the event's identity: an
+ * undated event sent without `year` resolves with `year: null` instead of 400, since the event write
+ * takes `{ eventId }`. The year is still the requested one, else the event's start year. The member
+ * visibility rule and the `access: "write"` archived-event guard apply unchanged. Never defaults a
+ * year: the caller sends `year`, `eventId`, or both.
+ */
+export async function resolveEmbedEventIdentity(
+  orgId: string,
+  params: { year?: number; eventId?: string },
+  options: EventScopeOptions = {},
+): Promise<
+  | { kind: "event"; event: Extract<RequestEventScope, { kind: "event" }>["event"]; year: number | null }
+  | { kind: "annual"; year: number }
+> {
+  const scope = await resolveMemberVisibleEventScope(orgId, params, options);
+  if (scope.kind === "annual") return scope;
+  return { kind: "event", event: scope.event, year: sharedRowsYear(scope.event, params.year) ?? null };
+}
+
+/**
  * `resolveRequestEventScope` under the member visibility rule (ADR-128: drafts are admin-only), the
  * rule {@link resolveEmbedYearedEventScope} documents: a draft is answered like a foreign event, and
  * a 409 EVENT_REQUIRED lists only published candidates.

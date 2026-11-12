@@ -8,6 +8,7 @@ import { z } from "zod";
 import { ATTENDANCE_RESPONSES } from "../contracts/attendance";
 import { normalizeDietaryRestrictions } from "../contracts/dietary-restrictions";
 import { lockOrgKeyShare } from "../participation/org-lock";
+import { isVisibleParticipation } from "../participation/own-profile-write";
 import { type ParticipationScope, writeParticipation } from "../participation/write";
 
 export const memberOnboardingUpdateSchema = z
@@ -25,18 +26,34 @@ export const memberOnboardingUpdateSchema = z
     attendanceResponse: z.enum(ATTENDANCE_RESPONSES).optional(),
     shelterWizardDone: z.literal(true).optional(),
     year: z.number().int().optional(),
+    eventId: z.string().uuid().optional(),
   })
   .strict()
-  .refine((value) => Object.keys(value).some((key) => key !== "year"), { message: "At least one field is required" });
+  .refine((value) => Object.keys(value).some((key) => key !== "year" && key !== "eventId"), {
+    message: "At least one field is required",
+  });
 
 export type MemberOnboardingUpdate = z.infer<typeof memberOnboardingUpdateSchema>;
 
+/** The payload fields written to the member's participation (event or camp year), not the profile. */
+const PARTICIPATION_FIELDS = ["transportMode", "attendanceResponse", "shelterWizardDone"] as const;
+
+/**
+ * Whether the payload writes participation fields, so the caller must resolve the request's event
+ * scope first (playa-0i3qp.11.100): a year that has an event is written through `eventId`, never as
+ * the legacy year scope.
+ */
+export function writesParticipation(payload: MemberOnboardingUpdate): boolean {
+  return PARTICIPATION_FIELDS.some((key) => payload[key] !== undefined);
+}
+
 /**
  * Member-owned fields only; profile and participation commit together. `eventId` writes that
- * event's participation (ADR-132); without it, `year` is the legacy `{ year }` scope, which writes
- * the annual row and mirrors onto the year's single main event. The caller supplies `year` (the
- * payload's, else its configured camp year, or null when none is configured): this module never
- * defaults one. Neither scope creates a participation.
+ * event's participation (ADR-132); without it, `year` is the annual `{ year }` scope. The caller
+ * resolves the request scope first and passes `eventId` whenever the year resolves to an event
+ * (`writesParticipation`), and supplies `year` (the payload's, else its configured camp year, or
+ * null when none is configured): this module never defaults either. Neither scope creates a
+ * participation.
  */
 export async function updateMemberOnboarding(input: {
   orgId: string;
@@ -49,6 +66,7 @@ export async function updateMemberOnboarding(input: {
   if (!parsed.success) return { ok: false as const, code: "validation" as const, error: parsed.error.message };
   const {
     year: _payloadYear,
+    eventId: _payloadEventId,
     transportMode: transport,
     attendanceResponse,
     shelterWizardDone,
@@ -92,9 +110,15 @@ export async function updateMemberOnboarding(input: {
     const result = await writeParticipation(tx, { orgId: input.orgId, profileId: input.profileId, scope }, yearFields, {
       create: false,
     });
-    // A refusal must roll back the profile write above, so it throws rather than returns.
-    if ("eventId" in scope && result.event.status === "skipped" && result.event.reason === "no_participation")
-      throw new NoEventParticipationRefusal();
+    // A refusal must roll back the profile write above, so it throws rather than returns. A
+    // participation members can't see (declined, cancelled) is refused like a missing one, as
+    // writeOwnProfile does; its status is read after the write, which holds the row's lock.
+    if ("eventId" in scope) {
+      const registered =
+        result.event.status === "written" &&
+        (await isVisibleParticipation(tx, input.orgId, result.event.participationId));
+      if (!registered) throw new NoEventParticipationRefusal();
+    }
     return { ok: true as const, value: { profileId: input.profileId, year: result.annualYear } };
   });
   try {

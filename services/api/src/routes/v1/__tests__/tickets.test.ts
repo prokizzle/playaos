@@ -21,6 +21,12 @@ vi.mock("@playa-os/portal-data/org/event-scope", async (original) => ({
   resolveEventScope: (...args: unknown[]) => resolveEventScopeMock(...args),
 }));
 
+const getActiveYearMock = vi.hoisted(() => vi.fn());
+// An unscoped list resolves the configured camp year (playa-0i3qp.11.100).
+vi.mock("@playa-os/portal-data/settings/camp-year-lifecycle-reads", () => ({
+  getActiveYear: (...args: unknown[]) => getActiveYearMock(...args),
+}));
+
 vi.mock("@playa-os/db", async () => {
   const actual = await vi.importActual<typeof import("@playa-os/db")>("@playa-os/db");
   return {
@@ -75,6 +81,7 @@ function ticketRow(overrides: Record<string, unknown> = {}) {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  getActiveYearMock.mockReset().mockResolvedValue({ year: 2026 });
   resolveEventScopeMock.mockImplementation(async ({ year }: { year?: number }) => ({ status: "annual", year }));
   writeYearTicketFieldsMock.mockReset();
   asAdmin();
@@ -87,6 +94,37 @@ beforeEach(() => {
 });
 
 describe("GET /tickets", () => {
+  it("reads the configured camp year's annual rows when neither year nor eventId is sent", async () => {
+    listTicketsMock.mockResolvedValueOnce([]);
+    const res = await ticketsRouter.request("/tickets", { headers: AUTH_HEADER });
+    expect(res.status).toBe(200);
+    expect(getActiveYearMock).toHaveBeenCalledWith(ORG);
+    expect(listTicketsMock).toHaveBeenCalledWith(ORG, expect.objectContaining({ year: 2026 }));
+  });
+
+  it("lists the configured year's event when that year resolves to one, never its annual mirror", async () => {
+    resolveEventScopeMock.mockResolvedValueOnce({
+      status: "event",
+      event: { id: "55555555-5555-4555-8555-555555555555", status: "published", startDate: "2026-08-24" },
+    });
+    listEventTicketRowsMock.mockResolvedValueOnce([]);
+    const res = await ticketsRouter.request("/tickets", { headers: AUTH_HEADER });
+    expect(res.status).toBe(200);
+    expect(listEventTicketRowsMock).toHaveBeenCalledWith(
+      ORG,
+      "55555555-5555-4555-8555-555555555555",
+      expect.anything(),
+    );
+    expect(listTicketsMock).not.toHaveBeenCalled();
+  });
+
+  it("answers 400 rather than listing every year when no camp year is configured", async () => {
+    getActiveYearMock.mockResolvedValueOnce(null);
+    const res = await ticketsRouter.request("/tickets", { headers: AUTH_HEADER });
+    expect(res.status).toBe(400);
+    expect(listTicketsMock).not.toHaveBeenCalled();
+  });
+
   it("lists ticket rows scoped to the key's org", async () => {
     listTicketsMock.mockResolvedValueOnce([ticketRow()]);
     const res = await ticketsRouter.request("/tickets?ticketStatus=need_ticket", { headers: AUTH_HEADER });

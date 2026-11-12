@@ -5,8 +5,11 @@ import { memberCampYears } from "../schema/camp-years";
 import { profiles } from "../schema/profiles";
 
 type TicketFilters = {
-  /** Filter by camp year. */
-  year?: number;
+  /**
+   * The camp year (required): `member_camp_years` has no event_id, so the year is the row's whole
+   * scope, and callers resolve the request scope first (an event reads its participations instead).
+   */
+  year: number;
   /** Filter by ticket status. */
   ticketStatus?: NonNullable<(typeof memberCampYears.$inferSelect)["ticketStatus"]>;
   /** Filter to a single member. */
@@ -18,10 +21,10 @@ type TicketFilters = {
 };
 
 /** List member ticket rows (member_camp_years ticket fields), scoped to org. */
-export async function listTickets(orgId: string, filters: TicketFilters = {}) {
+export async function listTickets(orgId: string, filters: TicketFilters) {
   const conditions: SQL[] = [eq(memberCampYears.orgId, orgId)];
 
-  if (filters.year !== undefined) conditions.push(eq(memberCampYears.year, filters.year));
+  conditions.push(eq(memberCampYears.year, filters.year));
   if (filters.ticketStatus !== undefined) conditions.push(eq(memberCampYears.ticketStatus, filters.ticketStatus));
   if (filters.userId !== undefined) conditions.push(eq(memberCampYears.userId, filters.userId));
 
@@ -44,12 +47,9 @@ export async function listTickets(orgId: string, filters: TicketFilters = {}) {
 }
 
 /** Admin ticket-page projection, with member identity and vehicle-pass fields. */
-export async function listAdminTicketRows(
-  orgId: string,
-  filters: Pick<TicketFilters, "year" | "limit" | "offset"> = {},
-) {
+export async function listAdminTicketRows(orgId: string, filters: Pick<TicketFilters, "year" | "limit" | "offset">) {
   const conditions: SQL[] = [eq(memberCampYears.orgId, orgId)];
-  if (filters.year !== undefined) conditions.push(eq(memberCampYears.year, filters.year));
+  conditions.push(eq(memberCampYears.year, filters.year));
 
   const query = dbAdmin
     .select({

@@ -3,6 +3,7 @@ import { and, eq, gte, inArray, isNull, lte, type SQL, sql } from "drizzle-orm";
 import { dbAdmin } from "../client";
 import type { Tx } from "../plan-limits";
 import { profiles, shiftSignups, shifts, shiftTypes } from "../schema/schema";
+import { annualRows } from "./annual-rows";
 import { resolveSelfSignupCapacity } from "./shift-policy";
 import {
   countActiveShiftSignups,
@@ -23,11 +24,11 @@ type ShiftFilters = {
    * `null` selects untagged rows only (`event_id IS NULL`): the ADR-132 annual path, paired with `year`.
    */
   eventId?: string | null;
-  /** Filter to a legacy calendar year while callers migrate to event identity. */
+  /** A camp year's annual rows (`event_id IS NULL`); an event is read by `eventId`. */
   year?: number;
   /**
    * Only the year-scoped rows (`event_id IS NULL`), the ADR-132 annual path. Ignored when
-   * `eventId` is set. Without it a year filter also matches event rows that carry that year.
+   * `eventId` is set. A `year` already reads annual rows only; this matters without a year.
    */
   annualOnly?: boolean;
   /** Filter by shift type. */
@@ -60,13 +61,14 @@ export type ShiftSignupRole =
 
 /**
  * Event/year condition shared by the list queries. A string `eventId` selects that event and
- * ignores `year`; `null` (or `annualOnly`) selects untagged rows (`event_id IS NULL`), narrowed to
- * `year` when given; omitted falls back to the legacy year-only filter.
+ * ignores `year`; a `year` selects that year's annual rows (`annualRows`: `event_id IS NULL`), never
+ * an event's rows that carry the year (playa-0i3qp.11.100); `null` (or `annualOnly`) with no year
+ * selects every untagged row; nothing at all adds no condition.
  */
 function shiftScopeCondition(filters: Pick<ShiftFilters, "eventId" | "year" | "annualOnly">): SQL | undefined {
   if (typeof filters.eventId === "string") return eq(shifts.eventId, filters.eventId);
-  const year = filters.year === undefined ? undefined : eq(shifts.year, filters.year);
-  return filters.eventId === null || filters.annualOnly ? and(year, isNull(shifts.eventId)) : year;
+  if (filters.year !== undefined) return annualRows(shifts, filters.year);
+  return filters.eventId === null || filters.annualOnly ? isNull(shifts.eventId) : undefined;
 }
 
 /**

@@ -124,7 +124,7 @@ export function registerReadTools(server: McpServer): void {
           }
           const year = scope?.year;
           const [duesPayments, status] = await Promise.all([
-            listDuesPayments(ctx.orgId, { userId: input.userId, year, annualOnly: scope?.kind === "annual" }),
+            listDuesPayments(ctx.orgId, { userId: input.userId, year }),
             year === undefined
               ? resolveActiveDuesScope(ctx.orgId).then((active) =>
                   readActiveDuesStatus(ctx.orgId, active, input.userId),

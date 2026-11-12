@@ -98,16 +98,13 @@ describe("payments queries", () => {
     expect(mockDuesPaymentsFindMany).toHaveBeenCalledOnce();
   });
 
-  it("listDuesPayments annualOnly keeps only the year-scoped (event_id IS NULL) lines", async () => {
+  it("listDuesPayments reads a year as its annual (event_id IS NULL) lines only", async () => {
     mockDuesPaymentsFindMany.mockResolvedValue([]);
-    await listDuesPayments("org-1", { year: 2019, annualOnly: true });
     await listDuesPayments("org-1", { year: 2019 });
     const annual = new PgDialect().sqlToQuery(mockDuesPaymentsFindMany.mock.calls[0][0].where);
     expect(annual.sql).toContain('"dues_payments"."year" =');
     expect(annual.sql).toContain('"dues_payments"."event_id" is null');
     expect(annual.params).toEqual(["org-1", 2019]);
-    const legacy = new PgDialect().sqlToQuery(mockDuesPaymentsFindMany.mock.calls[1][0].where);
-    expect(legacy.sql).not.toContain("is null");
   });
 
   it("listDuesPayments treats explicit undefined filters like omitter (still org only)", async () => {

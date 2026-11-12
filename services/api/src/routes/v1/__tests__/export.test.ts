@@ -15,6 +15,12 @@ vi.mock("@playa-os/db", async () => {
   };
 });
 
+const resolveOptionalListScopeMock = vi.fn();
+vi.mock("../../../lib/event-scope", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../../lib/event-scope")>()),
+  resolveOptionalListScope: resolveOptionalListScopeMock,
+}));
+
 const { exportRouter } = await import("../export");
 const { errorHandler } = await import("../../../middleware/error-handler");
 
@@ -31,6 +37,8 @@ beforeEach(() => {
     scopes: ["export:read"],
     plan: "free",
   });
+  resolveOptionalListScopeMock.mockReset();
+  resolveOptionalListScopeMock.mockResolvedValue({});
 });
 
 describe("GET /export/members", () => {
@@ -85,13 +93,37 @@ describe("GET /export/shifts", () => {
         ],
       },
     ]);
+    resolveOptionalListScopeMock.mockResolvedValueOnce({ year: 2026, annualOnly: true });
     const res = await exportRouter.request("/export/shifts?year=2026", { headers: AUTH_HEADER });
     expect(res.status).toBe(200);
     const body = (await res.json()) as { data: Array<{ shiftTypeName: string; signupCount: number; orgId: string }> };
     expect(body.data[0].shiftTypeName).toBe("Kitchen");
     expect(body.data[0].signupCount).toBe(1);
     expect(body.data[0].orgId).toBe(ORG);
-    expect(listShiftsMock).toHaveBeenCalledWith(ORG, expect.objectContaining({ year: 2026, limit: 51, offset: 0 }));
+    expect(resolveOptionalListScopeMock).toHaveBeenCalledWith(ORG, { year: 2026, eventId: undefined });
+    expect(listShiftsMock).toHaveBeenCalledWith(
+      ORG,
+      expect.objectContaining({ year: 2026, annualOnly: true, limit: 51, offset: 0 }),
+    );
+  });
+
+  it("exports a year's event by eventId, not the year's rows, when the year resolves to an event", async () => {
+    listShiftsMock.mockResolvedValueOnce([]);
+    resolveOptionalListScopeMock.mockResolvedValueOnce({ eventId: "44444444-4444-4444-8444-444444444444" });
+    const res = await exportRouter.request("/export/shifts?year=2026", { headers: AUTH_HEADER });
+    expect(res.status).toBe(200);
+    const filters = listShiftsMock.mock.calls[0][1];
+    expect(filters).toMatchObject({ eventId: "44444444-4444-4444-8444-444444444444" });
+    expect(filters).not.toHaveProperty("year");
+  });
+
+  it("keeps the every-year export when neither year nor eventId is sent", async () => {
+    listShiftsMock.mockResolvedValueOnce([]);
+    const res = await exportRouter.request("/export/shifts", { headers: AUTH_HEADER });
+    expect(res.status).toBe(200);
+    const filters = listShiftsMock.mock.calls[0][1];
+    expect(filters).not.toHaveProperty("year");
+    expect(filters).not.toHaveProperty("eventId");
   });
 
   it("counts only occupying signups (excludes canceled and waitlisted)", async () => {

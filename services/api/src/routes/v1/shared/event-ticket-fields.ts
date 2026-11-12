@@ -39,17 +39,18 @@ export type TicketFields = Partial<{
 export type ListAudience = "admin" | "member";
 
 /**
- * The scope of a list request: null when it sends neither `eventId` nor `year`, which keeps
- * today's unfiltered annual listing. Otherwise the shared rule (404 / 400 / 409 EVENT_REQUIRED).
- * A member read follows ADR-128 like the embed routes: a draft is 404 as if foreign, an archived
- * event stays readable, and a 409 lists only published candidates.
+ * The scope of a list request (playa-0i3qp.11.100): the shared rule (404 / 400 / 409
+ * EVENT_REQUIRED), and the configured camp year when neither `eventId` nor `year` is sent.
+ * `member_camp_years` has no event_id, so an unscoped list would return every year's rows,
+ * an event year's annual mirror among them labelled as annual. A member read follows ADR-128
+ * like the embed routes: a draft is 404 as if foreign, an archived event stays readable, and a
+ * 409 lists only published candidates.
  */
 export async function resolveListScope(
   orgId: string,
   params: { year?: number; eventId?: string },
   audience: ListAudience,
-): Promise<YearedEventScope | null> {
-  if (params.eventId === undefined && params.year === undefined) return null;
+): Promise<YearedEventScope> {
   return audience === "admin" ? resolveYearedEventScope(orgId, params) : resolveEmbedYearedEventScope(orgId, params);
 }
 

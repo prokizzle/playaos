@@ -187,7 +187,7 @@ const unsureDatesRoute = createRoute({
   path: "/logistics/unsure-dates",
   tags: ["Logistics"],
   summary: "List members missing travel dates",
-  description: `Attending members with no arrival or departure date. An event lists its confirmed, attending participants (\`id\` is the participation id). With neither param, every camp year. ${SCOPE_NOTE} Requires the logistics:read scope.`,
+  description: `Attending members with no arrival or departure date. An event lists its confirmed, attending participants (\`id\` is the participation id). With neither param, the configured camp year (its event, or its annual rows). ${SCOPE_NOTE} Requires the logistics:read scope.`,
   security: [{ apiKey: [] }],
   request: { query: z.object({ ...eventScopeQuery, ...paginationQuery }) },
   responses: {
@@ -304,9 +304,10 @@ logisticsRouter.openapi(
     const { orgId } = requireApiScope(c, "logistics:read");
     const { year, eventId, limit, cursor } = c.req.valid("query");
     const offset = decodeCursor(cursor);
-    // Neither param is the documented organization-wide read: every camp year.
-    const scope = year === undefined && !eventId ? undefined : await resolveYearedEventScope(orgId, { year, eventId });
-    if (scope?.kind === "event") {
+    // Neither param reads the configured camp year: member_camp_years has no event_id, so an
+    // every-year read would list an event year's annual mirror as annual (playa-0i3qp.11.100).
+    const scope = await resolveYearedEventScope(orgId, { year, eventId });
+    if (scope.kind === "event") {
       const rows = await listEventUnsureDateMembers(orgId, scope.event.id, { limit: limit + 1, offset });
       return c.json(
         paginate(
@@ -317,7 +318,7 @@ logisticsRouter.openapi(
         200,
       );
     }
-    const rows = await listUnsureDateMembers(orgId, { year: scope?.year, limit: limit + 1, offset });
+    const rows = await listUnsureDateMembers(orgId, { year: scope.year, limit: limit + 1, offset });
     return c.json(paginate(rows, limit, offset), 200);
   },
   rejectInvalidScopeParams,

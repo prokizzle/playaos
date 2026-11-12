@@ -214,7 +214,7 @@ describe("classify", () => {
 
   it.each([
     ["apps/portal/src/app/zz-synthetic/page.tsx", "clock-year", "owned:playa-0i3qp.11.2"],
-    ["packages/db/src/queries/budget.ts", "year-predicate", "owned:playa-0i3qp.11.100"],
+    ["packages/db/src/queries/payments.ts", "year-predicate", "owned:playa-0i3qp.11.103"],
     // Closed owner (playa-0i3qp.11.5): a blocker with no reviewed exception fails as unclassified.
     ["packages/portal-data/src/zz-synthetic/index.ts", "legacy-module", "unclassified"],
   ] as const)("not migrated: event-aware %s with a %s blocker keeps its owner", (path, blocker, disposition) => {
@@ -253,8 +253,8 @@ describe("classify", () => {
 
   it("owned: every prefix ends at a delimiter, so a sibling-named file is not captured", () => {
     for (const rule of OWNER_RULES) expect(rule.prefix, rule.prefix).toMatch(/[./]$/);
-    expect(ownerFor("packages/db/src/queries/tasks.test.ts")?.owner).toBe("playa-0i3qp.11.100");
-    expect(ownerFor("packages/db/src/queries/tasks-old.ts")?.owner).not.toBe("playa-0i3qp.11.100");
+    expect(ownerFor("packages/db/src/queries/dashboard.test.ts")?.owner).toBe("playa-0i3qp.11.103");
+    expect(ownerFor("packages/db/src/queries/dashboard-old.ts")?.owner).not.toBe("playa-0i3qp.11.103");
   });
 
   it("owned: the longest path prefix wins", () => {
@@ -265,10 +265,10 @@ describe("classify", () => {
     expect(ownerFor("services/api/src/routes/v1/members.ts")?.owner).toBe("playa-0i3qp.11.3.6");
     expect(ownerFor("packages/portal-data/src/queries/camp-years.ts")?.owner).toBe("playa-0i3qp.11.5.9");
     expect(ownerFor("supabase/functions/process-queue/index.ts")?.owner).toBe("playa-0i3qp.11.4");
-    const path = "packages/db/src/queries/tasks.ts";
+    const path = "packages/db/src/queries/payments.ts";
     expect(classify(path, scan(path))).toMatchObject({
-      disposition: "owned:playa-0i3qp.11.100",
-      owner: "playa-0i3qp.11.100",
+      disposition: "owned:playa-0i3qp.11.103",
+      owner: "playa-0i3qp.11.103",
     });
   });
 

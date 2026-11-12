@@ -42,7 +42,7 @@ export interface EventFinanceRollup {
  * Each event's own year, as the product defines it (loadEventComparisonYear): its legacy camp-year
  * provenance, else its start-date year; null when it has neither.
  */
-async function eventYears(orgId: string) {
+export async function getEventYearPlacements(orgId: string) {
   return dbAdmin
     .select({
       id: events.id,
@@ -160,7 +160,10 @@ export function combineCampYear(
  */
 export async function getCampYearFinanceSummaries(orgId: string, years: number[]): Promise<CampYearFinanceSummary[]> {
   if (years.length === 0) return [];
-  const [annual, placed] = await Promise.all([getAnnualYearFinanceRollups(orgId, years), eventYears(orgId)]);
+  const [annual, placed] = await Promise.all([
+    getAnnualYearFinanceRollups(orgId, years),
+    getEventYearPlacements(orgId),
+  ]);
   const eventsWithoutYear = placed.filter((row) => row.year === null).map(({ id, name }) => ({ id, name }));
   const wanted = new Set(years);
   const inYears = placed.filter((row) => row.year !== null && wanted.has(row.year));
@@ -184,6 +187,6 @@ export async function getCampYearFinanceSummary(orgId: string, year: number): Pr
 
 /** The events of a camp year by the same placement as the year summary, with their names. */
 export async function getCampYearEvents(orgId: string, year: number): Promise<UnplacedEvent[]> {
-  const placed = await eventYears(orgId);
+  const placed = await getEventYearPlacements(orgId);
   return placed.filter((row) => row.year === year).map(({ id, name }) => ({ id, name }));
 }

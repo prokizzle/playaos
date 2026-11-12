@@ -18,9 +18,9 @@ import { ACTIVE_YEAR_READERS } from "./active-year-readers";
 
 /** Beads still cutting their consumers over. Their rows keep `owned:<bead>`. */
 export const OPEN_OWNERS: ReadonlySet<string> = new Set([
-  "playa-0i3qp.11.100",
   "playa-0i3qp.11.101",
   "playa-0i3qp.11.102",
+  "playa-0i3qp.11.103",
   "playa-0i3qp.11.104",
   "playa-0i3qp.11.2",
   "playa-0i3qp.11.2.64",
@@ -37,6 +37,7 @@ export const OPEN_OWNERS: ReadonlySet<string> = new Set([
 /** Closed beads, plus the umbrella this inventory closes (playa-0i3qp.11.5). No row may name one. */
 export const CLOSED_OWNERS: ReadonlySet<string> = new Set([
   "playa-0i3qp.11.10",
+  "playa-0i3qp.11.100",
   "playa-0i3qp.11.2.10",
   "playa-0i3qp.11.2.11",
   "playa-0i3qp.11.2.12",

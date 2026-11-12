@@ -54,7 +54,7 @@ const listRoute = createRoute({
   tags: ["Vehicle Passes"],
   summary: "List member vehicle pass statuses",
   description:
-    "Returns vehicle-pass tracking rows per member/year. Requires the vehicle-passes:read scope. Requires a member token; a non-admin member sees only their own rows, an admin may filter by any member or none. Send `eventId` (or a `year` that matches one event) to list that event's participations; a `year` with no event lists annual rows; an ambiguous `year` is 409 EVENT_REQUIRED (ADR-132). With neither, every annual row is listed.",
+    "Returns vehicle-pass tracking rows per member/year. Requires the vehicle-passes:read scope. Requires a member token; a non-admin member sees only their own rows, an admin may filter by any member or none. Send `eventId` (or a `year` that matches one event) to list that event's participations; a `year` with no event lists annual rows; an ambiguous `year` is 409 EVENT_REQUIRED (ADR-132). With neither, the configured camp year is used the same way (its event, or its annual rows), so a list never mixes years or labels an event year's rows as annual.",
   security: [{ apiKey: [], memberToken: [] }],
   request: {
     query: z.object({
@@ -216,13 +216,13 @@ vehiclePassesRouter.openapi(
     const audience = isActiveAdminMember(requireMember(c)) ? "admin" : "member";
     const scope = await resolveListScope(orgId, { year, eventId }, audience);
     const filters = { vehiclePassStatus, userId: scopeToMember(c, userId), limit: limit + 1, offset };
-    if (scope?.kind === "event") {
+    if (scope.kind === "event") {
       const rows = await listEventTicketRows(orgId, scope.event.id, filters);
       const page = paginate(rows, limit, offset);
       const data = page.data.map((row) => serializeEventVehiclePass(row, scope.year));
       return c.json({ data, nextCursor: page.nextCursor }, 200);
     }
-    const rows = await listVehiclePasses(orgId, { ...filters, year: scope?.year });
+    const rows = await listVehiclePasses(orgId, { ...filters, year: scope.year });
     const page = paginate(rows, limit, offset);
     return c.json({ data: page.data.map(serializeVehiclePass), nextCursor: page.nextCursor }, 200);
   },

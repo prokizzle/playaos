@@ -334,7 +334,7 @@ export async function getMemberDashboard(context: MemberReadContext, scope: Reso
         .where(
           and(
             eq(meetings.orgId, orgId),
-            eventId ? eq(meetings.eventId, eventId) : eq(meetings.year, year),
+            eventId ? eq(meetings.eventId, eventId) : annualRows(meetings, year),
             eq(meetings.isActive, true),
             gte(meetingDateOptions.startsAt, now.toISOString()),
           ),

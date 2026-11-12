@@ -19,58 +19,6 @@ function group(owner: string, reason: string, prefixes: readonly string[]): Owne
 
 export const OWNER_RULES: readonly OwnerRule[] = [
   ...group("playa-0i3qp.11.10", "SDK dues widgets for same-year events", ["packages/sdk/"]),
-  ...group("playa-0i3qp.11.100", "annual year filters exclude event-owned rows (isNull(event_id))", [
-    "packages/db/src/queries/tasks.",
-    "packages/db/src/queries/budget.",
-    "apps/portal/src/app/api/member/dashboard/route.",
-    "packages/portal-data/src/applications/workflow-options.",
-    // Annual arms that filter an event_id table by year alone (#2465 audit). Today a request
-    // reaches them only when its year has no event, so they are correct only by how rows are
-    // written; each needs isNull(event_id) on that arm.
-    "packages/db/src/queries/dashboard.",
-    "packages/db/src/queries/logistics.",
-    "packages/db/src/queries/kitchen.",
-    "packages/db/src/queries/onboarding-custom-items.",
-    "packages/db/src/queries/onboarding.",
-    "packages/db/src/queries/payments.",
-    "packages/db/src/queries/shelters.",
-    "packages/portal-data/src/queries/bike-interest-admin.",
-    "packages/portal-data/src/queries/event-phase.",
-    "packages/portal-data/src/meetings/notifications.",
-    "packages/portal-data/src/members/bikes.",
-    "packages/portal-data/src/members/bootstrap.",
-    "packages/portal-data/src/members/mobile-dashboard.",
-    "packages/portal-data/src/payments/admin-pages.",
-    "packages/portal-data/src/sheetdb/unified-export.",
-    "apps/portal/src/app/admin/export/export-scope.",
-    "apps/portal/src/app/admin/logistics/logistics-data.",
-    "apps/portal/src/app/api/member/shifts/route.",
-    // The annual preview counts filter menu_items and shelters by year without isNull(event_id).
-    "packages/db/src/queries/camp-years.",
-    // shiftScopeCondition filters by year alone when neither eventId nor annualOnly is given, and
-    // the v1 shifts export passes exactly that shape.
-    "packages/db/src/queries/shifts.",
-    "services/api/src/routes/v1/export.",
-    // Reviewed-exception audit (#2465 round 5): year-only arms that an event year can reach.
-    // listTickets / listVehiclePasses filter by year only when the caller passes one; the API
-    // ticket and vehicle-pass routes pass neither year nor eventId.
-    "packages/db/src/queries/tickets.",
-    "packages/db/src/queries/vehicle-passes.",
-    // selectPaymentHistory's annual arm has no event or year filter.
-    "packages/portal-data/src/payments/member-page.",
-    // The only caller (services/api member-onboarding) never passes eventId, so an event year
-    // writes the year scope.
-    "packages/portal-data/src/members/onboarding-update.",
-    // GET and PATCH in services/api member-self-profile take the year path even when the year
-    // resolves to an event.
-    "packages/portal-data/src/members/self-profile.",
-    // The annual arm reads duesSummary by year; that view joins fee_tiers and dues_payments on
-    // year with no event_id IS NULL, so event-owned tiers and lines are counted.
-    "apps/portal/src/app/admin/dashboard/dashboard-queries.",
-    // The legacy-shelter path reads and writes member_camp_years by year with no check that the
-    // year has no event.
-    "packages/portal-data/src/shelters/social.",
-  ]),
   ...group("playa-0i3qp.11.101", "event views stop reading the year's unscoped rows for every event of the year", [
     "packages/db/src/queries/event-scope-rows.",
     "packages/db/src/queries/documents.",
@@ -107,6 +55,14 @@ export const OWNER_RULES: readonly OwnerRule[] = [
     "packages/portal-data/src/summer-camp/rsvp.",
   ]),
 
+  ...group("playa-0i3qp.11.103", "annual dues views stop joining event-owned fee tiers and dues lines by year", [
+    // dues_summary joins fee_tiers and dues_payments on year with no event_id IS NULL, so its annual
+    // reads count an event's tiers and lines. The same files read member_dues_status and
+    // user_payment_status by year.
+    "packages/db/src/queries/dashboard.",
+    "packages/db/src/queries/payments.",
+    "apps/portal/src/app/admin/dashboard/dashboard-queries.",
+  ]),
   ...group(
     "playa-0i3qp.11.104",
     "the gates' owned-RV-shelter annual arm filters shelters by year alone, with no isNull(event_id)",

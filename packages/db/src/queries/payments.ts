@@ -143,13 +143,11 @@ export async function sumPaymentsForUser(userId: string, orgId: string) {
 
 type DuesPaymentFilters = {
   userId?: string;
-  year?: number;
   /**
-   * Opt-in filter for the year-scoped rows only (`event_id IS NULL`), the ADR-132 annual path.
-   * Without it a year filter also matches event rows that carry that year. Event rows are read
-   * with `listEventDuesPayments`, not here.
+   * A camp year's annual rows (`annualRows`: `event_id IS NULL`), never an event's lines that carry
+   * the year (playa-0i3qp.11.100). Event rows are read with `listEventDuesPayments`, not here.
    */
-  annualOnly?: boolean;
+  year?: number;
 };
 
 /**
@@ -162,8 +160,7 @@ export async function listDuesPayments(orgId: string, filters: DuesPaymentFilter
   const conditions: SQL[] = [eq(duesPayments.orgId, orgId)];
 
   if (filters.userId !== undefined) conditions.push(eq(duesPayments.userId, filters.userId));
-  if (filters.year !== undefined) conditions.push(eq(duesPayments.year, filters.year));
-  if (filters.annualOnly) conditions.push(isNull(duesPayments.eventId));
+  if (filters.year !== undefined) conditions.push(annualRows(duesPayments, filters.year));
 
   return dbAdmin.query.duesPayments.findMany({
     where: and(...conditions),

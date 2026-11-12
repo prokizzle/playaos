@@ -1,4 +1,4 @@
-import { getAnnualMemberDuesStatus } from "@playa-os/db";
+import { annualRows, getAnnualMemberDuesStatus } from "@playa-os/db";
 import { dbAdmin } from "@playa-os/db/client";
 import { duesPayments, payments } from "@playa-os/db/schema/payments";
 import { eventMemberDuesStatus } from "@playa-os/db/schema/views";
@@ -40,15 +40,18 @@ async function selectDuesStatus(orgId: string, profileId: string, scope: Payment
 
 /**
  * Payments the member made. On the event path, only payments with a dues line for the event; a
- * payment can cover several events, so it shows under each one it paid for.
+ * payment can cover several events, so it shows under each one it paid for. On the annual path, the
+ * payments with an annual dues line of the year (`year = Y and event_id IS NULL`) plus the payments
+ * with no dues line at all, such as a donation: a payment has no year of its own, and without the
+ * line filter the annual history would list every year's and every event's payments
+ * (playa-0i3qp.11.100). An unattributed payment is not shown on the event path (playa-0i3qp.11.2.70).
  */
 function selectPaymentHistory(orgId: string, profileId: string, scope: PaymentReadScope) {
-  const conditions: SQL[] = [eq(payments.orgId, orgId), eq(payments.userId, profileId)];
-  if (scope.eventId) {
-    conditions.push(
-      sql`exists (select 1 from ${duesPayments} where ${duesPayments.orgId} = ${orgId} and ${duesPayments.eventId} = ${scope.eventId} and ${duesPayments.paymentId} = ${payments.id})`,
-    );
-  }
+  const lineOfPayment = sql`${duesPayments.orgId} = ${orgId} and ${duesPayments.paymentId} = ${payments.id}`;
+  const scoped = scope.eventId
+    ? sql`exists (select 1 from ${duesPayments} where ${lineOfPayment} and ${eq(duesPayments.eventId, scope.eventId)})`
+    : sql`(exists (select 1 from ${duesPayments} where ${lineOfPayment} and ${annualRows(duesPayments, scope.year)}) or not exists (select 1 from ${duesPayments} where ${lineOfPayment}))`;
+  const conditions: SQL[] = [eq(payments.orgId, orgId), eq(payments.userId, profileId), scoped];
   return dbAdmin
     .select({
       id: payments.id,
