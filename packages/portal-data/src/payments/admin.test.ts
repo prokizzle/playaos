@@ -16,6 +16,7 @@ const m = vi.hoisted(() => ({
   org: vi.fn(),
   sendEmail: vi.fn(),
   event: vi.fn(),
+  rentalLocks: vi.fn(),
 }));
 vi.mock("@playa-os/db/client", () => ({
   dbAdmin: {
@@ -40,6 +41,7 @@ vi.mock("../email/templates/payment-reminder", () => ({
   PaymentReminderEmail: (props: Record<string, unknown>) => ({ props }),
 }));
 vi.mock("./dues-scope", () => ({ applyProfileLifecycle: m.lifecycle }));
+vi.mock("./refund-rental-locks", () => ({ lockRefundedRentalWindows: m.rentalLocks }));
 const locks = vi.hoisted(() => ({ log: [] as string[], member: vi.fn() }));
 vi.mock("../participation/org-lock", () => ({
   lockOrgKeyShare: async (_tx: unknown, orgId: string) => {
@@ -59,7 +61,7 @@ vi.mock("../shelters/profile-lock", async () => {
   };
 });
 const { applyAdminPaymentOperation, requireFinanceProfile } = await import("./admin");
-const { duesPayments, eventParticipations, feeAssignments, profiles, scholarships } = await import(
+const { bikeRentals, duesPayments, eventParticipations, feeAssignments, profiles, scholarships } = await import(
   "@playa-os/db/schema"
 );
 const { eventUserPaymentStatus } = await import("@playa-os/db/schema/views");
@@ -286,6 +288,35 @@ it("resets the dues recipient's scholarship, not the payer's, when a payment cov
   const params = new PgDialect().sqlToQuery(reset?.where as never).params;
   expect(params).toEqual(expect.arrayContaining(["org", "recipient", 2027, "used"]));
   expect(params).not.toContain("payer");
+});
+it("locks a Givebutter payment's rental windows before reopening its rentals (playa-0i3qp.11.128)", async () => {
+  m.payment.mockResolvedValue({ id: "pay", paymentStatus: "succeeded", givebutterTransactionId: "gb-1" });
+  m.verify.mockResolvedValue({ skipped: true });
+  m.select
+    .mockReturnValueOnce(
+      query([
+        { id: "pay", paymentStatus: "succeeded", userId: "payer", amount: "250", givebutterTransactionId: "gb-1" },
+      ]),
+    )
+    .mockReturnValue(query([]));
+  m.profile.mockResolvedValue({ id: "payer", name: "Payer", email: "payer@example.com" });
+  const order: string[] = [];
+  m.rentalLocks.mockImplementation(async () => {
+    order.push("locks");
+  });
+  m.update.mockImplementation((table: unknown) => ({
+    set: () => ({
+      where: () => {
+        if (table === bikeRentals) order.push("rentals");
+        return Object.assign(Promise.resolve(undefined), { returning: vi.fn().mockResolvedValue([]) });
+      },
+    }),
+  }));
+
+  await applyAdminPaymentOperation("org", "admin", { action: "refund", paymentId: "pay" });
+
+  expect(m.rentalLocks).toHaveBeenCalledWith(expect.anything(), "org", "gb-1");
+  expect(order).toEqual(["locks", "rentals"]);
 });
 it("resets only the event's scholarship when the refunded dues line belongs to an event (playa-0i3qp.11.4.6)", async () => {
   m.payment.mockResolvedValue({ id: "pay", paymentStatus: "succeeded", givebutterTransactionId: null });

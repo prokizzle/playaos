@@ -2593,6 +2593,9 @@ packages/portal-data/src/payments/refund-inbox.test.ts	packages/portal-data	test
 packages/portal-data/src/payments/refund-inbox.ts	packages/portal-data	source-candidate	not-annual	-	no legacy-context word, year predicate, clock year or active-year/camp-years import
 packages/portal-data/src/payments/refund-locks.test.ts	packages/portal-data	tests	not-annual	-	no legacy-context word, year predicate, clock year or active-year/camp-years import
 packages/portal-data/src/payments/refund-locks.ts	packages/portal-data	source-candidate	not-annual	-	no legacy-context word, year predicate, clock year or active-year/camp-years import
+packages/portal-data/src/payments/refund-rental-locks.integration.test.ts	packages/portal-data	tests	not-annual	-	no legacy-context word, year predicate, clock year or active-year/camp-years import
+packages/portal-data/src/payments/refund-rental-locks.test.ts	packages/portal-data	tests	not-annual	-	no legacy-context word, year predicate, clock year or active-year/camp-years import
+packages/portal-data/src/payments/refund-rental-locks.ts	packages/portal-data	source-candidate	not-annual	-	no legacy-context word, year predicate, clock year or active-year/camp-years import
 packages/portal-data/src/payments/refund-scholarship-scope.integration.test.ts	packages/portal-data	tests	not-annual	-	no legacy-context word, year predicate, clock year or active-year/camp-years import
 packages/portal-data/src/payments/refund-scholarships.test.ts	packages/portal-data	tests	not-annual	-	no legacy-context word, year predicate, clock year or active-year/camp-years import
 packages/portal-data/src/payments/refund-scholarships.ts	packages/portal-data	source-candidate	reviewed-exception	ADR-132	ADR-132 annual-scope branch: event-keyed on the event path; the year read runs only when the scope has no event. scholarshipScopeOfLine matches by line.eventId when set; the year plus isNull(eventId) match runs only for an annual line (eventId null).
