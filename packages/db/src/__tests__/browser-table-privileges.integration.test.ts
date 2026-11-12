@@ -185,6 +185,54 @@ async function tierLeaks(tables: TierRow[]): Promise<string[]> {
   return leaks;
 }
 
+/** Rows are `('table', anon_privs, auth_privs, select_columns)`, privileges as letters from SIUD. */
+const WRITE_POLICY_SUFFIX = "_revoke_browser_privileges_write_policy_tables.sql";
+const WRITE_POLICY_ROW = /^\s*\('([a-z_]+)', '([SIUD]*)', '([SIUD]*)',\s*(NULL::text\[\]|ARRAY\[([^\]]*)\])\)/gm;
+const PRIVILEGE_LETTERS = { S: "SELECT", I: "INSERT", U: "UPDATE", D: "DELETE" } as const;
+
+interface WritePolicyRow {
+  table: string;
+  anonPrivs: string;
+  authPrivs: string;
+  selectColumns?: string[];
+}
+
+function writePolicyTables(): WritePolicyRow[] {
+  const [file] = readdirSync(MIGRATIONS_DIR).filter((name) => name.endsWith(WRITE_POLICY_SUFFIX));
+  if (!file) throw new Error(`no migration ending in ${WRITE_POLICY_SUFFIX}`);
+  const text = readFileSync(resolve(MIGRATIONS_DIR, file), "utf8");
+  return [...text.matchAll(WRITE_POLICY_ROW)].map((match) => ({
+    table: match[1] ?? "",
+    anonPrivs: match[2] ?? "",
+    authPrivs: match[3] ?? "",
+    selectColumns: match[5] === undefined ? undefined : [...match[5].matchAll(/'([a-z_]+)'/g)].map((c) => c[1] ?? ""),
+  }));
+}
+
+/** Each role holds exactly its letters at table level (rls_client the union) and exactly selectColumns. */
+async function writePolicyLeaks(tables: WritePolicyRow[]): Promise<string[]> {
+  const leaks: string[] = [];
+  for (const { table, anonPrivs, authPrivs, selectColumns } of tables) {
+    const targets: Record<string, string> = {
+      anon: anonPrivs,
+      authenticated: authPrivs,
+      rls_client: `${anonPrivs}${authPrivs}`,
+    };
+    for (const [role, letters] of Object.entries(targets)) {
+      for (const [letter, privilege] of Object.entries(PRIVILEGE_LETTERS)) {
+        const [row] = await dbAdmin.execute<{ held: boolean } & Record<string, unknown>>(sql`
+          SELECT has_table_privilege(${role}, ${`public.${table}`}::regclass, ${privilege}) AS held`);
+        if (row?.held !== letters.includes(letter)) leaks.push(`${table}:${role}-${privilege}=${row?.held}`);
+      }
+    }
+    for (const [role, columns] of Object.entries(await readableColumns(table))) {
+      const expected = [...(selectColumns ?? [])].sort();
+      if (columns.join(",") !== expected.join(",")) leaks.push(`${table}:${role}-columns=${columns.join(",")}`);
+    }
+  }
+  return leaks;
+}
+
 /**
  * Columns each browser role can SELECT through column grants alone. With table-level SELECT every
  * column is readable, so only rows without it are counted; an empty list means no column ACL.
@@ -246,6 +294,13 @@ describe.skipIf(!hasDb)("browser roles hold no privilege outside RLS (playa-0i3q
       "bm_occurrences",
     ]);
     expect(await tierLeaks(tables)).toEqual([]);
+  });
+
+  it("write-policy tables grant each browser role exactly the commands its policies back", async () => {
+    const tables = writePolicyTables();
+    expect(tables).toHaveLength(32);
+    expect(tables.filter(({ selectColumns }) => selectColumns).map(({ table }) => table)).toEqual(["listings"]);
+    expect(await writePolicyLeaks(tables)).toEqual([]);
   });
 });
 
@@ -365,6 +420,30 @@ describe.skipIf(!hasRls)("Tier C keeps the bm_* column reads and withholds conta
     // drizzle wraps the driver error; the Postgres code lives on `cause`.
     await expect(
       rls.rls(token, (tx) => tx.execute(sql`SELECT contact_email FROM bm_camps LIMIT 1`)),
+    ).rejects.toMatchObject({ cause: { code: "42501" } });
+  });
+});
+
+/**
+ * listings is read through column grants that withhold reply_email (20260731200000). The
+ * write-policy pass revokes table-level privileges per command, never column SELECT: an rls_client
+ * session still reads a granted column and is refused the withheld one.
+ */
+describe.skipIf(!hasRls)("write-policy pass keeps the listings column reads (playa-0i3qp.11.114)", () => {
+  const token = buildRlsToken({ supabaseUserId: randomUUID(), orgId: randomUUID() });
+
+  it("reads granted listings columns", async () => {
+    const rls = createRlsClient(process.env.DATABASE_URL_RLS!);
+    await expect(
+      rls.rls(token, (tx) => tx.execute(sql`SELECT id, status FROM listings LIMIT 1`)),
+    ).resolves.toBeDefined();
+  });
+
+  it("is refused listings.reply_email", async () => {
+    const rls = createRlsClient(process.env.DATABASE_URL_RLS!);
+    // drizzle wraps the driver error; the Postgres code lives on `cause`.
+    await expect(
+      rls.rls(token, (tx) => tx.execute(sql`SELECT reply_email FROM listings LIMIT 1`)),
     ).rejects.toMatchObject({ cause: { code: "42501" } });
   });
 });
