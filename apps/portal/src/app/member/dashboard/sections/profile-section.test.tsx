@@ -10,8 +10,8 @@ import type { RenderableEventScope } from "@/lib/request-event-scope";
  * The dashboard profile hero on the rendered scope (ADR-132). High-risk paths:
  * - event A reads A's dues ledger and counts down to A's start date (the old countdown read the
  *   camp year's activation time, so it never showed);
- * - the annual path reads the year view for the scope's year under a different clock year, and
- *   shows no countdown;
+ * - the annual path reads the scope year's annual dues lines (getAnnualMemberDuesStatus, not the
+ *   latest-active-year view) under a different clock year, and shows no countdown;
  * - with no renderable scope the org-wide profile still renders, with no dues read, no dues prompt
  *   and no countdown.
  */
@@ -32,6 +32,7 @@ const h = vi.hoisted(() => ({
   mockRequireAdminContext: vi.fn(),
   mockFindProfile: vi.fn(),
   mockSelect: vi.fn(),
+  mockAnnualDues: vi.fn(),
   mockYearsAttended: vi.fn(),
   mockLogError: vi.fn(),
   reads: [] as Read[],
@@ -45,6 +46,10 @@ vi.mock("@playa-os/portal-auth/context", () => ({
 }));
 vi.mock("@playa-os/db/client", () => ({
   dbAdmin: { select: h.mockSelect, query: { profiles: { findFirst: h.mockFindProfile } } },
+}));
+vi.mock("@playa-os/db/queries", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@playa-os/db/queries")>()),
+  getAnnualMemberDuesStatus: h.mockAnnualDues,
 }));
 vi.mock("@playa-os/portal-data/queries/camp-years", () => ({ getYearsAttended: h.mockYearsAttended }));
 vi.mock("@playa-os/portal-infra/errors/logger", () => ({ logError: h.mockLogError }));
@@ -125,6 +130,7 @@ beforeEach(() => {
   h.mockFindProfile.mockResolvedValue({ name: "Dusty Rose", firstName: "Dusty", email: "dusty@example.com" });
   h.mockYearsAttended.mockResolvedValue([2024, 2025]);
   h.mockSelect.mockImplementation(() => selectChain());
+  h.mockAnnualDues.mockReset().mockResolvedValue(null);
 });
 
 afterEach(() => {
@@ -167,10 +173,8 @@ describe("ProfileSection", () => {
     await renderSection(ANNUAL);
 
     // Assert
-    const { sql, params } = duesWhere(memberDuesStatus);
-    expect(sql).toContain('"member_dues_status"."year" = $');
-    expect(params).toContain(2026);
-    expect(params).not.toContain(2031);
+    expect(h.mockAnnualDues).toHaveBeenCalledWith("org-1", "member-1", 2026);
+    expect(h.reads.some((read) => read.table === memberDuesStatus)).toBe(false);
     expect(onlyHero()).toEqual({ firstName: "Dusty", daysToGate: null, hasPaidDues: false });
   });
 

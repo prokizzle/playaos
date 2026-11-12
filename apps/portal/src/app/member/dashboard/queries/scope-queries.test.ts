@@ -1,4 +1,4 @@
-import { eventMemberDuesStatus, meetingDateOptions, meetings, memberDuesStatus, shelters } from "@playa-os/db/schema";
+import { eventMemberDuesStatus, meetingDateOptions, meetings, shelters } from "@playa-os/db/schema";
 import { PgDialect } from "drizzle-orm/pg-core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -27,6 +27,7 @@ const h = vi.hoisted(() => ({
   mockSignatures: vi.fn(),
   mockRsvps: vi.fn(),
   mockLogError: vi.fn(),
+  mockAnnualDues: vi.fn(),
   reads: [] as Read[],
   rows: [] as unknown[],
   failSelect: false,
@@ -41,6 +42,10 @@ vi.mock("@playa-os/db/client", () => ({
       meetingRsvps: { findMany: h.mockRsvps },
     },
   },
+}));
+vi.mock("@playa-os/db/queries", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@playa-os/db/queries")>()),
+  getAnnualMemberDuesStatus: h.mockAnnualDues,
 }));
 vi.mock("@playa-os/portal-infra/errors/logger", () => ({ logError: h.mockLogError }));
 
@@ -103,7 +108,7 @@ function findManyWhere(mock: ReturnType<typeof vi.fn>) {
 }
 
 beforeEach(() => {
-  for (const mock of [h.mockSelect, h.mockDocuments, h.mockSignatures, h.mockRsvps, h.mockLogError]) {
+  for (const mock of [h.mockSelect, h.mockDocuments, h.mockSignatures, h.mockRsvps, h.mockLogError, h.mockAnnualDues]) {
     mock.mockReset();
   }
   h.reads.length = 0;
@@ -135,7 +140,7 @@ describe("hasPaidBaseDues", () => {
     expect(sql).toContain('"event_member_dues_status"."event_id" = $');
     expect(sql).toContain('"event_member_dues_status"."user_id" = $');
     expect(params).toEqual(["org-1", "event-a", "member-1"]);
-    expect(h.reads.some((read) => read.table === memberDuesStatus)).toBe(false);
+    expect(h.mockAnnualDues).not.toHaveBeenCalled();
   });
 
   it("reads a member outside event A (no ledger row) as unpaid", async () => {
@@ -146,24 +151,27 @@ describe("hasPaidBaseDues", () => {
     expect(paid).toBe(false);
   });
 
-  it("binds the annual scope's year, not the clock's", async () => {
+  it("reads the annual scope's year lines, not the clock's and not the view (playa-0i3qp.11.123)", async () => {
     // Arrange
     vi.useFakeTimers({ shouldAdvanceTime: true });
     vi.setSystemTime(CLOCK);
-    h.rows = [{ hasPaidBaseDues: true }];
+    h.mockAnnualDues.mockResolvedValue({ hasPaidBaseDues: true });
 
     // Act
     const paid = await hasPaidBaseDues("member-1", "org-1", ANNUAL);
 
     // Assert
     expect(paid).toBe(true);
-    const { sql, params } = render(onlyRead(memberDuesStatus).where);
-    expect(sql).toContain('"member_dues_status"."org_id" = $');
-    expect(sql).toContain('"member_dues_status"."user_id" = $');
-    expect(sql).toContain('"member_dues_status"."year" = $');
-    expect(params).toEqual(["org-1", "member-1", 2026]);
-    expect(params).not.toContain(2031);
-    expect(h.reads.some((read) => read.table === eventMemberDuesStatus)).toBe(false);
+    expect(h.mockAnnualDues).toHaveBeenCalledWith("org-1", "member-1", 2026);
+    expect(h.reads).toHaveLength(0);
+  });
+
+  it("reads a member with no annual row as unpaid", async () => {
+    // Arrange
+    h.mockAnnualDues.mockResolvedValue(undefined);
+
+    // Act + Assert
+    expect(await hasPaidBaseDues("member-1", "org-1", ANNUAL)).toBe(false);
   });
 });
 

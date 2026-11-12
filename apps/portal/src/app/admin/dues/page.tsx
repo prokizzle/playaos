@@ -1,8 +1,8 @@
 import { redirect } from "next/navigation";
 
-import { listDuesSummary, listEventMemberDuesStatus } from "@playa-os/db";
+import { listAnnualMemberDuesStatus, listDuesSummary, listEventMemberDuesStatus } from "@playa-os/db";
 import { dbAdmin } from "@playa-os/db/client";
-import { duesPayments, memberDuesStatus, payments, profiles } from "@playa-os/db/schema";
+import { duesPayments, payments, profiles } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { hasAdminRole } from "@playa-os/portal-auth/roles";
 import {
@@ -11,7 +11,7 @@ import {
 } from "@playa-os/portal-data/queries/dues-attendance-segments";
 import { getPlanningYear } from "@playa-os/portal-data/settings/camp-year-lifecycle-reads";
 import { NoActiveYearBanner } from "@playa-os/portal-ui/admin/no-active-year-banner";
-import { and, asc, eq, isNull } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 
 import { AdminScopeUnavailable } from "@/components/admin-scope-unavailable";
 import { requireEventFeatureInScope } from "@/lib/event-features";
@@ -26,16 +26,13 @@ import { groupMembersByDuesType } from "./group-members-by-dues-type";
 import { sortDuesSummaryRows } from "./sort-dues-summary";
 
 /**
- * Per-member dues for the rendered scope: the event's members, or the year's annual view. Annual
- * year derivation stays with playa-0i3qp.18; this only routes the page to the selected event.
+ * Per-member dues for the rendered scope: the event's members, or the scope year's annual dues
+ * lines. The member_dues_status view pins the org's latest active year, so the annual read uses
+ * listAnnualMemberDuesStatus, which has the view's columns for any year (playa-0i3qp.11.123).
  */
 function listScopeMemberDues(orgId: string, scope: RenderableEventScope) {
   if (scope.kind === "event") return listEventMemberDuesStatus(orgId, scope.event.id);
-  return dbAdmin
-    .select()
-    .from(memberDuesStatus)
-    .where(and(eq(memberDuesStatus.orgId, orgId), eq(memberDuesStatus.year, scope.year)))
-    .orderBy(asc(memberDuesStatus.name));
+  return listAnnualMemberDuesStatus(orgId, scope.year);
 }
 
 export default async function AdminDuesPage() {
