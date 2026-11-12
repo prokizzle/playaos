@@ -106,7 +106,9 @@ describe.skipIf(!client)("embed signatures on the member read paths (playa-0i3qp
   });
 
   it("counts the embed signature as signed on the dashboard's relational read", async () => {
-    const scope = { kind: "event", event: { id: ids.event }, year: LEGACY_YEAR + 1 } as never;
+    // The request scope's year for a mapped event is its legacy_camp_year_details source year
+    // (loadEventComparisonYear), so the year's event-less waiver is the event's reusable document.
+    const scope = { kind: "event", event: { id: ids.event }, year: LEGACY_YEAR } as never;
 
     const { required, signed } = await fetchRequiredAndSignedDocs(ids.embedded, ids.org, scope);
 

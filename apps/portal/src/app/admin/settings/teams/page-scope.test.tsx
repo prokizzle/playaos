@@ -159,14 +159,14 @@ afterEach(() => {
 });
 
 describe("admin teams page event scope", () => {
-  it("reads event A's teams and legacy teams of its camp-year provenance, org-pinned", async () => {
+  it("reads event A's teams, and legacy teams only for its year's sole camp-year mapping, org-pinned", async () => {
     const tree = await TeamsSettingsPage();
 
     const { sql, params } = toQuery(whereFor(adminTeams));
     expect(sql).toContain('"admin_teams"."org_id" = $1');
     expect(sql).toContain('"admin_teams"."event_id" = $2 or ("admin_teams"."event_id" is null and exists (');
     expect(sql).toContain(
-      'from "legacy_camp_year_details" lcy where lcy.org_id = $3 and lcy.event_id = $4 and lcy.source_year = "admin_teams"."year"',
+      'from legacy_camp_year_details lcy where lcy.org_id = $3 and lcy.event_id = $4 and lcy.source_year = "admin_teams"."year" and not exists ( select 1 from legacy_camp_year_details lcy_other where lcy_other.org_id = lcy.org_id and lcy_other.source_year = lcy.source_year and lcy_other.event_id <> lcy.event_id )',
     );
     expect(params).toEqual(["org-1", "event-a", "org-1", "event-a"]);
     expect(collectText(tree)).toContain("for Event A.");

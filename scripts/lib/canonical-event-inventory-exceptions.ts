@@ -18,7 +18,6 @@ import { ACTIVE_YEAR_READERS } from "./active-year-readers";
 
 /** Beads still cutting their consumers over. Their rows keep `owned:<bead>`. */
 export const OPEN_OWNERS: ReadonlySet<string> = new Set([
-  "playa-0i3qp.11.101",
   "playa-0i3qp.11.102",
   "playa-0i3qp.11.103",
   "playa-0i3qp.11.104",

@@ -11,6 +11,7 @@ const submitMemberBikeRentalRequestMock = vi.fn();
 const requireDustjunkieConfigMock = vi.fn();
 const captureExceptionMock = vi.fn();
 const resolveEventScopeMock = vi.fn();
+const getEventCampYearMock = vi.fn();
 const getActiveYearMock = vi.fn();
 
 vi.mock("@playa-os/portal-data/dustjunkie/service", () => ({
@@ -28,6 +29,7 @@ vi.mock("../../../lib/sentry", () => ({ captureException: captureExceptionMock }
 
 vi.mock("@playa-os/portal-data/org/event-scope", () => ({
   resolveEventScope: resolveEventScopeMock,
+  getEventCampYear: getEventCampYearMock,
   MIN_EVENT_SCOPE_YEAR: 2000,
   MAX_EVENT_SCOPE_YEAR: 2100,
 }));
@@ -456,6 +458,12 @@ describe("GET /bike-rentals/interested-not-reserved", () => {
     getActiveYearMock.mockResolvedValue({ year: 2026 });
     resolveEventScopeMock.mockImplementation(async ({ year }: { year?: number }) => ({ status: "annual", year }));
     listInterestedNotReservedMock.mockResolvedValue(annualResult);
+    // No legacy mapping by default: the event's camp year is its start year.
+    getEventCampYearMock
+      .mockReset()
+      .mockImplementation(async (_org: string, e: { startDate: string | null }) =>
+        e.startDate ? Number(e.startDate.slice(0, 4)) : null,
+      );
   });
 
   it("uses the configured active camp year when no scope is sent, on an org key alone", async () => {
@@ -474,13 +482,24 @@ describe("GET /bike-rentals/interested-not-reserved", () => {
     expect(listInterestedNotReservedMock).not.toHaveBeenCalled();
   });
 
-  it("reads an explicit event, with the event's start year", async () => {
+  it("reads an explicit event, with the event's start year when it has no mapping", async () => {
     resolveEventScopeMock.mockResolvedValue({ status: "event", event });
     const res = await bikeRentalsRouter.request(`${PATH}?eventId=${EVENT_ID}`, { headers: ORG_KEY_ONLY });
     expect(res.status).toBe(200);
     expect(getActiveYearMock).not.toHaveBeenCalled();
     expect(resolveEventScopeMock).toHaveBeenCalledWith({ orgId: ORG, year: undefined, eventId: EVENT_ID });
     expect(listInterestedNotReservedMock).toHaveBeenCalledWith(ORG, { kind: "event", eventId: EVENT_ID, year: 2027 });
+  });
+
+  it("reads an eventId-only event at its mapped camp year, not its start year (#2476)", async () => {
+    // Mapped to 2026, starting 2027: the main-event fallback joins member_camp_years and the mapping
+    // on this year, so the start year would drop every 2026 annual answer.
+    resolveEventScopeMock.mockResolvedValue({ status: "event", event });
+    getEventCampYearMock.mockResolvedValueOnce(2026);
+    const res = await bikeRentalsRouter.request(`${PATH}?eventId=${EVENT_ID}`, { headers: ORG_KEY_ONLY });
+    expect(res.status).toBe(200);
+    expect(getEventCampYearMock).toHaveBeenCalledWith(ORG, expect.objectContaining({ id: EVENT_ID }));
+    expect(listInterestedNotReservedMock).toHaveBeenCalledWith(ORG, { kind: "event", eventId: EVENT_ID, year: 2026 });
   });
 
   it("maps a year with exactly one event to that event, keeping the requested year", async () => {

@@ -18,7 +18,8 @@ import { orgOrigin } from "@playa-os/shared";
 import { and, asc, eq, gte, inArray, isNotNull } from "drizzle-orm";
 
 import { importantDatesScopeCondition } from "../dates/important-dates-scope";
-import { memberDocumentScope } from "../documents/member-document-scope";
+import { memberOwnsSignature } from "../documents/event-signature";
+import { memberRequiredDocumentScope } from "../documents/member-document-scope";
 import type { ResolvedReadScope } from "../org/resolved-read-scope";
 import { getMemberDuesBalance } from "../payments/dues-scope";
 import type { PaymentReadScope } from "../payments/read-scope";
@@ -139,8 +140,9 @@ export async function getMobileMemberDashboard(
       dbAdmin.query.documents.findMany({
         where: and(
           eq(documents.orgId, orgId),
-          // The portal's document rule: also the legacy waivers of the event's source camp year.
-          memberDocumentScope(orgId, scope),
+          // The portal's gate rule: the event's own documents, plus its year's reusable (event-less)
+          // ones for a member with an application to the event.
+          memberRequiredDocumentScope(orgId, profileId, scope),
           eq(documents.isActive, true),
           isNotNull(documents.publishedAt),
           eq(documents.requiresEsignature, true),
@@ -150,7 +152,8 @@ export async function getMobileMemberDashboard(
       dbAdmin.query.documentSignatures.findMany({
         where: and(
           eq(documentSignatures.orgId, orgId),
-          eq(documentSignatures.userId, profileId),
+          // The member's own signature, or an anonymous embed one on their application (playa-0i3qp.11.49).
+          memberOwnsSignature(orgId, profileId),
           isNotNull(documentSignatures.signedAt),
           // On an event only a signature made for it counts, as the portal gate reads it.
           eventId ? eq(documentSignatures.eventId, eventId) : undefined,

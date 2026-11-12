@@ -67,15 +67,16 @@ it("uses an explicit annual year window without reading the active year", async 
   await getInterviewCalendarFeed("org", "token", "all", async () => ({ year: 2028 }));
   expect(params(m.where.mock.calls[0][0])).toEqual(expect.arrayContaining(["org", "2028-01-01", "2029-01-01"]));
 });
-it("keeps the year's unscoped applicants' bookings on the event path (ADR-132)", async () => {
+it("keeps unscoped applicants' bookings only for the year's sole mapped event (playa-0i3qp.11.101)", async () => {
   m.actor.mockResolvedValue({ id: "admin" });
   const applicantWhere = vi.fn((w: unknown) => ({ sub: w }));
   const chain = { from: () => chain, innerJoin: () => chain, where: m.where };
   m.select.mockReturnValueOnce(chain).mockReturnValueOnce({ from: () => ({ where: applicantWhere }) });
   await getInterviewCalendarFeed("org", "token", "all", async () => ({ year: 2031, eventId: "event-a" }));
   const query = new PgDialect().sqlToQuery(applicantWhere.mock.calls[0][0] as never);
-  expect(query.sql).toContain(
-    '("applications"."event_id" = $2 or ("applications"."event_id" is null and "applications"."year" = $3))',
-  );
-  expect(query.params).toEqual(["org", "event-a", 2031]);
+  const text = query.sql.replace(/\s+/g, " ");
+  expect(text).toContain('("applications"."event_id" = $2 or ("applications"."event_id" is null and exists (');
+  expect(text).toContain('lcy.source_year = "applications"."year"');
+  expect(text).toContain("lcy_other.event_id <> lcy.event_id");
+  expect(query.params).toEqual(["org", "event-a", "org", "event-a"]);
 });

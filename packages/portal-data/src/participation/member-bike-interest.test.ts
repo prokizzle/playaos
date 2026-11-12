@@ -94,7 +94,9 @@ describe("readMemberBikeInterest on an event", () => {
     expect(details.sql).toContain('"camp_participation_details"."participation_id" = "event_participations"."id"');
 
     const legacy = joinOn(legacyCampYearDetails);
-    expect(legacy.params).toEqual([ORG, "event-a", 2026]);
+    expect(legacy.params).toEqual([ORG, "event-a", 2026, ORG, "event-a", 2026]);
+    // Only the year's sole camp-year mapping falls back (playa-0i3qp.11.101).
+    expect(legacy.sql).toContain("lcy_other.event_id <> lcy.event_id");
 
     const annual = joinOn(memberCampYears);
     expect(annual.params).toEqual([ORG, 2026]);

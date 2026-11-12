@@ -67,7 +67,7 @@ export async function getMemberScopeDocuments(
 ): Promise<MemberDocument[]> {
   const activeDocuments = await dbAdmin.query.documents.findMany({
     where: and(
-      memberDocumentScope(orgId, scope),
+      memberDocumentScope(scope),
       eq(documents.isActive, true),
       isNotNull(documents.publishedAt),
       eq(documents.orgId, orgId),
