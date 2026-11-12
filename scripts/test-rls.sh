@@ -163,6 +163,7 @@ src/__tests__/kitchen-allergy-alerts-year.integration.test.ts \
   src/__tests__/event-annual-reports.integration.test.ts \
   src/__tests__/event-finances-backfill.integration.test.ts \
   src/__tests__/event-requirements.integration.test.ts \
+  src/__tests__/summer-camp-event-helpers.integration.test.ts \
   src/__tests__/participation-signatures.integration.test.ts \
   src/apply-ses-event-retries.integration.test.ts \
   src/rate-limits.integration.test.ts \
