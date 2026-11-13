@@ -467,3 +467,48 @@ it("clears bike type when opting out after selecting a type", async () => {
     }),
   );
 });
+it("edits travel inside an event's own window when the event has no phase dates", async () => {
+  const saveProfile = vi.fn().mockResolvedValue(undefined);
+  render(
+    <MemberProfileEditor
+      initialProfile={details()}
+      saveProfile={saveProfile}
+      loadProfile={vi.fn().mockResolvedValue(details())}
+      year={2031}
+      eventDates={{ rangeStart: "2031-07-01", rangeEnd: "2031-07-05" }}
+    />,
+  );
+  const arrival = screen.getByLabelText("Arrival Date");
+  expect(arrival).toHaveAttribute("min", "2031-07-01");
+  expect(arrival).toHaveAttribute("max", "2031-07-05");
+  expect(screen.getByLabelText("Departure Date")).toHaveAttribute("max", "2031-07-05");
+  // Build week and strike are burn-week phases; an event without them offers neither.
+  expect(screen.queryByLabelText("I'm joining build week")).toBeNull();
+  expect(screen.queryByText(/Event dates are not available yet/)).toBeNull();
+  fireEvent.change(arrival, { target: { value: "2031-07-02" } });
+  fireEvent.click(screen.getByRole("button", { name: "Save Changes" }));
+  await waitFor(() =>
+    expect(saveProfile).toHaveBeenCalledWith({ year: 2031, campYear: { arrivalDate: "2031-07-02" } }),
+  );
+});
+it("still edits travel, unconstrained, when the event has no dates at all", async () => {
+  const saveProfile = vi.fn().mockResolvedValue(undefined);
+  render(
+    <MemberProfileEditor
+      initialProfile={details()}
+      saveProfile={saveProfile}
+      loadProfile={vi.fn().mockResolvedValue(details())}
+      year={2031}
+      eventDates={{}}
+    />,
+  );
+  const departure = screen.getByLabelText("Departure Date");
+  expect(departure).not.toHaveAttribute("min");
+  expect(departure).not.toHaveAttribute("max");
+  expect(screen.queryByText(/Event dates are not available yet/)).toBeNull();
+  fireEvent.change(departure, { target: { value: "2031-07-09" } });
+  fireEvent.click(screen.getByRole("button", { name: "Save Changes" }));
+  await waitFor(() =>
+    expect(saveProfile).toHaveBeenCalledWith({ year: 2031, campYear: { departureDate: "2031-07-09" } }),
+  );
+});
