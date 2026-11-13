@@ -47,10 +47,12 @@ import { EventReadOnlyError, ForbiddenError } from "@playa-os/portal-infra/error
 import {
   apiEventScopeError,
   eventScopeToken,
+  getMemberRequestEventScope,
   getRequestEventScope,
   getYearEventScope,
   type RequestEventScope,
   resolveRenderedEventScope,
+  yearHasJoinableEvent,
 } from "./request-event-scope";
 
 const actor = { orgId: "org-1", profileId: "profile-1", role: "member" };
@@ -309,6 +311,94 @@ describe("getRequestEventScope", () => {
         reason: "no_active_year",
       });
     });
+  });
+});
+
+describe("year selection (playa-0i3qp.11.124)", () => {
+  function selectYear(year: number, source: "url" | "preference" = "url") {
+    db.headers.mockResolvedValue(
+      new Headers({ "x-playaos-selected-year": String(year), "x-playaos-event-context-source": source }),
+    );
+  }
+
+  it("resolves a link for the configured year with no event as annual", async () => {
+    selectYear(2027);
+    db.resolveYearOnlyEvent.mockResolvedValue({ status: "missing" });
+
+    await expect(getMemberRequestEventScope(actor, "read_member_event")).resolves.toEqual({
+      kind: "annual",
+      year: 2027,
+    });
+  });
+
+  it("resolves a link for the configured year with one event as that event", async () => {
+    selectYear(2027);
+    db.resolveYearOnlyEvent.mockResolvedValue({ status: "matched", event: candidate(EVENT_A) });
+    allowEvents({ [EVENT_A]: event(EVENT_A) });
+
+    await expect(getMemberRequestEventScope(actor, "read_member_event")).resolves.toMatchObject({
+      kind: "event",
+      year: 2027,
+      event: { id: EVENT_A },
+    });
+  });
+
+  it("asks for a choice when the configured year has several events", async () => {
+    selectYear(2027);
+    db.resolveYearOnlyEvent.mockResolvedValue({
+      status: "ambiguous",
+      candidates: [candidate(EVENT_A), candidate(EVENT_B)],
+    });
+    allowEvents({ [EVENT_A]: event(EVENT_A), [EVENT_B]: event(EVENT_B) });
+
+    const scope = await getMemberRequestEventScope(actor, "read_member_event");
+
+    expect(scope.kind).toBe("event_required");
+  });
+
+  it("reports a link for another year as year_not_current, reading nothing under it", async () => {
+    selectYear(2026);
+
+    await expect(getMemberRequestEventScope(actor, "read_member_event")).resolves.toEqual({
+      kind: "year_not_current",
+      year: 2026,
+      configuredYear: 2027,
+    });
+    expect(db.resolveYearOnlyEvent).not.toHaveBeenCalled();
+  });
+
+  it("gives other callers the configured year for a link to another year", async () => {
+    selectYear(2026);
+    db.resolveYearOnlyEvent.mockResolvedValue({ status: "missing" });
+
+    await expect(getRequestEventScope(actor, "read_member_event")).resolves.toEqual({ kind: "annual", year: 2027 });
+    expect(db.resolveYearOnlyEvent).toHaveBeenCalledWith("org-1", 2027);
+  });
+
+  it("reads a remembered year that is no longer current as no selection", async () => {
+    selectYear(2026, "preference");
+    db.resolveYearOnlyEvent.mockResolvedValue({ status: "missing" });
+
+    await expect(getMemberRequestEventScope(actor, "read_member_event")).resolves.toEqual({
+      kind: "annual",
+      year: 2027,
+    });
+  });
+
+  it("asks for a year when a year link arrives and no camp year is configured", async () => {
+    selectYear(2026);
+    db.activeYear.mockResolvedValue(undefined);
+
+    await expect(getMemberRequestEventScope(actor, "read_member_event")).resolves.toEqual({
+      kind: "year_required",
+      reason: "no_active_year",
+    });
+  });
+
+  it("still refuses a rendered annual token for a year that is not the configured one", async () => {
+    db.resolveYearOnlyEvent.mockResolvedValue({ status: "missing" });
+
+    await expect(resolveRenderedEventScope(actor, "annual:2026", "read_member_event")).rejects.toThrow(ForbiddenError);
   });
 });
 
@@ -603,5 +693,47 @@ describe("apiEventScopeError", () => {
         { kind: "event" }
       >),
     ).toBeNull();
+  });
+});
+
+// Whether a member with no event in the configured year gets the "not signed up" notice
+// (playa-0i3qp.11.124). Only a published event whose comparison year is the year counts.
+describe("yearHasJoinableEvent", () => {
+  function yearCandidates(...fixtures: ReturnType<typeof candidate>[]) {
+    db.resolveYearOnlyEvent.mockResolvedValue(
+      fixtures.length === 1 ? { status: "matched", event: fixtures[0] } : { status: "ambiguous", candidates: fixtures },
+    );
+  }
+
+  it("is true for the year's single published event", async () => {
+    yearCandidates(candidate(EVENT_A));
+
+    await expect(yearHasJoinableEvent("org-1", 2027)).resolves.toBe(true);
+    expect(db.resolveYearOnlyEvent).toHaveBeenCalledWith("org-1", 2027);
+  });
+
+  it.each(["draft", "archived"])("is false when the year's only event is %s", async (status) => {
+    yearCandidates({ ...candidate(EVENT_A), status });
+
+    await expect(yearHasJoinableEvent("org-1", 2027)).resolves.toBe(false);
+  });
+
+  it("is false when the event's legacy camp year is another year", async () => {
+    yearCandidates(candidate(EVENT_A));
+    db.legacyYear.mockResolvedValue({ sourceYear: 2026 });
+
+    await expect(yearHasJoinableEvent("org-1", 2027)).resolves.toBe(false);
+  });
+
+  it("is true when one of several events is published in the year", async () => {
+    yearCandidates({ ...candidate(EVENT_A), status: "draft" }, candidate(EVENT_B));
+
+    await expect(yearHasJoinableEvent("org-1", 2027)).resolves.toBe(true);
+  });
+
+  it("is false for a year with no event", async () => {
+    db.resolveYearOnlyEvent.mockResolvedValue({ status: "missing" });
+
+    await expect(yearHasJoinableEvent("org-1", 2027)).resolves.toBe(false);
   });
 });

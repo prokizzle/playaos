@@ -245,6 +245,8 @@ const NON_DEFAULTING: Readonly<Record<string, Readonly<Record<string, string>>>>
   "apps/portal/src/lib/request-event-scope.ts": {
     getRequestEventScope:
       "the ADR-132 request scope every cut-over portal page takes; counting it would count each migrated page",
+    getMemberRequestEventScope:
+      "the member layout's form of getRequestEventScope; it adds year_not_current for a link year that is not the configured year and never picks another year",
     resolveRenderedEventScope: "403s a rendered annual scope that is no longer the configured year; never picks it",
   },
   "packages/mcp/src/tools/event-scope.ts": {

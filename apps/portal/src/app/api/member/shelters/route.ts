@@ -8,22 +8,27 @@ import { AuthError } from "@playa-os/portal-infra/errors/errors";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import { and, eq } from "drizzle-orm";
 
-import { getRequestEventContext } from "@/lib/request-event-context";
+import { getMemberApiEventScope } from "@/lib/member-api-scope";
+import { apiEventScopeError } from "@/lib/request-event-scope";
 
 /**
  * GET /api/member/shelters?ownerId=<profileId>
- * Returns shelters owned by a given member for the selected event.
+ * Returns shelters owned by a given member for the event the member shell rendered.
  * Used by the onboarding wizard's "join a shelter" path.
+ *
+ * The event is the member's resolved scope (playa-0i3qp.11.124), the same rule as the layout: an
+ * explicit `?eventId=` or remembered event, else the configured year's single event. A year
+ * selection never reaches /api, so a year link that opened the year's event resolves to it here
+ * too. Shelters belong to an event, so an annual year is still "Select an event first".
  */
 export async function GET(request: NextRequest) {
   try {
     const auth = await requireOrgContext();
-    const selectedEvent = await getRequestEventContext(
-      { orgId: auth.orgId, profileId: auth.profileId, role: auth.role },
-      "read_member_event",
-      { allowEvent: (event) => event.status === "published" },
-    );
-    if (!selectedEvent) return apiError("Select an event first", 400);
+    const scope = await getMemberApiEventScope({ id: auth.profileId, orgId: auth.orgId, role: auth.role });
+    const scopeError = apiEventScopeError(scope);
+    if (scopeError) return scopeError;
+    if (scope.kind !== "event") return apiError("Select an event first", 400);
+    const selectedEvent = scope.event;
     const { searchParams } = new URL(request.url);
     const ownerId = searchParams.get("ownerId");
 

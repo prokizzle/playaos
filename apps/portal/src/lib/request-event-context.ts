@@ -11,6 +11,8 @@ import {
 import { EventReadOnlyError, ForbiddenError, NotFoundError } from "@playa-os/portal-infra/errors";
 import { isAdminRole } from "@playa-os/shared";
 
+import { formatEventContextPreference, parseSelectionYear, SELECTED_YEAR_HEADER } from "./event-context-cookie";
+
 type ResolvedEvent = NonNullable<Awaited<ReturnType<typeof resolveEventContextSelection>>>;
 
 interface RequestEventContextOptions {
@@ -28,14 +30,21 @@ export const MEMBER_EVENT_OPTIONS: RequestEventContextOptions = {
 };
 
 /**
- * The selected event forwarded by portal middleware, revalidated for this actor and operation.
- * `not_found` means an explicit `?eventId=` the actor cannot use; an unusable remembered
- * preference is treated as no selection so it never blocks unrelated pages.
+ * The selection forwarded by portal middleware, revalidated for this actor and operation.
+ * `not_found` means an explicit `?eventId=` (or a malformed `?year=`) the actor cannot use; an
+ * unusable remembered preference is treated as no selection so it never blocks unrelated pages.
+ * `year` is an explicit camp year (/member/* only, playa-0i3qp.11.124); getRequestEventScope
+ * decides what it means against the configured year.
  */
 export type RequestEventSelection =
   | { status: "none" }
   | { status: "selected"; event: ResolvedEvent }
+  | { status: "year"; year: number; source: EventContextSource }
   | { status: "not_found" };
+
+function headerSource(requestHeaders: Headers): EventContextSource {
+  return requestHeaders.get("x-playaos-event-context-source") === "preference" ? "preference" : "url";
+}
 
 /** Read and revalidate the request's selected event without deciding how a miss is reported. */
 export async function readRequestEventSelection(
@@ -45,17 +54,37 @@ export async function readRequestEventSelection(
 ): Promise<RequestEventSelection> {
   const requestHeaders = await headers();
   const eventId = requestHeaders.get("x-playaos-event-id");
-  if (!eventId) return { status: "none" };
+  if (!eventId) {
+    const year = parseSelectionYear(requestHeaders.get(SELECTED_YEAR_HEADER));
+    return year === undefined ? { status: "none" } : { status: "year", year, source: headerSource(requestHeaders) };
+  }
 
-  const source = requestHeaders.get("x-playaos-event-context-source");
-  const contextSource: EventContextSource = source === "preference" ? "preference" : "url";
+  const contextSource = headerSource(requestHeaders);
   const event = await resolveEventContextSelection(actor, { eventId, source: contextSource }, operation);
   const selectedEvent = event && (!options.allowEvent || options.allowEvent(event)) ? event : undefined;
   if (selectedEvent) return { status: "selected", event: selectedEvent };
   return contextSource === "url" ? { status: "not_found" } : { status: "none" };
 }
 
-/** Read and revalidate the event navigation preference forwarded by portal middleware. */
+/**
+ * The selection this request's URL carried, in the remembered-cookie format: an event ID,
+ * `year:<Y>`, or `""` for an explicit clear (`?eventId=` or `?year=` left empty). Null when the
+ * URL carried none and the request used the cookie or nothing. Revalidates nothing: the member
+ * shell remembers it only after rendering ready under it (playa-0i3qp.11.124).
+ */
+export async function readUrlEventSelectionValue(): Promise<string | null> {
+  const requestHeaders = await headers();
+  if (requestHeaders.get("x-playaos-event-context-source") !== "url") return null;
+  const eventId = requestHeaders.get("x-playaos-event-id");
+  if (eventId) return formatEventContextPreference({ kind: "event", eventId });
+  const year = parseSelectionYear(requestHeaders.get(SELECTED_YEAR_HEADER));
+  return year === undefined ? "" : formatEventContextPreference({ kind: "year", year });
+}
+
+/**
+ * Read and revalidate the event navigation preference forwarded by portal middleware. A year
+ * selection names no event, so it reads as none here.
+ */
 export async function getRequestEventContext(
   actor: EventAccessActor,
   operation: EventAccessOperation,

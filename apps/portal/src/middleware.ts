@@ -15,6 +15,16 @@ import {
 import { withFetchTimeout } from "@playa-os/shared/supabase-timeout";
 import { type CookieOptionsWithName, createServerClient } from "@supabase/ssr";
 
+import {
+  EVENT_CONTEXT_COOKIE,
+  eventContextCookieOptions,
+  INVALID_EVENT_ID_SENTINEL,
+  parseEventContextPreference,
+  parseUrlEventSelection,
+  SELECTED_YEAR_HEADER,
+  urlEventSelectionQuery,
+} from "./lib/event-context-cookie";
+
 /**
  * Portal middleware — resolves org from subdomain and enforces Supabase auth.
  *
@@ -40,9 +50,6 @@ const PUBLIC_ROUTES = [
   "/api/calendar",
 ];
 const PLATFORM_ROUTES = ["/dashboard", "/billing", "/orgs", "/settings", "/team"];
-const EVENT_CONTEXT_COOKIE = "playaos-event-context";
-const INVALID_EVENT_ID_SENTINEL = "00000000-0000-0000-0000-000000000000";
-const EVENT_ID_PATTERN = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 
 function isRoute(pathname: string, route: string): boolean {
   return pathname === route || pathname.startsWith(`${route}/`);
@@ -62,6 +69,13 @@ function isPlatformRoute(pathname: string): boolean {
 // silently kills the navigation. We answer these with a bare 401 instead.
 function isRscRequest(request: NextRequest): boolean {
   return request.headers.get("rsc") === "1";
+}
+
+// A link prefetch is not the user choosing anything, so it never writes the event preference.
+function isPrefetchRequest(request: NextRequest): boolean {
+  if (request.headers.get("next-router-prefetch") === "1") return true;
+  if (request.headers.get("purpose") === "prefetch") return true;
+  return (request.headers.get("sec-purpose") ?? "").includes("prefetch");
 }
 
 // A top-level document navigation is the only request we let trigger a token
@@ -143,65 +157,89 @@ function clearInternalContextHeaders(requestHeaders: Headers) {
   requestHeaders.delete("x-playaos-supabase-client-id");
   requestHeaders.delete("x-playaos-event-id");
   requestHeaders.delete("x-playaos-event-context-source");
+  requestHeaders.delete(SELECTED_YEAR_HEADER);
 }
 
 /**
- * The path a signed-out request returns to after login (playa-0i3qp.11.121): the pathname plus an
- * `eventId` that appears exactly once and is a UUID, so an event-scoped deep link reopens its event.
- * Every other parameter, and a malformed or repeated `eventId`, is dropped: the return target stays
- * a path the login route and the auth app accept, never arbitrary query input.
+ * The path a signed-out request returns to after login (playa-0i3qp.11.121, .11.124): its pathname
+ * plus a valid event selection, so a shared link survives sign-in. That is one well-formed
+ * `eventId`, or on /member/* one valid `year`. Every other parameter, and a repeated or malformed
+ * selection, is dropped: the return target stays a path the login route and the auth app accept,
+ * never arbitrary query input.
  */
 function loginReturnPath(url: URL): string {
-  const eventIds = url.searchParams.getAll("eventId");
-  const eventId = eventIds.length === 1 ? eventIds[0] : undefined;
-  if (eventId === undefined || !EVENT_ID_PATTERN.test(eventId)) return url.pathname;
-  return `${url.pathname}?${new URLSearchParams({ eventId })}`;
+  const selection = parseUrlEventSelection(url.searchParams, isRoute(url.pathname, "/member"));
+  if (selection.kind !== "event" && selection.kind !== "year") return url.pathname;
+  return `${url.pathname}${urlEventSelectionQuery(selection)}`;
 }
 
+/**
+ * Forward the request's event selection (ADR-132, playa-0i3qp.11.124). Precedence: a non-empty
+ * `?eventId=`, then a bare `?year=` (/member/* only), then the remembered cookie.
+ *
+ * A repeated `eventId` (or, on /member/*, `year`) or a malformed value is forwarded as the
+ * not-found sentinel, so the page is a 404. The count is checked first: `?eventId=A&eventId=B` is
+ * never A. An explicit empty `?eventId=` or `?year=` clears: the request reads as no selection, never
+ * the cookie, and on /member/* it forwards `x-playaos-event-context-source: url` so the member
+ * shell clears the remembered value once it renders. A remembered `year:<Y>` is forwarded on
+ * /member/* only; elsewhere it reads as none.
+ */
 function setEventContextHeaders(request: NextRequest, requestHeaders: Headers) {
-  const hasQueryEventId = request.nextUrl.searchParams.has("eventId");
-  const queryEventId = request.nextUrl.searchParams.get("eventId")?.trim();
-  const preferenceEventId = request.cookies.get(EVENT_CONTEXT_COOKIE)?.value.trim();
-  const eventId = hasQueryEventId ? queryEventId : preferenceEventId;
-  if (eventId) {
-    if (EVENT_ID_PATTERN.test(eventId)) {
-      requestHeaders.set("x-playaos-event-id", eventId);
-      requestHeaders.set("x-playaos-event-context-source", hasQueryEventId ? "url" : "preference");
-    } else if (hasQueryEventId) {
+  const isMemberPath = isRoute(request.nextUrl.pathname, "/member");
+  const selection = parseUrlEventSelection(request.nextUrl.searchParams, isMemberPath);
+  switch (selection.kind) {
+    case "event":
+      requestHeaders.set("x-playaos-event-id", selection.eventId);
+      requestHeaders.set("x-playaos-event-context-source", "url");
+      return;
+    case "invalid":
       // Header values are ByteStrings. Forward a UUID-shaped miss for malformed explicit IDs so
       // downstream authorization returns not-found instead of middleware throwing on CR/LF/Unicode.
       requestHeaders.set("x-playaos-event-id", INVALID_EVENT_ID_SENTINEL);
       requestHeaders.set("x-playaos-event-context-source", "url");
-    }
+      return;
+    case "year":
+      requestHeaders.set(SELECTED_YEAR_HEADER, String(selection.year));
+      requestHeaders.set("x-playaos-event-context-source", "url");
+      return;
+    case "clear":
+      if (isMemberPath) requestHeaders.set("x-playaos-event-context-source", "url");
+      return;
+    case "none":
+      break;
+  }
+
+  const preference = parseEventContextPreference(request.cookies.get(EVENT_CONTEXT_COOKIE)?.value);
+  if (preference?.kind === "event") {
+    requestHeaders.set("x-playaos-event-id", preference.eventId);
+    requestHeaders.set("x-playaos-event-context-source", "preference");
+  } else if (preference?.kind === "year" && isMemberPath) {
+    requestHeaders.set(SELECTED_YEAR_HEADER, String(preference.year));
+    requestHeaders.set("x-playaos-event-context-source", "preference");
   }
 }
 
+/**
+ * Remember an admin's `?eventId=` (playa-0i3qp.11.124). Only /admin/* writes here, and only for an
+ * authenticated request that is not a prefetch:
+ * - /member/* remembers after the shell rendered ready (RememberEventSelection), so a rejected
+ *   selection is never kept;
+ * - /api/* reads a selection and never chooses one (Bearer clients send `?eventId=` on every call);
+ * - a prefetch or the logged-out redirect/401 is not the user choosing an event.
+ * The admin write cannot tell an unknown well-formed UUID from a real one; the admin pages 404 it,
+ * and a later paramless request ignores an unusable preference.
+ */
 function persistEventContextPreference(response: NextResponse, request: NextRequest) {
-  if (!request.nextUrl.searchParams.has("eventId")) return response;
-
-  const eventId = request.nextUrl.searchParams.get("eventId")?.trim();
-  if (!eventId) {
-    response.cookies.set(EVENT_CONTEXT_COOKIE, "", {
-      httpOnly: true,
-      maxAge: 0,
-      path: "/",
-      sameSite: "lax",
-      secure: request.nextUrl.protocol === "https:",
-    });
-    return response;
+  if (!isRoute(request.nextUrl.pathname, "/admin") || isPrefetchRequest(request)) return response;
+  // Admin has no year selection. A repeated or malformed `eventId` is rejected by the page-scoped
+  // event resolver and must not poison (or clear) the user's previously valid preference.
+  const selection = parseUrlEventSelection(request.nextUrl.searchParams, false);
+  const secure = request.nextUrl.protocol === "https:";
+  if (selection.kind === "clear") {
+    response.cookies.set(EVENT_CONTEXT_COOKIE, "", eventContextCookieOptions(secure, 0));
+  } else if (selection.kind === "event") {
+    response.cookies.set(EVENT_CONTEXT_COOKIE, selection.eventId, eventContextCookieOptions(secure));
   }
-
-  // Malformed explicit IDs are rejected by the page-scoped event resolver and must not poison
-  // (or clear) the user's previously valid navigation preference.
-  if (!EVENT_ID_PATTERN.test(eventId)) return response;
-
-  response.cookies.set(EVENT_CONTEXT_COOKIE, eventId, {
-    httpOnly: true,
-    maxAge: 60 * 60 * 24 * 365,
-    path: "/",
-    sameSite: "lax",
-    secure: request.nextUrl.protocol === "https:",
-  });
   return response;
 }
 
@@ -244,9 +282,11 @@ async function authenticateSupabase(request: NextRequest, requestHeaders: Header
     for (const cookie of cookieResponse.cookies.getAll()) {
       response.cookies.set(cookie);
     }
+    const applied = cacheHeaders.applyTo(response);
+    // The logged-out redirect and 401 copy this response's cookies: only a signed-in request remembers.
     return {
       authenticated,
-      response: persistEventContextPreference(cacheHeaders.applyTo(response), request),
+      response: authenticated ? persistEventContextPreference(applied, request) : applied,
       cacheHeaders,
     };
   };
@@ -363,12 +403,9 @@ export default async function middleware(request: NextRequest) {
     return redirectWithCookies(loginUrl, authResult.response, authResult.cacheHeaders);
   }
 
-  return persistEventContextPreference(
-    NextResponse.next({
-      request: { headers: requestHeaders },
-    }),
-    request,
-  );
+  return NextResponse.next({
+    request: { headers: requestHeaders },
+  });
 }
 
 export const config = {

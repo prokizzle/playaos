@@ -10,6 +10,9 @@ const { notFound } = vi.hoisted(() => ({
 }));
 
 vi.mock("next/navigation", () => ({ notFound }));
+vi.mock("next/link", () => ({
+  default: ({ href, children }: { href: string; children?: ReactNode }) => <a href={href}>{children}</a>,
+}));
 vi.mock("@playaos/ui-kit", () => ({ Card: ({ children }: { children?: ReactNode }) => <div>{children}</div> }));
 vi.mock("./event-required-notice", () => ({
   EventRequiredNotice: ({
@@ -48,6 +51,18 @@ describe("MemberScopeUnavailable", () => {
       />,
     );
     expect(html).toContain("choose 2026 at /member/bikes from event-a");
+  });
+
+  it("says a link is for another year and links to the current one (playa-0i3qp.11.124)", () => {
+    const html = renderToStaticMarkup(
+      <MemberScopeUnavailable
+        scope={{ kind: "year_not_current", year: 2025, configuredYear: 2026 }}
+        action="/member/bike-interest"
+      />,
+    );
+    expect(html).toContain("This link is for 2025. Your camp is on 2026.");
+    expect(html).toContain('href="/member/bike-interest?year=2026"');
+    expect(html).not.toContain(";");
   });
 
   it.each(["no_active_year", "invalid_active_year", "undated_event"] as const)(

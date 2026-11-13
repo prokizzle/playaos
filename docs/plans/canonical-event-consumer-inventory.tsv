@@ -671,7 +671,8 @@ apps/portal/src/app/api/member/shelter/respond/route.test.ts	apps/portal	tests	n
 apps/portal/src/app/api/member/shelter/respond/route.ts	apps/portal	source-candidate	not-annual	-	no legacy-context word, year predicate, clock year or active-year/camp-years import
 apps/portal/src/app/api/member/shelter/route.test.ts	apps/portal	tests	reviewed-exception	ADR-132	follows its subject apps/portal/src/app/api/member/shelter/route.ts
 apps/portal/src/app/api/member/shelter/route.ts	apps/portal	source-candidate	reviewed-exception	ADR-132	ADR-132 annual-scope branch: event-keyed on the event path; the year read runs only when the scope has no event. sheltersInScope uses eq(eventId) for an event, else and(isNull(eventId), eq(year)); fee scopes are { year: null, eventId } or { year, eventId: null }.
-apps/portal/src/app/api/member/shelters/route.ts	apps/portal	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
+apps/portal/src/app/api/member/shelters/route.test.ts	apps/portal	tests	not-annual	-	no legacy-context word, year predicate, clock year or active-year/camp-years import
+apps/portal/src/app/api/member/shelters/route.ts	apps/portal	source-candidate	not-annual	-	no legacy-context word, year predicate, clock year or active-year/camp-years import
 apps/portal/src/app/api/member/shifts/route.test.ts	apps/portal	tests	reviewed-exception	ADR-132	follows its subject apps/portal/src/app/api/member/shifts/route.ts
 apps/portal/src/app/api/member/shifts/route.ts	apps/portal	source-candidate	reviewed-exception	ADR-132	ADR-132 annual-scope branch: event-keyed on the event path; the year read runs only when the scope has no event. loadAttendance reads the event participation when scope.kind is event; line 43 reads the member_camp_years travel window only on the annual scope.
 apps/portal/src/app/api/member/unregistered-member-scope.test.ts	apps/portal	tests	reviewed-exception	ADR-132	test that mocks, seeds through the sanctioned mirror, or forbids an annual read; it runs no product read. mocks getActiveYear and asserts the member routes take the request's scope for an unregistered member.
@@ -733,6 +734,7 @@ apps/portal/src/app/member/dashboard/selectors/needs-attention-tiles.ts	apps/por
 apps/portal/src/app/member/dashboard/selectors/pending-documents.test.ts	apps/portal	tests	not-annual	-	no legacy-context word, year predicate, clock year or active-year/camp-years import
 apps/portal/src/app/member/dashboard/selectors/upcoming-meetings.test.ts	apps/portal	tests	not-annual	-	no legacy-context word, year predicate, clock year or active-year/camp-years import
 apps/portal/src/app/member/dashboard/selectors/upcoming-meetings.ts	apps/portal	source-candidate	not-annual	-	no legacy-context word, year predicate, clock year or active-year/camp-years import
+apps/portal/src/app/member/directory/[id]/page-self-redirect.test.tsx	apps/portal	tests	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 apps/portal/src/app/member/directory/[id]/page.tsx	apps/portal	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 apps/portal/src/app/member/directory/page.test.tsx	apps/portal	tests	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 apps/portal/src/app/member/directory/page.tsx	apps/portal	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
@@ -773,6 +775,7 @@ apps/portal/src/app/member/meetings/meeting-scope.test.ts	apps/portal	tests	not-
 apps/portal/src/app/member/meetings/meeting-scope.ts	apps/portal	source-candidate	not-annual	-	no legacy-context word, year predicate, clock year or active-year/camp-years import
 apps/portal/src/app/member/meetings/page-scope.test.tsx	apps/portal	tests	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 apps/portal/src/app/member/meetings/page.tsx	apps/portal	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
+apps/portal/src/app/member/member-redirects.test.ts	apps/portal	tests	not-annual	-	no legacy-context word, year predicate, clock year or active-year/camp-years import
 apps/portal/src/app/member/notifications/page.test.tsx	apps/portal	tests	not-annual	-	no legacy-context word, year predicate, clock year or active-year/camp-years import
 apps/portal/src/app/member/notifications/page.tsx	apps/portal	source-candidate	not-annual	-	no legacy-context word, year predicate, clock year or active-year/camp-years import
 apps/portal/src/app/member/onboarding/actions.test.ts	apps/portal	tests	migrated	-	follows its subject apps/portal/src/app/member/onboarding/actions.ts
@@ -789,6 +792,8 @@ apps/portal/src/app/member/packing/page-scope.test.tsx	apps/portal	tests	migrate
 apps/portal/src/app/member/packing/page.tsx	apps/portal	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 apps/portal/src/app/member/packing/unpack-everything-button.test.tsx	apps/portal	tests	not-annual	-	no legacy-context word, year predicate, clock year or active-year/camp-years import
 apps/portal/src/app/member/packing/unpack-everything-button.tsx	apps/portal	source-candidate	not-annual	-	no legacy-context word, year predicate, clock year or active-year/camp-years import
+apps/portal/src/app/member/page.test.tsx	apps/portal	tests	not-annual	-	no legacy-context word, year predicate, clock year or active-year/camp-years import
+apps/portal/src/app/member/page.tsx	apps/portal	source-candidate	not-annual	-	no legacy-context word, year predicate, clock year or active-year/camp-years import
 apps/portal/src/app/member/pay-dues/actions.test.ts	apps/portal	tests	not-annual	-	follows its subject apps/portal/src/app/member/pay-dues/actions.ts
 apps/portal/src/app/member/pay-dues/actions.ts	apps/portal	source-candidate	not-annual	-	no legacy-context word, year predicate, clock year or active-year/camp-years import
 apps/portal/src/app/member/pay-dues/copy.ts	apps/portal	source-candidate	not-annual	-	no legacy-context word, year predicate, clock year or active-year/camp-years import
@@ -833,6 +838,7 @@ apps/portal/src/app/member/profile/profile-transforms.ts	apps/portal	source-cand
 apps/portal/src/app/member/profile/profile.types.ts	apps/portal	source-candidate	reviewed-exception	ADR-132	schema or type declaration of the annual tables; no read. type-only import of AttendanceResponse from queries/camp-years.
 apps/portal/src/app/member/referrals/page.test.tsx	apps/portal	tests	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 apps/portal/src/app/member/referrals/page.tsx	apps/portal	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
+apps/portal/src/app/member/settings/page.test.tsx	apps/portal	tests	not-annual	-	no legacy-context word, year predicate, clock year or active-year/camp-years import
 apps/portal/src/app/member/settings/preferences/page.tsx	apps/portal	source-candidate	not-annual	-	no legacy-context word, year predicate, clock year or active-year/camp-years import
 apps/portal/src/app/member/shelter/actions.test.ts	apps/portal	tests	migrated	-	follows its subject apps/portal/src/app/member/shelter/actions.ts
 apps/portal/src/app/member/shelter/actions.ts	apps/portal	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
@@ -841,6 +847,7 @@ apps/portal/src/app/member/shelter/page.tsx	apps/portal	source-candidate	migrate
 apps/portal/src/app/member/shifts/actions.test.ts	apps/portal	tests	migrated	-	follows its subject apps/portal/src/app/member/shifts/actions.ts
 apps/portal/src/app/member/shifts/actions.ts	apps/portal	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 apps/portal/src/app/member/shifts/available-shifts.tsx	apps/portal	source-candidate	not-annual	-	no legacy-context word, year predicate, clock year or active-year/camp-years import
+apps/portal/src/app/member/shifts/page-scope.test.tsx	apps/portal	tests	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 apps/portal/src/app/member/shifts/page.tsx	apps/portal	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 apps/portal/src/app/s/[hash]/page.tsx	apps/portal	source-candidate	owned:playa-0i3qp.11.2	playa-0i3qp.11.2	portal route and onboarding cutover to explicit event context
 apps/portal/src/components/admin-nav-data.test.ts	apps/portal	tests	owned:playa-0i3qp.11.2	playa-0i3qp.11.2	portal route and onboarding cutover to explicit event context
@@ -871,6 +878,7 @@ apps/portal/src/components/documents/resource-documents-section.tsx	apps/portal	
 apps/portal/src/components/documents/types.ts	apps/portal	source-candidate	owned:playa-0i3qp.11.2	playa-0i3qp.11.2	portal route and onboarding cutover to explicit event context
 apps/portal/src/components/documents/use-document-dialogs.test.ts	apps/portal	tests	owned:playa-0i3qp.11.2	playa-0i3qp.11.2	portal route and onboarding cutover to explicit event context
 apps/portal/src/components/documents/waiver-renderer.tsx	apps/portal	source-candidate	owned:playa-0i3qp.11.2	playa-0i3qp.11.2	portal route and onboarding cutover to explicit event context
+apps/portal/src/components/event-context-route-refresh.test.tsx	apps/portal	tests	owned:playa-0i3qp.11.2	playa-0i3qp.11.2	portal route and onboarding cutover to explicit event context
 apps/portal/src/components/event-context-route-refresh.tsx	apps/portal	source-candidate	owned:playa-0i3qp.11.2	playa-0i3qp.11.2	portal route and onboarding cutover to explicit event context
 apps/portal/src/components/event-required-notice.test.tsx	apps/portal	tests	owned:playa-0i3qp.11.2	playa-0i3qp.11.2	portal route and onboarding cutover to explicit event context
 apps/portal/src/components/event-required-notice.tsx	apps/portal	source-candidate	owned:playa-0i3qp.11.2	playa-0i3qp.11.2	portal route and onboarding cutover to explicit event context
@@ -886,11 +894,16 @@ apps/portal/src/components/member-scope-unavailable.tsx	apps/portal	source-candi
 apps/portal/src/components/member/admin-notification-preferences.test.tsx	apps/portal	tests	owned:playa-0i3qp.11.2	playa-0i3qp.11.2	portal route and onboarding cutover to explicit event context
 apps/portal/src/components/member/admin-notification-preferences.tsx	apps/portal	source-candidate	owned:playa-0i3qp.11.2	playa-0i3qp.11.2	portal route and onboarding cutover to explicit event context
 apps/portal/src/components/member/directory-profile-card.tsx	apps/portal	source-candidate	annual-exception	ADR-132	ADR-132 annual-only: directory yearsAttended
+apps/portal/src/components/not-signed-up-notice.test.tsx	apps/portal	tests	owned:playa-0i3qp.11.2	playa-0i3qp.11.2	portal route and onboarding cutover to explicit event context
+apps/portal/src/components/not-signed-up-notice.tsx	apps/portal	source-candidate	owned:playa-0i3qp.11.2	playa-0i3qp.11.2	portal route and onboarding cutover to explicit event context
 apps/portal/src/components/payments/dues-tier-selector.tsx	apps/portal	source-candidate	owned:playa-0i3qp.11.2	playa-0i3qp.11.2	portal route and onboarding cutover to explicit event context
 apps/portal/src/components/payments/payment-history.test.tsx	apps/portal	tests	owned:playa-0i3qp.11.2	playa-0i3qp.11.2	portal route and onboarding cutover to explicit event context
 apps/portal/src/components/payments/payment-history.tsx	apps/portal	source-candidate	owned:playa-0i3qp.11.2	playa-0i3qp.11.2	portal route and onboarding cutover to explicit event context
+apps/portal/src/components/remember-event-selection.test.tsx	apps/portal	tests	owned:playa-0i3qp.11.2	playa-0i3qp.11.2	portal route and onboarding cutover to explicit event context
+apps/portal/src/components/remember-event-selection.tsx	apps/portal	source-candidate	owned:playa-0i3qp.11.2	playa-0i3qp.11.2	portal route and onboarding cutover to explicit event context
 apps/portal/src/components/shelters/create-shelter-form.tsx	apps/portal	source-candidate	owned:playa-0i3qp.11.2	playa-0i3qp.11.2	portal route and onboarding cutover to explicit event context
 apps/portal/src/components/shelters/shelter-card.tsx	apps/portal	source-candidate	owned:playa-0i3qp.11.2	playa-0i3qp.11.2	portal route and onboarding cutover to explicit event context
+apps/portal/src/components/year-not-current-notice.tsx	apps/portal	source-candidate	owned:playa-0i3qp.11.2	playa-0i3qp.11.2	portal route and onboarding cutover to explicit event context
 apps/portal/src/hooks/use-r2-upload.test.tsx	apps/portal	tests	owned:playa-0i3qp.11.2	playa-0i3qp.11.2	portal route and onboarding cutover to explicit event context
 apps/portal/src/hooks/use-r2-upload.ts	apps/portal	source-candidate	owned:playa-0i3qp.11.2	playa-0i3qp.11.2	portal route and onboarding cutover to explicit event context
 apps/portal/src/lib/active-event-participants.ts	apps/portal	source-candidate	not-annual	-	no legacy-context word, year predicate, clock year or active-year/camp-years import
@@ -906,8 +919,10 @@ apps/portal/src/lib/content/onboarding-steps.ts	apps/portal	source-candidate	not
 apps/portal/src/lib/dues-tiers.test.ts	apps/portal	tests	reviewed-exception	ADR-132	follows its subject apps/portal/src/lib/dues-tiers.ts
 apps/portal/src/lib/dues-tiers.ts	apps/portal	source-candidate	reviewed-exception	ADR-132	ADR-132 annual-scope branch: event-keyed on the event path; the year read runs only when the scope has no event. getDuesTiers filters fee_tiers by eventId when given; eq(feeTiers.year) with isNull(eventId) applies only when no eventId is passed.
 apps/portal/src/lib/event-cache-isolation.test.ts	apps/portal	tests	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
-apps/portal/src/lib/event-features.test.ts	apps/portal	tests	not-annual	-	no legacy-context word, year predicate, clock year or active-year/camp-years import
-apps/portal/src/lib/event-features.ts	apps/portal	source-candidate	not-annual	-	no legacy-context word, year predicate, clock year or active-year/camp-years import
+apps/portal/src/lib/event-context-cookie.test.ts	apps/portal	tests	not-annual	-	no legacy-context word, year predicate, clock year or active-year/camp-years import
+apps/portal/src/lib/event-context-cookie.ts	apps/portal	source-candidate	not-annual	-	no legacy-context word, year predicate, clock year or active-year/camp-years import
+apps/portal/src/lib/event-features.test.ts	apps/portal	tests	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
+apps/portal/src/lib/event-features.ts	apps/portal	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 apps/portal/src/lib/event-format.ts	apps/portal	source-candidate	not-annual	-	no legacy-context word, year predicate, clock year or active-year/camp-years import
 apps/portal/src/lib/event-row-scope.ts	apps/portal	source-candidate	not-annual	-	no legacy-context word, year predicate, clock year or active-year/camp-years import
 apps/portal/src/lib/finance-event-scope.ts	apps/portal	source-candidate	not-annual	-	no legacy-context word, year predicate, clock year or active-year/camp-years import
@@ -916,9 +931,13 @@ apps/portal/src/lib/finance-payments-scope.ts	apps/portal	source-candidate	migra
 apps/portal/src/lib/member-api-scope.ts	apps/portal	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 apps/portal/src/lib/member-document-scope.test.ts	apps/portal	tests	not-annual	-	no legacy-context word, year predicate, clock year or active-year/camp-years import
 apps/portal/src/lib/member-document-scope.ts	apps/portal	source-candidate	not-annual	-	no legacy-context word, year predicate, clock year or active-year/camp-years import
+apps/portal/src/lib/member-redirect.test.ts	apps/portal	tests	not-annual	-	no legacy-context word, year predicate, clock year or active-year/camp-years import
+apps/portal/src/lib/member-redirect.ts	apps/portal	source-candidate	not-annual	-	no legacy-context word, year predicate, clock year or active-year/camp-years import
 apps/portal/src/lib/operations-event-scope.ts	apps/portal	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 apps/portal/src/lib/packing-shelter-scope.ts	apps/portal	source-candidate	not-annual	-	no legacy-context word, year predicate, clock year or active-year/camp-years import
 apps/portal/src/lib/participation-scope.ts	apps/portal	source-candidate	not-annual	-	no legacy-context word, year predicate, clock year or active-year/camp-years import
+apps/portal/src/lib/remember-event-selection.test.ts	apps/portal	tests	not-annual	-	no legacy-context word, year predicate, clock year or active-year/camp-years import
+apps/portal/src/lib/remember-event-selection.ts	apps/portal	source-candidate	not-annual	-	no legacy-context word, year predicate, clock year or active-year/camp-years import
 apps/portal/src/lib/request-event-context.test.ts	apps/portal	tests	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 apps/portal/src/lib/request-event-context.ts	apps/portal	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 apps/portal/src/lib/request-event-scope.test.ts	apps/portal	tests	reviewed-exception	ADR-132	follows its subject apps/portal/src/lib/request-event-scope.ts

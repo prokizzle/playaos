@@ -10,6 +10,7 @@ import {
   type InventoryRow,
   parseInventory,
   repoRoot,
+  scanSource,
   trackedFiles,
 } from "../../scripts/canonical-event-consumer-inventory";
 import { readFileSync } from "node:fs";
@@ -88,5 +89,37 @@ describe("canonical-event consumer inventory", () => {
     const index = rows.findIndex((row) => row.kind === "source-candidate");
     const tampered = rows.map((row, i) => (i === index ? { ...row, disposition: "unclassified" } : row));
     expect(checkInventory(tampered, scans, tracked).errors).toEqual([`${rows[index]?.path}: row is unclassified`]);
+  });
+});
+
+describe("event-aware readers", () => {
+  // getMemberRequestEventScope is the member layout's form of getRequestEventScope (playa-0i3qp.11.124).
+  it.each(["getRequestEventScope", "getMemberRequestEventScope"])("counts %s as event-aware", (reader) => {
+    const scan = scanSource(
+      "apps/portal/src/app/member/example/page.tsx",
+      `const scope = await ${reader}(actor, "read_member_event");\nconst eventId = scope.event.id;\n`,
+      new Set(),
+    );
+    expect(scan?.eventAware).toBe(true);
+  });
+});
+
+describe("sql-year-predicate blocker", () => {
+  const blockers = (code: string) =>
+    scanSource("apps/portal/src/app/member/example/page.tsx", code, new Set())?.migrationBlockers ?? [];
+
+  it("does not read a URL query parameter as a SQL year predicate (playa-0i3qp.11.124)", () => {
+    const code = "const scope = await getRequestEventScope(actor);\nconst eventId = scope.event.id;\n";
+    expect(blockers(`${code}redirect(\`/member/profile?year=\${scope.year}#bike\`);\n`)).not.toContain(
+      "sql-year-predicate",
+    );
+    expect(blockers(`${code}redirect(\`/x?eventId=\${eventId}&year=\${scope.year}\`);\n`)).not.toContain(
+      "sql-year-predicate",
+    );
+  });
+
+  it("still flags an interpolated SQL year comparison", () => {
+    const code = `const eventId = scope.event.id;\nconst where = sql\`\${t.col} = \${scope.year}\`;\n`;
+    expect(blockers(code)).toContain("sql-year-predicate");
   });
 });
