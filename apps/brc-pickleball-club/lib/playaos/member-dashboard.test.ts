@@ -1,4 +1,4 @@
-import { createClient, type MemberBootstrap, type MemberDashboard } from "@playaos/api-client";
+import { ApiClientError, createClient, type MemberBootstrap, type MemberDashboard } from "@playaos/api-client";
 import { afterEach, expect, it, vi } from "vitest";
 vi.mock("@sentry/nextjs", () => ({ captureException: vi.fn() }));
 import { readMemberHome, projectDashboardGates } from "./member-dashboard";
@@ -227,3 +227,66 @@ it.each(["attendance", "account", "shelter"] as const)(
     expect(projected.items[0]).toMatchObject({ id: gate, status: "pending", href: "/member/onboarding" });
   },
 );
+
+const EVENT_A = "33333333-3333-4333-8333-333333333333";
+
+it("reads the selected event's home, held to the event's own year (playa-0i3qp.11.109)", async () => {
+  const fetcher = serve({
+    "/api/v1/members/me/dashboard": { ...dashboard, year: 2032 },
+    "/api/v1/members/me/bootstrap": { ...bootstrap, year: 2032, gates: { ...bootstrap.gates, year: 2032 } },
+  });
+  const home = await readMemberHome(ctx(), { eventId: EVENT_A });
+  expect(home.dashboard?.year).toBe(2032);
+  expect(home.bootstrap?.year).toBe(2032);
+  const scoped = fetcher.mock.calls
+    .map(([url]) => new URL(url))
+    .filter((url) => url.searchParams.get("eventId") === EVENT_A)
+    .map((url) => url.pathname)
+    .sort();
+  expect(scoped).toEqual(["/api/v1/members/me/bootstrap", "/api/v1/members/me/dashboard"]);
+  // Dues stay on the configured camp year.
+  expect(fetcher.mock.calls.some(([url]) => url.includes("/dues?userId=self&year=2031"))).toBe(true);
+});
+
+it("lets the event-scope errors reach the page and keeps other failures as unavailable (playa-0i3qp.11.109)", async () => {
+  serve();
+  const c = ctx();
+  const required = new ApiClientError(409, "EVENT_REQUIRED", "Year 2031 matches more than one event");
+  vi.spyOn(c.client.members, "dashboard").mockRejectedValue(required);
+  vi.spyOn(c.client.members, "bootstrap").mockRejectedValue(required);
+  await expect(readMemberHome(c)).rejects.toBe(required);
+
+  const missing = new ApiClientError(404, "NOT_FOUND", "Event not found");
+  vi.spyOn(c.client.members, "dashboard").mockRejectedValue(missing);
+  vi.spyOn(c.client.members, "bootstrap").mockRejectedValue(missing);
+  await expect(readMemberHome(c, { eventId: EVENT_A })).rejects.toBe(missing);
+  // Unscoped, a 404 is an unavailable widget as before.
+  expect(await readMemberHome(c)).toMatchObject({ dashboard: null, bootstrap: null });
+});
+
+it("reads the selected event's home without a configured camp year, leaving dues unavailable (playa-0i3qp.11.109)", async () => {
+  const fetcher = serve({
+    "/api/v1/org": { id: "camp", configuredActiveCampYear: null },
+    "/api/v1/members/me/dashboard": { ...dashboard, year: 2032 },
+    "/api/v1/members/me/bootstrap": { ...bootstrap, year: 2032, gates: { ...bootstrap.gates, year: 2032 } },
+  });
+  const home = await readMemberHome(ctx(), { eventId: EVENT_A });
+  expect(home.dashboard?.year).toBe(2032);
+  expect(home.bootstrap?.year).toBe(2032);
+  expect(home.dues).toBeNull();
+  expect(fetcher.mock.calls.some(([url]) => new URL(url).pathname === "/api/v1/dues")).toBe(false);
+});
+
+// The home's checklist describes the gates of the event its bootstrap read (#2510 review). A bare
+// /member/onboarding link resolves from the cookie instead, which another tab, or a link not yet
+// remembered, may point at another event: the preparation page would then show other gates.
+it("links each gate to the onboarding of the event whose gates the home showed", () => {
+  const projected = projectDashboardGates({
+    ...bootstrap,
+    eventId: EVENT_A,
+    gates: { ...bootstrap.gates, eventId: EVENT_A },
+  });
+  const href = `/member/onboarding?eventId=${EVENT_A}&year=2031`;
+  expect(projected.next).toEqual({ label: "Review camp documents", href });
+  expect(projected.items.map((item) => item.href)).toEqual([href, href]);
+});

@@ -4,6 +4,12 @@ import { resolveMemberClaims, isBrcAdmin, isBrcMember, isIdentityUnavailable } f
 import { refreshSession, isSessionExpired } from "@/lib/playaos/session";
 import { cookieOptions, readSessionCookie, sessionCookieWrites } from "@/lib/playaos/session-codec";
 import { safeNext } from "@/lib/playaos/redirect-safe";
+import {
+  EVENT_SELECTION_COOKIE,
+  EVENT_SELECTION_HEADER,
+  encodeEventSelection,
+  selectEvent,
+} from "@/lib/playaos/event-selection";
 
 export const config = { matcher: ["/((?!api|_next/|favicon.ico|robots.txt|sitemap.xml|.*\\..*).*)"] };
 
@@ -58,7 +64,7 @@ export async function middleware(req: NextRequest) {
       }
       return response;
     }
-    if (!refreshed) return NextResponse.next();
+    if (!refreshed) return nextWithEventSelection(req, member, new Headers(req.headers));
     const writes = await sessionCookieWrites(session, req.cookies.getAll());
     const forwarded = new Map(req.cookies.getAll().map((c) => [c.name, c.value]));
     for (const c of writes) {
@@ -67,7 +73,7 @@ export async function middleware(req: NextRequest) {
     }
     const headers = new Headers(req.headers);
     headers.set("cookie", [...forwarded].map(([name, value]) => `${name}=${encodeURIComponent(value)}`).join("; "));
-    const response = NextResponse.next({ request: { headers } });
+    const response = nextWithEventSelection(req, member, headers);
     for (const c of writes) response.cookies.set(c.name, c.value, { ...cookieOptions, maxAge: c.maxAge });
     return response;
   } catch (error) {
@@ -85,6 +91,21 @@ export async function middleware(req: NextRequest) {
     }
     return redirectToSignIn(req);
   }
+}
+/**
+ * Continue an authorised request. Only this middleware decides the member shell's event
+ * (playa-0i3qp.11.109): a client-sent selection header is dropped, and a `/member` request carries
+ * the link's `?eventId=`, else the remembered cookie. It never writes that cookie: it cannot know
+ * whether the API accepts the pair, so a member page remembers a link selection only after its read
+ * succeeds (`rememberEventSelection`, #2509 review).
+ */
+function nextWithEventSelection(req: NextRequest, member: boolean, headers: Headers): NextResponse {
+  headers.delete(EVENT_SELECTION_HEADER);
+  if (!member) return NextResponse.next({ request: { headers } });
+  const selection = selectEvent(req.nextUrl.searchParams, req.cookies.get(EVENT_SELECTION_COOKIE)?.value);
+  const value = encodeEventSelection(selection);
+  if (value !== null) headers.set(EVENT_SELECTION_HEADER, value);
+  return NextResponse.next({ request: { headers } });
 }
 function redirectToSignIn(req: NextRequest) {
   const url = new URL("/sign-in", req.url);

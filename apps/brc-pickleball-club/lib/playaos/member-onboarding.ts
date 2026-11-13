@@ -2,9 +2,12 @@ import "server-only";
 import * as Sentry from "@sentry/nextjs";
 import type { MemberRequestAudit } from "./request-audit";
 import { z } from "zod";
+import { ApiClientError, type EventScopeParams, type MemberBootstrap } from "@playaos/api-client";
 import type { MemberOnboardingActions } from "@playaos/ui-kit";
 import type { OnboardingActionResult } from "@playaos/ui";
-import { readMemberCampYear, type BrcMemberContext } from "./member-context";
+import { readMemberCamp, readMemberCampYear, type BrcMemberContext } from "./member-context";
+import type { MemberShellScope } from "./event-selection";
+import { StaleScopeError } from "./stale-scope";
 
 const id = z.string().uuid();
 const text = z.string().trim().max(200);
@@ -43,20 +46,89 @@ const rv = z
   })
   .strict();
 
-export async function readMemberOnboarding(ctx: BrcMemberContext) {
-  const year = await readMemberCampYear(ctx);
-  const snapshot = await ctx.client.members.bootstrap();
+/**
+ * The member's preparation snapshot for the shell's selected event (playa-0i3qp.11.109), else the
+ * configured camp year. An event answers for its own year, so only the unscoped read is held to the
+ * configured one.
+ */
+export async function readMemberOnboarding(ctx: BrcMemberContext, scope?: MemberShellScope) {
+  const [snapshot, configuredYear] = await Promise.all([
+    ctx.client.members.bootstrap(scope),
+    scope ? undefined : readMemberCampYear(ctx),
+  ]);
+  const year = configuredYear ?? snapshot.year;
   if (snapshot.year !== year || snapshot.gates.year !== year || snapshot.profile.id !== ctx.claims.profileId)
     throw new Error("Onboarding does not match your camp profile and year.");
   return snapshot;
 }
 
-/** Public actor-bound endpoints only; each server action creates this adapter after its guard. */
-export function memberOnboardingActions(ctx: BrcMemberContext, audit?: MemberRequestAudit): MemberOnboardingActions {
+/**
+ * The scope a preparation page rendered (playa-0i3qp.11.109): its snapshot's event and year, or the
+ * annual year. The page binds it into every action and reload, so a form writes under the scope it
+ * showed even when another tab has since selected a different event in the shared cookie.
+ */
+export const renderedScopeSchema = z
+  .object({ year: z.number().int().min(2000).max(2100), eventId: id.optional() })
+  .strict();
+export type RenderedScope = z.infer<typeof renderedScopeSchema>;
+
+export function renderedScope(snapshot: MemberBootstrap): RenderedScope {
+  return snapshot.eventId ? { year: snapshot.year, eventId: snapshot.eventId } : { year: snapshot.year };
+}
+
+/** API answers that mean the rendered scope is gone or no longer this member's to use. */
+const STALE_STATUSES = new Set([400, 403, 404, 409]);
+
+function apiScope(scope: RenderedScope): EventScopeParams {
+  return scope.eventId ? { eventId: scope.eventId, year: scope.year } : { year: scope.year };
+}
+
+/**
+ * Re-read the snapshot for the scope a page rendered. The client value only selects among scopes:
+ * the member-token read decides whether this member may use it, and a scope that no longer resolves
+ * to the same event and year is refused as stale rather than redirected to another one.
+ */
+export async function readRenderedOnboarding(
+  ctx: BrcMemberContext,
+  rendered: unknown,
+): Promise<{ snapshot: MemberBootstrap; scope: RenderedScope }> {
+  const parsed = renderedScopeSchema.safeParse(rendered);
+  if (!parsed.success) throw new StaleScopeError();
+  const scope = parsed.data;
+  let snapshot: MemberBootstrap;
+  try {
+    // The camp check stays (a foreign-camp session never writes); the configured year is not needed.
+    [snapshot] = await Promise.all([ctx.client.members.bootstrap(apiScope(scope)), readMemberCamp(ctx)]);
+  } catch (error) {
+    if (error instanceof ApiClientError && STALE_STATUSES.has(error.status)) throw new StaleScopeError();
+    throw error;
+  }
+  if (snapshot.profile.id !== ctx.claims.profileId)
+    throw new Error("Onboarding does not match your camp profile and year.");
+  if (snapshot.year !== scope.year || snapshot.gates.year !== scope.year || (snapshot.eventId ?? undefined) !== scope.eventId)
+    throw new StaleScopeError();
+  return { snapshot, scope };
+}
+
+/**
+ * Public actor-bound endpoints only; each server action creates this adapter after its guard.
+ * `rendered` is the scope the page showed (see `renderedScopeSchema`): every write and read re-reads
+ * that scope's snapshot and sends its event and year, so the gates a member completes are the ones
+ * the page showed. A scope that no longer resolves is refused with a reload message.
+ */
+export function memberOnboardingActions(
+  ctx: BrcMemberContext,
+  audit: MemberRequestAudit | undefined,
+  rendered: unknown,
+): MemberOnboardingActions {
+  // Re-read on every operation: the scope must still resolve at the moment of the write.
+  const target = () => readRenderedOnboarding(ctx, rendered);
+  const gateScope = async () => apiScope((await target()).scope);
   const result = async <T>(operation: () => Promise<T>): Promise<OnboardingActionResult<T>> => {
     try {
       return { success: true, data: await operation() };
     } catch (error) {
+      if (error instanceof StaleScopeError) return { success: false, error: error.message };
       if (!(error instanceof z.ZodError))
         Sentry.captureException(error, { tags: { kind: "playaos", op: "member-onboarding" } });
       return {
@@ -71,8 +143,9 @@ export function memberOnboardingActions(ctx: BrcMemberContext, audit?: MemberReq
     }
   };
   const update = async (payload: Parameters<typeof ctx.client.members.updateOnboarding>[0]) => {
-    const year = await readMemberCampYear(ctx);
-    const response = await ctx.client.members.updateOnboarding({ ...payload, year });
+    const scope = await gateScope();
+    const { year } = scope;
+    const response = await ctx.client.members.updateOnboarding({ ...payload, ...scope });
     const yearly =
       payload.attendanceResponse !== undefined ||
       payload.shelterWizardDone !== undefined ||
@@ -102,7 +175,7 @@ export function memberOnboardingActions(ctx: BrcMemberContext, audit?: MemberReq
           transportMode: data.transport_mode,
         });
       }),
-    signDocument: (documentId, signature, legalName, scope) =>
+    signDocument: (documentId, signature, legalName, rendered) =>
       result(async () => {
         const data = z
           .object({
@@ -112,8 +185,10 @@ export function memberOnboardingActions(ctx: BrcMemberContext, audit?: MemberReq
             eventId: id.nullable(),
           })
           .strict()
-          .parse({ documentId, signature, legalName, eventId: scope.eventId });
-        const snapshot = await readMemberOnboarding(ctx);
+          .parse({ documentId, signature, legalName, eventId: rendered.eventId });
+        // Re-read the scope the page rendered; a dialog for another event is stale.
+        const { snapshot, scope } = await target();
+        if (data.eventId !== (scope.eventId ?? null)) throw new StaleScopeError();
         if (!snapshot.unsignedDocuments.some((document) => document.id === data.documentId))
           throw new Error("This document is no longer pending for the configured camp year.");
         const receipt = await ctx.client.documents.sign(data.documentId, {
@@ -135,9 +210,8 @@ export function memberOnboardingActions(ctx: BrcMemberContext, audit?: MemberReq
       createShelterAndMarkWizardDone: (input) =>
         result(async () => {
           const data = tent.parse(input);
-          const year = await readMemberCampYear(ctx);
           const created = await ctx.client.shelters.createForMember({
-            year,
+            ...(await gateScope()),
             shelterType: data.shelter_type,
             name: data.name,
             maxOccupants: data.max_occupants,
@@ -149,9 +223,8 @@ export function memberOnboardingActions(ctx: BrcMemberContext, audit?: MemberReq
       createRvShelterAndMarkWizardDone: (input) =>
         result(async () => {
           const data = rv.parse(input);
-          const year = await readMemberCampYear(ctx);
           return ctx.client.shelters.createForMember({
-            year,
+            ...(await gateScope()),
             shelterType: "rv",
             name: data.name,
             maxOccupants: data.max_occupants,
@@ -169,9 +242,8 @@ export function memberOnboardingActions(ctx: BrcMemberContext, audit?: MemberReq
         return response.data.map((member) => ({ id: member.id, name: member.name || "Member" }));
       },
       searchShelters: async (query) => {
-        const year = await readMemberCampYear(ctx);
         const q = text.parse(query).toLowerCase();
-        const page = await ctx.client.shelters.memberPage({ year });
+        const page = await ctx.client.shelters.memberPage(await gateScope());
         if (
           !Array.isArray(page.availableShelters) ||
           page.availableShelters.some((shelter) => !Array.isArray(shelter.members))
@@ -189,19 +261,19 @@ export function memberOnboardingActions(ctx: BrcMemberContext, audit?: MemberReq
       },
       requestJoinShelter: (shelterId) =>
         result(async () => {
-          const target = id.parse(shelterId);
-          const year = await readMemberCampYear(ctx);
-          const page = await ctx.client.shelters.memberPage({ year });
-          if (!page.availableShelters.some((shelter) => shelter.id === target))
-            throw new Error("This shelter is no longer available for the configured camp year.");
-          await ctx.client.shelters.requestJoin(target);
+          const shelterTarget = id.parse(shelterId);
+          const scope = await gateScope();
+          const page = await ctx.client.shelters.memberPage(scope);
+          if (!page.availableShelters.some((shelter) => shelter.id === shelterTarget))
+            throw new Error("This shelter is no longer available for this camp year.");
+          await ctx.client.shelters.requestJoin(shelterTarget, scope);
         }),
       requestPayerShelter: (payerUserId) =>
         result(async () =>
-          ctx.client.shelters.requestPayer({ payerUserId: id.parse(payerUserId), year: await readMemberCampYear(ctx) }),
+          ctx.client.shelters.requestPayer({ payerUserId: id.parse(payerUserId), ...(await gateScope()) }),
         ),
       getPendingPayerRequests: async () =>
-        (await ctx.client.shelters.pendingPayerRequests({ year: await readMemberCampYear(ctx) })).data.map(
+        (await ctx.client.shelters.pendingPayerRequests(await gateScope())).data.map(
           ({ assignmentId, userId, name }) => ({ assignmentId, userId, name }),
         ),
       resolvePendingPayerRequests: (shelterId, decisions) =>
@@ -213,18 +285,18 @@ export function memberOnboardingActions(ctx: BrcMemberContext, audit?: MemberReq
             })
             .strict()
             .parse({ shelterId, decisions });
-          const year = await readMemberCampYear(ctx);
+          const scope = await gateScope();
           const [page, pending] = await Promise.all([
-            ctx.client.shelters.memberPage({ year }),
-            ctx.client.shelters.pendingPayerRequests({ year }),
+            ctx.client.shelters.memberPage(scope),
+            ctx.client.shelters.pendingPayerRequests(scope),
           ]);
           const shelter = page.availableShelters.find((candidate) => candidate.id === payload.shelterId);
           if (!shelter || !shelter.members.some((member) => member.id === ctx.claims.profileId && member.isOwner))
-            throw new Error("The payer shelter is no longer yours in the configured camp year.");
+            throw new Error("The payer shelter is no longer yours in this camp year.");
           const currentRequests = new Set(pending.data.map((request) => request.assignmentId));
           if (payload.decisions.some((decision) => !currentRequests.has(decision.assignmentId)))
             throw new Error("Payer requests have changed. Reload before deciding.");
-          await ctx.client.shelters.resolvePayerRequests(payload);
+          await ctx.client.shelters.resolvePayerRequests({ ...payload, ...scope });
         }),
     },
   };

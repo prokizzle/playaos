@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
+import { hrefWithLinkSelection, selectEvent } from "@/lib/playaos/event-selection";
 import { Backpack, Calendar, CreditCard, FileText, House, ScrollText, UserCircle, Users } from "lucide-react";
 
 function cn(...classes: (string | false | undefined | null)[]) {
@@ -33,6 +34,9 @@ const sections: NavSection[] = [
   },
 ];
 
+/** The pages that read the event selection (ADR-132): a link selection in force is kept on the way there. */
+const SELECTION_PAGES = new Set(["/member", "/member/onboarding"]);
+
 function sectionContainsPath(section: NavSection, pathname: string): boolean {
   return section.items.some((item) =>
     item.href === "/member" ? pathname === item.href : pathname.startsWith(item.href),
@@ -41,6 +45,8 @@ function sectionContainsPath(section: NavSection, pathname: string): boolean {
 
 export function MemberNav() {
   const pathname = usePathname();
+  // Only the URL's selection: a remembered one needs nothing, since a bare link already reads the cookie.
+  const linkSelection = selectEvent(useSearchParams(), undefined);
   const activeSectionTitle = sections.find((s) => sectionContainsPath(s, pathname))?.title;
   const radioName = "member-nav-accordion";
 
@@ -62,7 +68,7 @@ export function MemberNav() {
                   return (
                     <Link
                       key={item.href}
-                      href={item.href}
+                      href={SELECTION_PAGES.has(item.href) ? hrefWithLinkSelection(item.href, linkSelection) : item.href}
                       className={cn(
                         "flex items-center gap-3 rounded-lg px-3 py-2 text-sm transition-colors",
                         isActive

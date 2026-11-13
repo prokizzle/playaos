@@ -21,6 +21,17 @@ completed preparation or paid dues.
   remains unavailable instead of selecting a calendar year. Signing, shelter joins
   and payer decisions recheck current-year selections before writing, including
   when a tab remains open across a year change.
+- The home and camp preparation follow the selected event (ADR-132): the link's
+`?eventId=`, else the event remembered in this host's own cookie, else the
+configured camp year. A camp year with several events asks which event the member
+is here for; a malformed or hidden linked event is not found. Preparation writes
+use the selected event's year, so completed gates are the ones shown. Dues,
+documents and profile still read the configured camp year.
+A link's event is remembered only after every home or preparation read under it
+succeeded, and the home's checklist links to the onboarding of the event whose
+gates it showed. While a link's `?eventId=` is in force, the home retry link, the
+preparation page's links back home and the Home and Camp preparation nav links
+keep it, so a failed read or a click cannot fall back to the remembered event.
 - Profile editing preserves explicit clears, year joined, photo originals and
   communication choices; saved writes are confirmed without replay during retry.
 - Directory browsing exposes only directory-safe information and respects

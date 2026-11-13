@@ -1,17 +1,35 @@
 import { redirect } from "next/navigation";
+import type { EventSummary } from "@playaos/api-client";
 import { MemberDashboard, MemberDuesSummary } from "@playaos/ui-kit";
 import { getMemberSession } from "@/lib/playaos/session";
 import { readMemberHome, projectDashboardGates } from "@/lib/playaos/member-dashboard";
 import { PayDuesButton } from "./_components/PayDuesButton";
+import { EventPicker } from "./_components/EventPicker";
+import { RememberLinkSelection } from "./_components/RememberLinkSelection";
+import { getEventSelection } from "@/lib/playaos/event-selection-server";
+import { hrefWithLinkSelection } from "@/lib/playaos/event-selection";
+import { loadForEventSelection } from "@/lib/playaos/member-shell-scope";
 
 export const dynamic = "force-dynamic";
 export default async function MemberHomePage() {
   const ctx = await getMemberSession();
   if (!ctx) redirect("/sign-in?return_to=/member");
-  const home = await readMemberHome(ctx);
+  // The selected event's home (playa-0i3qp.11.109); a year with several events asks for one.
+  const selection = await getEventSelection();
+  const loaded = await loadForEventSelection(
+    selection,
+    (scope) => readMemberHome(ctx, scope),
+    () => ctx.client.events.list({ status: "published" }),
+  );
+  if (loaded.kind === "pick") return <EventPickerSection events={loaded.events} year={loaded.year} />;
+  const home = loaded.value;
   const preparation = home.bootstrap ? projectDashboardGates(home.bootstrap) : null;
   return (
     <section className="mx-auto max-w-4xl space-y-8 px-2 py-8">
+      {/* Remember the link's event only when every read under it succeeded (#2509, #2510 review): this
+          page also renders when a read failed with a status other than 404/409, which must not store
+          a pair that later preparation visits would read and fail on. */}
+      {home.dashboard && home.bootstrap && <RememberLinkSelection selection={selection} />}
       <MemberDashboard
         data={home.dashboard}
         copy={{ welcome: "Welcome to BRC", subtitle: "Your club status and camp preparation" }}
@@ -31,7 +49,8 @@ export default async function MemberHomePage() {
           ) : undefined
         }
         retry={
-          <a href="/member" className="btn btn-outline">
+          // Retry the link's event, not the remembered one the cookie may still hold (#2510 review).
+          <a href={hrefWithLinkSelection("/member", selection)} className="btn btn-outline">
             Reload dashboard
           </a>
         }
@@ -53,6 +72,14 @@ export default async function MemberHomePage() {
       <a href="/member/dues" className="link">
         View dues and payment history
       </a>
+    </section>
+  );
+}
+
+function EventPickerSection({ events, year }: { events: EventSummary[]; year?: number }) {
+  return (
+    <section className="mx-auto max-w-4xl px-2 py-8">
+      <EventPicker events={events} year={year} />
     </section>
   );
 }
