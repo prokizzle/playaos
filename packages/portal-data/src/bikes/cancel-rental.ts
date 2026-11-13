@@ -7,6 +7,7 @@
 import { BikeNotFoundError } from "@playa-os/db";
 import { dbAdmin } from "@playa-os/db/client";
 import { bikeRentals } from "@playa-os/db/schema";
+import { NotFoundError } from "@playa-os/portal-infra/errors/errors";
 import { and, eq, inArray } from "drizzle-orm";
 
 import { assertEventWritable } from "../org/event-writable";
@@ -28,6 +29,8 @@ export async function cancelMemberBikeRental(input: {
   orgId: string;
   memberId: string;
   rentalId: string;
+  /** The caller may not see draft events: a draft-event rental is the same 404 as an unknown one. */
+  hideDrafts: boolean;
 }): Promise<{ id: string }> {
   const owned = and(
     eq(bikeRentals.id, input.rentalId),
@@ -42,7 +45,13 @@ export async function cancelMemberBikeRental(input: {
       .for("update")
       .limit(1);
     if (!rental) throw new BikeNotFoundError("Rental not found or cannot be cancelled");
-    await assertEventWritable(tx, input.orgId, rental.eventId);
+    try {
+      await assertEventWritable(tx, input.orgId, rental.eventId, { hideDrafts: input.hideDrafts });
+    } catch (error) {
+      // A hidden draft event reads as an unknown rental, the same body (ADR-128, playa-0i3qp.11.138).
+      if (error instanceof NotFoundError) throw new BikeNotFoundError("Rental not found or cannot be cancelled");
+      throw error;
+    }
 
     const [updated] = await tx
       .update(bikeRentals)

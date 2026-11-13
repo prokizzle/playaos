@@ -3,6 +3,7 @@ import { and, count, desc, eq, inArray, isNotNull, isNull, type SQL, sql } from 
 import { dbAdmin } from "../client";
 import type { Tx } from "../plan-limits";
 import { bikeRentals, documentReminders, documentSignatures, documents, profiles } from "../schema/schema";
+import { excludeDraftEventRows } from "./annual-rows";
 import { eventOrSharedYearRows } from "./event-scope-rows";
 
 type DocumentFilters = {
@@ -239,14 +240,18 @@ export async function listPublishedDocuments(orgId: string) {
   });
 }
 
-/** Get a single published (member-visible) document by ID, org-scoped. */
-export async function getPublishedDocumentById(id: string, orgId: string) {
+/**
+ * Get a single published (member-visible) document by ID, org-scoped. With `hideDraftEvents` a draft
+ * event's document is not found, as an unknown id is: drafts are admin-only (ADR-128, playa-0i3qp.11.138).
+ */
+export async function getPublishedDocumentById(id: string, orgId: string, options: { hideDraftEvents?: boolean } = {}) {
   return dbAdmin.query.documents.findFirst({
     where: and(
       eq(documents.id, id),
       eq(documents.orgId, orgId),
       eq(documents.isActive, true),
       isNotNull(documents.publishedAt),
+      options.hideDraftEvents ? excludeDraftEventRows(documents, orgId) : undefined,
     ),
   });
 }

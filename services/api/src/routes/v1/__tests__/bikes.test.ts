@@ -657,6 +657,7 @@ describe("DELETE /members/bikes/{rentalId} (PLA-1232)", () => {
       orgId: ORG,
       memberId: SELF_PROFILE_ID,
       rentalId: RENTAL_ID,
+      hideDrafts: true,
     });
   });
 

@@ -113,7 +113,7 @@ vi.mock("@playa-os/portal-data/documents/admin", async () => ({
 const { documentsRouter } = await import("../documents");
 const { v1Router } = await import("../index");
 const { errorHandler } = await import("../../../middleware/error-handler");
-const { asAdmin, MEMBER_HEADER } = await import("./member-token-helpers");
+const { asAdmin, asInactiveAdmin, MEMBER_HEADER } = await import("./member-token-helpers");
 const { EventReadOnlyError } = await import("@playa-os/portal-infra/errors/errors");
 const { DocumentOperationError } = await import("@playa-os/portal-data/documents/admin");
 
@@ -405,7 +405,26 @@ describe("GET /members/documents/:id (single member-visible)", () => {
     getPublishedDocumentByIdMock.mockResolvedValue(makeDoc({ publishedAt: "2026-06-10T12:00:00.000Z" }));
     const res = await documentsRouter.request(`/members/documents/${DOC_ID}`, { headers: AUTH_HEADER });
     expect(res.status).toBe(200);
-    expect(getPublishedDocumentByIdMock).toHaveBeenCalledWith(DOC_ID, ORG_ID);
+    expect(getPublishedDocumentByIdMock).toHaveBeenCalledWith(DOC_ID, ORG_ID, { hideDraftEvents: true });
+  });
+
+  // playa-0i3qp.11.138: a draft event's document is the unknown id's 404 for everyone but an active admin.
+  it("hides draft-event documents from a member, and shows them to an active admin", async () => {
+    getPublishedDocumentByIdMock.mockResolvedValue(makeDoc({ publishedAt: "2026-06-10T12:00:00.000Z" }));
+    asMember("member");
+    await documentsRouter.request(`/members/documents/${DOC_ID}`, { headers: { ...AUTH_HEADER, ...MEMBER_HEADER } });
+    expect(getPublishedDocumentByIdMock).toHaveBeenLastCalledWith(DOC_ID, ORG_ID, { hideDraftEvents: true });
+
+    asInactiveAdmin();
+    await documentsRouter.request(`/members/documents/${DOC_ID}`, { headers: { ...AUTH_HEADER, ...MEMBER_HEADER } });
+    expect(getPublishedDocumentByIdMock).toHaveBeenLastCalledWith(DOC_ID, ORG_ID, { hideDraftEvents: true });
+
+    asAdmin();
+    const res = await documentsRouter.request(`/members/documents/${DOC_ID}`, {
+      headers: { ...AUTH_HEADER, ...MEMBER_HEADER },
+    });
+    expect(res.status).toBe(200);
+    expect(getPublishedDocumentByIdMock).toHaveBeenLastCalledWith(DOC_ID, ORG_ID, { hideDraftEvents: false });
   });
 
   it("returns 404 for an unpublished/missing document", async () => {
@@ -435,7 +454,7 @@ describe("GET /members/documents on the mounted v1 app (route precedence)", () =
     getPublishedDocumentByIdMock.mockResolvedValue(makeDoc({ publishedAt: "2026-06-10T12:00:00.000Z" }));
     const res = await v1Router.request(`/members/documents/${DOC_ID}`, { headers: AUTH_HEADER });
     expect(res.status).toBe(200);
-    expect(getPublishedDocumentByIdMock).toHaveBeenCalledWith(DOC_ID, ORG_ID);
+    expect(getPublishedDocumentByIdMock).toHaveBeenCalledWith(DOC_ID, ORG_ID, { hideDraftEvents: true });
   });
 });
 

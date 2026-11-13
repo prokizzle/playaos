@@ -84,6 +84,24 @@ describe("document tenant and ownership boundaries", () => {
     );
     expect(mocks.signed).not.toHaveBeenCalled();
   });
+  // playa-0i3qp.11.138: a draft event's signature is the unknown id's 404 for a member, not for an admin.
+  it("hides a member's signature for a draft event, by its own event or its document's", async () => {
+    mocks.signature.mockResolvedValue(undefined);
+    await expect(
+      signatureDownloadUrl({ orgId: "org", id: "signature", profileId: "member", admin: false }),
+    ).rejects.toThrow("Signature not found");
+    const member = dialect.sqlToQuery(mocks.signature.mock.calls[0][0].where).sql;
+    expect(member).toContain("sig_ev.status = 'draft'");
+    expect(member).toContain('sig_ev.id = "document_signatures"."event_id"');
+    expect(member).toContain("sig_doc.event_id");
+
+    mocks.signature.mockResolvedValue(undefined);
+    await expect(
+      signatureDownloadUrl({ orgId: "org", id: "signature", profileId: "admin", admin: true }),
+    ).rejects.toThrow("Signature not found");
+    expect(dialect.sqlToQuery(mocks.signature.mock.calls[1][0].where).sql).not.toContain("sig_ev");
+    expect(mocks.signed).not.toHaveBeenCalled();
+  });
   it("rejects foreign and traversal uploads", () => {
     expect(() => validateDocumentFilePath("other/path", "org")).toThrow();
     expect(() => validateDocumentFilePath("org/../other", "org")).toThrow();

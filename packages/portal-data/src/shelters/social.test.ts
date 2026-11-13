@@ -18,13 +18,14 @@ const mocks = vi.hoisted(() => ({
   writable: vi.fn(),
   event: vi.fn(),
   participation: vi.fn(),
+  draftEvent: vi.fn(),
 }));
 vi.mock("@playa-os/db/client", () => ({
   dbAdmin: {
     transaction: mocks.transaction,
     select: mocks.select,
     delete: mocks.remove,
-    query: { shelters: { findFirst: mocks.shelter } },
+    query: { shelters: { findFirst: mocks.shelter }, events: { findFirst: mocks.draftEvent } },
   },
 }));
 vi.mock("../email/client", () => ({ sendEmail: mocks.email }));
@@ -44,7 +45,7 @@ vi.mock("../participation/org-lock", () => ({ lockOrgKeyShare: orgLock }));
 
 import { decideShelterJoin, listShelterInviteCandidates, previewShelterJoin, requestShelterJoin } from "./social";
 
-const actor = { orgId: "org-1", userId: "requester-1", shelterId: "shelter-1" };
+const actor = { orgId: "org-1", userId: "requester-1", shelterId: "shelter-1", hideDrafts: false };
 const shelter = {
   id: actor.shelterId,
   ownerUserId: "owner-1",
@@ -297,5 +298,33 @@ describe("shelter social workflows", () => {
     mocks.shelter.mockResolvedValue(shelter);
     await expect(listShelterInviteCandidates(actor)).rejects.toThrow("Only the owner");
     expect(mocks.select).not.toHaveBeenCalled();
+  });
+});
+
+// ADR-128 B': a draft event's shelters are admin-only, so a member's request reads as not-found,
+// before the owner check or any transaction could say the shelter exists.
+describe("draft events hidden from members", () => {
+  const draftShelter = { ...shelter, eventId: "event-draft" };
+  const member = { ...actor, hideDrafts: true };
+  beforeEach(() => {
+    mocks.transaction.mockReset();
+    mocks.select.mockReset();
+    mocks.shelter.mockReset().mockResolvedValue(draftShelter);
+    mocks.draftEvent.mockReset().mockResolvedValue({ status: "draft" });
+  });
+
+  it("requestShelterJoin answers not_found for a draft event's shelter", async () => {
+    await expect(requestShelterJoin(member)).rejects.toMatchObject({ code: "not_found" });
+    expect(mocks.transaction).not.toHaveBeenCalled();
+  });
+
+  it("listShelterInviteCandidates answers not_found, not the owner refusal, for a draft event's shelter", async () => {
+    await expect(listShelterInviteCandidates(member)).rejects.toMatchObject({ code: "not_found" });
+    expect(mocks.select).not.toHaveBeenCalled();
+  });
+
+  it("does not read the event's status for an admin (hideDrafts false)", async () => {
+    await expect(listShelterInviteCandidates(actor)).rejects.toThrow("Only the owner");
+    expect(mocks.draftEvent).not.toHaveBeenCalled();
   });
 });

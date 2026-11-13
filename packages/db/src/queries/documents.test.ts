@@ -54,6 +54,16 @@ it("listDocuments annualOnly keeps only the year-scoped rows and is ignored on t
   expect(event.params).toEqual(["org-1", "event-1"]);
 });
 
+it("member detail hides a draft event's document only when asked (playa-0i3qp.11.138)", async () => {
+  await getPublishedDocumentById("doc-1", "org-1");
+  await getPublishedDocumentById("doc-1", "org-1", { hideDraftEvents: true });
+  const plain = new PgDialect().sqlToQuery(findFirst.mock.calls[0][0].where).sql;
+  const hidden = new PgDialect().sqlToQuery(findFirst.mock.calls[1][0].where).sql;
+  expect(plain).not.toContain('"events"');
+  expect(hidden).toContain('"documents"."event_id" is null');
+  expect(hidden).toContain('"documents"."event_id" not in (select "id" from "events"');
+});
+
 it("createDocument writes the event id, and null when none is given", async () => {
   const base = { orgId: "org-1", name: "Waiver", documentType: "waiver", year: 2026 };
   await createDocument({ ...base, eventId: "event-1" });

@@ -12,6 +12,7 @@ import { sendEmail } from "../email/client";
 import { ShelterJoinRequestEmail } from "../email/templates/shelter-join-request";
 import { assertEventWritable } from "../org/event-writable";
 import { lockOrgKeyShare } from "../participation/org-lock";
+import { isDraftEvent } from "./draft-visibility";
 import { hasEventShelterEligibility } from "./event-eligibility";
 import { signShelterJoinToken, verifyShelterJoinToken } from "./join-token";
 import { lockShelterProfiles } from "./profile-lock";
@@ -31,12 +32,18 @@ export async function listShelterInviteCandidates(input: {
   userId: string;
   shelterId: string;
   eventId?: string;
+  /** `!actorSeesDrafts(...)`: a draft event's shelter is then not found (ADR-128). */
+  hideDrafts: boolean;
 }) {
   const existing = await dbAdmin.query.shelters.findFirst({
     where: and(eq(shelters.id, input.shelterId), eq(shelters.orgId, input.orgId)),
     columns: { id: true, eventId: true, year: true },
   });
-  if (!existing || (input.eventId && existing.eventId !== input.eventId))
+  if (
+    !existing ||
+    (input.eventId && existing.eventId !== input.eventId) ||
+    (input.hideDrafts && (await isDraftEvent(dbAdmin, input.orgId, existing.eventId)))
+  )
     throw new ShelterSocialError("not_found", "Shelter not found");
   const eventId = input.eventId ?? existing.eventId ?? undefined;
   const shelter = await dbAdmin.query.shelters.findFirst({
@@ -112,12 +119,18 @@ export async function requestShelterJoin(input: {
   userId: string;
   shelterId: string;
   eventId?: string;
+  /** `!actorSeesDrafts(...)`: a draft event's shelter is then not found (ADR-128). */
+  hideDrafts: boolean;
 }) {
   const existing = await dbAdmin.query.shelters.findFirst({
     where: and(eq(shelters.id, input.shelterId), eq(shelters.orgId, input.orgId)),
     columns: { id: true, eventId: true },
   });
-  if (!existing || (input.eventId && existing.eventId !== input.eventId))
+  if (
+    !existing ||
+    (input.eventId && existing.eventId !== input.eventId) ||
+    (input.hideDrafts && (await isDraftEvent(dbAdmin, input.orgId, existing.eventId)))
+  )
     throw new ShelterSocialError("not_found", "Shelter not found");
   const eventId = input.eventId ?? existing.eventId ?? undefined;
   const reserved = await dbAdmin.transaction(async (tx) => {

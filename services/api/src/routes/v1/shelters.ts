@@ -748,7 +748,14 @@ sheltersRouter.openapi(
     });
     await requireShelterInAnnualScope(orgId, shelterId, scope);
     const { eventId } = scope;
-    const result = await joinShelter({ db: dbAdmin, orgId, userId: member.profileId, shelterId, eventId });
+    const result = await joinShelter({
+      hideDrafts: !seesDrafts(c),
+      db: dbAdmin,
+      orgId,
+      userId: member.profileId,
+      shelterId,
+      eventId,
+    });
     if (!result.ok) throwShelterError(result.code, result.error, eventId);
     return c.json({ id: result.value.id }, 201);
   },
@@ -768,6 +775,7 @@ sheltersRouter.openapi(
     await requireShelterInAnnualScope(orgId, shelterId, scope);
     const { eventId } = scope;
     const result = await inviteToShelter({
+      hideDrafts: !seesDrafts(c),
       db: dbAdmin,
       orgId,
       ownerUserId: member.profileId,
@@ -792,7 +800,14 @@ sheltersRouter.openapi(
     });
     await requireAssignmentInAnnualScope(orgId, assignmentId, scope);
     const { eventId } = scope;
-    const result = await leaveShelter({ db: dbAdmin, orgId, userId: member.profileId, assignmentId, eventId });
+    const result = await leaveShelter({
+      hideDrafts: !seesDrafts(c),
+      db: dbAdmin,
+      orgId,
+      userId: member.profileId,
+      assignmentId,
+      eventId,
+    });
     if (!result.ok) throwShelterError(result.code, result.error, eventId);
     return c.json({ id: result.value.id, deleted: true as const }, 200);
   },
@@ -812,6 +827,7 @@ sheltersRouter.openapi(
     await requireAssignmentInAnnualScope(orgId, assignmentId, scope);
     const { eventId } = scope;
     const result = await respondToInvite({
+      hideDrafts: !seesDrafts(c),
       db: dbAdmin,
       orgId,
       userId: member.profileId,

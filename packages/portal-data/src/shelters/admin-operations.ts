@@ -96,7 +96,8 @@ export async function applyAdminShelterOperation(
   if (input.action === "update" || input.action === "delete") {
     const shelter = await scopedShelter(orgId, input.shelterId, scope);
     if (!shelter.ownerUserId) invalid("Shelter has no owner");
-    const actor = { orgId, userId: shelter.ownerUserId };
+    // Admin operation: drafts are visible (ADR-128).
+    const actor = { orgId, userId: shelter.ownerUserId, hideDrafts: false };
     if (input.action === "delete") await deleteOwnedShelter(actor, shelter.id, eventId);
     else {
       const result = await updateOwnedShelter(actor, shelter.id, input.data, eventId);

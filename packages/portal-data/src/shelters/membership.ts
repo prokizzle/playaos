@@ -7,6 +7,7 @@ import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 
 import { assertEventWritable } from "../org/event-writable";
 import { lockOrgKeyShare } from "../participation/org-lock";
+import { isDraftEvent } from "./draft-visibility";
 import { hasEventShelterEligibility } from "./event-eligibility";
 import { lockShelterProfiles } from "./profile-lock";
 
@@ -60,8 +61,10 @@ export async function joinShelter(input: {
   userId: string;
   shelterId: string;
   eventId?: string;
+  /** `!actorSeesDrafts(...)`: a draft event's row is then not found, before any 400/403/409 (ADR-128). */
+  hideDrafts: boolean;
 }): Promise<Result<{ id: string }>> {
-  const { db, orgId, userId, shelterId, eventId } = input;
+  const { db, orgId, userId, shelterId, eventId, hideDrafts } = input;
   try {
     return await db.transaction(async (tx) => {
       // Lock order (event-row-lock-order.md): the org, then the member's profile, before the shelter
@@ -77,7 +80,7 @@ export async function joinShelter(input: {
         .for("update")
         .limit(1);
       if (!shelter) return { ok: false as const, code: "not_found" as const, error: "Shelter" };
-      if (eventId && shelter.eventId !== eventId)
+      if ((eventId && shelter.eventId !== eventId) || (hideDrafts && (await isDraftEvent(tx, orgId, shelter.eventId))))
         return { ok: false as const, code: "not_found" as const, error: "Shelter" };
       await assertEventWritable(tx, orgId, shelter.eventId);
       if (
@@ -120,8 +123,10 @@ export async function inviteToShelter(input: {
   shelterId: string;
   inviteeUserId: string;
   eventId?: string;
+  /** `!actorSeesDrafts(...)`: a draft event's row is then not found, before any 400/403/409 (ADR-128). */
+  hideDrafts: boolean;
 }): Promise<Result<{ id: string }>> {
-  const { db, orgId, ownerUserId, shelterId, inviteeUserId, eventId } = input;
+  const { db, orgId, ownerUserId, shelterId, inviteeUserId, eventId, hideDrafts } = input;
   try {
     return await db.transaction(async (tx) => {
       // Lock order (event-row-lock-order.md): the org, then the owner's and invitee's profiles in id
@@ -140,7 +145,7 @@ export async function inviteToShelter(input: {
         .for("update")
         .limit(1);
       if (!shelter) return { ok: false as const, code: "not_found" as const, error: "Shelter" };
-      if (eventId && shelter.eventId !== eventId)
+      if ((eventId && shelter.eventId !== eventId) || (hideDrafts && (await isDraftEvent(tx, orgId, shelter.eventId))))
         return { ok: false as const, code: "not_found" as const, error: "Shelter" };
       if (shelter.ownerUserId !== ownerUserId) {
         return { ok: false as const, code: "forbidden" as const, error: "Only the shelter owner can send invitations" };
@@ -202,8 +207,10 @@ export async function leaveShelter(input: {
   userId: string;
   assignmentId: string;
   eventId?: string;
+  /** `!actorSeesDrafts(...)`: a draft event's row is then not found, before any 400/403/409 (ADR-128). */
+  hideDrafts: boolean;
 }): Promise<Result<{ id: string }>> {
-  const { db, orgId, userId, assignmentId, eventId } = input;
+  const { db, orgId, userId, assignmentId, eventId, hideDrafts } = input;
   try {
     return await db.transaction(async (tx): Promise<Result<{ id: string }>> => {
       const assignment = await tx.query.shelterAssignments.findFirst({
@@ -215,7 +222,11 @@ export async function leaveShelter(input: {
         columns: { id: true, isOwner: true, eventId: true },
       });
       if (!assignment) return { ok: false, code: "not_found", error: "Assignment" };
-      if (eventId && assignment.eventId !== eventId) return { ok: false, code: "not_found", error: "Assignment" };
+      if (
+        (eventId && assignment.eventId !== eventId) ||
+        (hideDrafts && (await isDraftEvent(tx, orgId, assignment.eventId)))
+      )
+        return { ok: false, code: "not_found", error: "Assignment" };
       if (assignment.isOwner) return { ok: false, code: "conflict", error: "Owners cannot leave their shelter" };
       await assertEventWritable(tx, orgId, assignment.eventId);
 
@@ -246,8 +257,10 @@ export async function respondToInvite(input: {
   assignmentId: string;
   accept: boolean;
   eventId?: string;
+  /** `!actorSeesDrafts(...)`: a draft event's row is then not found, before any 400/403/409 (ADR-128). */
+  hideDrafts: boolean;
 }): Promise<Result<{ id: string; status: string }>> {
-  const { db, orgId, userId, assignmentId, accept, eventId } = input;
+  const { db, orgId, userId, assignmentId, accept, eventId, hideDrafts } = input;
   try {
     return await db.transaction(async (tx): Promise<Result<{ id: string; status: string }>> => {
       const assignment = await tx.query.shelterAssignments.findFirst({
@@ -259,7 +272,11 @@ export async function respondToInvite(input: {
         columns: { id: true, status: true, eventId: true },
       });
       if (!assignment) return { ok: false, code: "not_found", error: "Invitation" };
-      if (eventId && assignment.eventId !== eventId) return { ok: false, code: "not_found", error: "Invitation" };
+      if (
+        (eventId && assignment.eventId !== eventId) ||
+        (hideDrafts && (await isDraftEvent(tx, orgId, assignment.eventId)))
+      )
+        return { ok: false, code: "not_found", error: "Invitation" };
       if (assignment.status !== "invited") {
         return { ok: false, code: "conflict", error: "This is not a pending invitation" };
       }

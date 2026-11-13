@@ -52,7 +52,9 @@ export async function rsvpToMeeting(scopeToken: string, meetingId: string, dateO
 
       let saved: boolean;
       try {
-        saved = await setMeetingRsvp({ db: dbAdmin, orgId, profileId, meetingId, dateOptionId });
+        // requireScopedMeeting already confined the meeting to the rendered scope, whose resolver
+        // applies draft visibility (ADR-128), so the domain need not hide drafts again.
+        saved = await setMeetingRsvp({ db: dbAdmin, orgId, profileId, meetingId, dateOptionId, hideDrafts: false });
       } catch (error) {
         if (error instanceof MeetingRsvpNotParticipantError) throw new ForbiddenError(error.message);
         throw error;
@@ -72,7 +74,8 @@ export async function cancelRsvp(scopeToken: string, meetingId: string) {
     async () => {
       const { orgId, profileId } = await requireScopedMeeting(scopeToken, meetingId);
 
-      await cancelMeetingRsvp({ db: dbAdmin, orgId, profileId, meetingId });
+      // As in rsvpToMeeting: the rendered-scope check already applied draft visibility.
+      await cancelMeetingRsvp({ db: dbAdmin, orgId, profileId, meetingId, hideDrafts: false });
 
       invalidate.memberMeetings();
       invalidate.adminMeetings();

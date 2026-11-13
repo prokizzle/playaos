@@ -18,7 +18,7 @@ import {
   resolveYearedEventScope,
 } from "../../lib/event-scope";
 import { requireApiScope } from "../../middleware/api-key-auth";
-import { requireMember } from "../../middleware/member-auth";
+import { getMember, isActiveAdminMember, requireMember } from "../../middleware/member-auth";
 import { requireAdminMember } from "../../middleware/require-admin-member";
 import { withApiKeyAndMember } from "../../middleware/with-api-key";
 import { rateLimit429 } from "./shared/rate-limit-response";
@@ -215,12 +215,19 @@ meetingsRouter.use("*", ...withApiKeyAndMember());
 
 meetingsRouter.openapi(rsvpRoute, async (c) => {
   const { orgId } = requireApiScope(c, "meetings:write");
-  const { profileId } = requireMember(c);
+  const member = requireMember(c);
   const { id: meetingId } = c.req.valid("param");
   const { dateOptionId } = c.req.valid("json");
   let saved: boolean;
   try {
-    saved = await setMeetingRsvp({ db: dbAdmin, orgId, profileId, meetingId, dateOptionId });
+    saved = await setMeetingRsvp({
+      db: dbAdmin,
+      orgId,
+      profileId: member.profileId,
+      meetingId,
+      dateOptionId,
+      hideDrafts: !isActiveAdminMember(member),
+    });
   } catch (error) {
     if (error instanceof MeetingRsvpNotParticipantError) throw new ForbiddenError(error.message);
     throw error;
@@ -231,9 +238,15 @@ meetingsRouter.openapi(rsvpRoute, async (c) => {
 
 meetingsRouter.openapi(cancelRsvpRoute, async (c) => {
   const { orgId } = requireApiScope(c, "meetings:write");
-  const { profileId } = requireMember(c);
+  const member = requireMember(c);
   const { id: meetingId } = c.req.valid("param");
-  await cancelMeetingRsvp({ db: dbAdmin, orgId, profileId, meetingId });
+  await cancelMeetingRsvp({
+    db: dbAdmin,
+    orgId,
+    profileId: member.profileId,
+    meetingId,
+    hideDrafts: !isActiveAdminMember(member),
+  });
   return c.json({ ok: true as const }, 200);
 });
 
@@ -288,7 +301,9 @@ meetingsRouter.openapi(
 meetingsRouter.openapi(getRoute, async (c) => {
   const { orgId } = requireApiScope(c, "meetings:read");
   const { id } = c.req.valid("param");
-  const meeting = await getMeetingById(id, orgId);
+  // A draft event's meeting is admin-only (ADR-128): for anyone else it is the unknown id's 404.
+  const member = getMember(c);
+  const meeting = await getMeetingById(id, orgId, { hideDraftEvents: !(member && isActiveAdminMember(member)) });
   if (!meeting) throw new NotFoundError("Meeting", id);
   return c.json(serializeMeeting(meeting), 200);
 });

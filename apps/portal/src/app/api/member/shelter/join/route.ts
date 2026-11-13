@@ -1,6 +1,7 @@
 import type { NextRequest } from "next/server";
 
 import { dbAdmin } from "@playa-os/db/client";
+import { actorSeesDrafts } from "@playa-os/portal-data/org/event-writable";
 import { joinShelter, type ShelterMembershipErrorCode } from "@playa-os/portal-data/shelters/membership";
 import { apiError, apiSuccess, getAuthenticatedUser } from "@playa-os/portal-infra/api/auth";
 import { logError } from "@playa-os/portal-infra/errors/logger";
@@ -28,6 +29,7 @@ export async function POST(request: NextRequest) {
     const result = await joinShelter({
       db: dbAdmin,
       orgId: user.orgId,
+      hideDrafts: !actorSeesDrafts(user),
       userId: user.id,
       shelterId: validated.data.shelterId,
     });

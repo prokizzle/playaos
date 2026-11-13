@@ -262,7 +262,8 @@ scholarshipsRouter.openapi(getRoute, async (c) => {
   const { orgId } = requireApiScope(c, "scholarships:read");
   const { id } = c.req.valid("param");
   const member = requireMember(c);
-  const scholarship = await getScholarshipById(id, orgId);
+  // A draft event's row is admin-only (ADR-128): for anyone else it is the unknown id's 404.
+  const scholarship = await getScholarshipById(id, orgId, { hideDraftEvents: !isActiveAdminMember(member) });
   if (!scholarship || !canAccessMemberRow(member, scholarship.userId)) throw new NotFoundError("Scholarship", id);
   return c.json(serializeScholarship(scholarship), 200);
 });

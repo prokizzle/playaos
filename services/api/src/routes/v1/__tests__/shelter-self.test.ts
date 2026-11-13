@@ -182,7 +182,7 @@ describe("self shelter event scope (ADR-132)", () => {
       headers: member,
     });
     expect(response.status).toBe(200);
-    expect(mocks.remove).toHaveBeenCalledWith({ orgId, userId: SELF_PROFILE_ID }, shelterId, eventId);
+    expect(mocks.remove).toHaveBeenCalledWith({ orgId, userId: SELF_PROFILE_ID, hideDrafts: true }, shelterId, eventId);
   });
   it("asks for a scope when no active camp year is configured", async () => {
     mocks.activeYear.mockResolvedValue(null);
@@ -282,7 +282,11 @@ describe("own shelter edits hide draft events from non-admins (ADR-128, playa-0i
     mocks.resolveEventScope.mockResolvedValue({ status: "event", event: draft });
     const response = await shelterSelfRouter.request(path, { method: "DELETE", headers: member });
     expect(response.status).toBe(200);
-    expect(mocks.remove).toHaveBeenCalledWith({ orgId, userId: SELF_PROFILE_ID }, shelterId, eventId);
+    expect(mocks.remove).toHaveBeenCalledWith(
+      { orgId, userId: SELF_PROFILE_ID, hideDrafts: false },
+      shelterId,
+      eventId,
+    );
   });
 });
 
