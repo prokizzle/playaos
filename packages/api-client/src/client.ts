@@ -726,7 +726,8 @@ export class PlayaOSClient {
       sendV1("PATCH", buildUrl(this.baseUrl, "/members/me/onboarding"), this.auth, payload, opts?.signal),
     /**
      * The acting member's gates and preparation snapshot. Without a scope, the configured active camp
-     * year (ADR-132); an ambiguous year is 409 EVENT_REQUIRED.
+     * year (ADR-132); an ambiguous year is 409 EVENT_REQUIRED. Drafts are admin-only (ADR-128): for
+     * anyone else a year leaves its draft events out, and a draft `eventId` is 404.
      */
     bootstrap: (
       params?: EventScopeParams & LegacySignalOption,

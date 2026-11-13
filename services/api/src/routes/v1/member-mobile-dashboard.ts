@@ -59,7 +59,7 @@ const route = createRoute({
   tags: ["Members"],
   summary: "Self-only native member briefing",
   description:
-    "Scoped to `eventId`, else an unambiguous `year`, else the configured active camp year (never the server clock). An ambiguous year is 409 EVENT_REQUIRED; an unknown event is 404; no camp year configured is 400.",
+    "Scoped to `eventId`, else an unambiguous `year`, else the configured active camp year (never the server clock). Drafts are admin-only: for anyone else a year leaves its draft events out, and a draft `eventId`, or a `year` that disagrees with `eventId`, is 404. An ambiguous year is 409 EVENT_REQUIRED; an unknown event is 404; no camp year configured is 400.",
   security: [{ apiKey: [], memberToken: [] }],
   request: { query: z.object({ dateFrom: z.string().date(), ...eventScopeQuery }) },
   responses: {
@@ -80,9 +80,10 @@ export function registerMobileDashboard(router: OpenAPIHono) {
     route,
     async (c) => {
       const { orgId } = requireApiScope(c, "members:read");
-      const { profileId } = requireMember(c);
+      const member = requireMember(c);
+      const { profileId } = member;
       const { dateFrom, ...params } = c.req.valid("query");
-      const scope = await memberReadScope(orgId, params);
+      const scope = await memberReadScope(orgId, params, member);
       const dashboard = await getMobileMemberDashboard(orgId, profileId, dateFrom, scope);
       return c.json(MobileMemberDashboardSchema.parse({ ...dashboard, eventId: scopeEventId(scope) }), 200);
     },

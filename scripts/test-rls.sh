@@ -346,8 +346,10 @@ pnpm --filter @playa-os/portal exec vitest run \
   src/app/api/member/application/route-event.integration.test.ts \
   src/app/api/member/documents/signed-pdf/route-embed.integration.test.ts \
   --pool=forks --maxWorkers=1
+# playa-0i3qp.11.126: member self-reads leave draft events out over real events rows.
 pnpm exec vitest run \
   services/api/src/routes/embed/__tests__/applications-event.integration.test.ts \
+  services/api/src/lib/member-event-scope.integration.test.ts \
   --pool=forks --maxWorkers=1
 
 # playa-0i3qp.11.2.51: opt-in, because it builds and packs @playaos/mcp. It installs the tarball
