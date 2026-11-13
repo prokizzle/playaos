@@ -131,13 +131,18 @@ const scopeQuery = z.object(eventScopeQuery);
 const scopeResponses = {
   400: {
     content: { "application/json": { schema: errorSchema } },
-    description: "Invalid scope, a year that disagrees with eventId, or no camp year configured when neither is sent",
+    description:
+      "Invalid scope, no camp year configured when neither is sent, or (admins only) a year that disagrees with eventId",
   },
-  404: { content: { "application/json": { schema: errorSchema } }, description: "Event not found" },
+  404: {
+    content: { "application/json": { schema: errorSchema } },
+    description:
+      "Event not found. For anyone but an active admin, also a draft event or a year that disagrees with eventId",
+  },
   409: eventRequired409,
 };
 const scopeDescription =
-  " Scoped to `eventId`, else an unambiguous `year`, else the configured active camp year (never the server clock).";
+  " Scoped to `eventId`, else an unambiguous `year`, else the configured active camp year (never the server clock). Drafts are admin-only: for anyone else a year leaves its draft events out, so one remaining event resolves to it and a year of drafts only reads the annual scope.";
 const bootstrapRoute = createRoute({
   method: "get",
   path: "/members/me/bootstrap",
@@ -199,8 +204,9 @@ memberBootstrapRouter.openapi(
   gatesRoute,
   async (c) => {
     const { orgId } = requireApiScope(c, "members:read");
-    const { profileId } = requireMember(c);
-    const scope = await memberReadScope(orgId, c.req.valid("query"));
+    const member = requireMember(c);
+    const { profileId } = member;
+    const scope = await memberReadScope(orgId, c.req.valid("query"), member);
     c.header("Cache-Control", "private, no-store");
     const plan = await getMemberGatePlan({ orgId, profileId }, scope);
     return c.json(MemberGatePlanSchema.parse({ ...plan, eventId: scopeEventId(scope) }), 200);
@@ -211,8 +217,9 @@ memberBootstrapRouter.openapi(
   bootstrapRoute,
   async (c) => {
     const { orgId } = requireApiScope(c, "members:read");
-    const { profileId } = requireMember(c);
-    const scope = await memberReadScope(orgId, c.req.valid("query"));
+    const member = requireMember(c);
+    const { profileId } = member;
+    const scope = await memberReadScope(orgId, c.req.valid("query"), member);
     c.header("Cache-Control", "private, no-store");
     const eventId = scopeEventId(scope);
     const bootstrap = await getMemberBootstrap({ orgId, profileId }, scope);
@@ -224,8 +231,9 @@ memberBootstrapRouter.openapi(
   dashboardRoute,
   async (c) => {
     const { orgId } = requireApiScope(c, "members:read");
-    const { profileId } = requireMember(c);
-    const scope = await memberReadScope(orgId, c.req.valid("query"));
+    const member = requireMember(c);
+    const { profileId } = member;
+    const scope = await memberReadScope(orgId, c.req.valid("query"), member);
     const dashboard = await getMemberDashboard({ orgId, profileId }, scope);
     return c.json(MemberDashboardSchema.parse({ ...dashboard, eventId: scopeEventId(scope) }), 200);
   },

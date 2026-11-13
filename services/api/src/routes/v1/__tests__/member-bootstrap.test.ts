@@ -39,7 +39,7 @@ vi.mock("@playa-os/portal-data/members/mobile-dashboard", () => ({
 }));
 const { memberBootstrapRouter } = await import("../member-bootstrap");
 const { errorHandler } = await import("../../../middleware/error-handler");
-const { asMember, MEMBER_HEADER, SELF_PROFILE_ID } = await import("./member-token-helpers");
+const { asAdmin, asMember, MEMBER_HEADER, SELF_PROFILE_ID } = await import("./member-token-helpers");
 memberBootstrapRouter.onError(errorHandler);
 const ORG_ID = "11111111-1111-4111-8111-111111111111";
 const key = { Authorization: "Bearer pk_live_test" };
@@ -283,7 +283,16 @@ it("keeps the event's disabled dietary and shirt-size requirements in the dashbo
 
 const EVENT_A = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const FOREIGN = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
-const eventA = { id: EVENT_A, name: "Burn A", slug: "burn-a", startDate: "2026-08-25", endDate: "2026-09-02" };
+const eventA = {
+  id: EVENT_A,
+  name: "Burn A",
+  slug: "burn-a",
+  status: "published",
+  startDate: "2026-08-25",
+  endDate: "2026-09-02",
+};
+const DRAFT = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
+const draftEvent = { ...eventA, id: DRAFT, name: "Draft", slug: "draft", status: "draft" };
 const scoped = [
   ["gates", "/members/me/gates", gatePlan, (scope: unknown) => [{ orgId: ORG_ID, profileId: SELF_PROFILE_ID }, scope]],
   [
@@ -398,10 +407,66 @@ describe.each(scoped)("%s event scope (ADR-132)", (_name, path, loader, args) =>
     expect(loader).not.toHaveBeenCalled();
   });
 
-  it("is 400 when the year disagrees with eventId", async () => {
+  it("is 400 for an admin when the year disagrees with eventId", async () => {
+    asAdmin();
     resolveScope.mockResolvedValue({ status: "year_mismatch", eventId: EVENT_A, year: 2025 });
     expect((await get(path, `eventId=${EVENT_A}&year=2025`)).status).toBe(400);
     expect(loader).not.toHaveBeenCalled();
+  });
+
+  // playa-0i3qp.11.126: the mismatch carries no event status, so a 400 could confirm a hidden draft.
+  it("is 404 for a member when the year disagrees with eventId", async () => {
+    resolveScope.mockResolvedValue({ status: "year_mismatch", eventId: EVENT_A, year: 2025 });
+    expect((await get(path, `eventId=${EVENT_A}&year=2025`)).status).toBe(404);
+    expect(loader).not.toHaveBeenCalled();
+  });
+
+  describe("drafts are admin-only (ADR-128, playa-0i3qp.11.126)", () => {
+    it("reads the configured year's one published event for a member when a draft sits beside it", async () => {
+      resolveScope.mockResolvedValue({ status: "event_required", year: 2026, candidates: [draftEvent, eventA] });
+      const response = await get(path, "");
+      expect(response.status).toBe(200);
+      expect(loader).toHaveBeenCalledWith(...args({ kind: "event", eventId: EVENT_A, year: 2026 }));
+      expect((await response.json()).eventId).toBe(EVENT_A);
+    });
+
+    it("reads the annual year for a member when the year's only event is a draft", async () => {
+      resolveScope.mockResolvedValue({ status: "event", event: draftEvent });
+      const response = await get(path, "year=2026");
+      expect(response.status).toBe(200);
+      expect(loader).toHaveBeenCalledWith(...args(ANNUAL_2026));
+    });
+
+    it("is 409 without the draft for a member when several published events remain", async () => {
+      const eventB = { ...eventA, id: FOREIGN, slug: "burn-b" };
+      resolveScope.mockResolvedValue({
+        status: "event_required",
+        year: 2026,
+        candidates: [draftEvent, eventA, eventB],
+      });
+      const response = await get(path, "year=2026");
+      expect(response.status).toBe(409);
+      const body = await response.json();
+      expect(body.details.candidates.map((candidate: { id: string }) => candidate.id)).toEqual([EVENT_A, FOREIGN]);
+      expect(JSON.stringify(body)).not.toContain(DRAFT);
+      expect(loader).not.toHaveBeenCalled();
+    });
+
+    it("is 404 for a member's explicit draft eventId", async () => {
+      resolveScope.mockResolvedValue({ status: "event", event: draftEvent });
+      const response = await get(path, `eventId=${DRAFT}`);
+      expect(response.status).toBe(404);
+      expect(loader).not.toHaveBeenCalled();
+    });
+
+    it("still reads a draft for an active admin, and keeps the year ambiguous", async () => {
+      asAdmin();
+      resolveScope.mockResolvedValue({ status: "event", event: draftEvent });
+      expect((await get(path, `eventId=${DRAFT}`)).status).toBe(200);
+      expect(loader).toHaveBeenCalledWith(...args({ kind: "event", eventId: DRAFT, year: 2026 }));
+      resolveScope.mockResolvedValue({ status: "event_required", year: 2026, candidates: [draftEvent, eventA] });
+      expect((await get(path, "")).status).toBe(409);
+    });
   });
 
   it("is 400 with no scope when no camp year is configured", async () => {

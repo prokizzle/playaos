@@ -73,6 +73,7 @@ export const API_EVENT_SCOPE_MODULE: LegacyModule = {
     "requireConfiguredCampYear",
     "resolveCallerYearedEventScope",
     "resolveEmbedYearedEventScope",
+    "resolveMemberYearedEventScope",
     "resolvePaymentScope",
     "resolvePaymentWriteScope",
     "resolveYearedEventScope",

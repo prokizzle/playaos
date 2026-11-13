@@ -408,6 +408,29 @@ export async function resolveOptionalEventScope(
   return scope.kind === "event" ? { eventId: scope.event.id, year: scope.year } : { year: scope.year };
 }
 
+/**
+ * The scope a member self-read resolves for its caller (ADR-128: drafts are admin-only;
+ * playa-0i3qp.11.126). An active admin (`seesDrafts`) resolves every event, as today. Anyone else:
+ * - an explicit `eventId` takes the member visibility rule: a draft is 404 (a year that disagrees
+ *   with it too, so a 400 cannot confirm a hidden event), an archived event stays readable;
+ * - a year-only request, or the configured camp year when neither is sent, leaves drafts out of the
+ *   year's events: one non-draft event left resolves to it, only drafts read as the annual year, and
+ *   several non-drafts are 409 EVENT_REQUIRED listing no draft.
+ * A draft created beside a camp's one published event therefore never turns members' reads into 409.
+ */
+export async function resolveMemberYearedEventScope(
+  orgId: string,
+  params: { year?: number; eventId?: string },
+  seesDrafts: boolean,
+): Promise<YearedEventScope> {
+  if (seesDrafts) return resolveYearedEventScope(orgId, params);
+  const year = params.year ?? (params.eventId ? undefined : await requireConfiguredCampYear(orgId));
+  const scope = params.eventId
+    ? await resolveMemberVisibleEventScope(orgId, { year, eventId: params.eventId }, {})
+    : await resolveHidingDraftCandidates(orgId, { year }, {});
+  return withScopeYear(orgId, scope, params.year, year);
+}
+
 /** See {@link EventStorageScopeOptions.hideDraftCandidates}. */
 async function resolveHidingDraftCandidates(
   orgId: string,

@@ -41500,7 +41500,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Fresh self-scoped onboarding plan. Scoped to `eventId`, else an unambiguous `year`, else the configured active camp year (never the server clock).",
+            "description": "Fresh self-scoped onboarding plan. Scoped to `eventId`, else an unambiguous `year`, else the configured active camp year (never the server clock). Drafts are admin-only: for anyone else a year leaves its draft events out, so one remaining event resolves to it and a year of drafts only reads the annual scope.",
             "content": {
               "application/json": {
                 "schema": {
@@ -41510,7 +41510,7 @@
             }
           },
           "400": {
-            "description": "Invalid scope, a year that disagrees with eventId, or no camp year configured when neither is sent",
+            "description": "Invalid scope, no camp year configured when neither is sent, or (admins only) a year that disagrees with eventId",
             "content": {
               "application/json": {
                 "schema": {
@@ -41567,7 +41567,7 @@
             }
           },
           "404": {
-            "description": "Event not found",
+            "description": "Event not found. For anyone but an active admin, also a draft event or a year that disagrees with eventId",
             "content": {
               "application/json": {
                 "schema": {
@@ -41654,7 +41654,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Self-only portal bootstrap. Scoped to `eventId`, else an unambiguous `year`, else the configured active camp year (never the server clock).",
+            "description": "Self-only portal bootstrap. Scoped to `eventId`, else an unambiguous `year`, else the configured active camp year (never the server clock). Drafts are admin-only: for anyone else a year leaves its draft events out, so one remaining event resolves to it and a year of drafts only reads the annual scope.",
             "content": {
               "application/json": {
                 "schema": {
@@ -41664,7 +41664,7 @@
             }
           },
           "400": {
-            "description": "Invalid scope, a year that disagrees with eventId, or no camp year configured when neither is sent",
+            "description": "Invalid scope, no camp year configured when neither is sent, or (admins only) a year that disagrees with eventId",
             "content": {
               "application/json": {
                 "schema": {
@@ -41721,7 +41721,7 @@
             }
           },
           "404": {
-            "description": "Event not found",
+            "description": "Event not found. For anyone but an active admin, also a draft event or a year that disagrees with eventId",
             "content": {
               "application/json": {
                 "schema": {
@@ -41808,7 +41808,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Self-only dashboard. Scoped to `eventId`, else an unambiguous `year`, else the configured active camp year (never the server clock).",
+            "description": "Self-only dashboard. Scoped to `eventId`, else an unambiguous `year`, else the configured active camp year (never the server clock). Drafts are admin-only: for anyone else a year leaves its draft events out, so one remaining event resolves to it and a year of drafts only reads the annual scope.",
             "content": {
               "application/json": {
                 "schema": {
@@ -41818,7 +41818,7 @@
             }
           },
           "400": {
-            "description": "Invalid scope, a year that disagrees with eventId, or no camp year configured when neither is sent",
+            "description": "Invalid scope, no camp year configured when neither is sent, or (admins only) a year that disagrees with eventId",
             "content": {
               "application/json": {
                 "schema": {
@@ -41875,7 +41875,7 @@
             }
           },
           "404": {
-            "description": "Event not found",
+            "description": "Event not found. For anyone but an active admin, also a draft event or a year that disagrees with eventId",
             "content": {
               "application/json": {
                 "schema": {
@@ -41929,7 +41929,7 @@
       "get": {
         "tags": ["Members"],
         "summary": "Self-only native member briefing",
-        "description": "Scoped to `eventId`, else an unambiguous `year`, else the configured active camp year (never the server clock). An ambiguous year is 409 EVENT_REQUIRED; an unknown event is 404; no camp year configured is 400.",
+        "description": "Scoped to `eventId`, else an unambiguous `year`, else the configured active camp year (never the server clock). Drafts are admin-only: for anyone else a year leaves its draft events out, and a draft `eventId`, or a `year` that disagrees with `eventId`, is 404. An ambiguous year is 409 EVENT_REQUIRED; an unknown event is 404; no camp year configured is 400.",
         "security": [
           {
             "apiKey": [],
