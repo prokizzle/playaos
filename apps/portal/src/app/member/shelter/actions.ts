@@ -39,6 +39,7 @@ import {
   ValidationError,
   withErrorHandling,
 } from "@playa-os/portal-infra/errors";
+import { isAdminRole } from "@playa-os/shared";
 import { and, eq, inArray, isNotNull } from "drizzle-orm";
 
 import type { InviteCandidate } from "@/components/shelters/invite-candidate-match";
@@ -220,7 +221,14 @@ export async function joinShelter(renderedEventId: string | null, shelterId: str
         "mutate_confirmed_own",
       );
       if (!selectedEvent) throw new NotFoundError("Selected event");
-      const result = await joinShelterRecord({ db: dbAdmin, orgId, userId, shelterId, eventId: selectedEvent.id });
+      const result = await joinShelterRecord({
+        db: dbAdmin,
+        orgId,
+        userId,
+        shelterId,
+        eventId: selectedEvent.id,
+        hideDrafts: !isAdminRole(role),
+      });
       if (!result.ok) throwShelterMembershipError(result.code, result.error);
       invalidate.memberShelter();
       track(userId, EVENTS.SHELTER_JOINED, { shelterId });
@@ -240,7 +248,14 @@ export async function leaveShelter(renderedEventId: string | null, assignmentId:
         "mutate_own",
       );
       if (!selectedEvent) throw new NotFoundError("Selected event");
-      const result = await leaveShelterRecord({ db: dbAdmin, orgId, userId, assignmentId, eventId: selectedEvent.id });
+      const result = await leaveShelterRecord({
+        db: dbAdmin,
+        orgId,
+        userId,
+        assignmentId,
+        eventId: selectedEvent.id,
+        hideDrafts: !isAdminRole(role),
+      });
       if (!result.ok) throwShelterMembershipError(result.code, result.error);
       invalidate.memberShelter();
       track(userId, EVENTS.SHELTER_LEFT, { assignmentId });
@@ -325,6 +340,7 @@ export async function inviteToShelter(renderedEventId: string | null, shelterId:
         shelterId,
         inviteeUserId,
         eventId: selectedEvent.id,
+        hideDrafts: !isAdminRole(role),
       });
       if (!result.ok) throwShelterMembershipError(result.code, result.error);
       invalidate.memberShelter();
@@ -352,6 +368,7 @@ export async function respondToInvite(renderedEventId: string | null, assignment
         assignmentId,
         accept,
         eventId: selectedEvent.id,
+        hideDrafts: !isAdminRole(role),
       });
       if (!result.ok) throwShelterMembershipError(result.code, result.error);
       invalidate.memberShelter();

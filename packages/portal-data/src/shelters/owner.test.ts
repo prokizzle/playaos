@@ -33,7 +33,7 @@ const profileLocks = vi.hoisted(() => ({
 }));
 vi.mock("./profile-lock", () => profileLocks);
 const { createOwnedShelter, updateOwnedShelter, deleteOwnedShelter } = await import("./owner");
-const actor = { orgId: "org-a", userId: "self", supabaseUserId: "auth-self" };
+const actor = { orgId: "org-a", userId: "self", supabaseUserId: "auth-self", hideDrafts: false };
 const tx = {
   select: mocks.select,
   insert: mocks.insert,
@@ -378,6 +378,26 @@ describe("owner shelter writes on an archived event (playa-0i3qp.11.2.33)", () =
       .mockReturnValueOnce(query([{ ...eventShelter, ownerUserId: "other" }]));
     await expect(deleteOwnedShelter(actor, "shelter", "event-1")).rejects.toMatchObject({ code: "forbidden" });
     expect(mocks.assertWritable).not.toHaveBeenCalled();
+  });
+
+  // ADR-128 B': a draft event's shelters are admin-only, so a member sees not-found, even a non-owner
+  // who would otherwise learn from "forbidden" that the shelter exists.
+  it("answers not_found, before forbidden, when a member writes to a draft event's shelter", async () => {
+    mocks.event.mockResolvedValue({ status: "draft" });
+    mocks.select.mockReset();
+    mocks.select
+      .mockReturnValueOnce(query([{ id: "self" }]))
+      .mockReturnValueOnce(query([{ ...eventShelter, ownerUserId: "other" }]));
+    const member = { ...actor, hideDrafts: true };
+    await expect(deleteOwnedShelter(member, "shelter", "event-1")).rejects.toMatchObject({ code: "not_found" });
+    expect(mocks.assertWritable).not.toHaveBeenCalled();
+    expect(mocks.remove).not.toHaveBeenCalled();
+  });
+
+  it("lets an admin (hideDrafts false) update a draft event's shelter", async () => {
+    mocks.event.mockResolvedValue({ status: "draft" });
+    await updateOwnedShelter(actor, "shelter", { name: "Draft" }, "event-1");
+    expect(mocks.update).toHaveBeenCalled();
   });
 });
 

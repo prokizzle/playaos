@@ -80,6 +80,7 @@ describe("DELETE /api/member/bikes/:id", () => {
       orgId: "org-1",
       memberId: "user-1",
       rentalId: "rental-1",
+      hideDrafts: true,
     });
   });
 

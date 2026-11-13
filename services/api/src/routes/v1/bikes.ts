@@ -643,10 +643,15 @@ bikesRouter.openapi(statusRoute, async (c) => {
 
 bikesRouter.openapi(cancelRentalRoute, async (c) => {
   const { orgId } = requireApiScope(c, "members:write");
-  const { profileId } = requireMember(c);
+  const member = requireMember(c);
   const { rentalId } = c.req.valid("param");
   try {
-    await cancelMemberBikeRental({ orgId, memberId: profileId, rentalId });
+    await cancelMemberBikeRental({
+      orgId,
+      memberId: member.profileId,
+      rentalId,
+      hideDrafts: !isActiveAdminMember(member),
+    });
     return c.json({ cancelled: true as const }, 200);
   } catch (err) {
     if (err instanceof BikeNotFoundError) return c.json({ error: err.message, code: "NOT_FOUND" }, 404);

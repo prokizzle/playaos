@@ -11,10 +11,11 @@ vi.mock("./write-locks", () => ({ lockMeetingWriter: mockLockWriter }));
 vi.mock("../org/event-writable", () => ({ assertEventWritable: mockAssertWritable }));
 
 import { EventReadOnlyError } from "@playa-os/portal-infra/errors";
+import { NotFoundError } from "@playa-os/portal-infra/errors/errors";
 
 import { cancelMeetingRsvp, MeetingRsvpNotParticipantError, setMeetingRsvp } from "./rsvp";
 
-const context = { orgId: "org-1", profileId: "member-1", meetingId: "meeting-1" };
+const context = { orgId: "org-1", profileId: "member-1", meetingId: "meeting-1", hideDrafts: false };
 
 function setup(found = true, eventId: string | null = null, participant = true) {
   const query = {
@@ -97,6 +98,16 @@ describe("meeting RSVP ownership", () => {
     expect(write.values).toHaveBeenCalled();
   });
 
+  // playa-0i3qp.11.138: a hidden draft is the unknown option's not-found, before the 403 participation refusal.
+  it("answers not found for a draft event's meeting the caller may not see, before the participation read", async () => {
+    const { db, query, tx } = setup(true, "event-1", false);
+    mockAssertWritable.mockRejectedValue(new NotFoundError("Event", "event-1"));
+    await expect(setMeetingRsvp({ ...context, db, dateOptionId: "option-1", hideDrafts: true })).resolves.toBe(false);
+    expect(mockAssertWritable).toHaveBeenCalledWith(expect.anything(), "org-1", "event-1", { hideDrafts: true });
+    expect(query.limit).not.toHaveBeenCalled();
+    expect(tx.insert).not.toHaveBeenCalled();
+  });
+
   it("skips the participation check for an annual meeting", async () => {
     const { db, query } = setup(true, null, false);
     await expect(setMeetingRsvp({ ...context, db, dateOptionId: "option-1" })).resolves.toBe(true);
@@ -107,7 +118,7 @@ describe("meeting RSVP ownership", () => {
     const { db, query } = setup(true, "event-1", true);
     await setMeetingRsvp({ ...context, db, dateOptionId: "option-1" });
     expect(mockLockWriter).toHaveBeenCalledWith(expect.anything(), "org-1", "member-1");
-    expect(mockAssertWritable).toHaveBeenCalledWith(expect.anything(), "org-1", "event-1");
+    expect(mockAssertWritable).toHaveBeenCalledWith(expect.anything(), "org-1", "event-1", { hideDrafts: false });
     expect(mockLockWriter.mock.invocationCallOrder[0]).toBeLessThan(query.for.mock.invocationCallOrder[0] ?? 0);
     expect(query.for.mock.invocationCallOrder[0]).toBeLessThan(mockAssertWritable.mock.invocationCallOrder[0] ?? 0);
     expect(mockAssertWritable.mock.invocationCallOrder[0]).toBeLessThan(query.limit.mock.invocationCallOrder[0] ?? 0);
@@ -136,8 +147,17 @@ describe("meeting RSVP ownership", () => {
     const { db, lock, where } = cancelSetup({ eventId: null });
     await cancelMeetingRsvp({ ...context, db });
     expect(lock).toHaveBeenCalledWith("share");
-    expect(mockAssertWritable).toHaveBeenCalledWith(expect.anything(), "org-1", null);
+    expect(mockAssertWritable).toHaveBeenCalledWith(expect.anything(), "org-1", null, { hideDrafts: false });
     expect(new PgDialect().sqlToQuery(where.mock.calls[0][0]).params).toEqual(["org-1", "member-1", "meeting-1"]);
+  });
+
+  // playa-0i3qp.11.138: a hidden draft event's meeting is an unknown one, so cancelling deletes nothing.
+  it("deletes nothing for a draft event's meeting the caller may not see", async () => {
+    const { db, where } = cancelSetup({ eventId: "event-1" });
+    mockAssertWritable.mockRejectedValue(new NotFoundError("Event", "event-1"));
+    await expect(cancelMeetingRsvp({ ...context, db, hideDrafts: true })).resolves.toBeUndefined();
+    expect(mockAssertWritable).toHaveBeenCalledWith(expect.anything(), "org-1", "event-1", { hideDrafts: true });
+    expect(where).not.toHaveBeenCalled();
   });
 
   it("refuses cancelling a response on an archived event's meeting", async () => {

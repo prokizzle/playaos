@@ -79,7 +79,13 @@ describe("shelter social authorization", () => {
     expect((await onboardingRouter.request(`/shelters/${id}/request-join`, { method: "POST", headers })).status).toBe(
       200,
     );
-    expect(updateMock).toHaveBeenCalledWith({ orgId: ORG, userId: SELF_PROFILE_ID, shelterId: id, eventId: undefined });
+    expect(updateMock).toHaveBeenCalledWith({
+      orgId: ORG,
+      userId: SELF_PROFILE_ID,
+      shelterId: id,
+      eventId: undefined,
+      hideDrafts: true,
+    });
     expect(resolveEventScopeMock).not.toHaveBeenCalled();
   });
   it("requires member session for private invitation candidates", async () => {
@@ -149,7 +155,13 @@ describe("shelter social event scope (ADR-132)", () => {
       headers,
     });
     expect(res.status).toBe(200);
-    expect(updateMock).toHaveBeenCalledWith({ orgId: ORG, userId: SELF_PROFILE_ID, shelterId: id, eventId: EVENT_ID });
+    expect(updateMock).toHaveBeenCalledWith({
+      orgId: ORG,
+      userId: SELF_PROFILE_ID,
+      shelterId: id,
+      eventId: EVENT_ID,
+      hideDrafts: true,
+    });
   });
   it("answers 403 EVENT_READ_ONLY when the join request's event is archived (playa-0i3qp.11.2.33)", async () => {
     asMember();
@@ -214,7 +226,13 @@ describe("shelter social event scope (ADR-132)", () => {
     listMock.mockResolvedValue([]);
     const res = await onboardingRouter.request(`/shelters/${id}/invite-candidates?year=2027`, { headers });
     expect(res.status).toBe(200);
-    expect(listMock).toHaveBeenCalledWith({ orgId: ORG, userId: SELF_PROFILE_ID, shelterId: id, eventId: EVENT_ID });
+    expect(listMock).toHaveBeenCalledWith({
+      orgId: ORG,
+      userId: SELF_PROFILE_ID,
+      shelterId: id,
+      eventId: EVENT_ID,
+      hideDrafts: true,
+    });
   });
   it("returns 409 EVENT_REQUIRED for an ambiguous year", async () => {
     asMember();

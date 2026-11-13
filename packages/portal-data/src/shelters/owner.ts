@@ -17,6 +17,7 @@ import { assertEventWritable } from "../org/event-writable";
 import { lockOrgKeyShare } from "../participation/org-lock";
 import { selectFeeTierName } from "../services/fee-calculator-utils";
 import { feeTierNotFoundMessage } from "../services/fee-scope";
+import { isDraftEvent } from "./draft-visibility";
 import { eligibleEventShelterProfileIds } from "./event-eligibility";
 import { lockShelterProfiles, shelterRvPayer } from "./profile-lock";
 import { createShelterShareListing } from "./share-listing";
@@ -50,6 +51,14 @@ interface Actor {
   supabaseUserId?: string;
   orgId: string;
   userId: string;
+}
+
+/**
+ * A by-id owner write's actor. `hideDrafts` is `!actorSeesDrafts(...)`: a caller who may not see
+ * drafts gets a draft event's shelter as not found, before any 400 or 403 (ADR-128, playa-0i3qp.11.138).
+ */
+interface OwnerActor extends Actor {
+  hideDrafts: boolean;
 }
 export class OwnerShelterError extends Error {
   constructor(
@@ -120,7 +129,7 @@ async function lockOwner(tx: Tx, actor: Actor) {
  * Lock the actor's shelter. With `eventId` it must be that event's shelter (else not found);
  * without it an event shelter is refused, as before event scope existed.
  */
-async function ownShelter(tx: Tx, actor: Actor, id: string, eventId?: string) {
+async function ownShelter(tx: Tx, actor: OwnerActor, id: string, eventId?: string) {
   const [shelter] = await tx
     .select()
     .from(shelters)
@@ -131,7 +140,8 @@ async function ownShelter(tx: Tx, actor: Actor, id: string, eventId?: string) {
     )
     .for("update")
     .limit(1);
-  if (!shelter) throw new OwnerShelterError("not_found", "Shelter not found");
+  if (!shelter || (actor.hideDrafts && (await isDraftEvent(tx, actor.orgId, shelter.eventId))))
+    throw new OwnerShelterError("not_found", "Shelter not found");
   if (!eventId && (shelter.eventId !== null || shelter.year === null))
     throw new OwnerShelterError("validation", "Event-scoped shelters require event-specific operations");
   if (shelter.ownerUserId !== actor.userId)
@@ -397,7 +407,7 @@ export async function createOwnedShelter(actor: Actor, data: OwnerShelterCreate)
 }
 
 /** With `eventId` only that event's shelter matches; its RV addon fee is the event's. */
-export async function updateOwnedShelter(actor: Actor, id: string, data: OwnerShelterPatch, eventId?: string) {
+export async function updateOwnedShelter(actor: OwnerActor, id: string, data: OwnerShelterPatch, eventId?: string) {
   const result = await dbAdmin.transaction(async (tx) => {
     // Lock order (event-row-lock-order.md): the org, then the owner and a separate RV payer in id
     // order, before the shelter and the event. The add-on fee upsert takes the payer through its
@@ -495,7 +505,7 @@ export async function updateOwnedShelter(actor: Actor, id: string, data: OwnerSh
 }
 
 /** With `eventId` only that event's shelter matches; its RV addon fee is the event's. */
-export async function deleteOwnedShelter(actor: Actor, id: string, eventId?: string) {
+export async function deleteOwnedShelter(actor: OwnerActor, id: string, eventId?: string) {
   const result = await dbAdmin.transaction(async (tx) => {
     const owner = await lockOwner(tx, actor);
     const shelter = await ownShelter(tx, actor, id, eventId);

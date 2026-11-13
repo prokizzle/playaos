@@ -10,7 +10,11 @@ const { shelterRows, assignmentFindFirst, selectCount, insertReturning, updateRe
     deleteReturning: vi.fn(),
   }),
 );
-const { eligible, eventRows } = vi.hoisted(() => ({ eligible: vi.fn(), eventRows: vi.fn() }));
+const { eligible, eventRows, eventFindFirst } = vi.hoisted(() => ({
+  eligible: vi.fn(),
+  eventRows: vi.fn(),
+  eventFindFirst: vi.fn(),
+}));
 vi.mock("./event-eligibility", () => ({ hasEventShelterEligibility: eligible }));
 const profileLocks = vi.hoisted(() => ({
   lockShelterProfiles: vi.fn(async (_tx: unknown, _orgId: string, ids: readonly string[]) => new Set(ids)),
@@ -28,7 +32,7 @@ import { inviteToShelter, joinShelter, leaveShelter, respondToInvite } from "./m
 function makeDb() {
   const db = {
     transaction: async (cb: (tx: unknown) => Promise<unknown>) => cb(db),
-    query: { shelterAssignments: { findFirst: assignmentFindFirst } },
+    query: { shelterAssignments: { findFirst: assignmentFindFirst }, events: { findFirst: eventFindFirst } },
     select: () => ({
       from: (table: unknown) => ({
         where: () => {
@@ -59,22 +63,23 @@ beforeEach(() => {
   deleteReturning.mockResolvedValue([{ id: "a1" }]);
   eligible.mockResolvedValue(true);
   eventRows.mockResolvedValue([{ status: "published" }]);
+  eventFindFirst.mockResolvedValue({ status: "published" });
 });
 
 describe("joinShelter", () => {
   it("requests to join", async () => {
-    const res = await joinShelter({ db: makeDb(), orgId: ORG, userId: USER, shelterId: "s1" });
+    const res = await joinShelter({ db: makeDb(), hideDrafts: false, orgId: ORG, userId: USER, shelterId: "s1" });
     expect(res).toEqual({ ok: true, value: { id: "a1" } });
   });
   it("conflicts at capacity", async () => {
     selectCount.mockReturnValue(3);
-    const res = await joinShelter({ db: makeDb(), orgId: ORG, userId: USER, shelterId: "s1" });
+    const res = await joinShelter({ db: makeDb(), hideDrafts: false, orgId: ORG, userId: USER, shelterId: "s1" });
     expect(res.ok).toBe(false);
     if (!res.ok) expect(res.code).toBe("conflict");
   });
   it("not_found for a missing shelter", async () => {
     shelterRows.mockResolvedValue([]);
-    const res = await joinShelter({ db: makeDb(), orgId: ORG, userId: USER, shelterId: "s1" });
+    const res = await joinShelter({ db: makeDb(), hideDrafts: false, orgId: ORG, userId: USER, shelterId: "s1" });
     expect(res.ok).toBe(false);
     if (!res.ok) expect(res.code).toBe("not_found");
   });
@@ -84,6 +89,7 @@ describe("inviteToShelter", () => {
   it("invites when the caller owns the shelter", async () => {
     const res = await inviteToShelter({
       db: makeDb(),
+      hideDrafts: false,
       orgId: ORG,
       ownerUserId: USER,
       shelterId: "s1",
@@ -94,6 +100,7 @@ describe("inviteToShelter", () => {
   it("forbids a non-owner", async () => {
     const res = await inviteToShelter({
       db: makeDb(),
+      hideDrafts: false,
       orgId: ORG,
       ownerUserId: "other",
       shelterId: "s1",
@@ -107,6 +114,7 @@ describe("inviteToShelter", () => {
     profileLocks.lockShelterProfiles.mockResolvedValueOnce(new Set([USER]));
     const res = await inviteToShelter({
       db: makeDb(),
+      hideDrafts: false,
       orgId: ORG,
       ownerUserId: USER,
       shelterId: "s1",
@@ -123,6 +131,7 @@ describe("inviteToShelter", () => {
     profileLocks.lockShelterProfiles.mockResolvedValueOnce(new ProfileIdSet([USER, invitee]));
     const res = await inviteToShelter({
       db: makeDb(),
+      hideDrafts: false,
       orgId: ORG,
       ownerUserId: USER,
       shelterId: "s1",
@@ -142,7 +151,14 @@ describe("inviteToShelter", () => {
       order.push("shelter");
       return [{ id: "s1", ownerUserId: USER, maxOccupants: 3, eventId: null }];
     });
-    await inviteToShelter({ db: makeDb(), orgId: ORG, ownerUserId: USER, shelterId: "s1", inviteeUserId: "u2" });
+    await inviteToShelter({
+      db: makeDb(),
+      hideDrafts: false,
+      orgId: ORG,
+      ownerUserId: USER,
+      shelterId: "s1",
+      inviteeUserId: "u2",
+    });
     expect(order).toEqual(["org", `profiles:${USER},u2`, "shelter"]);
   });
 });
@@ -159,13 +175,13 @@ describe("joinShelter lock order (playa-0i3qp.11.2.33)", () => {
       order.push("shelter");
       return [{ id: "s1", ownerUserId: "other", maxOccupants: 3, eventId: null }];
     });
-    await joinShelter({ db: makeDb(), orgId: ORG, userId: USER, shelterId: "s1" });
+    await joinShelter({ db: makeDb(), hideDrafts: false, orgId: ORG, userId: USER, shelterId: "s1" });
     expect(order).toEqual(["org", `profiles:${USER}`, "shelter"]);
   });
 
   it("returns not_found for a member outside the org before locking the shelter", async () => {
     profileLocks.lockShelterProfiles.mockResolvedValueOnce(new Set());
-    const res = await joinShelter({ db: makeDb(), orgId: ORG, userId: USER, shelterId: "s1" });
+    const res = await joinShelter({ db: makeDb(), hideDrafts: false, orgId: ORG, userId: USER, shelterId: "s1" });
     expect(res).toEqual({ ok: false, code: "not_found", error: "Member" });
     expect(shelterRows).not.toHaveBeenCalled();
   });
@@ -182,7 +198,7 @@ describe("lock aborts are retryable conflicts, not internal failures (playa-0i3q
 
   it.each(["40P01", "40001"])("maps %s from a join to conflict", async (code) => {
     shelterRows.mockRejectedValueOnce(wrapped(code));
-    const res = await joinShelter({ db: makeDb(), orgId: ORG, userId: USER, shelterId: "s1" });
+    const res = await joinShelter({ db: makeDb(), hideDrafts: false, orgId: ORG, userId: USER, shelterId: "s1" });
     expect(res).toEqual({ ok: false, code: "conflict", error: RETRY });
   });
 
@@ -190,6 +206,7 @@ describe("lock aborts are retryable conflicts, not internal failures (playa-0i3q
     insertReturning.mockRejectedValueOnce(wrapped("40P01"));
     const res = await inviteToShelter({
       db: makeDb(),
+      hideDrafts: false,
       orgId: ORG,
       ownerUserId: USER,
       shelterId: "s1",
@@ -200,7 +217,7 @@ describe("lock aborts are retryable conflicts, not internal failures (playa-0i3q
 
   it("keeps any other database error internal", async () => {
     shelterRows.mockRejectedValueOnce(wrapped("23503"));
-    const res = await joinShelter({ db: makeDb(), orgId: ORG, userId: USER, shelterId: "s1" });
+    const res = await joinShelter({ db: makeDb(), hideDrafts: false, orgId: ORG, userId: USER, shelterId: "s1" });
     expect(res).toEqual({ ok: false, code: "internal", error: "Failed to join shelter" });
   });
 });
@@ -208,12 +225,12 @@ describe("lock aborts are retryable conflicts, not internal failures (playa-0i3q
 describe("leaveShelter", () => {
   it("removes a non-owner assignment", async () => {
     assignmentFindFirst.mockResolvedValue({ id: "a1", isOwner: false, eventId: null });
-    const res = await leaveShelter({ db: makeDb(), orgId: ORG, userId: USER, assignmentId: "a1" });
+    const res = await leaveShelter({ db: makeDb(), hideDrafts: false, orgId: ORG, userId: USER, assignmentId: "a1" });
     expect(res).toEqual({ ok: true, value: { id: "a1" } });
   });
   it("blocks the owner from leaving", async () => {
     assignmentFindFirst.mockResolvedValue({ id: "a1", isOwner: true, eventId: null });
-    const res = await leaveShelter({ db: makeDb(), orgId: ORG, userId: USER, assignmentId: "a1" });
+    const res = await leaveShelter({ db: makeDb(), hideDrafts: false, orgId: ORG, userId: USER, assignmentId: "a1" });
     expect(res.ok).toBe(false);
     if (!res.ok) expect(res.code).toBe("conflict");
   });
@@ -222,19 +239,40 @@ describe("leaveShelter", () => {
 describe("respondToInvite", () => {
   it("accepts a pending invitation", async () => {
     assignmentFindFirst.mockResolvedValue({ id: "a1", status: "invited", eventId: null });
-    const res = await respondToInvite({ db: makeDb(), orgId: ORG, userId: USER, assignmentId: "a1", accept: true });
+    const res = await respondToInvite({
+      db: makeDb(),
+      hideDrafts: false,
+      orgId: ORG,
+      userId: USER,
+      assignmentId: "a1",
+      accept: true,
+    });
     expect(res).toEqual({ ok: true, value: { id: "a1", status: "confirmed" } });
   });
   it("declines by deleting", async () => {
     assignmentFindFirst.mockResolvedValue({ id: "a1", status: "invited", eventId: null });
-    const res = await respondToInvite({ db: makeDb(), orgId: ORG, userId: USER, assignmentId: "a1", accept: false });
+    const res = await respondToInvite({
+      db: makeDb(),
+      hideDrafts: false,
+      orgId: ORG,
+      userId: USER,
+      assignmentId: "a1",
+      accept: false,
+    });
     expect(res).toEqual({ ok: true, value: { id: "a1", status: "declined" } });
     expect(deleteReturning).toHaveBeenCalled();
   });
   it("rejects accepting an event invitation after the invitee is no longer eligible", async () => {
     assignmentFindFirst.mockResolvedValue({ id: "a1", status: "invited", eventId: EVENT });
     eligible.mockResolvedValue(false);
-    const res = await respondToInvite({ db: makeDb(), orgId: ORG, userId: USER, assignmentId: "a1", accept: true });
+    const res = await respondToInvite({
+      db: makeDb(),
+      hideDrafts: false,
+      orgId: ORG,
+      userId: USER,
+      assignmentId: "a1",
+      accept: true,
+    });
     expect(res).toEqual({ ok: false, code: "forbidden", error: "Confirmed event participation is required" });
     expect(eligible).toHaveBeenCalledWith(expect.anything(), { orgId: ORG, eventId: EVENT, profileId: USER });
     expect(updateReturning).not.toHaveBeenCalled();
@@ -242,12 +280,26 @@ describe("respondToInvite", () => {
   it("still lets an ineligible invitee decline an event invitation", async () => {
     assignmentFindFirst.mockResolvedValue({ id: "a1", status: "invited", eventId: EVENT });
     eligible.mockResolvedValue(false);
-    const res = await respondToInvite({ db: makeDb(), orgId: ORG, userId: USER, assignmentId: "a1", accept: false });
+    const res = await respondToInvite({
+      db: makeDb(),
+      hideDrafts: false,
+      orgId: ORG,
+      userId: USER,
+      assignmentId: "a1",
+      accept: false,
+    });
     expect(res).toEqual({ ok: true, value: { id: "a1", status: "declined" } });
   });
   it("conflicts when not pending", async () => {
     assignmentFindFirst.mockResolvedValue({ id: "a1", status: "confirmed", eventId: null });
-    const res = await respondToInvite({ db: makeDb(), orgId: ORG, userId: USER, assignmentId: "a1", accept: true });
+    const res = await respondToInvite({
+      db: makeDb(),
+      hideDrafts: false,
+      orgId: ORG,
+      userId: USER,
+      assignmentId: "a1",
+      accept: true,
+    });
     expect(res.ok).toBe(false);
     if (!res.ok) expect(res.code).toBe("conflict");
   });
@@ -262,7 +314,7 @@ describe("archived events refuse every member shelter write (playa-0i3qp.11.2.33
   });
 
   it("refuses a join request", async () => {
-    const res = await joinShelter({ db: makeDb(), orgId: ORG, userId: USER, shelterId: "s1" });
+    const res = await joinShelter({ db: makeDb(), hideDrafts: false, orgId: ORG, userId: USER, shelterId: "s1" });
     expect(res).toEqual(READ_ONLY);
     expect(insertReturning).not.toHaveBeenCalled();
   });
@@ -270,6 +322,7 @@ describe("archived events refuse every member shelter write (playa-0i3qp.11.2.33
   it("refuses an invitation", async () => {
     const res = await inviteToShelter({
       db: makeDb(),
+      hideDrafts: false,
       orgId: ORG,
       ownerUserId: USER,
       shelterId: "s1",
@@ -281,14 +334,21 @@ describe("archived events refuse every member shelter write (playa-0i3qp.11.2.33
 
   it("refuses leaving", async () => {
     assignmentFindFirst.mockResolvedValue({ id: "a1", isOwner: false, eventId: EVENT });
-    const res = await leaveShelter({ db: makeDb(), orgId: ORG, userId: USER, assignmentId: "a1" });
+    const res = await leaveShelter({ db: makeDb(), hideDrafts: false, orgId: ORG, userId: USER, assignmentId: "a1" });
     expect(res).toEqual(READ_ONLY);
     expect(deleteReturning).not.toHaveBeenCalled();
   });
 
   it.each([true, false])("refuses responding to an invitation (accept: %s)", async (accept) => {
     assignmentFindFirst.mockResolvedValue({ id: "a1", status: "invited", eventId: EVENT });
-    const res = await respondToInvite({ db: makeDb(), orgId: ORG, userId: USER, assignmentId: "a1", accept });
+    const res = await respondToInvite({
+      db: makeDb(),
+      hideDrafts: false,
+      orgId: ORG,
+      userId: USER,
+      assignmentId: "a1",
+      accept,
+    });
     expect(res).toEqual(READ_ONLY);
     expect(updateReturning).not.toHaveBeenCalled();
     expect(deleteReturning).not.toHaveBeenCalled();
@@ -297,14 +357,70 @@ describe("archived events refuse every member shelter write (playa-0i3qp.11.2.33
   it("still writes a published event's rows", async () => {
     eventRows.mockResolvedValue([{ status: "published" }]);
     assignmentFindFirst.mockResolvedValue({ id: "a1", isOwner: false, eventId: EVENT });
-    const res = await leaveShelter({ db: makeDb(), orgId: ORG, userId: USER, assignmentId: "a1" });
+    const res = await leaveShelter({ db: makeDb(), hideDrafts: false, orgId: ORG, userId: USER, assignmentId: "a1" });
     expect(res).toEqual({ ok: true, value: { id: "a1" } });
   });
 
   it("writes an annual shelter without reading an event", async () => {
     shelterRows.mockResolvedValue([{ id: "s1", ownerUserId: USER, maxOccupants: 3, eventId: null }]);
-    const res = await joinShelter({ db: makeDb(), orgId: ORG, userId: USER, shelterId: "s1" });
+    const res = await joinShelter({ db: makeDb(), hideDrafts: false, orgId: ORG, userId: USER, shelterId: "s1" });
     expect(res).toEqual({ ok: true, value: { id: "a1" } });
     expect(eventRows).not.toHaveBeenCalled();
+  });
+});
+
+// ADR-128 B': a draft event's rows are admin-only, so a member's write to one reads as not-found,
+// before any capacity, ownership or eligibility answer could say the row exists.
+describe("draft events hidden from members", () => {
+  beforeEach(() => {
+    eventFindFirst.mockResolvedValue({ status: "draft" });
+    shelterRows.mockResolvedValue([{ id: "s1", ownerUserId: USER, maxOccupants: 3, eventId: EVENT }]);
+  });
+
+  it("joinShelter answers not_found for a draft event's shelter", async () => {
+    selectCount.mockReturnValue(3);
+    const res = await joinShelter({ db: makeDb(), hideDrafts: true, orgId: ORG, userId: USER, shelterId: "s1" });
+    expect(res).toMatchObject({ ok: false, code: "not_found" });
+    expect(insertReturning).not.toHaveBeenCalled();
+  });
+
+  it("inviteToShelter answers not_found, not forbidden, for a draft event's shelter", async () => {
+    const res = await inviteToShelter({
+      db: makeDb(),
+      hideDrafts: true,
+      orgId: ORG,
+      ownerUserId: "other",
+      shelterId: "s1",
+      inviteeUserId: "u2",
+    });
+    expect(res).toMatchObject({ ok: false, code: "not_found" });
+  });
+
+  it("leaveShelter answers not_found, not conflict, for a draft event's assignment", async () => {
+    assignmentFindFirst.mockResolvedValue({ id: "a1", isOwner: true, eventId: EVENT });
+    const res = await leaveShelter({ db: makeDb(), hideDrafts: true, orgId: ORG, userId: USER, assignmentId: "a1" });
+    expect(res).toMatchObject({ ok: false, code: "not_found" });
+    expect(deleteReturning).not.toHaveBeenCalled();
+  });
+
+  it("respondToInvite answers not_found, not forbidden, for a draft event's invitation", async () => {
+    assignmentFindFirst.mockResolvedValue({ id: "a1", status: "invited", eventId: EVENT });
+    eligible.mockResolvedValue(false);
+    const res = await respondToInvite({
+      db: makeDb(),
+      hideDrafts: true,
+      orgId: ORG,
+      userId: USER,
+      assignmentId: "a1",
+      accept: true,
+    });
+    expect(res).toMatchObject({ ok: false, code: "not_found" });
+    expect(updateReturning).not.toHaveBeenCalled();
+  });
+
+  it("lets an admin (hideDrafts false) join a draft event's shelter", async () => {
+    const res = await joinShelter({ db: makeDb(), hideDrafts: false, orgId: ORG, userId: USER, shelterId: "s1" });
+    expect(res).toEqual({ ok: true, value: { id: "a1" } });
+    expect(eventFindFirst).not.toHaveBeenCalled();
   });
 });

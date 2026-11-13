@@ -2,6 +2,7 @@ import type { DbSchema } from "@playa-os/db/client";
 import { eventParticipations, MEMBER_VISIBLE_PARTICIPATION_STATUSES } from "@playa-os/db/schema/event-participation";
 import { events } from "@playa-os/db/schema/events";
 import { meetingDateOptions, meetingRsvps, meetings } from "@playa-os/db/schema/meetings";
+import { NotFoundError } from "@playa-os/portal-infra/errors/errors";
 import { and, eq, inArray } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 
@@ -13,6 +14,12 @@ interface RsvpContext {
   orgId: string;
   profileId: string;
   meetingId: string;
+  /**
+   * The caller may not see drafts (ADR-128). A draft event's meeting is then the unknown option's
+   * not-found, before the participation refusal (playa-0i3qp.11.138). The caller passes its own
+   * visibility; this never infers it from a role.
+   */
+  hideDrafts: boolean;
 }
 
 /**
@@ -38,7 +45,7 @@ export class MeetingRsvpNotParticipantError extends Error {
  * FOR SHARE, the event SHARE (held to commit, so an archive waits), then the participation read.
  */
 export async function setMeetingRsvp(input: RsvpContext & { dateOptionId: string }): Promise<boolean> {
-  const { db, orgId, profileId, meetingId, dateOptionId } = input;
+  const { db, orgId, profileId, meetingId, dateOptionId, hideDrafts } = input;
   return db.transaction(async (tx) => {
     await lockMeetingWriter(tx, orgId, profileId);
     const [option] = await tx
@@ -55,7 +62,12 @@ export async function setMeetingRsvp(input: RsvpContext & { dateOptionId: string
       )
       .for("share");
     if (!option) return false;
-    await assertEventWritable(tx, orgId, option.eventId);
+    try {
+      await assertEventWritable(tx, orgId, option.eventId, { hideDrafts });
+    } catch (error) {
+      if (hideDrafts && error instanceof NotFoundError) return false;
+      throw error;
+    }
     if (option.eventId) {
       const [participation] = await tx
         .select({ id: eventParticipations.id })
@@ -91,9 +103,11 @@ export async function setMeetingRsvp(input: RsvpContext & { dateOptionId: string
 /**
  * Cancel only the acting member's response. Repeating cancellation is harmless. An archived event's
  * meeting is read-only (ADR-132): the meeting FOR SHARE, then its event FOR SHARE, are held to commit.
- * The delete references no foreign key, so no org or profile lock is needed.
+ * The delete references no foreign key, so no org or profile lock is needed. With `hideDrafts` a
+ * draft event's meeting is treated as an unknown one: nothing is deleted, and the call succeeds as a
+ * repeated cancellation does (playa-0i3qp.11.138).
  */
-export async function cancelMeetingRsvp({ db, orgId, profileId, meetingId }: RsvpContext): Promise<void> {
+export async function cancelMeetingRsvp({ db, orgId, profileId, meetingId, hideDrafts }: RsvpContext): Promise<void> {
   await db.transaction(async (tx) => {
     const [meeting] = await tx
       .select({ eventId: meetings.eventId })
@@ -101,7 +115,12 @@ export async function cancelMeetingRsvp({ db, orgId, profileId, meetingId }: Rsv
       .where(and(eq(meetings.id, meetingId), eq(meetings.orgId, orgId)))
       .limit(1)
       .for("share");
-    await assertEventWritable(tx, orgId, meeting?.eventId ?? null);
+    try {
+      await assertEventWritable(tx, orgId, meeting?.eventId ?? null, { hideDrafts });
+    } catch (error) {
+      if (hideDrafts && error instanceof NotFoundError) return;
+      throw error;
+    }
     await tx
       .delete(meetingRsvps)
       .where(

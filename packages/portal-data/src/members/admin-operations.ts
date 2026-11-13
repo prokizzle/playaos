@@ -199,12 +199,15 @@ export async function runAdminMemberOperation(
     await validateAdminTarget(actor, input.profileId);
     if (input.action === "summer_rsvp") await upsertSummerCampRsvp({ ...input, orgId: actor.orgId });
     else if (input.action === "meeting_rsvp") {
-      const saved = await setMeetingRsvp({ ...input, db: dbAdmin, orgId: actor.orgId }).catch((error: unknown) => {
-        if (error instanceof MeetingRsvpNotParticipantError) throw new AdminMemberError("forbidden", error.message);
-        throw error;
-      });
+      // An admin acting for the camp sees drafts (ADR-128).
+      const saved = await setMeetingRsvp({ ...input, db: dbAdmin, orgId: actor.orgId, hideDrafts: false }).catch(
+        (error: unknown) => {
+          if (error instanceof MeetingRsvpNotParticipantError) throw new AdminMemberError("forbidden", error.message);
+          throw error;
+        },
+      );
       if (!saved) throw new AdminMemberError("not_found", "Meeting option not found");
-    } else await cancelMeetingRsvp({ ...input, db: dbAdmin, orgId: actor.orgId });
+    } else await cancelMeetingRsvp({ ...input, db: dbAdmin, orgId: actor.orgId, hideDrafts: false });
     return { profileId: input.profileId, success: true };
   }
   // The scope resolver reads through the global pool, so it runs before the org lock: inside it, a

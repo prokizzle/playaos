@@ -39,7 +39,7 @@ import {
 } from "../../lib/event-scope";
 import { assertRowEventsWritable, assertRowEventWritable, withDomainNotFound } from "../../lib/event-writable";
 import { requireApiScope } from "../../middleware/api-key-auth";
-import { isActiveAdminMember, requireMember } from "../../middleware/member-auth";
+import { getMember, isActiveAdminMember, requireMember } from "../../middleware/member-auth";
 import { requireAdminMember } from "../../middleware/require-admin-member";
 import { withApiKeyAndMember } from "../../middleware/with-api-key";
 import { documentManagementRouter } from "./documents-management";
@@ -670,7 +670,9 @@ documentsRouter.openapi(listMemberDocumentsRoute, async (c) => {
 documentsRouter.openapi(getMemberDocumentRoute, async (c) => {
   const { orgId } = requireApiScope(c, "documents:read");
   const { id } = c.req.valid("param");
-  const row = await getPublishedDocumentById(id, orgId);
+  // A draft event's document is admin-only (ADR-128): for anyone else it is the unknown id's 404.
+  const member = getMember(c);
+  const row = await getPublishedDocumentById(id, orgId, { hideDraftEvents: !(member && isActiveAdminMember(member)) });
   if (!row) return c.json({ error: "Document not found", code: "NOT_FOUND" }, 404);
   return c.json(serialize(row), 200);
 });

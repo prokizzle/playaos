@@ -139,7 +139,17 @@ describe("GET /meetings/:id", () => {
     expect(body.id).toBe(MEETING_ID);
     expect(body.orgId).toBe(ORG);
     expect(body.dateOptions[0].location).toBe("Zoom");
-    expect(getMeetingByIdMock).toHaveBeenCalledWith(MEETING_ID, ORG);
+    expect(getMeetingByIdMock).toHaveBeenCalledWith(MEETING_ID, ORG, { hideDraftEvents: true });
+  });
+
+  // playa-0i3qp.11.138: a draft event's meeting is the unknown id's 404 for everyone but an active admin.
+  it("hides draft-event meetings from a member, and shows them to an active admin", async () => {
+    getMeetingByIdMock.mockResolvedValue(meetingRow());
+    await meetingsRouter.request(`/meetings/${MEETING_ID}`, { headers: { ...AUTH_HEADER, ...asMember() } });
+    expect(getMeetingByIdMock).toHaveBeenLastCalledWith(MEETING_ID, ORG, { hideDraftEvents: true });
+    const res = await meetingsRouter.request(`/meetings/${MEETING_ID}`, { headers: { ...AUTH_HEADER, ...asAdmin() } });
+    expect(res.status).toBe(200);
+    expect(getMeetingByIdMock).toHaveBeenLastCalledWith(MEETING_ID, ORG, { hideDraftEvents: false });
   });
 
   it("returns 404 when the meeting isn't in the org", async () => {
@@ -364,9 +374,26 @@ describe("member meeting responses", () => {
         orgId: ORG,
         meetingId: MEETING_ID,
         dateOptionId,
+        hideDrafts: true,
       }),
     );
     expect(setMeetingRsvpMock.mock.calls[0][0].profileId).not.toBe("attacker-controlled");
+  });
+
+  it("lets an active admin's RSVP see a draft event's meeting (playa-0i3qp.11.138)", async () => {
+    setMeetingRsvpMock.mockResolvedValue(true);
+    cancelMeetingRsvpMock.mockResolvedValue(undefined);
+    await meetingsRouter.request(`/meetings/${MEETING_ID}/rsvp`, {
+      method: "PUT",
+      headers: { ...AUTH_HEADER, ...asAdmin(), "Content-Type": "application/json" },
+      body: JSON.stringify({ dateOptionId }),
+    });
+    await meetingsRouter.request(`/meetings/${MEETING_ID}/rsvp`, {
+      method: "DELETE",
+      headers: { ...AUTH_HEADER, ...asAdmin() },
+    });
+    expect(setMeetingRsvpMock).toHaveBeenLastCalledWith(expect.objectContaining({ hideDrafts: false }));
+    expect(cancelMeetingRsvpMock).toHaveBeenLastCalledWith(expect.objectContaining({ hideDrafts: false }));
   });
 
   it("returns 404 when the date is unavailable in the member's camp", async () => {
@@ -396,7 +423,9 @@ describe("member meeting responses", () => {
       headers: { ...AUTH_HEADER, ...asMember() },
     });
     expect(res.status).toBe(200);
-    expect(cancelMeetingRsvpMock).toHaveBeenCalledWith(expect.objectContaining({ orgId: ORG, meetingId: MEETING_ID }));
+    expect(cancelMeetingRsvpMock).toHaveBeenCalledWith(
+      expect.objectContaining({ orgId: ORG, meetingId: MEETING_ID, hideDrafts: true }),
+    );
   });
 });
 
