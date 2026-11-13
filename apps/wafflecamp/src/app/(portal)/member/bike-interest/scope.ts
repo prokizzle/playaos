@@ -15,6 +15,15 @@ export const bikeInterestScopeSchema = z.union([
 
 export type BikeInterestScope = z.infer<typeof bikeInterestScopeSchema>;
 
+/** `in` cannot narrow the empty member (`Record<string, never>`), so the branches use these guards. */
+export function isEventBikeScope(scope: BikeInterestScope): scope is { eventId: string; year?: number } {
+  return "eventId" in scope && typeof scope.eventId === "string";
+}
+
+export function isYearBikeScope(scope: BikeInterestScope): scope is { year: number } {
+  return !isEventBikeScope(scope) && "year" in scope && typeof scope.year === "number";
+}
+
 type SearchParams = Record<string, string | string[] | undefined>;
 
 /** Read the link's scope. A malformed or repeated value is ignored, never guessed. */

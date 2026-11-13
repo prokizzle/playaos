@@ -8,6 +8,8 @@ const { mockCreateClient, mockRedirect, mockGetMemberDuesStatus } = vi.hoisted((
 
 const backendFlag = vi.hoisted(() => ({ backend: "legacy" as "legacy" | "playaos" }));
 vi.mock("@/lib/playaos/flag", () => ({ globalBackend: () => backendFlag.backend }));
+const selection = vi.hoisted(() => ({ value: { kind: "none" } as Record<string, unknown> }));
+vi.mock("@/lib/playaos/event-selection-server", () => ({ getEventSelection: async () => selection.value }));
 
 vi.mock("next/navigation", () => ({
   redirect: (path: string) => {
@@ -36,6 +38,7 @@ describe("PayDuesPage", () => {
 
   afterEach(() => {
     backendFlag.backend = "legacy";
+    selection.value = { kind: "none" };
     vi.unstubAllEnvs();
   });
 
@@ -45,13 +48,5 @@ describe("PayDuesPage", () => {
     expect(mockRedirect).toHaveBeenCalledWith("/login");
   });
 
-  it("playaos: links out to the PlayaOS portal without touching the legacy database", async () => {
-    backendFlag.backend = "playaos";
-    vi.stubEnv("NEXT_PUBLIC_PLAYAOS_ORG_SLUG", "wafflecamp");
-
-    await expect(PayDuesPage()).rejects.toThrow("NEXT_REDIRECT");
-    expect(mockRedirect).toHaveBeenCalledWith("https://wafflecamp.playaos.app/member/pay-dues");
-    expect(mockCreateClient).not.toHaveBeenCalled();
-    expect(mockGetMemberDuesStatus).not.toHaveBeenCalled();
-  });
+  // The PlayaOS redirect, in the shell's scope, is covered in ../pay-pages-scope.test.tsx.
 });

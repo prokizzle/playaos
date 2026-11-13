@@ -207,7 +207,7 @@ describe("createShelter", () => {
       return {};
     });
 
-    const result = await createShelter(makeShelterFormData());
+    const result = await createShelter(undefined, makeShelterFormData());
 
     expect(result).toEqual({
       success: true,
@@ -242,7 +242,7 @@ describe("createShelter", () => {
       return {};
     });
 
-    const result = await createShelter(makeShelterFormData());
+    const result = await createShelter(undefined, makeShelterFormData());
 
     expect(result).toEqual({
       success: false,
@@ -275,7 +275,7 @@ describe("createShelter", () => {
       return {};
     });
 
-    const result = await createShelter(makeShelterFormData());
+    const result = await createShelter(undefined, makeShelterFormData());
 
     expect(result).toEqual({
       success: false,
@@ -337,6 +337,7 @@ describe("createShelter", () => {
     });
 
     const result = await createShelter(
+      undefined,
       makeShelterFormData({
         shelter_type: "rv",
         rv_length_ft: "30",
@@ -402,7 +403,7 @@ describe("joinShelter", () => {
       return {};
     });
 
-    const result = await joinShelter("shelter-1");
+    const result = await joinShelter(undefined, "shelter-1");
 
     expect(result).toEqual({ success: true, data: undefined });
     expect(invalidate.memberShelter).toHaveBeenCalled();
@@ -430,7 +431,7 @@ describe("joinShelter", () => {
       return {};
     });
 
-    const result = await joinShelter("shelter-1");
+    const result = await joinShelter(undefined, "shelter-1");
 
     expect(result).toEqual({
       success: false,
@@ -451,7 +452,7 @@ describe("joinShelter", () => {
       })),
     });
 
-    const result = await joinShelter("nonexistent");
+    const result = await joinShelter(undefined, "nonexistent");
 
     expect(result).toEqual({
       success: false,
@@ -496,7 +497,7 @@ describe("joinShelter", () => {
       return {};
     });
 
-    const result = await joinShelter("shelter-1");
+    const result = await joinShelter(undefined, "shelter-1");
 
     expect(result).toEqual({
       success: false,
@@ -534,7 +535,7 @@ describe("leaveShelter", () => {
       })),
     });
 
-    const result = await leaveShelter("assign-1");
+    const result = await leaveShelter(undefined, "assign-1");
 
     expect(result).toEqual({ success: true, data: undefined });
     expect(invalidate.memberShelter).toHaveBeenCalled();
@@ -555,7 +556,7 @@ describe("leaveShelter", () => {
       })),
     });
 
-    const result = await leaveShelter("assign-1");
+    const result = await leaveShelter(undefined, "assign-1");
 
     expect(result).toEqual({
       success: false,
@@ -578,7 +579,7 @@ describe("leaveShelter", () => {
       })),
     });
 
-    const result = await leaveShelter("assign-1");
+    const result = await leaveShelter(undefined, "assign-1");
 
     expect(result).toEqual({
       success: false,
@@ -637,7 +638,7 @@ describe("inviteToShelter", () => {
       return {};
     });
 
-    const result = await inviteToShelter("shelter-1", "invitee-1");
+    const result = await inviteToShelter(undefined, "shelter-1", "invitee-1");
 
     expect(result).toEqual({ success: true, data: undefined });
     expect(invalidate.memberShelter).toHaveBeenCalled();
@@ -661,7 +662,7 @@ describe("inviteToShelter", () => {
       })),
     });
 
-    const result = await inviteToShelter("shelter-1", "invitee-1");
+    const result = await inviteToShelter(undefined, "shelter-1", "invitee-1");
 
     expect(result).toEqual({
       success: false,
@@ -687,7 +688,7 @@ describe("inviteToShelter", () => {
       })),
     });
 
-    const result = await inviteToShelter("shelter-1", "invitee-1");
+    const result = await inviteToShelter(undefined, "shelter-1", "invitee-1");
 
     expect(result).toEqual({
       success: false,
@@ -733,7 +734,7 @@ describe("inviteToShelter", () => {
       return {};
     });
 
-    const result = await inviteToShelter("shelter-1", "invitee-1");
+    const result = await inviteToShelter(undefined, "shelter-1", "invitee-1");
 
     expect(result).toEqual({
       success: false,
@@ -775,7 +776,7 @@ describe("respondToInvite", () => {
       })),
     });
 
-    const result = await respondToInvite("assign-1", true);
+    const result = await respondToInvite(undefined, "assign-1", true);
 
     expect(result).toEqual({ success: true, data: undefined });
     expect(invalidate.memberShelter).toHaveBeenCalled();
@@ -806,7 +807,7 @@ describe("respondToInvite", () => {
       })),
     });
 
-    const result = await respondToInvite("assign-1", false);
+    const result = await respondToInvite(undefined, "assign-1", false);
 
     expect(result).toEqual({ success: true, data: undefined });
     expect(invalidate.memberShelter).toHaveBeenCalled();
@@ -827,7 +828,7 @@ describe("respondToInvite", () => {
       })),
     });
 
-    const result = await respondToInvite("assign-1", true);
+    const result = await respondToInvite(undefined, "assign-1", true);
 
     expect(result).toEqual({
       success: false,
@@ -854,7 +855,7 @@ describe("respondToInvite", () => {
       })),
     });
 
-    const result = await respondToInvite("assign-1", true);
+    const result = await respondToInvite(undefined, "assign-1", true);
 
     expect(result).toEqual({
       success: false,
@@ -912,7 +913,7 @@ describe("updateShelter", () => {
       return {};
     });
 
-    const result = await updateShelter("shelter-1", {
+    const result = await updateShelter(undefined, "shelter-1", {
       name: "Updated Tent",
       max_occupants: 3,
     });
@@ -939,7 +940,7 @@ describe("updateShelter", () => {
       })),
     });
 
-    const result = await updateShelter("shelter-1", {
+    const result = await updateShelter(undefined, "shelter-1", {
       name: "Hacked",
     });
 
@@ -962,7 +963,7 @@ describe("updateShelter", () => {
       })),
     });
 
-    const result = await updateShelter("shelter-1", {
+    const result = await updateShelter(undefined, "shelter-1", {
       name: "X",
     });
 
@@ -1013,7 +1014,7 @@ describe("updateShelter", () => {
       return {};
     });
 
-    await updateShelter("shelter-1", {
+    await updateShelter(undefined, "shelter-1", {
       rv_amperage: 50,
       rv_length_ft: 35,
     });
@@ -1074,7 +1075,7 @@ describe("deleteShelter", () => {
       return {};
     });
 
-    const result = await deleteShelter("shelter-1");
+    const result = await deleteShelter(undefined, "shelter-1");
 
     expect(result).toEqual({ success: true, data: undefined });
     expect(invalidate.memberShelter).toHaveBeenCalled();
@@ -1099,7 +1100,7 @@ describe("deleteShelter", () => {
       })),
     });
 
-    const result = await deleteShelter("shelter-1");
+    const result = await deleteShelter(undefined, "shelter-1");
 
     expect(result).toEqual({
       success: false,
@@ -1126,7 +1127,7 @@ describe("deleteShelter", () => {
       })),
     });
 
-    const result = await deleteShelter("shelter-1");
+    const result = await deleteShelter(undefined, "shelter-1");
 
     expect(result).toEqual({
       success: false,
@@ -1153,7 +1154,7 @@ describe("deleteShelter", () => {
       return {};
     });
 
-    const result = await deleteShelter("shelter-1");
+    const result = await deleteShelter(undefined, "shelter-1");
     expect(result.success).toBe(false);
     if (!result.success) expect(result.error).toContain("Delete failed");
   });
@@ -1217,7 +1218,7 @@ describe("deleteShelter", () => {
       return {};
     });
 
-    const result = await deleteShelter("shelter-1");
+    const result = await deleteShelter(undefined, "shelter-1");
 
     expect(result).toEqual({ success: true, data: undefined });
     // Verify fee_assignments table was accessed
@@ -1261,7 +1262,7 @@ describe("createShelter — additional branches", () => {
       return {};
     });
 
-    const result = await createShelter(fd);
+    const result = await createShelter(undefined, fd);
     expect(result.success).toBe(true);
   });
 
@@ -1288,7 +1289,7 @@ describe("createShelter — additional branches", () => {
       return {};
     });
 
-    const result = await createShelter(makeShelterFormData());
+    const result = await createShelter(undefined, makeShelterFormData());
     expect(result.success).toBe(false);
     if (!result.success) expect(result.error).toContain("You already have a shelter registered for this year");
   });
@@ -1319,7 +1320,7 @@ describe("createShelter — additional branches", () => {
       return {};
     });
 
-    const result = await createShelter(makeShelterFormData());
+    const result = await createShelter(undefined, makeShelterFormData());
     expect(result.success).toBe(true);
     expect(notifyAdminsOfMemberChange).toHaveBeenCalledWith(expect.objectContaining({ memberName: "A member" }));
   });
@@ -1351,7 +1352,7 @@ describe("joinShelter — additional branches", () => {
       return {};
     });
 
-    const result = await joinShelter("shelter-1");
+    const result = await joinShelter(undefined, "shelter-1");
     expect(result.success).toBe(true);
   });
 
@@ -1367,7 +1368,7 @@ describe("joinShelter — additional branches", () => {
       return {};
     });
 
-    const result = await joinShelter("shelter-1");
+    const result = await joinShelter(undefined, "shelter-1");
     // count=1 >= maxOccupants=1 → at capacity
     expect(result.success).toBe(false);
     if (!result.success) expect(result.error).toContain("capacity");
@@ -1393,7 +1394,7 @@ describe("joinShelter — additional branches", () => {
       return {};
     });
 
-    const result = await joinShelter("shelter-1");
+    const result = await joinShelter(undefined, "shelter-1");
     expect(result.success).toBe(false);
     if (!result.success) expect(result.error).toContain("Insert failed");
   });
@@ -1415,7 +1416,7 @@ describe("leaveShelter — additional branches", () => {
       })),
     });
 
-    const result = await leaveShelter("assign-1");
+    const result = await leaveShelter(undefined, "assign-1");
     expect(result.success).toBe(false);
     if (!result.success) expect(result.error).toContain("Delete error");
   });
@@ -1434,7 +1435,7 @@ describe("inviteToShelter — additional branches", () => {
       select: vi.fn(() => ({ eq: vi.fn(() => ({ single: mockShelterSingle })) })),
     });
 
-    const result = await inviteToShelter("nonexistent", "invitee-1");
+    const result = await inviteToShelter(undefined, "nonexistent", "invitee-1");
     expect(result.success).toBe(false);
     if (!result.success) expect(result.error).toContain("not found");
   });
@@ -1460,7 +1461,7 @@ describe("inviteToShelter — additional branches", () => {
       return {};
     });
 
-    const result = await inviteToShelter("shelter-1", "invitee-1");
+    const result = await inviteToShelter(undefined, "shelter-1", "invitee-1");
     expect(result.success).toBe(false);
     if (!result.success) expect(result.error).toBe("Already assigned to this shelter");
   });
@@ -1485,7 +1486,7 @@ describe("inviteToShelter — additional branches", () => {
       return {};
     });
 
-    const result = await inviteToShelter("shelter-1", "invitee-1");
+    const result = await inviteToShelter(undefined, "shelter-1", "invitee-1");
     expect(result.success).toBe(false);
     if (!result.success) expect(result.error).toContain("Insert failed");
   });
@@ -1509,7 +1510,7 @@ describe("respondToInvite — additional branches", () => {
       })),
     });
 
-    const result = await respondToInvite("assign-1", true);
+    const result = await respondToInvite(undefined, "assign-1", true);
     expect(result.success).toBe(false);
     if (!result.success) expect(result.error).toContain("Update failed");
   });
@@ -1526,7 +1527,7 @@ describe("respondToInvite — additional branches", () => {
       })),
     });
 
-    const result = await respondToInvite("assign-1", false);
+    const result = await respondToInvite(undefined, "assign-1", false);
     expect(result.success).toBe(false);
     if (!result.success) expect(result.error).toContain("Delete failed");
   });
@@ -1561,31 +1562,35 @@ describe("updateShelter — additional branches", () => {
 
   it("sets name to null when empty string is provided", async () => {
     makeShelterMock("tent");
-    const result = await updateShelter("s-1", { name: "" });
+    const result = await updateShelter(undefined, "s-1", { name: "" });
     expect(result.success).toBe(true);
   });
 
   it("updates dimensioned shelter (shiftpod) with dimension fields", async () => {
     makeShelterMock("shiftpod");
-    const result = await updateShelter("s-1", { shelter_length_ft: 10, shelter_width_ft: 8, shelter_height_ft: 7 });
+    const result = await updateShelter(undefined, "s-1", {
+      shelter_length_ft: 10,
+      shelter_width_ft: 8,
+      shelter_height_ft: 7,
+    });
     expect(result.success).toBe(true);
   });
 
   it("updates car shelter needs_power and needs_pumping", async () => {
     makeShelterMock("car");
-    const result = await updateShelter("s-1", { needs_power: true, needs_pumping: false });
+    const result = await updateShelter(undefined, "s-1", { needs_power: true, needs_pumping: false });
     expect(result.success).toBe(true);
   });
 
   it("updates other shelter description", async () => {
     makeShelterMock("other");
-    const result = await updateShelter("s-1", { shelter_description: "a yurt" });
+    const result = await updateShelter(undefined, "s-1", { shelter_description: "a yurt" });
     expect(result.success).toBe(true);
   });
 
   it("returns ValidationError when no fields to update", async () => {
     makeShelterMock("tent");
-    const result = await updateShelter("s-1", {});
+    const result = await updateShelter(undefined, "s-1", {});
     expect(result.success).toBe(false);
     if (!result.success) expect(result.error).toContain("No fields to update");
   });
@@ -1606,14 +1611,14 @@ describe("updateShelter — additional branches", () => {
       return {};
     });
 
-    const result = await updateShelter("s-1", { name: "New Name" });
+    const result = await updateShelter(undefined, "s-1", { name: "New Name" });
     expect(result.success).toBe(false);
     if (!result.success) expect(result.error).toContain("Update error");
   });
 
   it("updates RV length without recalculating fees when no amperage change", async () => {
     makeShelterMock("rv");
-    const result = await updateShelter("s-1", { rv_length_ft: 35 });
+    const result = await updateShelter(undefined, "s-1", { rv_length_ft: 35 });
     expect(result.success).toBe(true);
     expect(calculateMemberFees).not.toHaveBeenCalled();
   });
@@ -1661,7 +1666,7 @@ describe("createShelter — RV and dimension field branches", () => {
     const fd = makeShelterFormData({ shelter_type: "rv", name: "My RV" });
     fd.set("rv_length_ft", "35");
     fd.set("rv_amperage", "30");
-    const result = await createShelter(fd);
+    const result = await createShelter(undefined, fd);
     expect(result.success).toBe(true);
   });
 
@@ -1672,7 +1677,7 @@ describe("createShelter — RV and dimension field branches", () => {
     fd.set("shelter_length_ft", "10.5");
     fd.set("shelter_width_ft", "8.0");
     fd.set("shelter_height_ft", "7.5");
-    const result = await createShelter(fd);
+    const result = await createShelter(undefined, fd);
     expect(result.success).toBe(true);
   });
 });
@@ -1712,7 +1717,7 @@ describe("inviteToShelter — capacity null/zero branches", () => {
       max_occupants: null, // ?? 1 fires (branch 26 side 1)
       shelter_assignments: [{ count: 0 }], // || 0 fires (branch 24 side 1), 0 < 1 so not at capacity
     });
-    const result = await inviteToShelter("shelter-1", "invitee-1");
+    const result = await inviteToShelter(undefined, "shelter-1", "invitee-1");
     expect(result.success).toBe(true);
   });
 
@@ -1724,7 +1729,7 @@ describe("inviteToShelter — capacity null/zero branches", () => {
       max_occupants: 4,
       shelter_assignments: [], // ?.[0] is undefined → || 0 fires (branch 24 side 1)
     });
-    const result = await inviteToShelter("shelter-1", "invitee-1");
+    const result = await inviteToShelter(undefined, "shelter-1", "invitee-1");
     expect(result.success).toBe(true);
   });
 });
@@ -1761,7 +1766,7 @@ describe("deleteShelter — null name branches", () => {
       { id: "shelter-1", owner_user_id: "user-123", shelter_type: "tent", name: "My Tent", rv_amperage: null },
       null, // null profile → profile?.name is undefined → "A member" fallback
     );
-    const result = await deleteShelter("shelter-1");
+    const result = await deleteShelter(undefined, "shelter-1");
     expect(result.success).toBe(true);
     expect(notifyAdminsOfMemberChange).toHaveBeenCalledWith(expect.objectContaining({ memberName: "A member" }));
   });
@@ -1772,7 +1777,7 @@ describe("deleteShelter — null name branches", () => {
       { id: "shelter-1", owner_user_id: "user-123", shelter_type: "tent", name: null, rv_amperage: null },
       { name: "Test User" },
     );
-    const result = await deleteShelter("shelter-1");
+    const result = await deleteShelter(undefined, "shelter-1");
     expect(result.success).toBe(true);
     expect(notifyAdminsOfMemberChange).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -1810,7 +1815,7 @@ describe("updateShelter — null profile name branch", () => {
       return {};
     });
 
-    const result = await updateShelter("s-1", { name: "New Name" });
+    const result = await updateShelter(undefined, "s-1", { name: "New Name" });
     expect(result.success).toBe(true);
     expect(notifyAdminsOfMemberChange).toHaveBeenCalledWith(expect.objectContaining({ memberName: "A member" }));
   });
@@ -1850,21 +1855,21 @@ describe("updateShelter — arm-1 branch coverage", () => {
   it("skips rv_length_ft update when not provided (B41 arm1)", async () => {
     makeShelterMock("rv");
     // rv_length_ft is absent → B41 arm1: if (data.rv_length_ft !== undefined) FALSE
-    const result = await updateShelter("s-1", { name: "Updated RV" });
+    const result = await updateShelter(undefined, "s-1", { name: "Updated RV" });
     expect(result.success).toBe(true);
   });
 
   it("skips needs_power update when not provided on car shelter (B49 arm1)", async () => {
     makeShelterMock("car");
     // needs_power is absent → B49 arm1: if (data.needs_power !== undefined) FALSE
-    const result = await updateShelter("s-1", { needs_pumping: false });
+    const result = await updateShelter(undefined, "s-1", { needs_pumping: false });
     expect(result.success).toBe(true);
   });
 
   it("skips needs_pumping update when not provided on car shelter (B50 arm1)", async () => {
     makeShelterMock("car");
     // needs_pumping is absent → B50 arm1: if (data.needs_pumping !== undefined) FALSE
-    const result = await updateShelter("s-1", { needs_power: true });
+    const result = await updateShelter(undefined, "s-1", { needs_power: true });
     expect(result.success).toBe(true);
   });
 
@@ -1872,7 +1877,7 @@ describe("updateShelter — arm-1 branch coverage", () => {
     const { mockUpdate } = makeShelterMock("other");
     // shelter_description !== undefined (null is not undefined), so the if block enters
     // data.shelter_description ?? null → null ?? null = null → B53 arm1 fires
-    const result = await updateShelter("s-1", { shelter_description: null });
+    const result = await updateShelter(undefined, "s-1", { shelter_description: null });
     expect(result.success).toBe(true);
     expect(mockUpdate).toHaveBeenCalledWith(expect.objectContaining({ shelter_description: null }));
   });
@@ -1973,7 +1978,7 @@ describe("listShelterInviteCandidates", () => {
   it("returns attending members as invite candidates", async () => {
     mockCandidateQueries();
 
-    const result = await listShelterInviteCandidates("s-1");
+    const result = await listShelterInviteCandidates(undefined, "s-1");
 
     expect(result.success).toBe(true);
     expect(result.success && result.data).toEqual([
@@ -1992,7 +1997,7 @@ describe("listShelterInviteCandidates", () => {
   it("only asks for members who answered attending", async () => {
     const { attendingSecondEq } = mockCandidateQueries();
 
-    await listShelterInviteCandidates("s-1");
+    await listShelterInviteCandidates(undefined, "s-1");
 
     expect(attendingSecondEq).toHaveBeenCalledWith("attendance_response", "attending");
   });
@@ -2000,7 +2005,7 @@ describe("listShelterInviteCandidates", () => {
   it("scopes attendees to the shelter's camp year, not the current one", async () => {
     const { attendingFirstEq } = mockCandidateQueries();
 
-    await listShelterInviteCandidates("s-1");
+    await listShelterInviteCandidates(undefined, "s-1");
 
     expect(attendingFirstEq).toHaveBeenCalledWith("year", SHELTER_CAMP_YEAR);
     expect(attendingFirstEq).not.toHaveBeenCalledWith("year", new Date().getFullYear());
@@ -2012,7 +2017,7 @@ describe("listShelterInviteCandidates", () => {
       assigned: [{ user_id: "user-123" }, { user_id: "already-in" }],
     });
 
-    await listShelterInviteCandidates("s-1");
+    await listShelterInviteCandidates(undefined, "s-1");
 
     expect(profilesIn).toHaveBeenCalledWith("id", ["member-1"]);
   });
@@ -2020,7 +2025,7 @@ describe("listShelterInviteCandidates", () => {
   it("returns an empty list when nobody is attending", async () => {
     mockCandidateQueries({ attending: [] });
 
-    const result = await listShelterInviteCandidates("s-1");
+    const result = await listShelterInviteCandidates(undefined, "s-1");
 
     expect(result).toEqual({ success: true, data: [] });
   });
@@ -2031,7 +2036,7 @@ describe("listShelterInviteCandidates", () => {
       assigned: [{ user_id: "already-in" }],
     });
 
-    const result = await listShelterInviteCandidates("s-1");
+    const result = await listShelterInviteCandidates(undefined, "s-1");
 
     expect(result).toEqual({ success: true, data: [] });
   });
@@ -2050,7 +2055,7 @@ describe("listShelterInviteCandidates", () => {
       ],
     });
 
-    const result = await listShelterInviteCandidates("s-1");
+    const result = await listShelterInviteCandidates(undefined, "s-1");
 
     expect(result.success && result.data[0]).toMatchObject({
       displayName: "Cheddar W.",
@@ -2061,7 +2066,7 @@ describe("listShelterInviteCandidates", () => {
   it("rejects callers who do not own the shelter", async () => {
     mockCandidateQueries({ shelter: { id: "s-1", owner_user_id: "someone-else", year: SHELTER_CAMP_YEAR } });
 
-    const result = await listShelterInviteCandidates("s-1");
+    const result = await listShelterInviteCandidates(undefined, "s-1");
 
     expect(result).toEqual({ success: false, error: "Only the shelter owner can send invitations" });
   });
@@ -2069,7 +2074,7 @@ describe("listShelterInviteCandidates", () => {
   it("reports a missing shelter", async () => {
     mockCandidateQueries({ shelter: null });
 
-    const result = await listShelterInviteCandidates("s-1");
+    const result = await listShelterInviteCandidates(undefined, "s-1");
 
     expect(result).toEqual({ success: false, error: "Shelter not found" });
   });
@@ -2077,7 +2082,7 @@ describe("listShelterInviteCandidates", () => {
   it("surfaces a shelter lookup failure", async () => {
     mockCandidateQueries({ shelter: null, shelterError: { message: "db down" } });
 
-    const result = await listShelterInviteCandidates("s-1");
+    const result = await listShelterInviteCandidates(undefined, "s-1");
 
     expect(result).toEqual({ success: false, error: "db down" });
   });
@@ -2085,7 +2090,7 @@ describe("listShelterInviteCandidates", () => {
   it("surfaces an attendance lookup failure", async () => {
     mockCandidateQueries({ attending: [], attendingError: { message: "camp years unavailable" } });
 
-    const result = await listShelterInviteCandidates("s-1");
+    const result = await listShelterInviteCandidates(undefined, "s-1");
 
     expect(result).toEqual({ success: false, error: "camp years unavailable" });
   });
@@ -2093,7 +2098,7 @@ describe("listShelterInviteCandidates", () => {
   it("surfaces an assignment lookup failure", async () => {
     mockCandidateQueries({ assigned: [], assignedError: { message: "assignments unavailable" } });
 
-    const result = await listShelterInviteCandidates("s-1");
+    const result = await listShelterInviteCandidates(undefined, "s-1");
 
     expect(result).toEqual({ success: false, error: "assignments unavailable" });
   });
@@ -2101,7 +2106,7 @@ describe("listShelterInviteCandidates", () => {
   it("surfaces a profile lookup failure", async () => {
     mockCandidateQueries({ profiles: [], profilesError: { message: "profiles unavailable" } });
 
-    const result = await listShelterInviteCandidates("s-1");
+    const result = await listShelterInviteCandidates(undefined, "s-1");
 
     expect(result).toEqual({ success: false, error: "profiles unavailable" });
   });

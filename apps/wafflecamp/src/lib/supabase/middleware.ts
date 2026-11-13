@@ -6,6 +6,12 @@ import { profileHasAdminPortalAccess } from "@/lib/auth/admin-portal-access";
 import { logDebug, logError } from "@/lib/errors/logger";
 import { isDeadSessionError } from "@/lib/errors/session";
 import type { CurrentMember } from "@/lib/playaos/domains/session";
+import {
+  EVENT_SELECTION_COOKIE,
+  EVENT_SELECTION_HEADER,
+  encodeEventSelection,
+  selectEvent,
+} from "@/lib/playaos/event-selection";
 import { globalBackend } from "@/lib/playaos/flag";
 import { resolveProxySession } from "@/lib/playaos/oauth/proxy-session";
 import { SESSION_COOKIE_OPTIONS } from "@/lib/playaos/oauth/session-cookie";
@@ -322,6 +328,8 @@ function redirectTo(request: NextRequest, pathname: string): NextResponse {
  */
 async function updatePlayaosSession(request: NextRequest): Promise<NextResponse> {
   const pathname = request.nextUrl.pathname;
+  // Only this proxy decides the member shell's event; a client-sent value never reaches a page.
+  request.headers.delete(EVENT_SELECTION_HEADER);
   if (isUnder(pathname, PLAYAOS_AUTH_PATH)) {
     return NextResponse.next();
   }
@@ -408,5 +416,19 @@ async function updatePlayaosSession(request: NextRequest): Promise<NextResponse>
     return sessionGate(redirectTo(request, "/apply"));
   }
 
+  if (isUnder(pathname, "/member")) return forwardWithEventSelection(request, forward);
+  return forward();
+}
+
+/**
+ * Forward a `/member` request with its selected event (playa-0i3qp.11.109): the link's `?eventId=`,
+ * else the remembered cookie, as `EVENT_SELECTION_HEADER`. The proxy never writes the cookie: the
+ * proxy cannot know whether the API accepts the pair, so the shell remembers a link selection only
+ * after its read succeeds (`rememberEventSelection`, #2509 review).
+ */
+function forwardWithEventSelection(request: NextRequest, forward: () => NextResponse): NextResponse {
+  const selection = selectEvent(request.nextUrl.searchParams, request.cookies.get(EVENT_SELECTION_COOKIE)?.value);
+  const header = encodeEventSelection(selection);
+  if (header !== null) request.headers.set(EVENT_SELECTION_HEADER, header);
   return forward();
 }

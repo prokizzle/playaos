@@ -1311,6 +1311,8 @@ apps/wafflecamp/src/app/(portal)/member/bike-interest/actions.test.ts	apps/waffl
 apps/wafflecamp/src/app/(portal)/member/bike-interest/actions.ts	apps/wafflecamp	source-candidate	legacy-backend	ADR-103	waffles-admin legacy backend behind the ADR-103 backend guard
 apps/wafflecamp/src/app/(portal)/member/bike-interest/bike-interest-form.test.tsx	apps/wafflecamp	tests	legacy-backend	ADR-103	waffles-admin legacy backend behind the ADR-103 backend guard
 apps/wafflecamp/src/app/(portal)/member/bike-interest/bike-interest-form.tsx	apps/wafflecamp	source-candidate	legacy-backend	ADR-103	waffles-admin legacy backend behind the ADR-103 backend guard
+apps/wafflecamp/src/app/(portal)/member/bike-interest/page-remount.test.tsx	apps/wafflecamp	tests	legacy-backend	ADR-103	waffles-admin legacy backend behind the ADR-103 backend guard
+apps/wafflecamp/src/app/(portal)/member/bike-interest/page-shell-scope.test.tsx	apps/wafflecamp	tests	legacy-backend	ADR-103	waffles-admin legacy backend behind the ADR-103 backend guard
 apps/wafflecamp/src/app/(portal)/member/bike-interest/page.tsx	apps/wafflecamp	source-candidate	legacy-backend	ADR-103	waffles-admin legacy backend behind the ADR-103 backend guard
 apps/wafflecamp/src/app/(portal)/member/bike-interest/scope.test.ts	apps/wafflecamp	tests	legacy-backend	ADR-103	waffles-admin legacy backend behind the ADR-103 backend guard
 apps/wafflecamp/src/app/(portal)/member/bike-interest/scope.ts	apps/wafflecamp	source-candidate	legacy-backend	ADR-103	waffles-admin legacy backend behind the ADR-103 backend guard
@@ -1339,6 +1341,8 @@ apps/wafflecamp/src/app/(portal)/member/load-member-context.ts	apps/wafflecamp	s
 apps/wafflecamp/src/app/(portal)/member/meetings/actions.test.ts	apps/wafflecamp	tests	legacy-backend	ADR-103	waffles-admin legacy backend behind the ADR-103 backend guard
 apps/wafflecamp/src/app/(portal)/member/meetings/actions.ts	apps/wafflecamp	source-candidate	legacy-backend	ADR-103	waffles-admin legacy backend behind the ADR-103 backend guard
 apps/wafflecamp/src/app/(portal)/member/meetings/page.tsx	apps/wafflecamp	source-candidate	legacy-backend	ADR-103	waffles-admin legacy backend behind the ADR-103 backend guard
+apps/wafflecamp/src/app/(portal)/member/member-pages-event-scope.test.tsx	apps/wafflecamp	tests	legacy-backend	ADR-103	waffles-admin legacy backend behind the ADR-103 backend guard
+apps/wafflecamp/src/app/(portal)/member/member-pages-requests.test.tsx	apps/wafflecamp	tests	legacy-backend	ADR-103	waffles-admin legacy backend behind the ADR-103 backend guard
 apps/wafflecamp/src/app/(portal)/member/onboarding/actions-cutover.test.ts	apps/wafflecamp	tests	legacy-backend	ADR-103	waffles-admin legacy backend behind the ADR-103 backend guard
 apps/wafflecamp/src/app/(portal)/member/onboarding/actions.test.ts	apps/wafflecamp	tests	legacy-backend	ADR-103	waffles-admin legacy backend behind the ADR-103 backend guard
 apps/wafflecamp/src/app/(portal)/member/onboarding/actions.ts	apps/wafflecamp	source-candidate	legacy-backend	ADR-103	waffles-admin legacy backend behind the ADR-103 backend guard
@@ -1348,6 +1352,8 @@ apps/wafflecamp/src/app/(portal)/member/onboarding/components/join-form.tsx	apps
 apps/wafflecamp/src/app/(portal)/member/onboarding/components/tent-form.tsx	apps/wafflecamp	source-candidate	legacy-backend	ADR-103	waffles-admin legacy backend behind the ADR-103 backend guard
 apps/wafflecamp/src/app/(portal)/member/onboarding/document-signing-gate.test.tsx	apps/wafflecamp	tests	legacy-backend	ADR-103	waffles-admin legacy backend behind the ADR-103 backend guard
 apps/wafflecamp/src/app/(portal)/member/onboarding/document-signing-gate.tsx	apps/wafflecamp	source-candidate	legacy-backend	ADR-103	waffles-admin legacy backend behind the ADR-103 backend guard
+apps/wafflecamp/src/app/(portal)/member/onboarding/playaos-actions.test.ts	apps/wafflecamp	tests	legacy-backend	ADR-103	waffles-admin legacy backend behind the ADR-103 backend guard
+apps/wafflecamp/src/app/(portal)/member/onboarding/playaos-onboarding-scope.test.tsx	apps/wafflecamp	tests	legacy-backend	ADR-103	waffles-admin legacy backend behind the ADR-103 backend guard
 apps/wafflecamp/src/app/(portal)/member/onboarding/playaos-onboarding.test.tsx	apps/wafflecamp	tests	legacy-backend	ADR-103	waffles-admin legacy backend behind the ADR-103 backend guard
 apps/wafflecamp/src/app/(portal)/member/onboarding/playaos-onboarding.tsx	apps/wafflecamp	source-candidate	legacy-backend	ADR-103	waffles-admin legacy backend behind the ADR-103 backend guard
 apps/wafflecamp/src/app/(portal)/member/onboarding/shelter-wizard.constants.ts	apps/wafflecamp	source-candidate	legacy-backend	ADR-103	waffles-admin legacy backend behind the ADR-103 backend guard
@@ -1379,6 +1385,7 @@ apps/wafflecamp/src/app/(portal)/member/pay-dues/page.test.tsx	apps/wafflecamp	t
 apps/wafflecamp/src/app/(portal)/member/pay-dues/page.tsx	apps/wafflecamp	source-candidate	legacy-backend	ADR-103	waffles-admin legacy backend behind the ADR-103 backend guard
 apps/wafflecamp/src/app/(portal)/member/pay-dues/pay-dues-client.tsx	apps/wafflecamp	source-candidate	legacy-backend	ADR-103	waffles-admin legacy backend behind the ADR-103 backend guard
 apps/wafflecamp/src/app/(portal)/member/pay-dues/pay-dues-wizard.tsx	apps/wafflecamp	source-candidate	legacy-backend	ADR-103	waffles-admin legacy backend behind the ADR-103 backend guard
+apps/wafflecamp/src/app/(portal)/member/pay-pages-scope.test.tsx	apps/wafflecamp	tests	legacy-backend	ADR-103	waffles-admin legacy backend behind the ADR-103 backend guard
 apps/wafflecamp/src/app/(portal)/member/pay-rv-fees/page.test.tsx	apps/wafflecamp	tests	legacy-backend	ADR-103	waffles-admin legacy backend behind the ADR-103 backend guard
 apps/wafflecamp/src/app/(portal)/member/pay-rv-fees/page.tsx	apps/wafflecamp	source-candidate	legacy-backend	ADR-103	waffles-admin legacy backend behind the ADR-103 backend guard
 apps/wafflecamp/src/app/(portal)/member/payments/page.test.tsx	apps/wafflecamp	tests	legacy-backend	ADR-103	waffles-admin legacy backend behind the ADR-103 backend guard
@@ -1414,6 +1421,7 @@ apps/wafflecamp/src/app/(portal)/member/shelter/actions.ts	apps/wafflecamp	sourc
 apps/wafflecamp/src/app/(portal)/member/shelter/page.tsx	apps/wafflecamp	source-candidate	legacy-backend	ADR-103	waffles-admin legacy backend behind the ADR-103 backend guard
 apps/wafflecamp/src/app/(portal)/member/shifts/page.test.tsx	apps/wafflecamp	tests	legacy-backend	ADR-103	waffles-admin legacy backend behind the ADR-103 backend guard
 apps/wafflecamp/src/app/(portal)/member/shifts/page.tsx	apps/wafflecamp	source-candidate	legacy-backend	ADR-103	waffles-admin legacy backend behind the ADR-103 backend guard
+apps/wafflecamp/src/app/(portal)/member/shopping/page-remount.test.tsx	apps/wafflecamp	tests	legacy-backend	ADR-103	waffles-admin legacy backend behind the ADR-103 backend guard
 apps/wafflecamp/src/app/(portal)/member/shopping/page.tsx	apps/wafflecamp	source-candidate	legacy-backend	ADR-103	waffles-admin legacy backend behind the ADR-103 backend guard
 apps/wafflecamp/src/app/(portal)/member/summer-camp/actions.ts	apps/wafflecamp	source-candidate	legacy-backend	ADR-103	waffles-admin legacy backend behind the ADR-103 backend guard
 apps/wafflecamp/src/app/(portal)/member/summer-camp/packing-checklist.tsx	apps/wafflecamp	source-candidate	legacy-backend	ADR-103	waffles-admin legacy backend behind the ADR-103 backend guard
@@ -1566,6 +1574,7 @@ apps/wafflecamp/src/components/documents/document-viewer-dialog.tsx	apps/wafflec
 apps/wafflecamp/src/components/documents/sign-dialog.test.tsx	apps/wafflecamp	tests	legacy-backend	ADR-103	waffles-admin legacy backend behind the ADR-103 backend guard
 apps/wafflecamp/src/components/documents/sign-dialog.tsx	apps/wafflecamp	source-candidate	legacy-backend	ADR-103	waffles-admin legacy backend behind the ADR-103 backend guard
 apps/wafflecamp/src/components/documents/signature-form-fields.tsx	apps/wafflecamp	source-candidate	legacy-backend	ADR-103	waffles-admin legacy backend behind the ADR-103 backend guard
+apps/wafflecamp/src/components/gates/gate-lock-screen.test.tsx	apps/wafflecamp	tests	legacy-backend	ADR-103	waffles-admin legacy backend behind the ADR-103 backend guard
 apps/wafflecamp/src/components/gates/gate-lock-screen.tsx	apps/wafflecamp	source-candidate	legacy-backend	ADR-103	waffles-admin legacy backend behind the ADR-103 backend guard
 apps/wafflecamp/src/components/local-time.tsx	apps/wafflecamp	source-candidate	legacy-backend	ADR-103	waffles-admin legacy backend behind the ADR-103 backend guard
 apps/wafflecamp/src/components/member-nav.test.tsx	apps/wafflecamp	tests	legacy-backend	ADR-103	waffles-admin legacy backend behind the ADR-103 backend guard
@@ -1573,6 +1582,9 @@ apps/wafflecamp/src/components/member-nav.tsx	apps/wafflecamp	source-candidate	l
 apps/wafflecamp/src/components/member/admin-notification-preferences.test.tsx	apps/wafflecamp	tests	legacy-backend	ADR-103	waffles-admin legacy backend behind the ADR-103 backend guard
 apps/wafflecamp/src/components/member/directory-profile-card.test.tsx	apps/wafflecamp	tests	legacy-backend	ADR-103	waffles-admin legacy backend behind the ADR-103 backend guard
 apps/wafflecamp/src/components/member/directory-profile-card.tsx	apps/wafflecamp	source-candidate	legacy-backend	ADR-103	waffles-admin legacy backend behind the ADR-103 backend guard
+apps/wafflecamp/src/components/member/event-picker.tsx	apps/wafflecamp	source-candidate	legacy-backend	ADR-103	waffles-admin legacy backend behind the ADR-103 backend guard
+apps/wafflecamp/src/components/member/selected-scope-portal-redirect.tsx	apps/wafflecamp	source-candidate	legacy-backend	ADR-103	waffles-admin legacy backend behind the ADR-103 backend guard
+apps/wafflecamp/src/components/member/shell-scope.test.tsx	apps/wafflecamp	tests	legacy-backend	ADR-103	waffles-admin legacy backend behind the ADR-103 backend guard
 apps/wafflecamp/src/components/payments/givebutter-widget.tsx	apps/wafflecamp	source-candidate	legacy-backend	ADR-103	waffles-admin legacy backend behind the ADR-103 backend guard
 apps/wafflecamp/src/components/payments/payment-email-notice.tsx	apps/wafflecamp	source-candidate	legacy-backend	ADR-103	waffles-admin legacy backend behind the ADR-103 backend guard
 apps/wafflecamp/src/components/payments/payment-history.tsx	apps/wafflecamp	source-candidate	legacy-backend	ADR-103	waffles-admin legacy backend behind the ADR-103 backend guard
@@ -1820,12 +1832,22 @@ apps/wafflecamp/src/lib/playaos/domains/summer-camp.ts	apps/wafflecamp	source-ca
 apps/wafflecamp/src/lib/playaos/domains/tickets.test.ts	apps/wafflecamp	tests	legacy-backend	ADR-103	waffles-admin legacy backend behind the ADR-103 backend guard
 apps/wafflecamp/src/lib/playaos/domains/tickets.ts	apps/wafflecamp	source-candidate	legacy-backend	ADR-103	waffles-admin legacy backend behind the ADR-103 backend guard
 apps/wafflecamp/src/lib/playaos/env.test.ts	apps/wafflecamp	tests	legacy-backend	ADR-103	waffles-admin legacy backend behind the ADR-103 backend guard
+apps/wafflecamp/src/lib/playaos/event-selection-server.test.ts	apps/wafflecamp	tests	legacy-backend	ADR-103	waffles-admin legacy backend behind the ADR-103 backend guard
+apps/wafflecamp/src/lib/playaos/event-selection.test.ts	apps/wafflecamp	tests	legacy-backend	ADR-103	waffles-admin legacy backend behind the ADR-103 backend guard
+apps/wafflecamp/src/lib/playaos/event-selection.ts	apps/wafflecamp	source-candidate	legacy-backend	ADR-103	waffles-admin legacy backend behind the ADR-103 backend guard
 apps/wafflecamp/src/lib/playaos/index.ts	apps/wafflecamp	source-candidate	legacy-backend	ADR-103	waffles-admin legacy backend behind the ADR-103 backend guard
+apps/wafflecamp/src/lib/playaos/member-page-scope.ts	apps/wafflecamp	source-candidate	legacy-backend	ADR-103	waffles-admin legacy backend behind the ADR-103 backend guard
+apps/wafflecamp/src/lib/playaos/member-scope.ratchet.test.ts	apps/wafflecamp	tests	legacy-backend	ADR-103	waffles-admin legacy backend behind the ADR-103 backend guard
+apps/wafflecamp/src/lib/playaos/member-shell-scope.test.ts	apps/wafflecamp	tests	legacy-backend	ADR-103	waffles-admin legacy backend behind the ADR-103 backend guard
+apps/wafflecamp/src/lib/playaos/member-shell-scope.ts	apps/wafflecamp	source-candidate	legacy-backend	ADR-103	waffles-admin legacy backend behind the ADR-103 backend guard
 apps/wafflecamp/src/lib/playaos/nav.test.ts	apps/wafflecamp	tests	legacy-backend	ADR-103	waffles-admin legacy backend behind the ADR-103 backend guard
+apps/wafflecamp/src/lib/playaos/onboarding-rendered-scope.ts	apps/wafflecamp	source-candidate	legacy-backend	ADR-103	waffles-admin legacy backend behind the ADR-103 backend guard
 apps/wafflecamp/src/lib/playaos/page-linkouts-cutover.test.ts	apps/wafflecamp	tests	legacy-backend	ADR-103	waffles-admin legacy backend behind the ADR-103 backend guard
 apps/wafflecamp/src/lib/playaos/pages-cutover.test.tsx	apps/wafflecamp	tests	legacy-backend	ADR-103	waffles-admin legacy backend behind the ADR-103 backend guard
 apps/wafflecamp/src/lib/playaos/public-apply.ts	apps/wafflecamp	source-candidate	legacy-backend	ADR-103	waffles-admin legacy backend behind the ADR-103 backend guard
 apps/wafflecamp/src/lib/playaos/public-booking.ts	apps/wafflecamp	source-candidate	legacy-backend	ADR-103	waffles-admin legacy backend behind the ADR-103 backend guard
+apps/wafflecamp/src/lib/playaos/remember-event-selection.ts	apps/wafflecamp	source-candidate	legacy-backend	ADR-103	waffles-admin legacy backend behind the ADR-103 backend guard
+apps/wafflecamp/src/lib/playaos/rendered-onboarding.ts	apps/wafflecamp	source-candidate	legacy-backend	ADR-103	waffles-admin legacy backend behind the ADR-103 backend guard
 apps/wafflecamp/src/lib/playaos/signed-shelter-confirmation.test.ts	apps/wafflecamp	tests	legacy-backend	ADR-103	waffles-admin legacy backend behind the ADR-103 backend guard
 apps/wafflecamp/src/lib/playaos/signed-shelter-confirmation.ts	apps/wafflecamp	source-candidate	legacy-backend	ADR-103	waffles-admin legacy backend behind the ADR-103 backend guard
 apps/wafflecamp/src/lib/queries/admin-dashboard-feed.test.ts	apps/wafflecamp	tests	legacy-backend	ADR-103	waffles-admin legacy backend behind the ADR-103 backend guard
@@ -1865,6 +1887,8 @@ apps/wafflecamp/src/lib/supabase/bm-helpers.test.ts	apps/wafflecamp	tests	legacy
 apps/wafflecamp/src/lib/supabase/bm-helpers.ts	apps/wafflecamp	source-candidate	legacy-backend	ADR-103	waffles-admin legacy backend behind the ADR-103 backend guard
 apps/wafflecamp/src/lib/supabase/middleware-cache-headers.test.ts	apps/wafflecamp	tests	legacy-backend	ADR-103	waffles-admin legacy backend behind the ADR-103 backend guard
 apps/wafflecamp/src/lib/supabase/middleware-cutover.test.ts	apps/wafflecamp	tests	legacy-backend	ADR-103	waffles-admin legacy backend behind the ADR-103 backend guard
+apps/wafflecamp/src/lib/supabase/middleware-event-selection.test.ts	apps/wafflecamp	tests	legacy-backend	ADR-103	waffles-admin legacy backend behind the ADR-103 backend guard
+apps/wafflecamp/src/lib/supabase/middleware.ts	apps/wafflecamp	source-candidate	legacy-backend	ADR-103	waffles-admin legacy backend behind the ADR-103 backend guard
 apps/wafflecamp/src/lib/webhooks/givebutter.selectors.ts	apps/wafflecamp	source-candidate	legacy-backend	ADR-103	waffles-admin legacy backend behind the ADR-103 backend guard
 apps/wafflecamp/src/lib/webhooks/givebutter.test.ts	apps/wafflecamp	tests	legacy-backend	ADR-103	waffles-admin legacy backend behind the ADR-103 backend guard
 apps/wafflecamp/src/proxy.test.ts	apps/wafflecamp	tests	legacy-backend	ADR-103	waffles-admin legacy backend behind the ADR-103 backend guard

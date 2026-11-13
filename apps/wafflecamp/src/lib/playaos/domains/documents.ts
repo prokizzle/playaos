@@ -47,7 +47,15 @@ export interface ActiveDocumentMember {
 type DocumentWriteOperations = typeof import("./documents-legacy-writes");
 
 export interface DocumentsDomain extends DocumentWriteOperations {
-  getMemberPage(year: number, memberId: string): ReturnType<typeof import("./documents-legacy-member").getMemberPage>;
+  /**
+   * `scope` is the event the member page renders for (#2509 review round 5); without one the API
+   * reads its active camp year. `year` is only used by the frozen legacy backend.
+   */
+  getMemberPage(
+    year: number,
+    memberId: string,
+    scope?: { eventId: string; year?: number },
+  ): ReturnType<typeof import("./documents-legacy-member").getMemberPage>;
   createUploadUrl(input: { fileName: string; contentType: string }): Promise<{ uploadUrl: string; path: string }>;
   sign(
     documentId: string,
@@ -107,8 +115,8 @@ function fromApiSignature(row: AdminDocumentSignature, documentName?: string): D
 
 function playaosDocuments(getClient: () => PlayaOSClient): DocumentsDomain {
   return {
-    async getMemberPage(_year) {
-      const page = await getClient().documents.memberPage({});
+    async getMemberPage(_year, _memberId, scope) {
+      const page = await getClient().documents.memberPage(scope ?? {});
       const documents = page.documents.map((doc) => ({
         id: doc.id,
         name: doc.name,

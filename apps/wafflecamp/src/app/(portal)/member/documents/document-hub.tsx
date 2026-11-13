@@ -7,21 +7,22 @@ import { MemberDocumentHub } from "@playaos/ui-kit";
 
 import { logError } from "@/lib/errors/logger";
 
-import {
-  getDocumentAttachmentUrl,
-  getDocumentDownloadUrl,
-  getSignedCopyUrl,
-  loadMemberDocumentPage,
-  signDocument,
-} from "./actions";
+import { getDocumentAttachmentUrl, getDocumentDownloadUrl, getSignedCopyUrl, signDocument } from "./actions";
 import { DocumentFilePreview } from "./document-file-preview";
 
-export function DocumentHub({ page }: { page: MemberDocumentPage }) {
+/** `loadPage` is the reload bound by the page to the scope it rendered for (#2509 review round 5). */
+export function DocumentHub({
+  page,
+  loadPage,
+}: {
+  page: MemberDocumentPage;
+  loadPage: () => Promise<MemberDocumentPage>;
+}) {
   const router = useRouter();
   return (
     <MemberDocumentHub
       page={page}
-      loadPage={loadMemberDocumentPage}
+      loadPage={loadPage}
       onRefresh={() => router.refresh()}
       onError={logError}
       renderFilePreview={({ url, fileName }) => <DocumentFilePreview url={url} fileName={fileName} />}

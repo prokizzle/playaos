@@ -52,9 +52,14 @@ describe("member shelter page", () => {
     expect(memberPage).toHaveBeenCalledWith({ year: 2027 });
     expect(dashboard).toHaveBeenNthCalledWith(1, undefined);
     // playa-0i3qp.11.83: the app's event replaces the year.
-    await load("legacy-id", 2027, "event-2041");
+    await load("legacy-id", 2027, { eventId: "event-2041" });
     expect(memberPage).toHaveBeenLastCalledWith({ eventId: "event-2041" });
     expect(dashboard).toHaveBeenLastCalledWith({ eventId: "event-2041" });
+    // #2509 review r4560678056: an undated event's selected year reaches both requests, and the
+    // fallback year (2027) is not substituted for it.
+    await load("legacy-id", 2027, { eventId: "event-2041", year: 2031 });
+    expect(memberPage).toHaveBeenLastCalledWith({ eventId: "event-2041", year: 2031 });
+    expect(dashboard).toHaveBeenLastCalledWith({ eventId: "event-2041", year: 2031 });
     expect(result.currentShelter).toMatchObject({
       id: "shelter",
       shelter_type: "rv",

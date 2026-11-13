@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("@/lib/playaos/flag", () => ({ globalBackend: () => mocks.backend.value }));
+vi.mock("@/lib/playaos/event-selection-server", () => ({ getEventSelection: async () => ({ kind: "none" }) }));
 vi.mock("@/lib/supabase/server", () => ({ createClient: mocks.createClient }));
 vi.mock("@/lib/playaos/request", () => ({ requirePlayaosMember: mocks.requirePlayaosMember }));
 vi.mock("next/navigation", () => ({
@@ -20,6 +21,8 @@ vi.mock("next/navigation", () => ({
 vi.mock("./actions", () => ({ updateItemStatus: vi.fn(), addCustomItem: vi.fn(), deleteCustomItem: vi.fn() }));
 vi.mock("./packing-list", () => ({ PackingList: () => null }));
 
+import { ShellScopeMatch } from "@/components/member/shell-scope";
+
 import { PackingList } from "./packing-list";
 import MemberPackingPage from "./page";
 
@@ -27,8 +30,10 @@ type PackingListProps = { categories: unknown[]; items: unknown[] };
 
 function packingListProps(page: ReactElement): PackingListProps {
   const children = (page.props as { children: ReactElement[] }).children;
-  const list = children.find((child) => child?.type === PackingList);
-  if (!list) throw new Error("PackingList not rendered");
+  // The list renders under ShellScopeMatch, which compares its scope with the member shell's.
+  const match = children.find((child) => child?.type === ShellScopeMatch);
+  const list = (match?.props as { children?: ReactElement } | undefined)?.children;
+  if (list?.type !== PackingList) throw new Error("PackingList not rendered");
   return list.props as PackingListProps;
 }
 

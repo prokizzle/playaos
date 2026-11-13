@@ -1,8 +1,9 @@
 import { redirect } from "next/navigation";
 
-import { ApiClientError } from "@playaos/api-client";
+import { ApiClientError, type MemberPaymentsOverview } from "@playaos/api-client";
 import { MemberDuesSummary } from "@playaos/ui-kit";
 
+import { ScopeReloadNotice, ShellScopeMatch } from "@/components/member/shell-scope";
 import { DonationButton } from "@/components/payments/donation-button";
 import { logError } from "@/lib/errors/logger";
 import {
@@ -10,7 +11,9 @@ import {
   getMemberDuesStatus,
   type MemberDuesStatus,
 } from "@/lib/payments/member-dues-status";
+import { type EventSelectionScope, hrefInScope } from "@/lib/playaos/event-selection";
 import { globalBackend } from "@/lib/playaos/flag";
+import { loadInSelectedScope } from "@/lib/playaos/member-page-scope";
 import { requirePlayaosMember } from "@/lib/playaos/request";
 import { createClient } from "@/lib/supabase/server";
 
@@ -23,13 +26,17 @@ import { createClient } from "@/lib/supabase/server";
  * @returns The JSX for the Payments page
  */
 export default async function MemberPaymentsPage() {
-  const overview = await loadPaymentsPage();
+  const read = await loadPaymentsPage();
+  if (read === "pick") return <ScopeReloadNotice />;
+  const { overview, scope } = read;
   if (!overview) {
     return (
-      <div className="container space-y-6 py-6">
-        <h1 className="font-bold text-2xl">Payments</h1>
-        <MemberDuesSummary data={null} />
-      </div>
+      <ShellScopeMatch scope={scope}>
+        <div className="container space-y-6 py-6">
+          <h1 className="font-bold text-2xl">Payments</h1>
+          <MemberDuesSummary data={null} />
+        </div>
+      </ShellScopeMatch>
     );
   }
   const { year, duesStatus, payments, donationWidgetId } = overview;
@@ -38,7 +45,7 @@ export default async function MemberPaymentsPage() {
       id: "base",
       label: "Base camp investment",
       status: duesStatus.hasPaidBaseDues ? ("paid" as const) : ("unpaid" as const),
-      href: duesStatus.hasPaidBaseDues ? undefined : "/member/pay-dues",
+      href: duesStatus.hasPaidBaseDues ? undefined : hrefInScope("/member/pay-dues", scope),
       actionLabel: "Pay camp investment",
     },
     ...(duesStatus.ownsRvShelter
@@ -47,7 +54,7 @@ export default async function MemberPaymentsPage() {
             id: "rv",
             label: `RV Add-on (${duesStatus.rvAmperage ?? "?"}A)`,
             status: duesStatus.hasPaidRvDues ? ("paid" as const) : ("unpaid" as const),
-            href: duesStatus.hasPaidRvDues ? undefined : "/member/pay-rv-fees",
+            href: duesStatus.hasPaidRvDues ? undefined : hrefInScope("/member/pay-rv-fees", scope),
             actionLabel: "Pay RV Fee",
             actionVariant: "secondary" as const,
           },
@@ -55,30 +62,51 @@ export default async function MemberPaymentsPage() {
       : []),
   ];
   return (
-    <div className="container space-y-6 py-6">
-      <h1 className="font-bold text-2xl">Payments</h1>
-      <MemberDuesSummary
-        data={{ year, items, totalPaid: duesStatus.totalPaid, history: payments }}
-        footer={
-          globalBackend() === "legacy" && duesStatus.hasPaidBaseDues && donationWidgetId !== null ? (
-            <DonationButton widgetId={donationWidgetId} backend="legacy" />
-          ) : undefined
-        }
-      />
-    </div>
+    <ShellScopeMatch scope={scope}>
+      <div className="container space-y-6 py-6">
+        <h1 className="font-bold text-2xl">Payments</h1>
+        <MemberDuesSummary
+          data={{ year, items, totalPaid: duesStatus.totalPaid, history: payments }}
+          footer={
+            globalBackend() === "legacy" && duesStatus.hasPaidBaseDues && donationWidgetId !== null ? (
+              <DonationButton widgetId={donationWidgetId} backend="legacy" />
+            ) : undefined
+          }
+        />
+      </div>
+    </ShellScopeMatch>
   );
 }
 
-async function loadPaymentsPage() {
+type PaymentsOverview = MemberPaymentsOverview | Awaited<ReturnType<typeof loadLegacyPaymentsPage>>;
+
+/**
+ * The overview for the member shell's selected event (#2509 review round 5), so a year with several
+ * events shows the reload notice, not the error boundary; without a selection, the active year as
+ * before. `overview` is null when PlayaOS reports payments unavailable.
+ */
+async function loadPaymentsPage(): Promise<
+  { overview: PaymentsOverview | null; scope: EventSelectionScope | undefined } | "pick"
+> {
   if (globalBackend() === "playaos") {
     const { domains } = await requirePlayaosMember();
-    try {
-      return await domains.memberPayments.getOverviewData();
-    } catch (error) {
-      if (error instanceof ApiClientError && error.status === 503 && error.code === "PAYMENT_UNAVAILABLE") return null;
-      throw error;
-    }
+    const loaded = await loadInSelectedScope(domains, async (scope) => {
+      try {
+        return await domains.memberPayments.getOverviewData(scope);
+      } catch (error) {
+        if (error instanceof ApiClientError && error.status === 503 && error.code === "PAYMENT_UNAVAILABLE") {
+          return null;
+        }
+        throw error;
+      }
+    });
+    if (loaded.kind === "pick") return "pick";
+    return { overview: loaded.value, scope: loaded.scope };
   }
+  return { overview: await loadLegacyPaymentsPage(), scope: undefined };
+}
+
+async function loadLegacyPaymentsPage() {
   const supabase = await createClient();
 
   const {

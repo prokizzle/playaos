@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-11-12 — Member shell follows the selected event (playa-0i3qp.11.109)
+
+- The member layout, gates and dashboard read the selected event (ADR-132). The proxy resolves it per `/member` request: the link's `?eventId=`, else the event remembered in this host's own `wafflecamp-event-id` cookie, else the configured camp year. It forwards the choice to server components in a request header that a client cannot set.
+- A link's `eventId` must appear once and be a UUID; anything else, or a linked event this member cannot see (a draft, or another camp's), is 404. The shell never falls back to another event's pages.
+- When the camp year has several events (409 `EVENT_REQUIRED`), or the remembered event is gone, the shell asks which event the member is here for. The choices come from the camp's published events, never from the error body.
+- Bike interest without a scope in its link uses the selected event, so the page and the save stay on the same scope.
+- The shell's rendered scope governs everything under it. Next keeps the member layout across a soft navigation, so a page's new request could read a selection another tab had just remembered while the layout kept the old event's gates. Now member nav and gate links from a shell rendered for an event carry that event and year, and the dashboard and selection-scoped bike interest render only for the shell's own scope. On a mismatch they render nothing and refresh, so layout and page render again for one scope together (#2509 review).
+
 ## 2026-10-23 — Shared member profile and preferences
 
 - The member profile uses canonical self-profile data and the backend’s camp year, with configured shared fields and directory preview. The live admin form is preserved.

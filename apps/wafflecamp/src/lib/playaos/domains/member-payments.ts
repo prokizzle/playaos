@@ -2,6 +2,7 @@ import { ApiClientError, createClient, type MemberPaymentsOverview } from "@play
 import { z } from "zod";
 
 import { getPlayaosApiKey, getPlayaosApiUrl } from "../env";
+import type { EventSelectionScope } from "../event-selection";
 
 const text = z.string().nullable();
 const overviewSchema = z.object({
@@ -25,11 +26,12 @@ const overviewSchema = z.object({
 /** Member-bound SDK reads; preserve the legacy projection for existing host consumers. */
 export function buildMemberPaymentsDomain(memberToken: string) {
   return {
-    async getOverviewData(): Promise<MemberPaymentsOverview> {
+    /** `scope` is the member shell's selected event (#2509 review round 5); none reads the active year. */
+    async getOverviewData(scope?: EventSelectionScope): Promise<MemberPaymentsOverview> {
       if (!memberToken) throw new Error("Member payments requires a member token");
       const body = await createClient({ baseUrl: getPlayaosApiUrl(), apiKey: getPlayaosApiKey() })
         .withMember(memberToken)
-        .members.paymentOverview();
+        .members.paymentOverview(scope);
       const parsed = overviewSchema.safeParse(body);
       if (!parsed.success) throw new ApiClientError(502, "INVALID_RESPONSE", "Invalid payment overview response");
       return parsed.data;

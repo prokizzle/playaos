@@ -1,7 +1,9 @@
 import { redirect } from "next/navigation";
 
+import { ScopeReloadNotice, ShellScopeMatch } from "@/components/member/shell-scope";
 import { PageHeader } from "@/components/page-header";
 import { globalBackend } from "@/lib/playaos/flag";
+import { loadInSelectedScope } from "@/lib/playaos/member-page-scope";
 import { requirePlayaosMember } from "@/lib/playaos/request";
 import { createClient } from "@/lib/supabase/server";
 
@@ -100,27 +102,35 @@ async function loadLegacyShoppingList() {
   return { categories, allShoppingItems };
 }
 
+/** The packing list's need/have items, for the shell's selected event as the packing page reads it. */
+async function loadShoppingList() {
+  if (globalBackend() !== "playaos") return { ...(await loadLegacyShoppingList()), scope: undefined };
+  const { domains } = await requirePlayaosMember();
+  const loaded = await loadInSelectedScope(domains, (scope) => domains.memberPacking.getList(scope));
+  if (loaded.kind === "pick") return "pick" as const;
+  const { categories, items } = loaded.value;
+  const allShoppingItems = items.filter((item) => item.status === "need" || item.status === "have");
+  return { categories, allShoppingItems, scope: loaded.scope };
+}
+
 export default async function MemberShoppingPage() {
-  const { categories, allShoppingItems } = await (async () => {
-    if (globalBackend() === "playaos") {
-      const { domains } = await requirePlayaosMember();
-      const { categories, items } = await domains.memberPacking.getList();
-      return { categories, allShoppingItems: items.filter((item) => item.status === "need" || item.status === "have") };
-    }
-    return loadLegacyShoppingList();
-  })();
+  const read = await loadShoppingList();
+  if (read === "pick") return <ScopeReloadNotice />;
+  const { categories, allShoppingItems, scope } = read;
 
   return (
-    <div className="container space-y-6 py-6">
-      <PageHeader
-        title="Shopping List"
-        subtitle="Items you've marked as Need on your Packing List. Check them off as you acquire them."
-      />
-      <ShoppingList
-        categories={categories}
-        items={allShoppingItems}
-        actions={{ updateItemStatus, addCustomItem, deleteCustomItem }}
-      />
-    </div>
+    <ShellScopeMatch scope={scope}>
+      <div className="container space-y-6 py-6">
+        <PageHeader
+          title="Shopping List"
+          subtitle="Items you've marked as Need on your Packing List. Check them off as you acquire them."
+        />
+        <ShoppingList
+          categories={categories}
+          items={allShoppingItems}
+          actions={{ updateItemStatus: updateItemStatus.bind(null, scope), addCustomItem, deleteCustomItem }}
+        />
+      </div>
+    </ShellScopeMatch>
   );
 }

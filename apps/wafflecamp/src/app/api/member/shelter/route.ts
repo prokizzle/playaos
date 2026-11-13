@@ -54,9 +54,10 @@ const updateShelterSchema = z.object({
   shelterDescription: z.string().optional().nullable(),
 });
 
-/** The mobile app's chosen event, `?eventId=` (playa-0i3qp.11.83). The API validates it. */
-function requestEventId(request: NextRequest): string | undefined {
-  return new URL(request.url).searchParams.get("eventId") || undefined;
+/** The mobile app's chosen event, `?eventId=` (playa-0i3qp.11.83), as a scope. The API validates it. */
+function requestScope(request: NextRequest): { eventId: string } | undefined {
+  const eventId = new URL(request.url).searchParams.get("eventId");
+  return eventId ? { eventId } : undefined;
 }
 
 const deleteShelterSchema = z.object({
@@ -79,7 +80,7 @@ export async function GET(request: NextRequest) {
       const member = await domains.session.getCurrentMember();
       if (!member) return apiError("Unauthorized", 401);
       // Server-clock year only when the app sent no event, as before (playa-0i3qp.11.83).
-      const page = await domains.shelters.getMemberPage(member.id, new Date().getFullYear(), requestEventId(request));
+      const page = await domains.shelters.getMemberPage(member.id, new Date().getFullYear(), requestScope(request));
       const rows = [...page.availableShelters].sort((a, b) => (a.name ?? "").localeCompare(b.name ?? ""));
       return apiSuccess({
         shelters: rows.map((row) => ({
@@ -232,7 +233,7 @@ export async function POST(request: NextRequest) {
       ).shelters.create(user.id, {
         // Server-clock year only when the app sent no event, as before (playa-0i3qp.11.83).
         year: new Date().getFullYear(),
-        eventId: requestEventId(request),
+        scope: requestScope(request),
         name: name ?? "",
         shelterType,
         maxOccupants,
@@ -462,7 +463,7 @@ export async function DELETE(request: NextRequest) {
       await (playaosAuth?.domains ?? getPlayaos(request.headers.get("authorization")?.slice(7) ?? "")).shelters.delete(
         user.id,
         shelterId,
-        requestEventId(request),
+        requestScope(request),
       );
       return apiSuccess({ success: true });
     }

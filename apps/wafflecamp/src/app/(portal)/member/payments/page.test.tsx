@@ -13,8 +13,9 @@ const { mockCreateClient, mockGetMemberDuesStatus, overview } = vi.hoisted(() =>
 
 const backendFlag = vi.hoisted(() => ({ backend: "legacy" as "legacy" | "playaos" }));
 vi.mock("@/lib/playaos/flag", () => ({ globalBackend: () => backendFlag.backend }));
+vi.mock("@/lib/playaos/event-selection-server", () => ({ getEventSelection: async () => ({ kind: "none" }) }));
 
-vi.mock("next/navigation", () => ({ redirect: vi.fn() }));
+vi.mock("next/navigation", () => ({ redirect: vi.fn(), useRouter: () => ({ refresh: vi.fn() }) }));
 vi.mock("@/lib/supabase/server", () => ({ createClient: () => mockCreateClient() }));
 vi.mock("@/lib/errors/logger", () => ({ logError: vi.fn() }));
 vi.mock("@/lib/payments/member-dues-status", () => ({

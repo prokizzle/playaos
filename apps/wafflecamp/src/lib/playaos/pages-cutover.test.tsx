@@ -36,7 +36,9 @@ const mocks = vi.hoisted(() => ({
     contract: { campName: "Camp", legalEntity: "Camp", logoUrl: null, addressLines: [], footerText: null },
   }),
   dues: vi.fn().mockResolvedValue([]),
+  selection: vi.fn(async () => ({ kind: "none" }) as const),
 }));
+vi.mock("@/lib/playaos/event-selection-server", () => ({ getEventSelection: () => mocks.selection() }));
 vi.mock("@/lib/supabase/server", () => ({ createClient: mocks.legacy, createServiceClient: mocks.legacy }));
 vi.mock("@/lib/playaos/flag", () => ({ globalBackend: () => "playaos", resolveBackend: () => "playaos" }));
 vi.mock("@/lib/playaos/token", () => ({ getMemberToken: async () => "token" }));
@@ -229,6 +231,19 @@ describe("member-bound page cutover", () => {
       year: 2031,
       campYear: { wantsBikeRental: false, bikeTypePreference: null },
     });
+  });
+  it("reads bike interest for the shell's selected event when the link names no scope", async () => {
+    mocks.selection.mockResolvedValueOnce({ kind: "event", eventId: BIKE_EVENT, source: "cookie" } as never);
+    const { default: page } = await import("@/app/(portal)/member/bike-interest/page");
+    await expect(page({ searchParams: Promise.resolve({}) })).resolves.toBeTruthy();
+    expect(mocks.selfProfileDetails).toHaveBeenCalledWith(undefined, BIKE_EVENT);
+    expect(mocks.selfProfile).not.toHaveBeenCalled();
+  });
+  it("keeps the link's scope without reading the shell's selected event", async () => {
+    const { default: page } = await import("@/app/(portal)/member/bike-interest/page");
+    await expect(page({ searchParams: Promise.resolve({ year: "2026" }) })).resolves.toBeTruthy();
+    expect(mocks.selfProfile).toHaveBeenCalledWith("member", 2026);
+    expect(mocks.selection).not.toHaveBeenCalled();
   });
   it("reads bike interest for the annual year the nudge link names", async () => {
     const { default: page } = await import("@/app/(portal)/member/bike-interest/page");

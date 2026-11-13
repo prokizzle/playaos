@@ -4,6 +4,7 @@ import Link from "next/link";
 
 import { ArrowRight, Lock } from "lucide-react";
 
+import { useShellHref } from "@/components/member/shell-scope";
 import type { GateRequirement, GateResult } from "@/lib/gates";
 
 interface GateLockScreenProps {
@@ -14,6 +15,8 @@ interface GateLockScreenProps {
 
 function RequirementRow({ requirement }: { requirement: GateRequirement }) {
   const isComplete = requirement.status === "complete";
+  // Links from a shell rendered for an event carry it (#2509 review).
+  const shellHref = useShellHref();
 
   return (
     <div className={`flex items-center gap-4 rounded-lg p-4 ${isComplete ? "bg-success/10" : "bg-base-200"}`}>
@@ -28,7 +31,7 @@ function RequirementRow({ requirement }: { requirement: GateRequirement }) {
         <p className={`font-medium ${isComplete ? "text-success line-through" : ""}`}>{requirement.label}</p>
       </div>
       {!isComplete && requirement.actionUrl && (
-        <Link href={requirement.actionUrl} className="btn btn-primary btn-sm gap-2">
+        <Link href={shellHref(requirement.actionUrl)} className="btn btn-primary btn-sm gap-2">
           {requirement.actionLabel || "Complete"}
           <ArrowRight className="h-4 w-4" />
         </Link>
@@ -38,6 +41,7 @@ function RequirementRow({ requirement }: { requirement: GateRequirement }) {
 }
 
 export function GateLockScreen({ gate, title, description }: GateLockScreenProps) {
+  const shellHref = useShellHref();
   const defaultTitles: Record<string, string> = {
     active: "Complete Your Registration",
     shift: "Set Your Travel Dates",
@@ -66,7 +70,7 @@ export function GateLockScreen({ gate, title, description }: GateLockScreenProps
             ))}
 
             <div className="pt-4 text-center">
-              <Link href="/member/dashboard" className="btn btn-ghost btn-sm">
+              <Link href={shellHref("/member/dashboard")} className="btn btn-ghost btn-sm">
                 ← Back to Dashboard
               </Link>
             </div>

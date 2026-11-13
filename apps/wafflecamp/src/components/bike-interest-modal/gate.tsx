@@ -1,5 +1,6 @@
 import type { BikeInterestFormActions } from "@/app/(portal)/member/bike-interest/bike-interest-form";
 import { logError } from "@/lib/errors/logger";
+import { globalBackend } from "@/lib/playaos/flag";
 import { createClient } from "@/lib/supabase/server";
 
 import { BikeInterestModalClient } from "./gate-client";
@@ -9,6 +10,10 @@ interface BikeInterestModalGateProps {
 }
 
 export async function BikeInterestModalGate({ actions }: BikeInterestModalGateProps) {
+  // A legacy surface: it reads the clock-year row, and its submit carries no scope, so under PlayaOS
+  // it would save to the configured year rather than the shell's selected event (#2509 review round 3).
+  // The member bike page asks under the selected event there.
+  if (globalBackend() !== "legacy") return null;
   const supabase = await createClient();
   const {
     data: { user },

@@ -186,7 +186,7 @@ describe("onboarding writes", () => {
       deleteCustomItem: vi.fn().mockResolvedValue({}),
     };
     const domain = buildOnboardingDomain(() => ({ onboarding }) as unknown as PlayaOSClient, "playaos");
-    await domain.setProgress("legacy-id", "item", true, 2027);
+    await domain.setProgress("legacy-id", "item", true, { year: 2027 });
     await domain.createCustomItem("legacy-id", { categoryId: "cat", name: "Goggles", year: 2027 });
     await domain.updateCustomItem("legacy-id", "custom", false);
     await domain.deleteCustomItem("legacy-id", "custom");
@@ -195,6 +195,51 @@ describe("onboarding writes", () => {
     expect(onboarding.updateCustomItem).toHaveBeenCalledWith("custom", { completed: false });
     expect(onboarding.deleteCustomItem).toHaveBeenCalledWith("custom");
     expect(mockedCreateClient).not.toHaveBeenCalled();
+  });
+
+  it("writes the undated pair as the event alone, which the write body requires; reads send the pair (r4560678056)", async () => {
+    const EVENT_A = "11111111-1111-4111-8111-111111111111";
+    const onboarding = {
+      setProgress: vi.fn().mockResolvedValue({}),
+      createCustomItem: vi.fn().mockResolvedValue({}),
+      checklist: vi.fn(() => page([API_ITEM])),
+      progress: vi.fn(() => page([])),
+      customItems: vi.fn(() => page([])),
+    };
+    const domain = buildOnboardingDomain(() => ({ onboarding }) as unknown as PlayaOSClient, "playaos");
+    await domain.setProgress("member", "item", true, { eventId: EVENT_A, year: 2027 });
+    await domain.createCustomItem("member", { categoryId: "cat", name: "Goggles", year: 2027, eventId: EVENT_A });
+    await domain.getChecklist({ isFirstTimer: true, year: 2027, eventId: EVENT_A });
+    expect(onboarding.setProgress).toHaveBeenCalledWith("item", { completed: true, eventId: EVENT_A });
+    expect(onboarding.createCustomItem).toHaveBeenCalledWith({ categoryId: "cat", name: "Goggles", eventId: EVENT_A });
+    expect(onboarding.progress).toHaveBeenCalledWith({
+      eventId: EVENT_A,
+      year: 2027,
+      limit: expect.any(Number),
+      cursor: undefined,
+    });
+    expect(onboarding.customItems).toHaveBeenCalledWith({
+      eventId: EVENT_A,
+      year: 2027,
+      limit: expect.any(Number),
+      cursor: undefined,
+    });
+  });
+
+  it("reads a dated event as selected, without adding a year", async () => {
+    const EVENT_A = "11111111-1111-4111-8111-111111111111";
+    const onboarding = {
+      checklist: vi.fn(() => page([API_ITEM])),
+      progress: vi.fn(() => page([])),
+      customItems: vi.fn(() => page([])),
+    };
+    const domain = buildOnboardingDomain(() => ({ onboarding }) as unknown as PlayaOSClient, "playaos");
+    await domain.getChecklist({ isFirstTimer: true, eventId: EVENT_A });
+    expect(onboarding.progress).toHaveBeenCalledWith({
+      eventId: EVENT_A,
+      limit: expect.any(Number),
+      cursor: undefined,
+    });
   });
 
   it("scopes legacy custom writes to acting member", async () => {
@@ -215,7 +260,7 @@ describe("onboarding writes", () => {
     await domain.createCustomItem("member", { categoryId: "cat", name: "Goggles", year: 2027 });
     await domain.updateCustomItem("member", "custom", true);
     await domain.deleteCustomItem("member", "custom");
-    await domain.setProgress("member", "item", false, 2027);
+    await domain.setProgress("member", "item", false, { year: 2027 });
     expect(query.insert).toHaveBeenCalledWith({
       user_id: "member",
       category_id: "cat",

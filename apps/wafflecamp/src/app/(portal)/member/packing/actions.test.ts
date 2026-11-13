@@ -56,10 +56,10 @@ describe("member packing actions under PLAYAOS_BACKEND=playaos (ADR-103 swap)", 
   });
 
   it("updateItemStatus sets the status through PlayaOS", async () => {
-    const result = await updateItemStatus("aXRlbQ", "packed", false);
+    const result = await updateItemStatus(undefined, "aXRlbQ", "packed", false);
 
     expect(result.success).toBe(true);
-    expect(mocks.memberPacking.setStatus).toHaveBeenCalledWith("aXRlbQ", "packed");
+    expect(mocks.memberPacking.setStatus).toHaveBeenCalledWith("aXRlbQ", "packed", undefined, undefined);
     expect(mocks.track).toHaveBeenCalledWith("member-1", "packing_item_updated", {
       itemId: "aXRlbQ",
       status: "packed",
@@ -95,11 +95,30 @@ describe("member packing actions under PLAYAOS_BACKEND=playaos (ADR-103 swap)", 
     expect(mocks.memberPacking.removePersonalItem).toHaveBeenCalledWith("bWU6YWJj");
     expect(mocks.createClient).not.toHaveBeenCalled();
   });
+
+  // #2509 review round 5: the status lands in the event the page rendered, not the active year.
+  it("updateItemStatus writes to the event/year pair the page rendered, year included (r4560677994)", async () => {
+    const EVENT_A = "11111111-1111-4111-8111-111111111111";
+    const result = await updateItemStatus({ eventId: EVENT_A, year: 2031 }, "aXRlbQ", "packed", false);
+
+    expect(result.success).toBe(true);
+    expect(mocks.memberPacking.setStatus).toHaveBeenCalledWith("aXRlbQ", "packed", undefined, {
+      eventId: EVENT_A,
+      year: 2031,
+    });
+  });
+
+  it("updateItemStatus refuses a malformed scope before any write", async () => {
+    const result = await updateItemStatus({ eventId: "nope" }, "aXRlbQ", "packed", false);
+
+    expect(result.success).toBe(false);
+    expect(mocks.memberPacking.setStatus).not.toHaveBeenCalled();
+  });
 });
 
 describe("member packing actions under PLAYAOS_BACKEND=legacy", () => {
   it("updateItemStatus upserts the legacy status row", async () => {
-    const result = await updateItemStatus("item-1", "have", false);
+    const result = await updateItemStatus(undefined, "item-1", "have", false);
 
     expect(result.success).toBe(true);
     expect(mocks.upsert).toHaveBeenCalledWith(

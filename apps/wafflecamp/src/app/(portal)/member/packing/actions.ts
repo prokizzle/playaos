@@ -8,19 +8,31 @@ import { withErrorHandling } from "@/lib/errors/handler";
 import { requireAuth } from "@/lib/errors/helpers";
 import type { Result } from "@/lib/errors/result";
 import { globalBackend } from "@/lib/playaos/flag";
+import { parsePageScope } from "@/lib/playaos/member-page-scope";
 import { requirePlayaosMember } from "@/lib/playaos/request";
 import { createClient } from "@/lib/supabase/server";
 
 // Under PLAYAOS_BACKEND=playaos every action goes through PlayaOS v1 `/packing*`
 // (ADR-103 D6 swap). Item ids are the opaque ids the page got from
 // `memberPacking.getList()`, and categories are identified by name.
+//
+// `updateItemStatus` takes the scope the page read the list for as its first argument; the page binds
+// it (#2509 review round 5), so a status lands in the event the member looked at. Personal items have
+// no event scope in PlayaOS, so adding and deleting them take none.
 
-export async function updateItemStatus(itemId: string, status: PackingStatus, isCustom = false): Promise<Result<void>> {
+export async function updateItemStatus(
+  rendered: unknown,
+  itemId: string,
+  status: PackingStatus,
+  isCustom = false,
+): Promise<Result<void>> {
   return withErrorHandling(
     async () => {
+      const scope = parsePageScope(rendered);
       if (globalBackend() === "playaos") {
         const { domains, member } = await requirePlayaosMember();
-        await domains.memberPacking.setStatus(itemId, status);
+        // The pair the page rendered, year included (r4560677994).
+        await domains.memberPacking.setStatus(itemId, status, undefined, scope);
         invalidate.memberPacking();
         track(member.id, EVENTS.PACKING_ITEM_UPDATED, { itemId, status, isCustom });
         return;

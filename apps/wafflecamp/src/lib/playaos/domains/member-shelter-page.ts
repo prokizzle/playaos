@@ -2,6 +2,7 @@ import type { PlayaOSClient } from "@playaos/api-client";
 
 import { checkShelterGate } from "@/lib/gates";
 
+import type { EventSelectionScope } from "../event-selection";
 import type { PlayaosBackend } from "../flag";
 import { getMemberShelterPageLegacy } from "./member-shelter-page-legacy";
 
@@ -56,13 +57,15 @@ function fromApiShelter(shelter: ApiShelter): MemberShelterCard {
 }
 
 export function memberShelterPage(getClient: () => PlayaOSClient, backend: PlayaosBackend) {
-  return async (userId: string, year: number, eventId?: string): Promise<MemberShelterPageData> => {
+  return async (userId: string, year: number, scope?: EventSelectionScope): Promise<MemberShelterPageData> => {
     if (backend === "legacy") return getMemberShelterPageLegacy(userId, year);
     const client = getClient();
-    // The gate reads the same event as the page: an unscoped dashboard can 409 in a multi-event year.
+    // The gate reads the same scope as the page: an unscoped dashboard can 409 in a multi-event year.
+    // The scope goes as given, year included (#2509 review, r4560678056): an undated event with no
+    // camp-year mapping needs it. `year` is used only when there is no scope, as on main.
     const [page, dashboard] = await Promise.all([
-      client.shelters.memberPage(eventId ? { eventId } : { year }),
-      client.members.dashboard(eventId ? { eventId } : undefined),
+      client.shelters.memberPage(scope ?? { year }),
+      client.members.dashboard(scope),
     ]);
     return {
       currentShelter: page.currentAssignment ? fromApiShelter(page.currentAssignment.shelter) : null,

@@ -1,6 +1,9 @@
 import { redirect } from "next/navigation";
 
+import { ScopeReloadNotice, ShellScopeMatch } from "@/components/member/shell-scope";
+import type { EventSelectionScope } from "@/lib/playaos/event-selection";
 import { globalBackend } from "@/lib/playaos/flag";
+import { loadInSelectedScope } from "@/lib/playaos/member-page-scope";
 import { requirePlayaosMember } from "@/lib/playaos/request";
 import { createClient } from "@/lib/supabase/server";
 
@@ -22,14 +25,23 @@ interface Item {
   sort_order: number;
 }
 
-async function loadPackingList() {
+interface PackingRead {
+  categories: Category[];
+  allItems: Awaited<ReturnType<typeof loadLegacyPackingList>>["allItems"];
+  /** The selection the list was read for; the status action binds it. `undefined` without one. */
+  scope: EventSelectionScope | undefined;
+}
+
+async function loadPackingList(): Promise<PackingRead | "pick"> {
   if (globalBackend() === "playaos") {
-    // PlayaOS v1 `/packing*` (ADR-103 D6 swap): the legacy tables are never read.
+    // PlayaOS v1 `/packing*` (ADR-103 D6 swap): the legacy tables are never read. The list is the
+    // shell's selected event (#2509 review round 5); without a selection, the active year as before.
     const { domains } = await requirePlayaosMember();
-    const { categories, items } = await domains.memberPacking.getList();
-    return { categories, allItems: items };
+    const loaded = await loadInSelectedScope(domains, (scope) => domains.memberPacking.getList(scope));
+    if (loaded.kind === "pick") return "pick";
+    return { categories: loaded.value.categories, allItems: loaded.value.items, scope: loaded.scope };
   }
-  return loadLegacyPackingList();
+  return { ...(await loadLegacyPackingList()), scope: undefined };
 }
 
 async function loadLegacyPackingList() {
@@ -105,7 +117,9 @@ async function loadLegacyPackingList() {
 }
 
 export default async function MemberPackingPage() {
-  const { categories, allItems } = await loadPackingList();
+  const read = await loadPackingList();
+  if (read === "pick") return <ScopeReloadNotice />;
+  const { categories, allItems, scope } = read;
 
   return (
     <div className="container space-y-6 py-6">
@@ -114,12 +128,14 @@ export default async function MemberPackingPage() {
         <p className="text-base-content/60">Track your Burning Man packing progress</p>
       </div>
 
-      <PackingList
-        canSetReview={globalBackend() !== "playaos"}
-        categories={categories}
-        items={allItems}
-        actions={{ updateItemStatus, addCustomItem, deleteCustomItem }}
-      />
+      <ShellScopeMatch scope={scope}>
+        <PackingList
+          canSetReview={globalBackend() !== "playaos"}
+          categories={categories}
+          items={allItems}
+          actions={{ updateItemStatus: updateItemStatus.bind(null, scope), addCustomItem, deleteCustomItem }}
+        />
+      </ShellScopeMatch>
     </div>
   );
 }

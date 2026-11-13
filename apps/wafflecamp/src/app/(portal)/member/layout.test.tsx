@@ -1,4 +1,4 @@
-import type { MemberBootstrap } from "@playaos/api-client";
+import { ApiClientError, type EventSummary, type MemberBootstrap } from "@playaos/api-client";
 import { cleanup } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -8,8 +8,26 @@ import type { MemberContext, UnsignedDocument } from "./load-member-context";
 
 // ── Hoisted mocks ───────────────────────────────────────────────────────────
 
-const { mockBackend, mockRedirect, mockLogError, mockLoadMemberContext, mockGetMemberToken } = vi.hoisted(() => ({
+const {
+  mockBackend,
+  mockRedirect,
+  mockNotFound,
+  mockLogError,
+  mockLoadMemberContext,
+  mockListPublishedEvents,
+  mockGetEventSelection,
+  mockGetMemberToken,
+  mockRememberEventSelection,
+  mockForgetEventSelection,
+} = vi.hoisted(() => ({
+  mockRememberEventSelection: vi.fn(),
+  mockForgetEventSelection: vi.fn(),
   mockBackend: vi.fn(),
+  mockNotFound: vi.fn((): never => {
+    throw new Error("NEXT_NOT_FOUND");
+  }),
+  mockListPublishedEvents: vi.fn(),
+  mockGetEventSelection: vi.fn(),
   mockRedirect: vi.fn((_url: string): never => {
     throw new Error("NEXT_REDIRECT");
   }),
@@ -18,11 +36,21 @@ const { mockBackend, mockRedirect, mockLogError, mockLoadMemberContext, mockGetM
   mockGetMemberToken: vi.fn(),
 }));
 
-vi.mock("next/navigation", () => ({ redirect: (url: string) => mockRedirect(url) }));
+vi.mock("next/navigation", () => ({ redirect: (url: string) => mockRedirect(url), notFound: () => mockNotFound() }));
 vi.mock("@/lib/errors/logger", () => ({ logError: (...args: unknown[]) => mockLogError(...args) }));
 vi.mock("@/lib/playaos/token", () => ({ getMemberToken: () => mockGetMemberToken() }));
 vi.mock("@/lib/playaos", () => ({
-  getPlayaos: () => ({ memberPortal: { getContext: () => mockLoadMemberContext() } }),
+  getPlayaos: () => ({
+    memberPortal: {
+      getContext: (scope?: { eventId: string }) => mockLoadMemberContext(scope),
+      listPublishedEvents: () => mockListPublishedEvents(),
+    },
+  }),
+}));
+vi.mock("@/lib/playaos/event-selection-server", () => ({ getEventSelection: () => mockGetEventSelection() }));
+vi.mock("@/lib/playaos/remember-event-selection", () => ({
+  rememberEventSelection: mockRememberEventSelection,
+  forgetEventSelection: mockForgetEventSelection,
 }));
 
 vi.mock("@/lib/playaos/env", () => ({
@@ -44,6 +72,7 @@ vi.mock("./onboarding/playaos-onboarding", () => ({
         <div data-testid="shared-gates">
           {snapshot.gates.nextGate}
           {header}
+          <ShellPinnedLink />
         </div>
       )}
     </div>
@@ -103,7 +132,14 @@ vi.mock("@/components/bike-interest-modal/gate", () => ({
   BikeInterestModalGate: () => null,
 }));
 
+import { useShellHref } from "@/components/member/shell-scope";
+
 import MemberLayout from "./layout";
+
+/** A gate's in-app link: pinned to the shell scope only when the gate renders under it. */
+function ShellPinnedLink() {
+  return <a href={useShellHref()("/member/documents")}>gate link</a>;
+}
 
 // ── Fixtures ────────────────────────────────────────────────────────────────
 
@@ -146,6 +182,10 @@ describe("MemberLayout", () => {
     mockBackend.mockReset().mockReturnValue("legacy");
     mockLogError.mockReset();
     mockLoadMemberContext.mockReset();
+    mockListPublishedEvents.mockReset().mockResolvedValue([]);
+    mockGetEventSelection.mockReset().mockResolvedValue({ kind: "none" });
+    mockRememberEventSelection.mockReset().mockResolvedValue(undefined);
+    mockForgetEventSelection.mockReset().mockResolvedValue(undefined);
     mockGetMemberToken.mockReset().mockResolvedValue("member-token");
   });
   afterEach(() => cleanup());
@@ -283,5 +323,228 @@ describe("MemberLayout", () => {
     await renderLayout(ctx);
 
     expect(mockLogError).toHaveBeenCalledWith(profileError, { action: "MemberLayout/profileFetch" });
+  });
+});
+
+describe("MemberLayout event selection (playa-0i3qp.11.109)", () => {
+  const EVENT_A = "11111111-1111-4111-8111-111111111111";
+  const event = (id: string, name: string, startDate: string): EventSummary => ({
+    id,
+    name,
+    status: "published",
+    startDate,
+    endDate: null,
+    timezone: null,
+  });
+
+  beforeEach(() => {
+    mockBackend.mockReset().mockReturnValue("legacy");
+    mockNotFound.mockReset().mockImplementation((): never => {
+      throw new Error("NEXT_NOT_FOUND");
+    });
+    mockLoadMemberContext.mockReset();
+    mockListPublishedEvents.mockReset().mockResolvedValue([]);
+    mockGetEventSelection.mockReset().mockResolvedValue({ kind: "none" });
+    mockRememberEventSelection.mockReset().mockResolvedValue(undefined);
+    mockForgetEventSelection.mockReset().mockResolvedValue(undefined);
+    mockGetMemberToken.mockReset().mockResolvedValue("member-token");
+  });
+  afterEach(() => cleanup());
+
+  it("reads the configured camp year when no event is selected", async () => {
+    await renderLayout(makeContext());
+    expect(mockLoadMemberContext).toHaveBeenCalledWith(undefined);
+  });
+
+  it("reads the shell for the selected event", async () => {
+    mockGetEventSelection.mockResolvedValue({ kind: "event", eventId: EVENT_A, source: "cookie" });
+    const view = await renderLayout(makeContext());
+    expect(mockLoadMemberContext).toHaveBeenCalledWith({ eventId: EVENT_A });
+    expect(view.getByTestId("children")).toBeInTheDocument();
+  });
+
+  it("asks for the event when the camp year has several, offering the 409's published candidates", async () => {
+    const UNDATED = "22222222-2222-4222-8222-222222222222";
+    const DRAFT = "44444444-4444-4444-8444-444444444444";
+    mockLoadMemberContext.mockRejectedValue(
+      new ApiClientError(409, "EVENT_REQUIRED", "Year 2027 matches more than one event", undefined, {
+        year: 2027,
+        candidates: [
+          { id: EVENT_A, name: "Main burn" },
+          { id: UNDATED, name: "Pop-up" },
+          { id: DRAFT, name: "Secret draft" },
+        ],
+      }),
+    );
+    mockListPublishedEvents.mockResolvedValue([
+      event(EVENT_A, "Main burn", "2027-08-24"),
+      { ...event(UNDATED, "Pop-up", "2027-01-01"), startDate: null },
+      event("33333333-3333-4333-8333-333333333333", "Last year", "2026-08-25"),
+    ]);
+    const view = await renderServerComponent(MemberLayout({ children: <div data-testid="children" /> }));
+    expect(view.getByRole("heading", { name: "Which event are you here for?" })).toBeInTheDocument();
+    expect(view.getByRole("link", { name: /Main burn/ })).toHaveAttribute("href", `?eventId=${EVENT_A}&year=2027`);
+    // An undated event mapped to the year is offered, with the year its link needs to resolve.
+    expect(view.getByRole("link", { name: /Pop-up/ })).toHaveAttribute("href", `?eventId=${UNDATED}&year=2027`);
+    expect(view.queryByRole("link", { name: /Last year/ })).toBeNull();
+    expect(view.queryByText("Secret draft")).toBeNull();
+    expect(view.queryByTestId("children")).toBeNull();
+  });
+
+  it("offers every published event by id alone when the 409 names no candidates (#2509 review)", async () => {
+    const UNDATED = "22222222-2222-4222-8222-222222222222";
+    mockLoadMemberContext.mockRejectedValue(
+      new ApiClientError(409, "EVENT_REQUIRED", "Year 2027 matches more than one event", undefined, {
+        year: 2027,
+        candidates: [],
+      }),
+    );
+    mockListPublishedEvents.mockResolvedValue([
+      event(EVENT_A, "Main burn", "2028-08-24"),
+      { ...event(UNDATED, "Pop-up", "2027-01-01"), startDate: null },
+    ]);
+    const view = await renderServerComponent(MemberLayout({ children: <div data-testid="children" /> }));
+    // The 409's year is not known to belong to a fallback event: a 2028 event linked with
+    // year=2027 would fail the API's year check, so no fallback choice carries a year.
+    expect(view.getByRole("link", { name: /Main burn/ })).toHaveAttribute("href", `?eventId=${EVENT_A}`);
+    expect(view.getByRole("link", { name: /Pop-up/ })).toHaveAttribute("href", `?eventId=${UNDATED}`);
+  });
+
+  it("shows a notice, not the error boundary, when the picker's events.list is refused (#2509 review)", async () => {
+    mockLoadMemberContext.mockRejectedValue(
+      new ApiClientError(409, "EVENT_REQUIRED", "Year 2027 matches more than one event", undefined, {
+        year: 2027,
+        candidates: [{ id: EVENT_A, name: "Main burn" }],
+      }),
+    );
+    mockListPublishedEvents.mockRejectedValue(
+      new ApiClientError(403, "FORBIDDEN", "API key missing required scope: org:read"),
+    );
+    const view = await renderServerComponent(MemberLayout({ children: <div data-testid="children" /> }));
+    expect(view.getByText("We could not load this year's events. Try again in a moment.")).toBeInTheDocument();
+    expect(view.getByRole("link", { name: "Reload" })).toHaveAttribute("href", "/member/dashboard");
+    expect(view.queryByRole("heading", { name: "Which event are you here for?" })).toBeNull();
+    expect(view.queryByText("No event is open right now. Check back soon.")).toBeNull();
+    expect(view.queryByTestId("children")).toBeNull();
+    expect(mockLogError).toHaveBeenCalledWith(expect.any(ApiClientError), {
+      action: "loadForEventSelection/listPublishedEvents",
+      extra: { status: 403 },
+    });
+    expect(mockRememberEventSelection).not.toHaveBeenCalled();
+    expect(mockForgetEventSelection).not.toHaveBeenCalled();
+  });
+
+  it("asks again when the remembered event is gone", async () => {
+    mockGetEventSelection.mockResolvedValue({ kind: "event", eventId: EVENT_A, source: "cookie" });
+    mockLoadMemberContext.mockRejectedValue(new ApiClientError(404, "NOT_FOUND", "Event not found"));
+    const view = await renderServerComponent(MemberLayout({ children: <div data-testid="children" /> }));
+    expect(view.getByText("No event is open right now. Check back soon.")).toBeInTheDocument();
+  });
+
+  it("remembers a link's event, with its year, only once the read under it succeeded (#2509 review)", async () => {
+    mockGetEventSelection.mockResolvedValue({ kind: "event", eventId: EVENT_A, source: "link", year: 2027 });
+    await renderLayout(makeContext());
+    expect(mockRememberEventSelection).toHaveBeenCalledWith(`${EVENT_A}:2027`);
+  });
+
+  // #2509 review, trace C: the bootstrap answers 200 for an event the member is not in, with
+  // `campYear` null (no visible participation). The link shows that event for this visit only.
+  it("renders a non-participant's linked event but does not remember it", async () => {
+    mockGetEventSelection.mockResolvedValue({ kind: "event", eventId: EVENT_A, source: "link", year: 2027 });
+    await renderLayout(makeContext({ campYear: null }));
+    expect(mockLoadMemberContext).toHaveBeenCalledWith({ eventId: EVENT_A, year: 2027 });
+    expect(mockRememberEventSelection).not.toHaveBeenCalled();
+  });
+
+  it("remembers a link's event while an onboarding gate is unfinished (#2509 review)", async () => {
+    mockBackend.mockReturnValue("playaos");
+    mockGetEventSelection.mockResolvedValue({ kind: "event", eventId: EVENT_A, source: "link", year: 2027 });
+    const ctx = makeContext();
+    ctx.onboarding = { gates: { nextGate: "profile" } } as MemberBootstrap;
+    const view = await renderLayout(ctx);
+    expect(view.getByTestId("shared-gates")).toHaveTextContent("profile");
+    expect(mockRememberEventSelection).toHaveBeenCalledTimes(1);
+    expect(mockRememberEventSelection).toHaveBeenCalledWith(`${EVENT_A}:2027`);
+  });
+
+  it("puts an unfinished onboarding gate under the shell scope, so its links name the event (#2509 round 4)", async () => {
+    mockBackend.mockReturnValue("playaos");
+    mockGetEventSelection.mockResolvedValue({ kind: "event", eventId: EVENT_A, source: "cookie", year: 2027 });
+    const ctx = makeContext();
+    ctx.onboarding = { year: 2027, eventId: EVENT_A, gates: { nextGate: "profile" } } as MemberBootstrap;
+    const view = await renderLayout(ctx);
+    expect(view.getByRole("link", { name: "gate link" })).toHaveAttribute(
+      "href",
+      `/member/documents?eventId=${EVENT_A}&year=2027`,
+    );
+  });
+
+  // A remembered pair the API now refuses with 400 (its event moved to another year): the shell
+  // reads the configured camp year and clears that cookie value, never a permanent error.
+  it("drops a remembered event the API refuses with 400 and renders the default scope (#2509 round 4)", async () => {
+    mockGetEventSelection.mockResolvedValue({ kind: "event", eventId: EVENT_A, source: "cookie", year: 2027 });
+    mockLoadMemberContext
+      .mockRejectedValueOnce(new ApiClientError(400, "VALIDATION", "year does not match the event"))
+      .mockResolvedValueOnce(makeContext());
+    const view = await renderServerComponent(MemberLayout({ children: <div data-testid="children" /> }));
+    expect(view.getByTestId("children")).toBeInTheDocument();
+    expect(mockLoadMemberContext.mock.calls).toEqual([[{ eventId: EVENT_A, year: 2027 }], [undefined]]);
+    expect(mockForgetEventSelection).toHaveBeenCalledWith(`${EVENT_A}:2027`);
+    expect(mockRememberEventSelection).not.toHaveBeenCalled();
+  });
+
+  it("does not re-remember an event the cookie already holds", async () => {
+    mockGetEventSelection.mockResolvedValue({ kind: "event", eventId: EVENT_A, source: "cookie" });
+    await renderLayout(makeContext());
+    expect(mockRememberEventSelection).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["an event of another year (400)", new ApiClientError(400, "VALIDATION", "year does not match the event")],
+    ["a hidden event (404)", new ApiClientError(404, "NOT_FOUND", "Event not found")],
+    ["an ambiguous year (409)", new ApiClientError(409, "EVENT_REQUIRED", "Pick one", undefined, { year: 2027 })],
+  ])("does not keep a link pair the read rejects: %s (#2509 review)", async (_label, error) => {
+    mockGetEventSelection.mockResolvedValue({ kind: "event", eventId: EVENT_A, source: "link", year: 2027 });
+    mockLoadMemberContext.mockRejectedValue(error);
+    try {
+      await renderServerComponent(MemberLayout({ children: <div data-testid="children" /> }));
+    } catch {
+      // 404 and 400 are notFound(); 409 is the picker. Either way nothing is remembered.
+    }
+    expect(mockRememberEventSelection).not.toHaveBeenCalled();
+  });
+
+  it("is 404 when the link names an event this member cannot see", async () => {
+    mockGetEventSelection.mockResolvedValue({ kind: "event", eventId: EVENT_A, source: "link" });
+    mockLoadMemberContext.mockRejectedValue(new ApiClientError(404, "NOT_FOUND", "Event not found"));
+    await expect(MemberLayout({ children: <div /> })).rejects.toThrow("NEXT_NOT_FOUND");
+    expect(mockListPublishedEvents).not.toHaveBeenCalled();
+  });
+
+  it("is 404 when the link names a same-camp draft event", async () => {
+    // Shell-level coverage only: the API answers 404 for a draft on a member read once #2508
+    // (playa-0i3qp.11.126) is on main; until then this mocks the API's guarantee.
+    mockGetEventSelection.mockResolvedValue({ kind: "event", eventId: EVENT_A, source: "link" });
+    mockLoadMemberContext.mockRejectedValue(new ApiClientError(404, "NOT_FOUND", "Event not found"));
+    await expect(MemberLayout({ children: <div /> })).rejects.toThrow("NEXT_NOT_FOUND");
+    expect(mockLoadMemberContext).toHaveBeenCalledWith({ eventId: EVENT_A });
+    expect(mockListPublishedEvents).not.toHaveBeenCalled();
+  });
+
+  it("reads an undated event with the year its link carried", async () => {
+    mockGetEventSelection.mockResolvedValue({ kind: "event", eventId: EVENT_A, source: "link", year: 2027 });
+    await renderLayout(makeContext());
+    expect(mockLoadMemberContext).toHaveBeenCalledWith({ eventId: EVENT_A, year: 2027 });
+  });
+
+  it("is 404 for a malformed link selection without reading any scope", async () => {
+    mockGetEventSelection.mockResolvedValue({ kind: "invalid" });
+    await expect(MemberLayout({ children: <div /> })).rejects.toThrow("NEXT_NOT_FOUND");
+    expect(mockLoadMemberContext).not.toHaveBeenCalled();
+  });
+
+  it("rethrows other API failures", async () => {
+    mockLoadMemberContext.mockRejectedValue(new ApiClientError(503, "UNAVAILABLE", "down"));
+    await expect(MemberLayout({ children: <div /> })).rejects.toThrow("down");
   });
 });

@@ -100,6 +100,25 @@ describe("member packing domain (PlayaOS)", () => {
     expect(packing.setStatus).toHaveBeenCalledWith({ slug: "shelter/rebar-caps", status: "packed", year: 2025 });
   });
 
+  // #2509 review r4560677994 / r4560678023: the selection is a pair; an undated event with no
+  // camp-year mapping needs its year, so list and status send the scope exactly as given.
+  it("sends an undated event's selected year with the list and the status write", async () => {
+    const { packing, domain } = fakeClient();
+    packing.list.mockResolvedValue({ year: 2031, items: [] });
+    const PAIR = { eventId: "11111111-1111-4111-8111-111111111111", year: 2031 };
+    await domain.getList(PAIR);
+    await domain.setStatus(encodePackingItemId("shelter/rebar-caps"), "packed", undefined, PAIR);
+    expect(packing.list).toHaveBeenCalledWith(PAIR);
+    expect(packing.setStatus).toHaveBeenCalledWith({ slug: "shelter/rebar-caps", status: "packed", ...PAIR });
+  });
+
+  it("without a scope lists the server's default and sends no event fields, as on main", async () => {
+    const { packing, domain } = fakeClient();
+    packing.list.mockResolvedValue({ year: 2026, items: [] });
+    await domain.getList(undefined);
+    expect(packing.list).toHaveBeenCalledWith(undefined);
+  });
+
   it("refuses the legacy-only review status", async () => {
     const { packing, domain } = fakeClient();
     await expect(domain.setStatus(encodePackingItemId("shelter/rebar-caps"), "review")).rejects.toThrow(

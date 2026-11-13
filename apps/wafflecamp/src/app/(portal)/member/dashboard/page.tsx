@@ -8,9 +8,11 @@ import { Copy, UtensilsCrossed } from "lucide-react";
 
 import { uploadPhoto } from "@/app/(portal)/member/profile/actions";
 import { ProfileCard } from "@/components/dashboard/profile-card";
+import { ScopeReloadNotice, ShellScopeMatch } from "@/components/member/shell-scope";
 import { getGravatarUrl } from "@/lib/gravatar";
 import { formatMeetingDateShort } from "@/lib/meeting-time";
 import { getPlayaos } from "@/lib/playaos";
+import { loadInSelectedScope } from "@/lib/playaos/member-page-scope";
 import { getMemberToken } from "@/lib/playaos/token";
 
 import { PhotoGateStep } from "../onboarding/photo-gate-step";
@@ -19,7 +21,12 @@ import { dashboardDisplayData, dashboardWidgets } from "./dashboard-widgets";
 export default async function DashboardPage() {
   const token = await getMemberToken();
   if (!token) redirect("/login");
-  const dashboard = await getPlayaos(token).memberPortal.getDashboard();
+  // A fresh layout renders the event picker in place of this page when no event is chosen yet; a
+  // retained one still shows its shell, so this page shows the reload notice, never nothing.
+  const domains = getPlayaos(token);
+  const loaded = await loadInSelectedScope(domains, (scope) => domains.memberPortal.getDashboard(scope));
+  if (loaded.kind === "pick") return <ScopeReloadNotice />;
+  const dashboard = loaded.value;
   const { profile, yearsAttended, gateStatuses } = dashboard;
   const widgets = dashboardWidgets(dashboard);
   const cookieStore = await cookies();
@@ -29,79 +36,83 @@ export default async function DashboardPage() {
     ? `${process.env.NEXT_PUBLIC_APP_URL || "https://wafflecamp.com"}/apply?ref=${profile.referral_code}`
     : null;
 
+  // The layout kept from before a soft navigation may be for another scope: never show this page
+  // under its gates, reload both instead (#2509 review, r4559518328).
   return (
-    <MemberDashboard
-      data={dashboard.publicDashboard ?? dashboardDisplayData(dashboard)}
-      {...widgets}
-      formatMeetingDate={formatMeetingDateShort}
-      links={{
-        profile: "/member/profile",
-        shifts: "/member/shifts",
-        dates: "/member/important-dates",
-        meetings: "/member/meetings",
-        documents: "/member/documents",
-      }}
-      header={
-        <div className="flex items-center justify-between overflow-hidden rounded-xl bg-gradient-to-br from-primary/20 to-secondary/20 p-6">
-          <div>
-            <h1 className="font-bold text-3xl">Welcome back, {(profile.name || "").split(" ")[0]}!</h1>
-            <p className="text-base-content/60">Here&apos;s your camp status</p>
+    <ShellScopeMatch scope={loaded.scope}>
+      <MemberDashboard
+        data={dashboard.publicDashboard ?? dashboardDisplayData(dashboard)}
+        {...widgets}
+        formatMeetingDate={formatMeetingDateShort}
+        links={{
+          profile: "/member/profile",
+          shifts: "/member/shifts",
+          dates: "/member/important-dates",
+          meetings: "/member/meetings",
+          documents: "/member/documents",
+        }}
+        header={
+          <div className="flex items-center justify-between overflow-hidden rounded-xl bg-gradient-to-br from-primary/20 to-secondary/20 p-6">
+            <div>
+              <h1 className="font-bold text-3xl">Welcome back, {(profile.name || "").split(" ")[0]}!</h1>
+              <p className="text-base-content/60">Here&apos;s your camp status</p>
+            </div>
+            <Image
+              src="/images/mascots/acid-cat-1.webp"
+              alt=""
+              width={1800}
+              height={1800}
+              className="hidden h-32 w-32 object-contain sm:block lg:h-40 lg:w-40"
+            />
           </div>
-          <Image
-            src="/images/mascots/acid-cat-1.webp"
-            alt=""
-            width={1800}
-            height={1800}
-            className="hidden h-32 w-32 object-contain sm:block lg:h-40 lg:w-40"
+        }
+        profileSummary={
+          <ProfileCard
+            name={profile.name ?? ""}
+            firstName={(profile as { first_name?: string }).first_name || profile.name?.split(" ")[0] || ""}
+            playaName={(profile as { playa_name?: string }).playa_name}
+            homeCity={(profile as { home_city?: string }).home_city}
+            bio={(profile as { bio?: string }).bio}
+            yearsAttended={yearsAttended}
+            photoUrl={profile.profile_photo_path}
+            gravatarUrl={getGravatarUrl(profile.email, 96, "404")}
           />
-        </div>
-      }
-      profileSummary={
-        <ProfileCard
-          name={profile.name ?? ""}
-          firstName={(profile as { first_name?: string }).first_name || profile.name?.split(" ")[0] || ""}
-          playaName={(profile as { playa_name?: string }).playa_name}
-          homeCity={(profile as { home_city?: string }).home_city}
-          bio={(profile as { bio?: string }).bio}
-          yearsAttended={yearsAttended}
-          photoUrl={profile.profile_photo_path}
-          gravatarUrl={getGravatarUrl(profile.email, 96, "404")}
-        />
-      }
-      afterGettingStarted={
-        gateStatuses.photo.status === "locked" && !photoGateSkipped ? (
-          <PhotoGateStep actions={{ uploadPhoto }} />
-        ) : undefined
-      }
-      footer={
-        <>
-          {/* Dietary Info */}
-          <DietaryInfoCard
-            restrictions={profile.dietary_restrictions || []}
-            otherAllergies={(profile as Record<string, unknown>).other_allergies as string | null}
-            hasEpipen={profile.has_epipen || false}
-          />
+        }
+        afterGettingStarted={
+          gateStatuses.photo.status === "locked" && !photoGateSkipped ? (
+            <PhotoGateStep actions={{ uploadPhoto }} />
+          ) : undefined
+        }
+        footer={
+          <>
+            {/* Dietary Info */}
+            <DietaryInfoCard
+              restrictions={profile.dietary_restrictions || []}
+              otherAllergies={(profile as Record<string, unknown>).other_allergies as string | null}
+              hasEpipen={profile.has_epipen || false}
+            />
 
-          {/* Referral Link */}
-          {referralLink && (
-            <div className="card bg-base-100 shadow">
-              <div className="card-body">
-                <h2 className="card-title">Your Referral Link</h2>
-                <p className="text-base-content/60">Share this link to invite friends to camp</p>
-                <div className="flex gap-2">
-                  <code className="flex-1 overflow-hidden text-ellipsis rounded bg-base-200 px-3 py-2 text-sm">
-                    {referralLink}
-                  </code>
-                  <button type="button" className="btn btn-outline btn-square">
-                    <Copy className="h-4 w-4" />
-                  </button>
+            {/* Referral Link */}
+            {referralLink && (
+              <div className="card bg-base-100 shadow">
+                <div className="card-body">
+                  <h2 className="card-title">Your Referral Link</h2>
+                  <p className="text-base-content/60">Share this link to invite friends to camp</p>
+                  <div className="flex gap-2">
+                    <code className="flex-1 overflow-hidden text-ellipsis rounded bg-base-200 px-3 py-2 text-sm">
+                      {referralLink}
+                    </code>
+                    <button type="button" className="btn btn-outline btn-square">
+                      <Copy className="h-4 w-4" />
+                    </button>
+                  </div>
                 </div>
               </div>
-            </div>
-          )}
-        </>
-      }
-    />
+            )}
+          </>
+        }
+      />
+    </ShellScopeMatch>
   );
 }
 

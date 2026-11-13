@@ -9,14 +9,20 @@ import { invalidate } from "@/lib/cache";
 import { ValidationError } from "@/lib/errors/errors";
 import { withErrorHandling } from "@/lib/errors/handler";
 import type { Result } from "@/lib/errors/result";
+import { parsePageScope } from "@/lib/playaos/member-page-scope";
 import { requirePlayaosMember } from "@/lib/playaos/request";
 
 import { toMemberDocumentPage } from "./document-page";
 
-export async function loadMemberDocumentPage(): Promise<MemberDocumentPage> {
+/**
+ * Reload the documents page in the scope it rendered for: the page binds that scope (#2509 review
+ * round 5). Without one the API selects its active camp year; the year argument is only used by the
+ * frozen legacy backend.
+ */
+export async function loadMemberDocumentPage(rendered?: unknown): Promise<MemberDocumentPage> {
+  const scope = parsePageScope(rendered);
   const { domains, member } = await requirePlayaosMember();
-  // The API selects its active camp year; this argument is only used by the frozen legacy backend.
-  const page = await domains.documents.getMemberPage(new Date().getFullYear(), member.id);
+  const page = await domains.documents.getMemberPage(new Date().getFullYear(), member.id, scope);
   return toMemberDocumentPage(page);
 }
 

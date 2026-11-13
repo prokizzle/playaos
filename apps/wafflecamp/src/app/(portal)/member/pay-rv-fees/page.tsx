@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 
 import { BatteryCharging, CheckCircle, Droplet, Info, PlugZap, Waves } from "lucide-react";
 
+import { redirectToPortalInSelectedScope } from "@/components/member/selected-scope-portal-redirect";
 import { GivebutterWidget } from "@/components/payments/givebutter-widget";
 import { getCampInfo } from "@/lib/cms";
 import { formatCurrency, GIVEBUTTER_CHECKOUT_HELP, RV_FEES } from "@/lib/content";
@@ -9,13 +10,13 @@ import { ensureResolvedWidgetId, getRvAddonTierKey, resolveWidgetId, type Widget
 import { RV_SHELTER_TYPES } from "@/lib/contracts/shelters";
 import { logError } from "@/lib/errors/logger";
 import { getMemberDuesStatus } from "@/lib/payments/member-dues-status";
-import { redirectToPlayaosPortal } from "@/lib/playaos/dispositions";
 import { globalBackend } from "@/lib/playaos/flag";
 import { createClient } from "@/lib/supabase/server";
 
 export default async function PayRvFeesPage() {
   // Reads legacy shelters, dues and givebutter_widgets; link out under PlayaOS (ADR-103 D6).
-  redirectToPlayaosPortal("/member/pay-rv-fees");
+  // In the scope the shell renders, so the portal page shows the event this shell showed.
+  if (globalBackend() === "playaos") return redirectToPortalInSelectedScope("/member/pay-rv-fees");
   const [supabase, campInfo] = await Promise.all([createClient(), getCampInfo()]);
   const {
     data: { user },

@@ -67,7 +67,8 @@ it("loads verified self documents and retains signing evidence, HTML and histori
     ],
   });
   const page = await loadMemberDocumentPage();
-  expect(getMemberPage).toHaveBeenCalledWith(expect.any(Number), "verified-profile");
+  // No scope bound: the configured-year page reads the API default, as before event selection.
+  expect(getMemberPage).toHaveBeenCalledWith(expect.any(Number), "verified-profile", undefined);
   expect(page.documents[0]).toMatchObject({
     documentType: "required",
     htmlContent: "<p>Current published terms</p>",
@@ -92,4 +93,19 @@ it("fails closed before reading documents when membership cannot be resolved", a
 it("keeps unavailable document reads as errors instead of empty successful pages", async () => {
   getMemberPage.mockRejectedValue(new Error("API unavailable"));
   await expect(loadMemberDocumentPage()).rejects.toThrow("API unavailable");
+});
+
+// #2509 review round 5: the reload reads the event the page rendered for, never the cookie's.
+it("reloads in the scope the page bound, and refuses a malformed one", async () => {
+  const scope = { eventId: "11111111-1111-4111-8111-111111111111", year: 2031 };
+  getMemberPage.mockResolvedValue({
+    defaultLegalName: "",
+    eventId: scope.eventId,
+    requiredDocuments: [],
+    resourceDocuments: [],
+    pastYearGroups: [],
+  });
+  await loadMemberDocumentPage(scope);
+  expect(getMemberPage).toHaveBeenLastCalledWith(expect.any(Number), "verified-profile", scope);
+  await expect(loadMemberDocumentPage({ eventId: "not-an-event" })).rejects.toThrow("This page is out of date");
 });

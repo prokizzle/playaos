@@ -3,13 +3,20 @@
 import { EVENTS, track } from "@/lib/analytics";
 import { invalidate } from "@/lib/cache";
 import { withErrorHandling } from "@/lib/errors/handler";
+import { parseChecklistScope } from "@/lib/playaos/member-page-scope";
 import { requirePlayaosMember } from "@/lib/playaos/request";
 
-export async function toggleChecklistItem(itemId: string, completed: boolean) {
+// The template toggle and the custom add take the scope the checklist page read with as their first
+// argument; the page binds it (#2509 review round 5). Reads and writes then use one scope. Before,
+// the page read the configured camp year and these wrote the clock year, so a tick could land in a
+// year the page never showed. Custom item edits address their own row, whose scope the API keeps.
+
+export async function toggleChecklistItem(rendered: unknown, itemId: string, completed: boolean) {
   return withErrorHandling(
     async () => {
+      const scope = parseChecklistScope(rendered);
       const { domains, member: user } = await requirePlayaosMember();
-      await domains.onboarding.setProgress(user.id, itemId, completed, new Date().getFullYear());
+      await domains.onboarding.setProgress(user.id, itemId, completed, scope);
 
       invalidate.memberChecklist();
       track(user.id, EVENTS.CHECKLIST_ITEM_TOGGLED, { itemId, completed });
@@ -18,18 +25,22 @@ export async function toggleChecklistItem(itemId: string, completed: boolean) {
   );
 }
 
-export async function addCustomChecklistItem(formData: FormData) {
+export async function addCustomChecklistItem(rendered: unknown, formData: FormData) {
   return withErrorHandling(
     async () => {
+      const scope = parseChecklistScope(rendered);
       const { domains, member: user } = await requirePlayaosMember();
 
       const name = formData.get("name") as string;
       const categoryId = formData.get("categoryId") as string;
-      const year = new Date().getFullYear();
 
       if (!name?.trim()) throw new Error("Name is required");
 
-      await domains.onboarding.createCustomItem(user.id, { categoryId, name: name.trim(), year });
+      await domains.onboarding.createCustomItem(user.id, {
+        categoryId,
+        name: name.trim(),
+        ...scope,
+      });
 
       invalidate.memberChecklist();
       track(user.id, EVENTS.CUSTOM_CHECKLIST_ITEM_ADDED, { categoryId });

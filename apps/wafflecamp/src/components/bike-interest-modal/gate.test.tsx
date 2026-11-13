@@ -3,9 +3,15 @@ import { describe, expect, it, vi } from "vitest";
 
 const mockGetUser = vi.fn();
 const mockMaybeSingle = vi.fn();
+const { mockBackend, mockCreateClient } = vi.hoisted(() => ({
+  mockBackend: vi.fn(() => "legacy"),
+  mockCreateClient: vi.fn(),
+}));
+
+vi.mock("@/lib/playaos/flag", () => ({ globalBackend: mockBackend }));
 
 vi.mock("@/lib/supabase/server", () => ({
-  createClient: vi.fn(() =>
+  createClient: mockCreateClient.mockImplementation(() =>
     Promise.resolve({
       auth: { getUser: mockGetUser },
       from: vi.fn(() => ({
@@ -104,5 +110,23 @@ describe("BikeInterestModalGate", () => {
     const ui = await BikeInterestModalGate({ actions: makeActions() });
     const { queryByTestId } = render(ui);
     expect(queryByTestId("modal-open")).toBeNull();
+  });
+
+  // The modal reads and writes the legacy clock-year row. Under PlayaOS its submit has no scope and
+  // would save to the configured year, not the event the shell shows (#2509 review round 3), and the
+  // shell's own bike page already asks under the selected event. So it never opens there, even with a
+  // legacy Supabase session left over from before the cutover.
+  it("renders nothing and opens no legacy client under the PlayaOS backend", async () => {
+    mockBackend.mockReturnValueOnce("playaos");
+    mockCreateClient.mockClear();
+    mockGetUser.mockResolvedValue({ data: { user: { id: "u1" } }, error: null });
+    mockMaybeSingle.mockResolvedValue({
+      data: { wants_bike_rental: null, bike_type_preference: null, attendance_response: "attending" },
+      error: null,
+    });
+    const ui = await BikeInterestModalGate({ actions: makeActions() });
+    const { queryByTestId } = render(ui);
+    expect(queryByTestId("modal-open")).toBeNull();
+    expect(mockCreateClient).not.toHaveBeenCalled();
   });
 });

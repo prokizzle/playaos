@@ -39,9 +39,14 @@ export interface MemberPackingList {
   year: number;
 }
 
-/** The event a packing call is scoped to (ADR-132). None keeps the server's active-year default. */
+/**
+ * The event a packing call is scoped to (ADR-132), sent as given. None keeps the server's active-year
+ * default. `year` is the selection's own year, which an undated event with no camp-year mapping
+ * needs (#2509 review, r4560677994 / r4560678023); it is only ever sent alongside `eventId`.
+ */
 export interface MemberPackingScope {
   eventId?: string;
+  year?: number;
 }
 
 export interface MemberPackingDomain {
@@ -97,9 +102,7 @@ function toCategories(items: PackingItem[]): MemberPackingCategory[] {
 export function buildMemberPackingDomain(getClient: () => PlayaOSClient): MemberPackingDomain {
   return {
     async getList(scope) {
-      const { items, year } = await getClient().packing.list(
-        scope?.eventId === undefined ? undefined : { eventId: scope.eventId },
-      );
+      const { items, year } = await getClient().packing.list(scope?.eventId === undefined ? undefined : scope);
       return { categories: toCategories(items), items: items.map(toItem), year };
     },
     async setStatus(itemId, status, year, scope) {
@@ -110,7 +113,8 @@ export function buildMemberPackingDomain(getClient: () => PlayaOSClient): Member
         slug: decodePackingItemId(itemId),
         status: status as PackingItemStatus,
         ...(year === undefined ? {} : { year }),
-        ...(scope?.eventId === undefined ? {} : { eventId: scope.eventId }),
+        // The scope as given: its own year, when it has one, is the pair the page rendered.
+        ...(scope?.eventId === undefined ? {} : scope),
       });
     },
     async addPersonalItem({ name, category, notes }) {

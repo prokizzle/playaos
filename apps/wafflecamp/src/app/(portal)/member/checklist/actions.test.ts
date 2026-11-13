@@ -26,6 +26,8 @@ import {
   toggleCustomChecklistItem,
 } from "./actions";
 
+const EVENT_A = "11111111-1111-4111-8111-111111111111";
+
 beforeEach(() => {
   vi.clearAllMocks();
   requireMember.mockResolvedValue({ member: { id: "member" }, domains: { onboarding } });
@@ -35,16 +37,16 @@ describe("member checklist actions", () => {
     const form = new FormData();
     form.set("name", " Goggles ");
     form.set("categoryId", "cat");
-    await addCustomChecklistItem(form);
-    await toggleChecklistItem("template", true);
+    await addCustomChecklistItem({ year: 2031 }, form);
+    await toggleChecklistItem({ year: 2031 }, "template", true);
     await toggleCustomChecklistItem("custom", false);
     await deleteCustomChecklistItem("custom");
     expect(onboarding.createCustomItem).toHaveBeenCalledWith("member", {
       categoryId: "cat",
       name: "Goggles",
-      year: new Date().getFullYear(),
+      year: 2031,
     });
-    expect(onboarding.setProgress).toHaveBeenCalledWith("member", "template", true, new Date().getFullYear());
+    expect(onboarding.setProgress).toHaveBeenCalledWith("member", "template", true, { year: 2031 });
     expect(onboarding.updateCustomItem).toHaveBeenCalledWith("member", "custom", false);
     expect(onboarding.deleteCustomItem).toHaveBeenCalledWith("member", "custom");
     expect(invalidate).toHaveBeenCalledTimes(4);
@@ -52,7 +54,7 @@ describe("member checklist actions", () => {
   it("rejects blank names before any write", async () => {
     const form = new FormData();
     form.set("name", "  ");
-    expect((await addCustomChecklistItem(form)).success).toBe(false);
+    expect((await addCustomChecklistItem({ year: 2031 }, form)).success).toBe(false);
     expect(onboarding.createCustomItem).not.toHaveBeenCalled();
     expect(invalidate).not.toHaveBeenCalled();
   });
@@ -61,5 +63,35 @@ describe("member checklist actions", () => {
     expect((await deleteCustomChecklistItem("custom")).success).toBe(false);
     expect(onboarding.deleteCustomItem).not.toHaveBeenCalled();
     expect(invalidate).not.toHaveBeenCalled();
+  });
+});
+
+// #2509 review round 5: the page binds the scope it read with, so a write lands where the member
+// looked. Before, the page read the configured camp year and these wrote the clock year.
+describe("member checklist writes in the rendered scope", () => {
+  // r4560678056: the bound selection reaches the domain unchanged, never with a substituted year.
+  it.each([
+    ["event A as selected (no year added)", { eventId: EVENT_A }],
+    ["undated event A with its selected year (the pair)", { eventId: EVENT_A, year: 2031 }],
+  ])("writes to %s, not the clock year", async (_title, rendered) => {
+    const form = new FormData();
+    form.set("name", "Goggles");
+    form.set("categoryId", "cat");
+    await addCustomChecklistItem(rendered, form);
+    await toggleChecklistItem(rendered, "template", true);
+    expect(onboarding.createCustomItem).toHaveBeenCalledWith("member", {
+      categoryId: "cat",
+      name: "Goggles",
+      ...rendered,
+    });
+    expect(onboarding.setProgress).toHaveBeenCalledWith("member", "template", true, rendered);
+  });
+
+  it("refuses a scope that is not one the page could have bound, before any write", async () => {
+    for (const rendered of [undefined, {}, { year: 2031, eventId: "not-a-uuid" }, { year: 2031, extra: 1 }, "2031"]) {
+      expect((await toggleChecklistItem(rendered, "template", true)).success).toBe(false);
+    }
+    expect(onboarding.setProgress).not.toHaveBeenCalled();
+    expect(requireMember).not.toHaveBeenCalled();
   });
 });

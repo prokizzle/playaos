@@ -14,6 +14,7 @@ import {
   Utensils,
 } from "lucide-react";
 
+import { redirectToPortalInSelectedScope } from "@/components/member/selected-scope-portal-redirect";
 import { CopyPromoCodeButton } from "@/components/payments/copy-promo-code-button";
 import { RichText } from "@/components/storyblok-richtext";
 import {
@@ -30,7 +31,6 @@ import { RV_SHELTER_TYPES } from "@/lib/contracts/shelters";
 import { logError } from "@/lib/errors/logger";
 import { getMemberDuesStatus } from "@/lib/payments/member-dues-status";
 import { getMemberPendingPayment } from "@/lib/payments/member-pending-payment";
-import { redirectToPlayaosPortal } from "@/lib/playaos/dispositions";
 import { globalBackend } from "@/lib/playaos/flag";
 import { getProfileById } from "@/lib/queries";
 import {
@@ -75,7 +75,8 @@ export default async function PayDuesPage() {
   // Reads legacy dues, payments, shelters, scholarships and givebutter_widgets.
   // The Givebutter webhook no longer updates legacy dues under PlayaOS, so this
   // page would offer checkout to a member who has already paid. Link out (ADR-103 D6).
-  redirectToPlayaosPortal("/member/pay-dues");
+  // In the scope the shell renders, so the portal page shows the event this shell showed.
+  if (globalBackend() === "playaos") return redirectToPortalInSelectedScope("/member/pay-dues");
   const version = "published" as const;
 
   const [supabase, story, step0Story, step1Story, step2Story] = await Promise.all([

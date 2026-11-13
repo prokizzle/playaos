@@ -59,7 +59,7 @@ beforeEach(() => {
 
 it("GET forwards ?eventId= and keeps the year fallback", async () => {
   expect((await GET(request("GET", "?eventId=event-2041"))).status).toBe(200);
-  expect(mocks.getMemberPage).toHaveBeenCalledWith("verified-profile", expect.any(Number), "event-2041");
+  expect(mocks.getMemberPage).toHaveBeenCalledWith("verified-profile", expect.any(Number), { eventId: "event-2041" });
   await GET(request("GET", ""));
   expect(mocks.getMemberPage).toHaveBeenLastCalledWith("verified-profile", new Date().getFullYear(), undefined);
 });
@@ -68,13 +68,13 @@ it("POST forwards ?eventId= with the create", async () => {
   expect((await POST(request("POST", "?eventId=event-2041", tent))).status).toBe(201);
   expect(mocks.create).toHaveBeenCalledWith(
     "verified-profile",
-    expect.objectContaining({ eventId: "event-2041", shelterType: "tent" }),
+    expect.objectContaining({ scope: { eventId: "event-2041" }, shelterType: "tent" }),
   );
 });
 
 it("DELETE forwards ?eventId=", async () => {
   expect((await DELETE(request("DELETE", "?eventId=event-2041", { shelterId: SHELTER_ID }))).status).toBe(200);
-  expect(mocks.remove).toHaveBeenCalledWith("verified-profile", SHELTER_ID, "event-2041");
+  expect(mocks.remove).toHaveBeenCalledWith("verified-profile", SHELTER_ID, { eventId: "event-2041" });
 });
 
 it.each([

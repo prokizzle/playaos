@@ -43,16 +43,42 @@ export interface OnboardingStateUpdate {
   attendanceResponse?: "attending" | "not_attending" | "undecided";
   shelterWizardDone?: true;
   year?: number;
+  /** The event the participation fields belong to (ADR-132); the legacy backend keys by `year` only. */
+  eventId?: string;
+}
+
+/**
+ * The scope of a checklist call (#2509 review round 5): a year, or the page's selected event as the
+ * shell holds it, with its own year only when it has one (r4560678056). Sent to the API unchanged.
+ * The legacy backend keys by year only and never sees an event.
+ */
+export type OnboardingChecklistScope = { year: number } | { eventId: string; year?: number };
+
+function legacyYear(scope: OnboardingChecklistScope): number {
+  return scope.year ?? new Date().getFullYear();
+}
+
+/**
+ * A checklist write's wire scope. The API refuses a body with both fields (400, "Specify either a
+ * camp year or an event ID, not both") and resolves an event, dated or undated, from its id alone,
+ * so a selection's write goes as the event. Reads take the scope unchanged: their query accepts the
+ * pair. This is the one place the scope is reshaped, because the write contract requires it.
+ */
+function checklistWriteScope(scope: OnboardingChecklistScope): { eventId: string } | { year: number } {
+  return "eventId" in scope ? { eventId: scope.eventId } : { year: scope.year };
 }
 
 export interface OnboardingDomain {
   updateState(userId: string, input: OnboardingStateUpdate): Promise<void>;
-  createCustomItem(userId: string, input: { categoryId: string; name: string; year: number }): Promise<void>;
+  createCustomItem(
+    userId: string,
+    input: { categoryId: string; name: string } & OnboardingChecklistScope,
+  ): Promise<void>;
   updateCustomItem(userId: string, itemId: string, completed: boolean): Promise<void>;
   deleteCustomItem(userId: string, itemId: string): Promise<void>;
-  setProgress(userId: string, itemId: string, completed: boolean, year: number): Promise<void>;
+  setProgress(userId: string, itemId: string, completed: boolean, scope: OnboardingChecklistScope): Promise<void>;
   /** The member's checklist: template items (filtered by first-timer) + their own custom items. */
-  getChecklist(input: { isFirstTimer: boolean; year: number }): Promise<OnboardingChecklist>;
+  getChecklist(input: { isFirstTimer: boolean } & OnboardingChecklistScope): Promise<OnboardingChecklist>;
 }
 
 /** The API pages at 100; the checklist is small but follow the cursor to be safe. */
@@ -92,8 +118,8 @@ function playaosOnboarding(getClient: () => PlayaOSClient): OnboardingDomain {
     async updateState(_userId, input) {
       await getClient().members.updateOnboarding(input);
     },
-    async createCustomItem(_userId, input) {
-      await getClient().onboarding.createCustomItem(input);
+    async createCustomItem(_userId, { categoryId, name, ...scope }) {
+      await getClient().onboarding.createCustomItem({ categoryId, name, ...checklistWriteScope(scope) });
     },
     async updateCustomItem(_userId, itemId, completed) {
       await getClient().onboarding.updateCustomItem(itemId, { completed });
@@ -101,15 +127,15 @@ function playaosOnboarding(getClient: () => PlayaOSClient): OnboardingDomain {
     async deleteCustomItem(_userId, itemId) {
       await getClient().onboarding.deleteCustomItem(itemId);
     },
-    async setProgress(_userId, itemId, completed, year) {
-      await getClient().onboarding.setProgress(itemId, { completed, year });
+    async setProgress(_userId, itemId, completed, scope) {
+      await getClient().onboarding.setProgress(itemId, { completed, ...checklistWriteScope(scope) });
     },
-    async getChecklist({ isFirstTimer, year }) {
+    async getChecklist({ isFirstTimer, ...scope }) {
       const client = getClient();
       const [templateItems, progress, customItems] = await Promise.all([
         fetchAll((cursor) => client.onboarding.checklist({ limit: PAGE_LIMIT, cursor })),
-        fetchAll((cursor) => client.onboarding.progress({ year, limit: PAGE_LIMIT, cursor })),
-        fetchAll((cursor) => client.onboarding.customItems({ year, limit: PAGE_LIMIT, cursor })),
+        fetchAll((cursor) => client.onboarding.progress({ ...scope, limit: PAGE_LIMIT, cursor })),
+        fetchAll((cursor) => client.onboarding.customItems({ ...scope, limit: PAGE_LIMIT, cursor })),
       ]);
 
       const visible = templateItems.filter((item) => isFirstTimer || item.firstTimerOnly !== true);
@@ -189,7 +215,7 @@ function legacyOnboarding(): OnboardingDomain {
         user_id: userId,
         category_id: input.categoryId,
         name: input.name,
-        year: input.year,
+        year: legacyYear(input),
         completed: false,
       });
       if (error) throw error;
@@ -212,7 +238,8 @@ function legacyOnboarding(): OnboardingDomain {
         .eq("user_id", userId);
       if (error) throw error;
     },
-    async setProgress(userId, itemId, completed, year) {
+    async setProgress(userId, itemId, completed, scope) {
+      const year = legacyYear(scope);
       const supabase = await createClient();
       const { error } = await supabase
         .from("member_checklist_progress")
@@ -222,7 +249,8 @@ function legacyOnboarding(): OnboardingDomain {
         );
       if (error) throw error;
     },
-    async getChecklist({ isFirstTimer, year }) {
+    async getChecklist({ isFirstTimer, ...scope }) {
+      const year = legacyYear(scope);
       const supabase = await createClient();
 
       const [categoriesResult, itemsResult, progressResult, customResult] = await Promise.all([

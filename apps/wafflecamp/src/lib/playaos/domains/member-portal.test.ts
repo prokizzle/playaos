@@ -102,7 +102,7 @@ describe("member portal", () => {
     const read = vi.fn().mockResolvedValue(bootstrap);
     const getClient = () => ({ members: { bootstrap: read } }) as unknown as PlayaOSClient;
     const result = await buildMemberPortalDomain(getClient, "playaos").getContext();
-    expect(read).toHaveBeenCalledWith();
+    expect(read).toHaveBeenCalledWith(undefined);
     expect(result.profile).toMatchObject({ dietary_restrictions: ["vegan"], onboarding_password_done: true });
     expect(result.campYear).toEqual({
       attendance_response: "attending",
@@ -113,6 +113,19 @@ describe("member portal", () => {
     expect(result.unsignedDocs[0].html_content).toContain("&lt;img");
     expect(result.unsignedDocs[0].html_content).not.toContain("<script>");
     expect(createClient).not.toHaveBeenCalled();
+  });
+  it("reads the shell for the selected event and lists the camp's published events", async () => {
+    const scope = { eventId: "11111111-1111-4111-8111-111111111111" };
+    const read = vi.fn().mockResolvedValue(bootstrap);
+    const list = vi.fn().mockResolvedValue([]);
+    const getClient = () => ({ members: { bootstrap: read }, events: { list } }) as unknown as PlayaOSClient;
+    const domain = buildMemberPortalDomain(getClient, "playaos");
+    await domain.getContext(scope);
+    await domain.getOnboarding(scope);
+    expect(read).toHaveBeenNthCalledWith(1, scope);
+    expect(read).toHaveBeenNthCalledWith(2, scope);
+    await expect(domain.listPublishedEvents()).resolves.toEqual([]);
+    expect(list).toHaveBeenCalledWith({ status: "published" });
   });
   it("returns the canonical snapshot without rebuilding gate decisions", async () => {
     const read = vi.fn().mockResolvedValue(bootstrap);

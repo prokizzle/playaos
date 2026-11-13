@@ -2,10 +2,14 @@ import Image from "next/image";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 
+import type { EventSummary } from "@playaos/api-client";
 import { MemberShellLayout } from "@playaos/ui-kit";
 
 import { submitBikeInterest } from "@/app/(portal)/member/bike-interest/actions";
 import { BikeInterestModalGate } from "@/components/bike-interest-modal/gate";
+import { EventPicker } from "@/components/member/event-picker";
+import { ForgetEventSelection, RememberEventSelection } from "@/components/member/remember-event-selection";
+import { ShellScopeProvider } from "@/components/member/shell-scope";
 import { MemberNav } from "@/components/member-nav";
 import { NotificationToastListener } from "@/components/notification-toast-listener";
 import { ToastProvider } from "@/components/ui/toast";
@@ -15,7 +19,12 @@ import { logError } from "@/lib/errors/logger";
 import { getPlayaos } from "@/lib/playaos";
 import { playaosPortalOrigin } from "@/lib/playaos/dispositions";
 import { getPlayaosPortalUrl } from "@/lib/playaos/env";
+import { formatEventRef } from "@/lib/playaos/event-selection";
+import { getEventSelection } from "@/lib/playaos/event-selection-server";
 import { globalBackend } from "@/lib/playaos/flag";
+import { loadForEventSelection } from "@/lib/playaos/member-shell-scope";
+import { onboardingScopeKey } from "@/lib/playaos/onboarding-rendered-scope";
+import { forgetEventSelection, rememberEventSelection } from "@/lib/playaos/remember-event-selection";
 import { getMemberToken } from "@/lib/playaos/token";
 
 import { getDocumentDownloadUrl, signDocument } from "./documents/actions";
@@ -44,8 +53,30 @@ import { ShelterWizard } from "./onboarding/shelter-wizard";
 export default async function MemberLayout({ children }: { children: React.ReactNode }) {
   const token = await getMemberToken();
   if (!token) redirect("/login");
-  const { profile, campYear, shelterAssignmentData, unsignedDocs, errors, onboarding } =
-    await getPlayaos(token).memberPortal.getContext();
+  // The selected event's shell and gates (playa-0i3qp.11.109): the link's ?eventId=, else the
+  // remembered one, else the configured camp year. A year with several events asks for one.
+  const { memberPortal } = getPlayaos(token);
+  const selection = await getEventSelection();
+  const loaded = await loadForEventSelection(
+    selection,
+    (scope) => memberPortal.getContext(scope),
+    () => memberPortal.listPublishedEvents(),
+  );
+  if (loaded.kind === "pick") return <EventPickerShell events={loaded.events} year={loaded.year} />;
+  // The read under the link's event succeeded: only now is the selection remembered (#2509 review),
+  // and only for an event the member takes part in. On an event the bootstrap's `campYear` is the
+  // member's visible participation (pending, confirmed, waitlisted, legacy_unknown) or null. A
+  // non-participant's link still shows that event for this visit, but their bare visits stay on the
+  // default scope, as before event selection existed (#2509 review, trace C).
+  const remember =
+    selection.kind === "event" && selection.source === "link" && loaded.value.campYear !== null ? (
+      <RememberEventSelection value={formatEventRef(selection)} actions={{ rememberEventSelection }} />
+    ) : loaded.forget ? (
+      // A remembered event the API refused: this render already fell back to the default scope.
+      <ForgetEventSelection value={loaded.forget} actions={{ forgetEventSelection }} />
+    ) : null;
+  const shellScope = loaded.scope;
+  const { profile, campYear, shelterAssignmentData, unsignedDocs, errors, onboarding } = loaded.value;
 
   if (errors.profile) logError(errors.profile, { action: "MemberLayout/profileFetch" });
   if (errors.campYear) logError(errors.campYear, { action: "MemberLayout/campYearFetch" });
@@ -86,15 +117,22 @@ export default async function MemberLayout({ children }: { children: React.React
   if (!legacyOnboarding) {
     if (!onboarding?.gates) throw new Error("Member onboarding progress is unavailable");
     if (onboarding.gates.nextGate !== null) {
+      // Keyed on the snapshot's scope: the kit keeps the snapshot it mounted with, so a retained
+      // layout rendering another event remounts the gate instead of writing A's form to B (#2509
+      // review round 4). It sits under the same shell scope as the full portal.
       return (
-        <ToastProvider>
-          <NotificationToastListener targetRole="member" />
-          <PlayaosOnboarding
-            snapshot={onboarding}
-            accountSettingsUrl={getPlayaosPortalUrl("/member/settings/account")}
-            header={onboardingHeader}
-          />
-        </ToastProvider>
+        <ShellScopeProvider scope={shellScope}>
+          <ToastProvider>
+            {remember}
+            <NotificationToastListener targetRole="member" />
+            <PlayaosOnboarding
+              key={onboardingScopeKey(onboarding)}
+              snapshot={onboarding}
+              accountSettingsUrl={getPlayaosPortalUrl("/member/settings/account")}
+              header={onboardingHeader}
+            />
+          </ToastProvider>
+        </ShellScopeProvider>
       );
     }
   }
@@ -176,6 +214,7 @@ export default async function MemberLayout({ children }: { children: React.React
   if (needsAttendanceConfirmation) {
     return (
       <ToastProvider>
+        {remember}
         <NotificationToastListener targetRole="member" />
         <div className="flex min-h-screen flex-col bg-base-200">
           <div className="navbar sticky top-0 z-40 w-full bg-base-200">
@@ -299,19 +338,68 @@ export default async function MemberLayout({ children }: { children: React.React
     </MemberShellLayout>
   );
 
+  // Everything under this shell follows the scope it rendered for (#2509 review, r4559518328): links
+  // carry it, and a page read for another scope reloads both.
+  return (
+    <ShellScopeProvider scope={shellScope}>
+      <ToastProvider>
+        {remember}
+        <NotificationToastListener targetRole="member" />
+        {onboarding && !legacyOnboarding ? (
+          <PlayaosOnboarding
+            key={onboardingScopeKey(onboarding)}
+            snapshot={onboarding}
+            header={onboardingHeader}
+            accountSettingsUrl={getPlayaosPortalUrl("/member/settings/account")}
+            readyContent={memberShell}
+          />
+        ) : (
+          memberShell
+        )}
+      </ToastProvider>
+    </ShellScopeProvider>
+  );
+}
+
+/**
+ * The shell before an event is chosen: logo, sign-out and the picker, no member navigation. When the
+ * camp's event list could not be read, a notice with a reload link stands in for the picker.
+ */
+function EventPickerShell({ events, year }: { events: EventSummary[] | "unavailable"; year?: number }) {
   return (
     <ToastProvider>
-      <NotificationToastListener targetRole="member" />
-      {onboarding && !legacyOnboarding ? (
-        <PlayaosOnboarding
-          snapshot={onboarding}
-          header={onboardingHeader}
-          accountSettingsUrl={getPlayaosPortalUrl("/member/settings/account")}
-          readyContent={memberShell}
-        />
-      ) : (
-        memberShell
-      )}
+      <div className="flex min-h-screen flex-col bg-base-200">
+        <div className="navbar sticky top-0 z-40 w-full bg-base-200">
+          <div className="flex-1 px-2">
+            <Image
+              src="/images/mascots/disco-ball-logo.webp"
+              alt="Waffles & House logo"
+              width={927}
+              height={888}
+              className="h-8 w-auto"
+              priority
+            />
+          </div>
+          <div className="flex flex-none items-center gap-2">
+            <UserMenu backend={globalBackend()} name="" email="" />
+          </div>
+        </div>
+        <main className="flex flex-1 items-center justify-center p-4 md:p-8">
+          {events === "unavailable" ? <EventListUnavailable /> : <EventPicker events={events} year={year} />}
+        </main>
+      </div>
     </ToastProvider>
+  );
+}
+
+function EventListUnavailable() {
+  return (
+    <div role="status" className="alert max-w-md">
+      <span>We could not load this year&apos;s events. Try again in a moment.</span>
+      {/* A plain anchor to the dashboard in the default scope: a full reload, with no event in the link. */}
+      <a href="/member/dashboard" className="btn btn-sm">
+        Reload
+      </a>
+    </div>
   );
 }

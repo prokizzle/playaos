@@ -1,4 +1,4 @@
-import type { MemberBootstrap, MemberDashboard, PlayaOSClient } from "@playaos/api-client";
+import type { EventSummary, MemberBootstrap, MemberDashboard, PlayaOSClient } from "@playaos/api-client";
 
 import { loadMemberContext, type MemberContext } from "@/app/(portal)/member/load-member-context";
 import { getOnboardingSteps } from "@/lib/cms";
@@ -8,6 +8,7 @@ import { AuthError } from "@/lib/errors/errors";
 import { checkAllGates } from "@/lib/gates";
 import { createClient } from "@/lib/supabase/server";
 
+import type { EventSelectionScope } from "../event-selection";
 import { type PlayaosBackend, resolveBackend } from "../flag";
 import { loadLegacyMemberDashboard } from "./member-dashboard-legacy";
 
@@ -18,10 +19,15 @@ type Dashboard = Omit<LegacyDashboard, "profile" | "importantDates"> & {
   /** Canonical public response for shared widgets; absent only on the explicit legacy backend. */
   publicDashboard?: MemberDashboard;
 };
+/** The member shell's selected event (`event-selection.ts`); without one, the configured camp year. */
+export type MemberShellScope = EventSelectionScope | undefined;
+
 export interface MemberPortalDomain {
-  getOnboarding(): Promise<MemberBootstrap>;
-  getContext(): Promise<MemberContext>;
-  getDashboard(): Promise<Dashboard>;
+  getOnboarding(scope?: MemberShellScope): Promise<MemberBootstrap>;
+  getContext(scope?: MemberShellScope): Promise<MemberContext>;
+  getDashboard(scope?: MemberShellScope): Promise<Dashboard>;
+  /** The camp's published events, for the member shell's event picker. */
+  listPublishedEvents(): Promise<EventSummary[]>;
 }
 
 function escapeHtml(value: string) {
@@ -35,9 +41,10 @@ function escapeHtml(value: string) {
 
 function playaosMemberPortal(getClient: () => PlayaOSClient): MemberPortalDomain {
   return {
-    getOnboarding: () => getClient().members.bootstrap(),
-    async getContext() {
-      const data = await getClient().members.bootstrap();
+    getOnboarding: (scope) => getClient().members.bootstrap(scope),
+    listPublishedEvents: () => getClient().events.list({ status: "published" }),
+    async getContext(scope) {
+      const data = await getClient().members.bootstrap(scope);
       const profile = data.profile;
       const attendance = data.campYear?.attendanceResponse;
       return {
@@ -82,8 +89,11 @@ function playaosMemberPortal(getClient: () => PlayaOSClient): MemberPortalDomain
         errors: { profile: null, campYear: null, shelterIds: null, shelterAssignment: null },
       };
     },
-    async getDashboard() {
-      const [data, cmsOnboardingSteps] = await Promise.all([getClient().members.dashboard(), getOnboardingSteps()]);
+    async getDashboard(scope) {
+      const [data, cmsOnboardingSteps] = await Promise.all([
+        getClient().members.dashboard(scope),
+        getOnboardingSteps(),
+      ]);
       const profile = data.profile;
       return {
         publicDashboard: data,
@@ -142,6 +152,8 @@ export function buildMemberPortalDomain(
       if (!session?.user.id) throw new AuthError();
       return loadMemberContext(supabase, session.user.id, new Date().getFullYear());
     },
-    getDashboard: loadLegacyMemberDashboard,
+    getDashboard: () => loadLegacyMemberDashboard(),
+    // The legacy backend has no events; its shell always reads the clock year.
+    listPublishedEvents: async () => [],
   };
 }

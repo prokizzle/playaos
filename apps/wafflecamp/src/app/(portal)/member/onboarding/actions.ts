@@ -7,15 +7,23 @@ import { withErrorHandling } from "@/lib/errors/handler";
 import { requireAuth } from "@/lib/errors/helpers";
 import { logError } from "@/lib/errors/logger";
 import { resolveBackend } from "@/lib/playaos/flag";
+import { readRenderedOnboarding } from "@/lib/playaos/rendered-onboarding";
 import { requirePlayaosMember } from "@/lib/playaos/request";
 import type { AttendanceResponse } from "@/lib/queries/camp-years";
 import { createClient } from "@/lib/supabase/server";
 import type { Enums, TablesInsert, TablesUpdate } from "@/types/database";
 
-async function onboardingYear(domains: Awaited<ReturnType<typeof requirePlayaosMember>>["domains"]) {
-  return resolveBackend("onboarding") === "playaos"
-    ? (await domains.memberPortal.getOnboarding()).year
-    : new Date().getFullYear();
+type Domains = Awaited<ReturnType<typeof requirePlayaosMember>>["domains"];
+
+/**
+ * The scope of the snapshot the page rendered, which the client binds into every action
+ * (playa-0i3qp.11.109). It is re-read and checked rather than taken from the shell's cookie, which
+ * another tab may have moved to a different event since this form rendered. Gate writes send its
+ * event and year; shelter calls do too. The legacy gates send none: they run only on the legacy
+ * backend, which has no event scope, and a PlayaOS read without one is refused as out of date.
+ */
+async function onboardingScope(domains: Domains, rendered?: unknown): Promise<{ year: number; eventId?: string }> {
+  return (await readRenderedOnboarding(domains, rendered)).scope;
 }
 
 type TransportMode = Enums<"transport_mode">;
@@ -60,7 +68,7 @@ export interface RequiredProfileFields {
   transport_mode: string;
 }
 
-export async function updateRequiredFields(data: RequiredProfileFields) {
+export async function updateRequiredFields(data: RequiredProfileFields, rendered?: unknown) {
   return withErrorHandling(
     async () => {
       if (resolveBackend("onboarding") === "playaos") {
@@ -74,6 +82,7 @@ export async function updateRequiredFields(data: RequiredProfileFields) {
           dietaryRestrictions: data.dietary_restrictions,
           tshirtSize: data.tshirt_size,
           transportMode: parseTransportMode(data.transport_mode),
+          ...(await onboardingScope(domains, rendered)),
         });
         invalidate.memberProfile();
         return;
@@ -172,12 +181,15 @@ export async function skipPasswordGate() {
   );
 }
 
-export async function markShelterWizardDone() {
+export async function markShelterWizardDone(rendered?: unknown) {
   return withErrorHandling(
     async () => {
       if (resolveBackend("onboarding") === "playaos") {
         const { domains, member } = await requirePlayaosMember();
-        await domains.onboarding.updateState(member.id, { shelterWizardDone: true });
+        await domains.onboarding.updateState(member.id, {
+          shelterWizardDone: true,
+          ...(await onboardingScope(domains, rendered)),
+        });
         invalidate.memberProfile();
         return;
       }
@@ -204,11 +216,12 @@ export interface CreateShelterInput {
   hasSpaceForOthers?: boolean;
 }
 
-export async function createShelterAndMarkWizardDone(data: CreateShelterInput) {
+export async function createShelterAndMarkWizardDone(data: CreateShelterInput, rendered?: unknown) {
   return withErrorHandling(
     async () => {
       const { domains, member } = await requirePlayaosMember();
-      const result = await domains.shelters.createWizardShelter(member.id, data, await onboardingYear(domains));
+      const { year, eventId } = await onboardingScope(domains, rendered);
+      const result = await domains.shelters.createWizardShelter(member.id, data, year, eventId);
       invalidate.memberProfile();
       return result;
     },
@@ -227,11 +240,12 @@ export interface RvShelterData {
   askingPrice?: number | null;
 }
 
-export async function createRvShelterAndMarkWizardDone(data: RvShelterData) {
+export async function createRvShelterAndMarkWizardDone(data: RvShelterData, rendered?: unknown) {
   return withErrorHandling(
     async () => {
       const { domains, member } = await requirePlayaosMember();
-      const result = await domains.shelters.createWizardRvShelter(member.id, data, await onboardingYear(domains));
+      const { year, eventId } = await onboardingScope(domains, rendered);
+      const result = await domains.shelters.createWizardRvShelter(member.id, data, year, eventId);
       invalidate.memberProfile();
       return result;
     },
@@ -241,18 +255,21 @@ export async function createRvShelterAndMarkWizardDone(data: RvShelterData) {
 
 export async function searchShelters(
   query: string,
+  rendered?: unknown,
 ): Promise<
   Array<{ id: string; name: string; shelter_type: string; owner_name: string | null; current_occupants: number }>
 > {
   const { domains } = await requirePlayaosMember();
-  return domains.shelters.search(query, await onboardingYear(domains));
+  const { year, eventId } = await onboardingScope(domains, rendered);
+  return domains.shelters.search(query, year, eventId);
 }
 
-export async function requestJoinShelter(shelterId: string) {
+export async function requestJoinShelter(shelterId: string, rendered?: unknown) {
   return withErrorHandling(
     async () => {
       const { domains, member } = await requirePlayaosMember();
-      await domains.shelters.requestJoin(member.id, shelterId);
+      const { year, eventId } = await onboardingScope(domains, rendered);
+      await domains.shelters.requestJoin(member.id, shelterId, year, eventId);
     },
     { action: "requestJoinShelter" },
   );
@@ -263,11 +280,12 @@ export async function searchMembers(query: string): Promise<Array<{ id: string; 
   return domains.shelters.searchMembers(member.id, query);
 }
 
-export async function requestPayerShelter(payerUserId: string) {
+export async function requestPayerShelter(payerUserId: string, rendered?: unknown) {
   return withErrorHandling(
     async () => {
       const { domains, member } = await requirePlayaosMember();
-      const result = await domains.shelters.requestPayer(member.id, payerUserId, await onboardingYear(domains));
+      const { year, eventId } = await onboardingScope(domains, rendered);
+      const result = await domains.shelters.requestPayer(member.id, payerUserId, year, eventId);
       invalidate.memberProfile();
       return result;
     },
@@ -275,21 +293,24 @@ export async function requestPayerShelter(payerUserId: string) {
   );
 }
 
-export async function getPendingPayerRequests(): Promise<
-  Array<{ assignmentId: string; userId: string; name: string }>
-> {
+export async function getPendingPayerRequests(
+  rendered?: unknown,
+): Promise<Array<{ assignmentId: string; userId: string; name: string }>> {
   const { domains, member } = await requirePlayaosMember();
-  return domains.shelters.pendingPayerRequests(member.id, await onboardingYear(domains));
+  const { year, eventId } = await onboardingScope(domains, rendered);
+  return domains.shelters.pendingPayerRequests(member.id, year, eventId);
 }
 
 export async function resolvePendingPayerRequests(
   shelterId: string,
   decisions: Array<{ assignmentId: string; approved: boolean }>,
+  rendered?: unknown,
 ) {
   return withErrorHandling(
     async () => {
       const { domains, member } = await requirePlayaosMember();
-      const result = await domains.shelters.resolvePayerRequests(member.id, shelterId, decisions);
+      const { year, eventId } = await onboardingScope(domains, rendered);
+      const result = await domains.shelters.resolvePayerRequests(member.id, shelterId, decisions, year, eventId);
       invalidate.memberProfile();
       return result;
     },
@@ -297,7 +318,7 @@ export async function resolvePendingPayerRequests(
   );
 }
 
-export async function setAttendanceResponse(response: AttendanceResponse) {
+export async function setAttendanceResponse(response: AttendanceResponse, rendered?: unknown) {
   return withErrorHandling(
     async () => {
       assertValidAttendanceResponse(response);
@@ -305,6 +326,7 @@ export async function setAttendanceResponse(response: AttendanceResponse) {
         const { domains, member } = await requirePlayaosMember();
         await domains.onboarding.updateState(member.id, {
           attendanceResponse: response,
+          ...(await onboardingScope(domains, rendered)),
         });
         invalidate.memberProfile();
         return;

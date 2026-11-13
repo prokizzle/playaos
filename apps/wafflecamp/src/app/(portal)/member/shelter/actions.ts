@@ -4,9 +4,14 @@ import { EVENTS, track } from "@/lib/analytics";
 import { invalidate } from "@/lib/cache";
 import { assertValidShelterData, type ShelterType } from "@/lib/contracts/shelters";
 import { withErrorHandling } from "@/lib/errors";
+import { parsePageScope } from "@/lib/playaos/member-page-scope";
 import { requirePlayaosMember } from "@/lib/playaos/request";
 
-export async function createShelter(formData: FormData) {
+// Every action takes the scope the shelter page rendered for as its first argument: the page binds
+// it (`action.bind(null, scope)`), so a write lands in the event the page showed (#2509 review
+// round 5). `undefined` is the configured-year page, which writes exactly as before.
+
+export async function createShelter(rendered: unknown, formData: FormData) {
   return withErrorHandling(
     async () => {
       const shelterType = formData.get("shelter_type") as string;
@@ -42,6 +47,9 @@ export async function createShelter(formData: FormData) {
         shelter_description: shelterDescription,
       });
 
+      // The bound scope goes as given (#2509 review r4560678056): the clock year only without one, as on
+      // main, and never in place of a selection's own (possibly absent) year.
+      const scope = parsePageScope(rendered);
       const year = new Date().getFullYear();
 
       const { domains, member: user } = await requirePlayaosMember();
@@ -58,6 +66,7 @@ export async function createShelter(formData: FormData) {
         needsPumping,
         shelterDescription,
         year,
+        scope,
       });
 
       invalidate.memberShelter();
@@ -68,11 +77,12 @@ export async function createShelter(formData: FormData) {
   );
 }
 
-export async function joinShelter(shelterId: string) {
+export async function joinShelter(rendered: unknown, shelterId: string) {
   return withErrorHandling(
     async () => {
+      const scope = parsePageScope(rendered);
       const { domains, member: user } = await requirePlayaosMember();
-      await domains.shelters.join(user.id, shelterId);
+      await domains.shelters.join(user.id, shelterId, scope);
 
       invalidate.memberShelter();
       track(user.id, EVENTS.SHELTER_JOINED, { shelterId });
@@ -82,11 +92,12 @@ export async function joinShelter(shelterId: string) {
   );
 }
 
-export async function leaveShelter(assignmentId: string) {
+export async function leaveShelter(rendered: unknown, assignmentId: string) {
   return withErrorHandling(
     async () => {
+      const scope = parsePageScope(rendered);
       const { domains, member: user } = await requirePlayaosMember();
-      await domains.shelters.leave(user.id, assignmentId);
+      await domains.shelters.leave(user.id, assignmentId, scope);
 
       invalidate.memberShelter();
       track(user.id, EVENTS.SHELTER_LEFT, { assignmentId });
@@ -103,21 +114,23 @@ export async function leaveShelter(assignmentId: string) {
  * year's attendees, so the combobox searches it locally instead of hitting the
  * server on every keystroke.
  */
-export async function listShelterInviteCandidates(shelterId: string) {
+export async function listShelterInviteCandidates(rendered: unknown, shelterId: string) {
   return withErrorHandling(
     async () => {
+      const scope = parsePageScope(rendered);
       const { domains, member } = await requirePlayaosMember();
-      return domains.shelters.inviteCandidates(member.id, shelterId);
+      return domains.shelters.inviteCandidates(member.id, shelterId, scope);
     },
     { action: "listShelterInviteCandidates" },
   );
 }
 
-export async function inviteToShelter(shelterId: string, inviteeUserId: string) {
+export async function inviteToShelter(rendered: unknown, shelterId: string, inviteeUserId: string) {
   return withErrorHandling(
     async () => {
+      const scope = parsePageScope(rendered);
       const { domains, member: user } = await requirePlayaosMember();
-      await domains.shelters.invite(user.id, shelterId, inviteeUserId);
+      await domains.shelters.invite(user.id, shelterId, inviteeUserId, scope);
 
       invalidate.memberShelter();
       track(user.id, EVENTS.SHELTER_INVITE_SENT, { shelterId, inviteeUserId });
@@ -127,11 +140,12 @@ export async function inviteToShelter(shelterId: string, inviteeUserId: string) 
   );
 }
 
-export async function respondToInvite(assignmentId: string, accept: boolean) {
+export async function respondToInvite(rendered: unknown, assignmentId: string, accept: boolean) {
   return withErrorHandling(
     async () => {
+      const scope = parsePageScope(rendered);
       const { domains, member: user } = await requirePlayaosMember();
-      await domains.shelters.respond(user.id, assignmentId, accept);
+      await domains.shelters.respond(user.id, assignmentId, accept, scope);
 
       invalidate.memberShelter();
       track(user.id, EVENTS.SHELTER_INVITE_RESPONDED, { assignmentId, accepted: accept });
@@ -142,6 +156,7 @@ export async function respondToInvite(assignmentId: string, accept: boolean) {
 }
 
 export async function updateShelter(
+  rendered: unknown,
   shelterId: string,
   data: {
     name?: string | null;
@@ -158,8 +173,9 @@ export async function updateShelter(
 ) {
   return withErrorHandling(
     async () => {
+      const scope = parsePageScope(rendered);
       const { domains, member: user } = await requirePlayaosMember();
-      await domains.shelters.update(user.id, shelterId, data);
+      await domains.shelters.update(user.id, shelterId, data, scope);
 
       invalidate.memberShelter();
       track(user.id, EVENTS.SHELTER_UPDATED, { shelterId });
@@ -169,11 +185,12 @@ export async function updateShelter(
   );
 }
 
-export async function deleteShelter(shelterId: string) {
+export async function deleteShelter(rendered: unknown, shelterId: string) {
   return withErrorHandling(
     async () => {
+      const scope = parsePageScope(rendered);
       const { domains, member: user } = await requirePlayaosMember();
-      const result = await domains.shelters.delete(user.id, shelterId);
+      const result = await domains.shelters.delete(user.id, shelterId, scope);
 
       invalidate.memberShelter();
       track(user.id, EVENTS.SHELTER_DELETED, { shelterId, shelterType: result.shelterType });

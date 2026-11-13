@@ -24,6 +24,7 @@ import {
   Users,
 } from "lucide-react";
 
+import { useShellHref } from "@/components/member/shell-scope";
 import { type DispositionedNavItem, navForBackend } from "@/lib/playaos/nav";
 import { cn } from "@/lib/utils";
 
@@ -64,6 +65,8 @@ interface MemberNavProps {
 
 export function MemberNav({ portalOrigin = null }: MemberNavProps) {
   const pathname = usePathname();
+  // Links from a shell rendered for an event carry it, so the next page is read for that event (#2509 review).
+  const shellHref = useShellHref();
 
   return (
     <nav className="flex flex-col gap-1">
@@ -88,7 +91,7 @@ export function MemberNav({ portalOrigin = null }: MemberNavProps) {
         }
 
         return (
-          <Link key={item.href} href={item.href} className={className}>
+          <Link key={item.href} href={shellHref(item.href)} className={className}>
             <Icon className="h-4 w-4" />
             {item.label}
           </Link>

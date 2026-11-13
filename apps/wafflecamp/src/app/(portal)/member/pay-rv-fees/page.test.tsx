@@ -8,6 +8,8 @@ const { mockCreateClient, mockGetCampInfo, mockGetMemberDuesStatus } = vi.hoiste
 
 const backendFlag = vi.hoisted(() => ({ backend: "legacy" as "legacy" | "playaos" }));
 vi.mock("@/lib/playaos/flag", () => ({ globalBackend: () => backendFlag.backend }));
+const selection = vi.hoisted(() => ({ value: { kind: "none" } as Record<string, unknown> }));
+vi.mock("@/lib/playaos/event-selection-server", () => ({ getEventSelection: async () => selection.value }));
 
 vi.mock("next/navigation", () => ({ redirect: vi.fn() }));
 vi.mock("@/lib/supabase/server", () => ({ createClient: () => mockCreateClient() }));
@@ -17,8 +19,6 @@ vi.mock("@/lib/payments/member-dues-status", () => ({
 }));
 vi.mock("@/lib/errors/logger", () => ({ logError: vi.fn() }));
 vi.mock("@/components/payments/givebutter-widget", () => ({ GivebutterWidget: () => null }));
-
-import { redirect } from "next/navigation";
 
 import PayRvFeesPage from "./page";
 
@@ -48,6 +48,7 @@ describe("PayRvFeesPage", () => {
 
   afterEach(() => {
     backendFlag.backend = "legacy";
+    selection.value = { kind: "none" };
     vi.unstubAllEnvs();
   });
 
@@ -57,16 +58,5 @@ describe("PayRvFeesPage", () => {
     expect(mockGetMemberDuesStatus).toHaveBeenCalledWith(expect.anything(), "user-1");
   });
 
-  it("playaos: links out to the PlayaOS portal without touching the legacy database", async () => {
-    backendFlag.backend = "playaos";
-    vi.stubEnv("NEXT_PUBLIC_PLAYAOS_ORG_SLUG", "wafflecamp");
-    vi.mocked(redirect).mockImplementationOnce(() => {
-      throw new Error("NEXT_REDIRECT");
-    });
-
-    await expect(PayRvFeesPage()).rejects.toThrow("NEXT_REDIRECT");
-    expect(redirect).toHaveBeenCalledWith("https://wafflecamp.playaos.app/member/pay-rv-fees");
-    expect(mockCreateClient).not.toHaveBeenCalled();
-    expect(mockGetMemberDuesStatus).not.toHaveBeenCalled();
-  });
+  // The PlayaOS redirect, in the shell's scope, is covered in ../pay-pages-scope.test.tsx.
 });

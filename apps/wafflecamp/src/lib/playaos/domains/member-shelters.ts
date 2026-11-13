@@ -6,6 +6,7 @@ import { getGravatarUrl } from "@/lib/gravatar";
 import { formatFirstNameLastInitial, type ShelterInviteCandidate } from "@/lib/shelters/invite-candidates";
 import { createClient } from "@/lib/supabase/server";
 
+import type { EventSelectionScope } from "../event-selection";
 import type { PlayaosBackend } from "../flag";
 import { listShelterInviteCandidatesLegacy } from "./member-shelter-candidates-legacy";
 import { requestJoinLegacy } from "./member-shelter-join-legacy";
@@ -41,10 +42,13 @@ export interface WizardRvShelterInput {
 }
 
 export interface MemberShelterCreate {
-  /** Sent only when `eventId` is absent: an event's scope wins (ADR-132). */
+  /** Sent only when `scope` is absent: an event's scope wins (ADR-132). */
   year: number;
-  /** The mobile app's chosen event (playa-0i3qp.11.83). */
-  eventId?: string;
+  /**
+   * The selected event, sent as given (#2509 review, r4560678056): its year too, which an undated
+   * event with no camp-year mapping needs. The mobile app's chosen event (playa-0i3qp.11.83).
+   */
+  scope?: EventSelectionScope;
   name: string;
   shelterType: string;
   maxOccupants: number;
@@ -71,51 +75,86 @@ export interface MemberShelterUpdate {
 }
 
 export interface MemberShelterOperations {
-  inviteCandidates(userId: string, shelterId: string): Promise<ShelterInviteCandidate[]>;
+  /**
+   * The by-id calls below take the scope of the page that offered the row (#2509 review round 5),
+   * sent unchanged: the event and, when the selection has one, its year (r4560678056). The API refuses
+   * a row of another event; without a scope the row's own scope applies, as before.
+   */
+  inviteCandidates(userId: string, shelterId: string, scope?: EventSelectionScope): Promise<ShelterInviteCandidate[]>;
   searchMembers(userId: string, query: string): Promise<Array<{ id: string; name: string }>>;
 
+  /** Each `eventId` below scopes the call to that event, checked against `year` (playa-0i3qp.11.109). */
   search(
     query: string,
     year: number,
+    eventId?: string,
   ): Promise<
     Array<{ id: string; name: string; shelter_type: string; owner_name: string | null; current_occupants: number }>
   >;
 
-  /** `eventId`, when sent, scopes the page instead of `year` (playa-0i3qp.11.83). */
-  getMemberPage(userId: string, year: number, eventId?: string): Promise<MemberShelterPageData>;
-  requestJoin(userId: string, shelterId: string): Promise<void>;
-  createWizardShelter(userId: string, input: WizardShelterInput, year: number): Promise<{ shareUrl: string | null }>;
+  /**
+   * `scope`, when sent, is the request scope as given; `year` is used only without one, as on main
+   * (playa-0i3qp.11.83, #2509 review r4560678056).
+   */
+  getMemberPage(userId: string, year: number, scope?: EventSelectionScope): Promise<MemberShelterPageData>;
+  requestJoin(userId: string, shelterId: string, year?: number, eventId?: string): Promise<void>;
+  createWizardShelter(
+    userId: string,
+    input: WizardShelterInput,
+    year: number,
+    eventId?: string,
+  ): Promise<{ shareUrl: string | null }>;
   createWizardRvShelter(
     userId: string,
     input: WizardRvShelterInput,
     year: number,
+    eventId?: string,
   ): Promise<{ shareUrl: string | null; shelterId: string }>;
 
   create(userId: string, input: MemberShelterCreate): Promise<{ shelterId: string }>;
-  update(userId: string, shelterId: string, input: MemberShelterUpdate): Promise<void>;
-  /** Without `eventId` only annual shelters match (ADR-132). */
-  delete(userId: string, shelterId: string, eventId?: string): Promise<{ shelterType: string }>;
+  /** Without a scope only annual shelters match (ADR-132). */
+  update(userId: string, shelterId: string, input: MemberShelterUpdate, scope?: EventSelectionScope): Promise<void>;
+  /** Without a scope only annual shelters match (ADR-132). */
+  delete(userId: string, shelterId: string, scope?: EventSelectionScope): Promise<{ shelterType: string }>;
 
-  requestPayer(userId: string, payerUserId: string, year: number): Promise<{ existingShelterId: string | null }>;
+  requestPayer(
+    userId: string,
+    payerUserId: string,
+    year: number,
+    eventId?: string,
+  ): Promise<{ existingShelterId: string | null }>;
   pendingPayerRequests(
     userId: string,
     year: number,
+    eventId?: string,
   ): Promise<Array<{ assignmentId: string; userId: string; name: string }>>;
   resolvePayerRequests(
     userId: string,
     shelterId: string,
     decisions: Array<{ assignmentId: string; approved: boolean }>,
+    year?: number,
+    eventId?: string,
   ): Promise<void>;
 
-  join(userId: string, shelterId: string): Promise<void>;
-  leave(userId: string, assignmentId: string): Promise<void>;
-  invite(userId: string, shelterId: string, inviteeUserId: string): Promise<void>;
-  respond(userId: string, assignmentId: string, accept: boolean): Promise<void>;
+  join(userId: string, shelterId: string, scope?: EventSelectionScope): Promise<void>;
+  leave(userId: string, assignmentId: string, scope?: EventSelectionScope): Promise<void>;
+  invite(userId: string, shelterId: string, inviteeUserId: string, scope?: EventSelectionScope): Promise<void>;
+  respond(userId: string, assignmentId: string, accept: boolean, scope?: EventSelectionScope): Promise<void>;
 }
 
 function apiAmperage(value: number | null | undefined): 30 | 50 | null | undefined {
   if (value === undefined || value === null || value === 30 || value === 50) return value;
   throw new ValidationError("RV amperage must be 30 or 50");
+}
+
+/** The API scope for a year and optional event: the event, checked against its year. */
+function shelterScope(year: number, eventId?: string): { year: number; eventId?: string } {
+  return eventId ? { eventId, year } : { year };
+}
+
+/** As `shelterScope`, or none when the caller has no year (the configured camp year). */
+function optionalShelterScope(year?: number, eventId?: string) {
+  return year === undefined ? undefined : shelterScope(year, eventId);
 }
 
 export function buildMemberShelterOperations(
@@ -124,8 +163,8 @@ export function buildMemberShelterOperations(
 ): MemberShelterOperations {
   if (backend === "playaos")
     return {
-      async inviteCandidates(_userId, shelterId) {
-        const result = await getClient().shelters.inviteCandidates(shelterId);
+      async inviteCandidates(_userId, shelterId, scope) {
+        const result = await getClient().shelters.inviteCandidates(shelterId, scope);
         return result.data.map((member) => ({
           id: member.id,
           firstName: member.firstName ?? "",
@@ -142,8 +181,8 @@ export function buildMemberShelterOperations(
           name: member.name ?? "",
         }));
       },
-      async search(query, year) {
-        const page = await getClient().shelters.memberPage({ year });
+      async search(query, year, eventId) {
+        const page = await getClient().shelters.memberPage(shelterScope(year, eventId));
         return page.availableShelters
           .filter((shelter) => (shelter.name ?? "").toLowerCase().includes(query.toLowerCase()))
           .slice(0, 10)
@@ -156,22 +195,22 @@ export function buildMemberShelterOperations(
           }));
       },
       getMemberPage: memberShelterPage(getClient, backend),
-      async requestJoin(_userId, shelterId) {
-        await getClient().shelters.requestJoin(shelterId);
+      async requestJoin(_userId, shelterId, year, eventId) {
+        await getClient().shelters.requestJoin(shelterId, optionalShelterScope(year, eventId));
       },
-      async createWizardShelter(_userId, input, year) {
+      async createWizardShelter(_userId, input, year, eventId) {
         assertValidShelterType(input.shelter_type);
         const result = await getClient().shelters.createForMember({
           name: input.name,
           shelterType: input.shelter_type,
           maxOccupants: input.max_occupants,
-          year,
+          ...shelterScope(year, eventId),
           completeWizard: true,
           hasSpaceForOthers: input.hasSpaceForOthers,
         });
         return { shareUrl: result.shareUrl ?? null };
       },
-      async createWizardRvShelter(_userId, input, year) {
+      async createWizardRvShelter(_userId, input, year, eventId) {
         const result = await getClient().shelters.createForMember({
           name: input.name,
           shelterType: "rv",
@@ -180,56 +219,64 @@ export function buildMemberShelterOperations(
           rvAmperage: input.rv_amperage,
           payerUserId: input.rv_dues_payer_user_id,
           mateUserIds: input.mate_user_ids,
-          year,
+          ...shelterScope(year, eventId),
           completeWizard: true,
           hasSpaceForOthers: input.hasSpaceForOthers,
           askingPrice: input.askingPrice,
         });
         return { shelterId: result.shelterId, shareUrl: result.shareUrl ?? null };
       },
-      async create(_userId, { year, eventId, ...input }) {
+      async create(_userId, { year, scope, ...input }) {
         assertValidShelterType(input.shelterType);
         return getClient().shelters.createForMember({
           ...input,
-          ...(eventId ? { eventId } : { year }),
+          ...(scope ?? { year }),
           shelterType: input.shelterType,
           rvAmperage: apiAmperage(input.rvAmperage),
         });
       },
-      async update(_userId, shelterId, input) {
-        await getClient().shelters.updateForMember(shelterId, {
-          name: input.name,
-          maxOccupants: input.max_occupants,
-          rvLengthFt: input.rv_length_ft,
-          rvAmperage: apiAmperage(input.rv_amperage),
-          shelterLengthFt: input.shelter_length_ft,
-          shelterWidthFt: input.shelter_width_ft,
-          shelterHeightFt: input.shelter_height_ft,
-          needsPower: input.needs_power,
-          needsPumping: input.needs_pumping,
-          shelterDescription: input.shelter_description,
+      async update(_userId, shelterId, input, scope) {
+        await getClient().shelters.updateForMember(
+          shelterId,
+          {
+            name: input.name,
+            maxOccupants: input.max_occupants,
+            rvLengthFt: input.rv_length_ft,
+            rvAmperage: apiAmperage(input.rv_amperage),
+            shelterLengthFt: input.shelter_length_ft,
+            shelterWidthFt: input.shelter_width_ft,
+            shelterHeightFt: input.shelter_height_ft,
+            needsPower: input.needs_power,
+            needsPumping: input.needs_pumping,
+            shelterDescription: input.shelter_description,
+          },
+          scope,
+        );
+      },
+      delete: (_userId, shelterId, scope) => getClient().shelters.deleteForMember(shelterId, scope),
+      requestPayer: (_userId, payerUserId, year, eventId) =>
+        getClient().shelters.requestPayer({ payerUserId, ...shelterScope(year, eventId) }),
+      async pendingPayerRequests(_userId, year, eventId) {
+        return (await getClient().shelters.pendingPayerRequests(shelterScope(year, eventId))).data;
+      },
+      async resolvePayerRequests(_userId, shelterId, decisions, year, eventId) {
+        await getClient().shelters.resolvePayerRequests({
+          shelterId,
+          decisions,
+          ...optionalShelterScope(year, eventId),
         });
       },
-      delete: (_userId, shelterId, eventId) =>
-        getClient().shelters.deleteForMember(shelterId, eventId ? { eventId } : undefined),
-      requestPayer: (_userId, payerUserId, year) => getClient().shelters.requestPayer({ payerUserId, year }),
-      async pendingPayerRequests(_userId, year) {
-        return (await getClient().shelters.pendingPayerRequests({ year })).data;
+      async join(_userId, shelterId, scope) {
+        await getClient().shelters.join(shelterId, scope);
       },
-      async resolvePayerRequests(_userId, shelterId, decisions) {
-        await getClient().shelters.resolvePayerRequests({ shelterId, decisions });
+      async leave(_userId, assignmentId, scope) {
+        await getClient().shelters.leave(assignmentId, scope);
       },
-      async join(_userId: string, shelterId: string) {
-        await getClient().shelters.join(shelterId);
+      async invite(_userId, shelterId, inviteeUserId, scope) {
+        await getClient().shelters.invite(shelterId, inviteeUserId, scope);
       },
-      async leave(_userId: string, assignmentId: string) {
-        await getClient().shelters.leave(assignmentId);
-      },
-      async invite(_userId: string, shelterId: string, inviteeUserId: string) {
-        await getClient().shelters.invite(shelterId, inviteeUserId);
-      },
-      async respond(_userId: string, assignmentId: string, accept: boolean) {
-        await getClient().shelters.respond(assignmentId, accept);
+      async respond(_userId, assignmentId, accept, scope) {
+        await getClient().shelters.respond(assignmentId, accept, scope);
       },
     };
   return {

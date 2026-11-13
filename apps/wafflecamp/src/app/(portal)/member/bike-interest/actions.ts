@@ -14,7 +14,7 @@ import { BIKE_TYPES } from "@/lib/queries/bike-interest";
 import { upsertCampYear } from "@/lib/queries/camp-years";
 import { createClient } from "@/lib/supabase/server";
 
-import { type BikeInterestScope, bikeInterestScopeSchema } from "./scope";
+import { type BikeInterestScope, bikeInterestScopeSchema, isEventBikeScope, isYearBikeScope } from "./scope";
 
 const bikeInterestSchema = z
   .object({
@@ -49,10 +49,11 @@ export async function submitBikeInterest(
       if (globalBackend() === "playaos") {
         const { domains, member } = await requirePlayaosMember();
         const target = parsedScope.data;
+        // The link's or shell's scope unchanged; the configured year only when it names none (r4560678056).
         const where: { eventId: string; year?: number } | { year: number } =
-          "eventId" in target
-            ? { eventId: target.eventId, ...(target.year === undefined ? {} : { year: target.year }) }
-            : { year: "year" in target ? target.year : await domains.importantDates.getActiveYear() };
+          isEventBikeScope(target) || isYearBikeScope(target)
+            ? target
+            : { year: await domains.importantDates.getActiveYear() };
         await domains.members.patchSelfProfile(member.id, {
           ...where,
           campYear: {
