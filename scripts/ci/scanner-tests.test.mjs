@@ -15,6 +15,8 @@ test("selects guard tests that find their targets by scanning the tree", () => {
     "src/__tests__/legacy-camp-year-authority.test.ts",
     // Reads the tree only through legacy-camp-year-modules' parse(), so it is selected by the helper.
     "src/__tests__/active-year-wrapper-closure.test.ts",
+    // Runs scripts/canonical-event-consumer-inventory.ts --check, which scans the camp apps too.
+    "src/__tests__/canonical-event-consumer-inventory.test.ts",
   ]) {
     assert.ok(selected.includes(path), `${path} must run on every pull request`);
   }

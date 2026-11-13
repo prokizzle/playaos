@@ -15,10 +15,12 @@ const gate = workflow.split("\n  lint:")[0];
 // (indentation, quoting, line-splitting, extra sibling keys).
 interface WorkflowStep {
   id?: unknown;
+  name?: unknown;
   if?: unknown;
   with?: { script?: unknown };
 }
 interface WorkflowJob {
+  env?: Record<string, unknown>;
   outputs?: Record<string, unknown>;
   steps?: WorkflowStep[];
 }
@@ -50,10 +52,11 @@ async function detect(pages: unknown[], failAfterPages = false) {
     require: createRequire(resolve(process.cwd(), "package.json")),
   });
   expect(iterator).toHaveBeenCalledWith(listFiles, { owner: "owner", repo: "repo", pull_number: 42, per_page: 100 });
-  expect(setOutput).toHaveBeenCalledTimes(5);
+  expect(setOutput).toHaveBeenCalledTimes(6);
   const outputs = Object.fromEntries(setOutput.mock.calls);
   return {
     docsOnly: outputs.docs_only,
+    scan: outputs.scan,
     scope: { core: outputs.core, wafflecamp: outputs.wafflecamp, brc: outputs.brc, mobile: outputs.mobile },
     warning,
   };
@@ -81,7 +84,7 @@ describe("docs-only CI gate", () => {
     // A merge group has no PR diff: detection must not run there, and an unset step output
     // must select the suite rather than skip it.
     expect(normalizeExpr(detectStep?.if)).toBe("github.event_name=='pull_request'");
-    for (const suite of ["core", "wafflecamp", "brc", "mobile"]) {
+    for (const suite of ["core", "wafflecamp", "brc", "mobile", "scan"]) {
       expect(normalizeExpr(ciGate?.outputs?.[suite])).toBe(`\${{steps.docs_only.outputs.${suite}!='false'}}`);
     }
   });
@@ -90,6 +93,31 @@ describe("docs-only CI gate", () => {
     const result = await detect([[file("apps/wafflecamp/src/page.tsx")], [file("context/evolution/changelog.md")]]);
     expect(result.docsOnly).toBe(false);
     expect(result.scope).toEqual({ core: false, wafflecamp: true, brc: false, mobile: false });
+    // The root source scanners read camp files, so they still run (playa-0i3qp.11.135).
+    expect(result.scan).toBe(true);
+  });
+
+  it("runs the source scanners for an edit to the event inventory TSV alone, so it is not docs-only", async () => {
+    const result = await detect([[file("docs/plans/canonical-event-consumer-inventory.tsv")]]);
+    expect(result.docsOnly).toBe(false);
+    expect(result.scan).toBe(true);
+    expect(result.scope).toEqual({ core: false, wafflecamp: false, brc: false, mobile: false });
+  });
+
+  it("keeps other documentation docs-only, with no scanner run", async () => {
+    const result = await detect([
+      [file("docs/plans/rollout.md"), file("README.md"), file("apps/wafflecamp/README.md")],
+    ]);
+    expect(result.docsOnly).toBe(true);
+    expect(result.scan).toBe(false);
+  });
+
+  it("runs the disk-reading tests on a camp-only PR, not only when core runs", () => {
+    const step = parsedWorkflow.jobs?.test?.steps?.find(
+      (entry) => entry.name === "Run tests that read source files from disk",
+    );
+    expect(normalizeExpr(step?.if)).toBe("env.DOCS_ONLY!='true'&&env.SCAN=='true'&&env.EVENT_NAME=='pull_request'");
+    expect(normalizeExpr(parsedWorkflow.jobs?.test?.env?.SCAN)).toBe(`\${{needs.ci_gate.outputs.scan}}`);
   });
 
   it("selects native checks across pages and retains them when native code is renamed into docs", async () => {

@@ -1,6 +1,6 @@
 # 056. Skip heavy CI work for docs-only pull requests
 
-**Status:** Accepted (amended 2026-10-12 — bundled API client replaces runner CLI)
+**Status:** Accepted (amended 2026-10-12 — bundled API client replaces runner CLI; amended 2026-11-13 — camp-only and inventory-TSV PRs run the root source scanners)
 
 **Date:** 2026-07-25
 
@@ -34,9 +34,16 @@ Scope of docs-only: `docs/**` and any `*.md` (ADRs, Context Mesh, READMEs). Work
 
 - 2026-11-03: [ADR-131](131-github-merge-queue.md) adds a `merge_group` trigger. Detection runs only on `pull_request`, so on a merge group the `docs_only` output is unset, treated as `false`, and every suite runs, like `push`.
 
+- 2026-11-13 (amendment, playa-0i3qp.11.135): `ci_gate` gains a `scan` output, from `selectsScannerTests()` in `scripts/ci/camp-scope.mjs`. It selects the Unit Tests step "Run tests that read source files from disk" (the list from `scripts/ci/scanner-tests.mjs`, which includes the canonical-event consumer inventory `--check`) even when `core` is false.
+  - **Why:** the root scanners read the camp apps as well. A camp-only PR selected no core suite, so it skipped them. PR #2510 went green with 7 inventory errors in its own files, which would have broken main on its next core run.
+  - **What selects `scan`:** whatever selects `core`, any camp app path (`apps/wafflecamp/`, `apps/brc-pickleball-club/`, `apps/wafflecamp-mobile/`), and either event inventory TSV (`SCANNER_DOC_INPUTS`). Empty or malformed input also selects it.
+  - **Docs-only rule changes:** `docs_only` is now also false when `scan` is true. A PR that edits only an inventory TSV runs the scanners; any other docs-only PR still finishes in seconds.
+  - **Cost:** the scanner step runs with no `pnpm build:packages`, because the root Vitest config resolves workspace packages to their source.
+
 ## Cross-references
 
 - `.github/workflows/ci.yml` — `ci_gate` + per-job `DOCS_ONLY` short-circuit
+- `scripts/ci/camp-scope.mjs` — `selectScope()` (suites) and `selectsScannerTests()` (the `scan` output)
 - `.github/workflows/lint-postgres-migrations.yml` — path filter only (Graphite job removed)
 - [ADR-131](131-github-merge-queue.md) — merge queue; merge groups run the full suite
 - Context Mesh index: [`context/decisions/032-ci-docs-only-gate.md`](../../context/decisions/032-ci-docs-only-gate.md)
