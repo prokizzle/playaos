@@ -1,3 +1,5 @@
+import { Fragment } from "react";
+
 import { headers } from "next/headers";
 import Image from "next/image";
 import Link from "next/link";
@@ -167,6 +169,10 @@ export default async function MemberLayout({ children }: { children: React.React
   const firstName = (profile?.name ?? "").split(" ")[0];
   // Bind gate writes to the event this page rendered, not the shared preference cookie.
   const renderedEventId = selectedEvent?.id ?? null;
+  // Every gate and page under the shell remounts when the rendered scope changes
+  // (playa-0i3qp.11.136): typed values, signed-document state and the shelter wizard's store
+  // belong to one event and must not carry into the next one's form or action.
+  const scopeKey = renderedEventId ?? "annual";
 
   // Document signing gate: unsignedDocs is already empty for applicants, members who
   // haven't answered attendance, and members who opted out of this event (see loader).
@@ -437,7 +443,7 @@ export default async function MemberLayout({ children }: { children: React.React
               {rememberSelection}
               {showNotSignedUp && <NotSignedUpNotice />}
               <MemberEventPicker events={memberEvents} selectedEventId={selectedEvent?.id} />
-              {mainContent}
+              <Fragment key={scopeKey}>{mainContent}</Fragment>
             </div>
           </GateShellLayout>
         ) : (
@@ -466,7 +472,7 @@ export default async function MemberLayout({ children }: { children: React.React
               {rememberSelection}
               {showNotSignedUp && <NotSignedUpNotice />}
               <MemberEventPicker events={memberEvents} selectedEventId={selectedEvent?.id} />
-              {mainContent}
+              <Fragment key={scopeKey}>{mainContent}</Fragment>
             </div>
           </MemberShellLayout>
         )}

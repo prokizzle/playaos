@@ -1,16 +1,23 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 
-import { useShelterWizardStore } from "./use-shelter-wizard-store";
+import { createShelterWizardStore } from "./use-shelter-wizard-store";
 
 const MEMBER = { id: "member-1", name: "Jane Doe" };
 
+let store = createShelterWizardStore();
+
 describe("useShelterWizardStore", () => {
-  afterEach(() => {
-    useShelterWizardStore.getState().reset();
+  beforeEach(() => {
+    store = createShelterWizardStore();
+  });
+
+  it("gives each store its own state (playa-0i3qp.11.136)", () => {
+    store.getState().setTentDetails({ name: "Event A tent" });
+    expect(createShelterWizardStore().getState().tentDetails.name).toBe("");
   });
 
   it("has correct defaults", () => {
-    const state = useShelterWizardStore.getState();
+    const state = store.getState();
     expect(state.wizardStep).toBe("select");
     expect(state.rvStep).toBe("dues_payer");
     expect(state.duesPayerChoice).toBe("me");
@@ -37,48 +44,48 @@ describe("useShelterWizardStore", () => {
   });
 
   it("preserves rv sub-form progress across wizardStep navigation", () => {
-    useShelterWizardStore.getState().setWizardStep("rv");
-    useShelterWizardStore.getState().setRvStep("details");
-    useShelterWizardStore.getState().setRvDetails({ name: "Winnie" });
+    store.getState().setWizardStep("rv");
+    store.getState().setRvStep("details");
+    store.getState().setRvDetails({ name: "Winnie" });
 
     // Navigating back to the select step (unmounting RvShelterForm) must not
     // reset the in-progress sub-form — that's the bug this store fixes.
-    useShelterWizardStore.getState().setWizardStep("select");
-    useShelterWizardStore.getState().setWizardStep("rv");
+    store.getState().setWizardStep("select");
+    store.getState().setWizardStep("rv");
 
-    expect(useShelterWizardStore.getState().rvStep).toBe("details");
-    expect(useShelterWizardStore.getState().rvDetails.name).toBe("Winnie");
+    expect(store.getState().rvStep).toBe("details");
+    expect(store.getState().rvDetails.name).toBe("Winnie");
   });
 
   it("adds and removes rv mates without duplicates", () => {
-    useShelterWizardStore.getState().addRvMate(MEMBER);
-    useShelterWizardStore.getState().addRvMate(MEMBER);
-    expect(useShelterWizardStore.getState().rvDetails.mates).toHaveLength(1);
+    store.getState().addRvMate(MEMBER);
+    store.getState().addRvMate(MEMBER);
+    expect(store.getState().rvDetails.mates).toHaveLength(1);
 
-    useShelterWizardStore.getState().removeRvMate(MEMBER.id);
-    expect(useShelterWizardStore.getState().rvDetails.mates).toHaveLength(0);
+    store.getState().removeRvMate(MEMBER.id);
+    expect(store.getState().rvDetails.mates).toHaveLength(0);
   });
 
   it("patches tentDetails without clobbering other fields", () => {
-    useShelterWizardStore.getState().setTentDetails({ name: "Cozy Corner" });
-    useShelterWizardStore.getState().setTentDetails({ maxOccupants: 3 });
+    store.getState().setTentDetails({ name: "Cozy Corner" });
+    store.getState().setTentDetails({ maxOccupants: 3 });
 
-    const { tentDetails } = useShelterWizardStore.getState();
+    const { tentDetails } = store.getState();
     expect(tentDetails.name).toBe("Cozy Corner");
     expect(tentDetails.maxOccupants).toBe(3);
   });
 
   it("completeJoinRequest sets sentSummary and clears selection without touching wizardStep", () => {
-    useShelterWizardStore.getState().setWizardStep("join");
-    useShelterWizardStore.getState().setSelectedOwner(MEMBER);
-    useShelterWizardStore.getState().setSelectedShelter({ id: "shelter-1", name: "Camp", shelterType: "tent" });
+    store.getState().setWizardStep("join");
+    store.getState().setSelectedOwner(MEMBER);
+    store.getState().setSelectedShelter({ id: "shelter-1", name: "Camp", shelterType: "tent" });
 
     // Regression (PLA-314 Sentry finding): if this touched wizardStep in the
     // same update, ShelterWizard would unmount JoinShelterForm before the
     // confirmation screen ever rendered.
-    useShelterWizardStore.getState().completeJoinRequest({ ownerName: "Jane Doe", shelterName: "Camp" });
+    store.getState().completeJoinRequest({ ownerName: "Jane Doe", shelterName: "Camp" });
 
-    const state = useShelterWizardStore.getState();
+    const state = store.getState();
     expect(state.wizardStep).toBe("join");
     expect(state.sentSummary).toEqual({ ownerName: "Jane Doe", shelterName: "Camp" });
     expect(state.selectedOwner).toBeNull();
@@ -86,16 +93,16 @@ describe("useShelterWizardStore", () => {
   });
 
   it("reset restores every field to its default", () => {
-    useShelterWizardStore.getState().setWizardStep("join");
-    useShelterWizardStore.getState().setJoinStep("confirm");
-    useShelterWizardStore.getState().setSelectedOwner(MEMBER);
-    useShelterWizardStore.getState().setSelectedShelter({ id: "shelter-1", name: "Camp", shelterType: "tent" });
-    useShelterWizardStore.getState().setRvDetails({ name: "Winnie" });
-    useShelterWizardStore.getState().completeJoinRequest({ ownerName: "Jane Doe", shelterName: "Camp" });
+    store.getState().setWizardStep("join");
+    store.getState().setJoinStep("confirm");
+    store.getState().setSelectedOwner(MEMBER);
+    store.getState().setSelectedShelter({ id: "shelter-1", name: "Camp", shelterType: "tent" });
+    store.getState().setRvDetails({ name: "Winnie" });
+    store.getState().completeJoinRequest({ ownerName: "Jane Doe", shelterName: "Camp" });
 
-    useShelterWizardStore.getState().reset();
+    store.getState().reset();
 
-    const state = useShelterWizardStore.getState();
+    const state = store.getState();
     expect(state.wizardStep).toBe("select");
     expect(state.joinStep).toBe("search");
     expect(state.selectedOwner).toBeNull();
