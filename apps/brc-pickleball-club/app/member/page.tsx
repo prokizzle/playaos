@@ -78,7 +78,7 @@ export default async function MemberHomePage() {
   );
 }
 
-function EventPickerSection({ events, year }: { events: EventSummary[]; year?: number }) {
+function EventPickerSection({ events, year }: { events: EventSummary[] | "unavailable"; year?: number }) {
   return (
     <section className="mx-auto max-w-4xl px-2 py-8">
       <EventPicker events={events} year={year} />

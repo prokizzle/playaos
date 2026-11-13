@@ -8,9 +8,11 @@ function eventDates(event: EventSummary): string | null {
 /**
  * Asks the member which event the portal is for when the camp year has several (playa-0i3qp.11.109).
  * Each choice reloads the current page with `?eventId=` (plus the year the API asked about, so an
- * undated event still resolves), which the proxy then remembers.
+ * undated event still resolves), which the proxy then remembers. When the camp's event list could not
+ * be read, a notice with a reload link stands in for the choices.
  */
-export function EventPicker({ events, year }: { events: EventSummary[]; year?: number }) {
+export function EventPicker({ events, year }: { events: EventSummary[] | "unavailable"; year?: number }) {
+  if (events === "unavailable") return <EventListUnavailable />;
   const href = (event: EventSummary) =>
     `?eventId=${encodeURIComponent(event.id)}${year === undefined ? "" : `&year=${year}`}`;
   return (
@@ -41,5 +43,17 @@ export function EventPicker({ events, year }: { events: EventSummary[]; year?: n
         )}
       </div>
     </section>
+  );
+}
+
+function EventListUnavailable() {
+  return (
+    <div role="status" className="alert mx-auto w-full max-w-lg">
+      <span>We could not load this year&apos;s events. Try again in a moment.</span>
+      {/* A plain anchor to the member home with no event in the link: a full reload. */}
+      <a href="/member" className="btn btn-sm">
+        Reload
+      </a>
+    </div>
   );
 }
