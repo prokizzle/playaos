@@ -101,9 +101,12 @@ export const NON_EVENT_IDENTITY_CLASSES: ReadonlySet<string> = new Set([
   "retain-global-reference-or-sync-provenance",
 ]);
 
-/** Event-aware readers that mark a consumer as migrated once no legacy signal remains. */
+/**
+ * Event-aware readers that mark a consumer as migrated once no legacy signal remains.
+ * `getMemberRequestEventScope` is the member layout's form of `getRequestEventScope` (playa-0i3qp.11.124).
+ */
 const EVENT_AWARE_PATTERN =
-  /\b(?:resolveEventScope|resolveRequestEventScope|getRequestEventContext|getRequestEventScope|resolveRenderedEvent(?:Scope)?|resolveEventContextSelection|eventScopeQuery|eventScopeBody|requireEventParticipation|listEvent[A-Z]\w*|getEvent(?!Markers|Mock)[A-Z]\w*)\b/;
+  /\b(?:resolveEventScope|resolveRequestEventScope|getRequestEventContext|get(?:Member)?RequestEventScope|resolveRenderedEvent(?:Scope)?|resolveEventContextSelection|eventScopeQuery|eventScopeBody|requireEventParticipation|listEvent[A-Z]\w*|getEvent(?!Markers|Mock)[A-Z]\w*)\b/;
 
 /**
  * Reasons an event-aware file is not yet migrated even with no legacy-context word: a
@@ -139,11 +142,12 @@ export const MIGRATION_BLOCKERS: readonly { name: MigrationBlocker; pattern: Reg
   // The same predicate with an interpolated drizzle column on either side of the comparison:
   // sql`${view.year} = ${scope.year}`, sql`${t.year} IN ${…}`, sql`${t.col} >= ${scope.year}`.
   // On the value side only symbolic operators count: prose such as `must fall in ${scope.year}`
-  // in an error message is not SQL.
+  // in an error message is not SQL, nor is a URL query parameter (`?year=${scope.year}`), which the
+  // pattern above already skips with its `[?&]` lookbehind.
   {
     name: "sql-year-predicate",
     pattern: new RegExp(
-      `\\$\\{\\s*[\\w.]+\\.(?:year|campYear|camp_year)\\s*\\}\\s*${SQL_COMPARISON}|${SQL_SYMBOLIC_COMPARISON}\\s*(?:ANY\\s*)?\\(?\\s*\\$\\{\\s*[\\w.]+\\.(?:year|campYear|camp_year)\\s*\\}`,
+      `\\$\\{\\s*[\\w.]+\\.(?:year|campYear|camp_year)\\s*\\}\\s*${SQL_COMPARISON}|(?<![?&]\\w+)${SQL_SYMBOLIC_COMPARISON}\\s*(?:ANY\\s*)?\\(?\\s*\\$\\{\\s*[\\w.]+\\.(?:year|campYear|camp_year)\\s*\\}`,
       "i",
     ),
     unlessLine: /event_id"?\s+IS\s+NULL/i,

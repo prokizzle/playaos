@@ -28,6 +28,8 @@ import {
   EVENT_READ_ONLY_MESSAGE,
   EventReadOnlyError,
   getRequestEventContext,
+  readRequestEventSelection,
+  readUrlEventSelectionValue,
   resolveRenderedAdminEvent,
   resolveRenderedEvent,
 } from "./request-event-context";
@@ -125,6 +127,53 @@ describe("getRequestEventContext", () => {
       { eventId: secondEvent.id, source: "url" },
       "read_description",
     );
+  });
+});
+
+describe("year selection (playa-0i3qp.11.124)", () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it("reads a forwarded year with its source, resolving no event", async () => {
+    mockHeaders.mockResolvedValueOnce(
+      new Headers({ "x-playaos-selected-year": "2026", "x-playaos-event-context-source": "url" }),
+    );
+
+    await expect(readRequestEventSelection(actor, "read_member_event")).resolves.toEqual({
+      status: "year",
+      year: 2026,
+      source: "url",
+    });
+    expect(mockResolveEventContextSelection).not.toHaveBeenCalled();
+  });
+
+  it("reads a malformed forwarded year as no selection", async () => {
+    mockHeaders.mockResolvedValueOnce(
+      new Headers({ "x-playaos-selected-year": "1999", "x-playaos-event-context-source": "url" }),
+    );
+
+    await expect(readRequestEventSelection(actor, "read_member_event")).resolves.toEqual({ status: "none" });
+  });
+
+  it("treats a year selection as no event for getRequestEventContext", async () => {
+    mockHeaders.mockResolvedValueOnce(
+      new Headers({ "x-playaos-selected-year": "2026", "x-playaos-event-context-source": "url" }),
+    );
+
+    await expect(getRequestEventContext(actor, "read_member_event")).resolves.toBeUndefined();
+    expect(mockNotFound).not.toHaveBeenCalled();
+  });
+
+  it.each<[string, Record<string, string>, string | null]>([
+    ["a URL event", { "x-playaos-event-id": "event-1", "x-playaos-event-context-source": "url" }, "event-1"],
+    ["a URL year", { "x-playaos-selected-year": "2026", "x-playaos-event-context-source": "url" }, "year:2026"],
+    ["an explicit clear", { "x-playaos-event-context-source": "url" }, ""],
+    ["a remembered event", { "x-playaos-event-id": "event-1", "x-playaos-event-context-source": "preference" }, null],
+    ["a remembered year", { "x-playaos-selected-year": "2026", "x-playaos-event-context-source": "preference" }, null],
+    ["no selection", {}, null],
+  ])("gives %s's remembered-cookie value", async (_label, forwarded, expected) => {
+    mockHeaders.mockResolvedValueOnce(new Headers(forwarded));
+
+    await expect(readUrlEventSelectionValue()).resolves.toBe(expected);
   });
 });
 

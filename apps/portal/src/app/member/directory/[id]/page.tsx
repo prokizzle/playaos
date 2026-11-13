@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { notFound, redirect } from "next/navigation";
+import { notFound } from "next/navigation";
 
 import { dbAdmin } from "@playa-os/db/client";
 import { formatAdminTeamLabel } from "@playa-os/db/queries";
@@ -13,6 +13,7 @@ import { ArrowLeft } from "lucide-react";
 import { DirectoryProfileCard } from "@/components/member/directory-profile-card";
 import { MemberScopeUnavailable } from "@/components/member-scope-unavailable";
 import { getGravatarUrl } from "@/lib/gravatar";
+import { redirectWithinMember } from "@/lib/member-redirect";
 import { MEMBER_EVENT_OPTIONS } from "@/lib/request-event-context";
 import { getRequestEventScope } from "@/lib/request-event-scope";
 import { getScopeTeamNamesByProfile } from "@/lib/scope-team-names";
@@ -23,7 +24,7 @@ export default async function MemberDetailPage({ params }: { params: Promise<{ i
 
   // Don't allow viewing your own profile here - redirect to profile page
   if (profileId === id) {
-    redirect("/member/profile");
+    await redirectWithinMember("/member/profile");
   }
 
   // The scope this page renders (ADR-132), the same one the directory list used. Never the server clock.

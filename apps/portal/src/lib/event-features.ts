@@ -5,9 +5,37 @@ import { requireAdminContext, requireOrgContext } from "@playa-os/portal-auth/co
 import { type EffectiveEventFeatures, getEffectiveEventFeatures } from "@playa-os/portal-data/org/event-features";
 
 import { adminEventOperation, MEMBER_EVENT_OPTIONS, readRequestEventSelection } from "./request-event-context";
+import { getMemberRequestEventScope } from "./request-event-scope";
 
 /** The portal shell a page renders in; it decides how the selected event is revalidated. */
 export type EventFeatureSurface = "admin" | "member";
+
+/**
+ * Effective features for an org and the event a page resolved, or the org's own features for null.
+ * The org or event vanished mid-request: answer as not found rather than show gated pages.
+ */
+export async function getScopedEventFeatures(orgId: string, eventId: string | null): Promise<EffectiveEventFeatures> {
+  const features = await getEffectiveEventFeatures(orgId, eventId);
+  if (!features) notFound();
+  return features;
+}
+
+/** The event whose features apply to this request, revalidated the way the surface's layout does. */
+async function requestFeatureEventId(surface: EventFeatureSurface): Promise<{ orgId: string; eventId: string | null }> {
+  // The admin surface re-checks admin access itself, so a guard never reads for a non-admin.
+  const { orgId, profileId, role } = surface === "admin" ? await requireAdminContext() : await requireOrgContext();
+  const actor = { orgId, profileId, role };
+  if (surface === "admin") {
+    const selection = await readRequestEventSelection(actor, adminEventOperation(role));
+    if (selection.status === "not_found") notFound();
+    return { orgId, eventId: selection.status === "selected" ? selection.event.id : null };
+  }
+  // The member surface resolves the same scope as its layout (playa-0i3qp.11.124): a year selection,
+  // or none, that resolves to the year's single event uses that event's features.
+  const scope = await getMemberRequestEventScope(actor, "read_member_event", MEMBER_EVENT_OPTIONS);
+  if (scope.kind === "event_not_found") notFound();
+  return { orgId, eventId: scope.kind === "event" ? scope.event.id : null };
+}
 
 /**
  * Effective features for the request's org and selected event, revalidated the same way the
@@ -15,18 +43,8 @@ export type EventFeatureSurface = "admin" | "member";
  * Deliberately uncached: event-dependent reads stay out of data caches (event-cache-isolation).
  */
 export async function getRequestEventFeatures(surface: EventFeatureSurface): Promise<EffectiveEventFeatures> {
-  // The admin surface re-checks admin access itself, so a guard never reads for a non-admin.
-  const { orgId, profileId, role } = surface === "admin" ? await requireAdminContext() : await requireOrgContext();
-  const actor = { orgId, profileId, role };
-  const selection =
-    surface === "admin"
-      ? await readRequestEventSelection(actor, adminEventOperation(role))
-      : await readRequestEventSelection(actor, "read_member_event", MEMBER_EVENT_OPTIONS);
-  if (selection.status === "not_found") notFound();
-  const features = await getEffectiveEventFeatures(orgId, selection.status === "selected" ? selection.event.id : null);
-  // The org or event vanished mid-request: answer as not found rather than show gated pages.
-  if (!features) notFound();
-  return features;
+  const { orgId, eventId } = await requestFeatureEventId(surface);
+  return getScopedEventFeatures(orgId, eventId);
 }
 
 /**

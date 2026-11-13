@@ -1,6 +1,6 @@
-import { redirect } from "next/navigation";
+import { redirectWithinMember } from "@/lib/member-redirect";
 
 /** The settings index is the Account pane; the layout renders the pane switcher. */
-export default function MemberSettingsPage() {
-  redirect("/member/settings/account");
+export default async function MemberSettingsPage() {
+  await redirectWithinMember("/member/settings/account");
 }

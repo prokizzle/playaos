@@ -52,6 +52,19 @@ export type RequestEventScope =
   | { kind: "year_required"; reason: YearRequiredReason }
   | { kind: "event_not_found" };
 
+/**
+ * The member shell's extra case (playa-0i3qp.11.124): the URL named camp year `year`, which is not
+ * the configured camp year. Nothing is read under it and nothing is remembered.
+ */
+export interface YearNotCurrentScope {
+  kind: "year_not_current";
+  year: number;
+  configuredYear: number;
+}
+
+/** What getMemberRequestEventScope returns: every RequestEventScope, plus a link to another year. */
+export type MemberRequestEventScope = RequestEventScope | YearNotCurrentScope;
+
 /** A scope a page can render a form for, and so bind into a Server Action. */
 export type RenderableEventScope = Extract<RequestEventScope, { kind: "event" | "annual" }>;
 
@@ -112,20 +125,50 @@ export async function configuredCampYear(orgId: string): Promise<number | null> 
  * explicit URL event the actor cannot use is `event_not_found`, never a fallback. Without one, the org's configured active camp year goes through
  * the shared ADR-132 rule: one candidate is that event, none is the annual path, several require a
  * choice. The server clock is never consulted.
+ *
+ * A year selection (/member/* only, playa-0i3qp.11.124) resolves as the configured year when it
+ * names that year. One naming another year reads as no selection here; only the member layout
+ * (getMemberRequestEventScope) reports it, and it renders no page content under it.
  */
 export async function getRequestEventScope(
   actor: EventAccessActor,
   operation: EventAccessOperation,
   options: RequestEventScopeOptions = {},
 ): Promise<RequestEventScope> {
-  if (!options.ignoreSelection) {
-    const selection = await readRequestEventSelection(actor, operation, options);
-    if (selection.status === "not_found") return { kind: "event_not_found" };
-    if (selection.status === "selected") return eventScope(actor.orgId, selection.event);
-  }
+  const scope = await resolveRequestEventScope(actor, operation, options, false);
+  // reportYearNotCurrent is false, so that variant cannot come back.
+  if (scope.kind === "year_not_current") throw new Error("Unexpected year_not_current scope");
+  return scope;
+}
+
+/**
+ * getRequestEventScope for the member shell and the pages that route by it (bike-interest): a URL
+ * year Y that is not the configured year C is `year_not_current`, so the member sees a notice
+ * instead of year C's content under a link for Y. A remembered `year:<Y>` with Y ≠ C reads as none.
+ */
+export async function getMemberRequestEventScope(
+  actor: EventAccessActor,
+  operation: EventAccessOperation,
+  options: RequestEventScopeOptions = {},
+): Promise<MemberRequestEventScope> {
+  return resolveRequestEventScope(actor, operation, options, true);
+}
+
+async function resolveRequestEventScope(
+  actor: EventAccessActor,
+  operation: EventAccessOperation,
+  options: RequestEventScopeOptions,
+  reportYearNotCurrent: boolean,
+): Promise<MemberRequestEventScope> {
+  const selection = options.ignoreSelection ? undefined : await readRequestEventSelection(actor, operation, options);
+  if (selection?.status === "not_found") return { kind: "event_not_found" };
+  if (selection?.status === "selected") return eventScope(actor.orgId, selection.event);
 
   const year = await configuredCampYear(actor.orgId);
   if (year === null) return { kind: "year_required", reason: "no_active_year" };
+  if (reportYearNotCurrent && selection?.status === "year" && selection.source === "url" && selection.year !== year) {
+    return { kind: "year_not_current", year: selection.year, configuredYear: year };
+  }
   return resolveYearScope(actor, year, operation, options);
 }
 
@@ -163,6 +206,27 @@ export async function getYearEventScope(
     return { kind: "year_event_unresolved", year, blocker: YEAR_EVENT_OTHER_YEAR };
   }
   return scope as YearEventScope;
+}
+
+/**
+ * Whether camp year `year` has an event a member could sign up for: published, with `year` as its
+ * camp year (legacy mapping first, then start year). The member shell points a member with no event
+ * this year at /member/events only then (playa-0i3qp.11.124). A year whose only events are drafts,
+ * archived or another camp year's has nothing to join.
+ */
+export async function yearHasJoinableEvent(orgId: string, year: number): Promise<boolean> {
+  const resolution = await resolveEventScope({ orgId, year });
+  const yearEvents =
+    resolution.status === "event"
+      ? [resolution.event]
+      : resolution.status === "event_required"
+        ? resolution.candidates
+        : [];
+  const published = yearEvents.filter((event) => event.status === "published");
+  const campYears = await Promise.all(
+    published.map((event) => loadEventComparisonYear(orgId, event.id, event.startDate)),
+  );
+  return campYears.includes(year);
 }
 
 /** The ADR-132 year rule for a year with no usable selected event. */
