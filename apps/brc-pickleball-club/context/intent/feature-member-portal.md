@@ -28,7 +28,8 @@ is here for; a malformed or hidden linked event is not found. Preparation writes
 use the selected event's year, so completed gates are the ones shown. Dues,
 documents and profile still read the configured camp year.
 A link's event is remembered only after every home or preparation read under it
-succeeded, and the home's checklist links to the onboarding of the event whose
+succeeded, and only for a member who participates in that event (the bootstrap's
+`campYear` is set); a non-participant's link shows the event for that visit only. The home's checklist links to the onboarding of the event whose
 gates it showed. While a link's `?eventId=` is in force, the home retry link, the
 preparation page's links back home and the Home and Camp preparation nav links
 keep it, so a failed read or a click cannot fall back to the remembered event.

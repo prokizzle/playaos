@@ -159,7 +159,8 @@ describe("remembering a link's event on the member home (#2510 review)", () => {
   });
 
   it("remembers the link when its dashboard and preparation reads succeeded", async () => {
-    home.mockResolvedValue({ dashboard, bootstrap: {}, dues: null, year: 2031 });
+    // A participant's preparation read: the bootstrap carries the member's campYear (playa-0i3qp.11.143).
+    home.mockResolvedValue({ dashboard, bootstrap: { campYear: { attendanceResponse: "attending" } }, dues: null, year: 2031 });
     render(await MemberHomePage());
     expect(screen.getByTestId("remember").textContent).toBe(eventId);
   });

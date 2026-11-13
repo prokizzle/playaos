@@ -59,6 +59,7 @@ apps/brc-pickleball-club/app/member/profile/actions.test.ts	apps/brc-pickleball-
 apps/brc-pickleball-club/app/member/profile/page.tsx	apps/brc-pickleball-club	source-candidate	owned:playa-0i3qp.11.3	playa-0i3qp.11.3	camp website consumes the published event-aware contracts
 apps/brc-pickleball-club/app/member/profile/workflow.test.tsx	apps/brc-pickleball-club	tests	owned:playa-0i3qp.11.3	playa-0i3qp.11.3	camp website consumes the published event-aware contracts
 apps/brc-pickleball-club/app/member/profile/year-joined.test.tsx	apps/brc-pickleball-club	tests	owned:playa-0i3qp.11.3	playa-0i3qp.11.3	camp website consumes the published event-aware contracts
+apps/brc-pickleball-club/app/member/remember-participant.test.tsx	apps/brc-pickleball-club	tests	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 apps/brc-pickleball-club/app/member/shifts/_components/ShiftSignupButton.tsx	apps/brc-pickleball-club	source-candidate	owned:playa-0i3qp.11.3	playa-0i3qp.11.3	camp website consumes the published event-aware contracts
 apps/brc-pickleball-club/app/member/shifts/actions.test.ts	apps/brc-pickleball-club	tests	owned:playa-0i3qp.11.3	playa-0i3qp.11.3	camp website consumes the published event-aware contracts
 apps/brc-pickleball-club/app/member/shifts/actions.ts	apps/brc-pickleball-club	source-candidate	owned:playa-0i3qp.11.3	playa-0i3qp.11.3	camp website consumes the published event-aware contracts

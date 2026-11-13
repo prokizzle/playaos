@@ -28,8 +28,10 @@ export default async function MemberHomePage() {
     <section className="mx-auto max-w-4xl space-y-8 px-2 py-8">
       {/* Remember the link's event only when every read under it succeeded (#2509, #2510 review): this
           page also renders when a read failed with a status other than 404/409, which must not store
-          a pair that later preparation visits would read and fail on. */}
-      {home.dashboard && home.bootstrap && <RememberLinkSelection selection={selection} />}
+          a pair that later preparation visits would read and fail on. The bootstrap also answers 200
+          for an event the member is not in, with `campYear` null: that link shows the event for this
+          visit only, so the member's bare visits stay on the default scope. */}
+      {home.dashboard && home.bootstrap?.campYear && <RememberLinkSelection selection={selection} />}
       <MemberDashboard
         data={home.dashboard}
         copy={{ welcome: "Welcome to BRC", subtitle: "Your club status and camp preparation" }}

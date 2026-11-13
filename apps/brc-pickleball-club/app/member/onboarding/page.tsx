@@ -29,8 +29,10 @@ export default async function MemberOnboardingPage() {
   const snapshot = loaded.value;
   return (
     <>
-      {/* The read under the link's event succeeded: only now is it remembered (#2509 review). */}
-      <RememberLinkSelection selection={selection} />
+      {/* The read under the link's event succeeded: only now is it remembered (#2509 review), and only
+          for a member who participates in it. The bootstrap answers 200 with `campYear` null for an
+          event the member is not in; that link shows the event for this visit only. */}
+      {snapshot.campYear && <RememberLinkSelection selection={selection} />}
       <MemberPreparation
         snapshot={snapshot}
         subjectKey={`${ctx.claims.orgId}:${ctx.claims.profileId}:${snapshot.year}:${snapshot.eventId ?? "annual"}`}
