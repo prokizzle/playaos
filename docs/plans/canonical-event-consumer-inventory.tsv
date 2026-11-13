@@ -659,6 +659,7 @@ apps/portal/src/app/api/member/documents/sign/route.ts	apps/portal	source-candid
 apps/portal/src/app/api/member/documents/signed-pdf/route-embed.integration.test.ts	apps/portal	tests	not-annual	-	no legacy-context word, year predicate, clock year or active-year/camp-years import
 apps/portal/src/app/api/member/documents/signed-pdf/route.test.ts	apps/portal	tests	not-annual	-	no legacy-context word, year predicate, clock year or active-year/camp-years import
 apps/portal/src/app/api/member/documents/signed-pdf/route.ts	apps/portal	source-candidate	not-annual	-	no legacy-context word, year predicate, clock year or active-year/camp-years import
+apps/portal/src/app/api/member/dues/route.cookie-fallback.test.ts	apps/portal	tests	not-annual	-	follows its subject apps/portal/src/app/api/member/dues/route.ts
 apps/portal/src/app/api/member/dues/route.test.ts	apps/portal	tests	not-annual	-	follows its subject apps/portal/src/app/api/member/dues/route.ts
 apps/portal/src/app/api/member/dues/route.ts	apps/portal	source-candidate	not-annual	-	no legacy-context word, year predicate, clock year or active-year/camp-years import
 apps/portal/src/app/api/member/gates/route.test.ts	apps/portal	tests	not-annual	-	no legacy-context word, year predicate, clock year or active-year/camp-years import
@@ -777,6 +778,7 @@ apps/portal/src/app/member/group/sign-up-member-for-shift-form.tsx	apps/portal	s
 apps/portal/src/app/member/important-dates/page.test.tsx	apps/portal	tests	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 apps/portal/src/app/member/important-dates/page.tsx	apps/portal	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 apps/portal/src/app/member/layout.gate.test.tsx	apps/portal	tests	migrated	-	follows its subject apps/portal/src/app/member/layout.tsx
+apps/portal/src/app/member/layout.scope-remount.test.tsx	apps/portal	tests	migrated	-	follows its subject apps/portal/src/app/member/layout.tsx
 apps/portal/src/app/member/layout.test.tsx	apps/portal	tests	not-annual	-	no legacy-context word, year predicate, clock year or active-year/camp-years import
 apps/portal/src/app/member/layout.tsx	apps/portal	source-candidate	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 apps/portal/src/app/member/load-member-context.test.ts	apps/portal	tests	not-annual	-	no legacy-context word, year predicate, clock year or active-year/camp-years import
