@@ -59,3 +59,9 @@ The imported manual iOS job explicitly prepares Detox and XCUITest caches and in
 ## Detox wait ordering — 2026-10-28
 
 Await the welcome-screen check before attempting the member-shell fallback. Pinned Detox rejects overlapping native interactions, so Promise.any is unsuitable here. A Vitest harness executes the actual smoke callback and verifies first-screen success, deferred fallback ordering and failure when both screens are absent. This is a regression for scheduling, not a macOS/device smoke execution.
+
+## Offline dependency check — 2026-11-12
+
+`check:expo` now runs `EXPO_OFFLINE=1 expo install --check` (playa-0i3qp.11.125). This replaces the online Expo validation named in the workspace outcome above. The online check compared installed versions against Expo's live versions API. That target moves whenever Expo publishes a patch, so main went red with no repo change. Offline, `@expo/cli` reads its expected ranges from the installed `expo` package's `bundledNativeModules.json`. That file changes only when this repo bumps `expo`.
+
+The check stays blocking and still fails when an installed package falls outside the installed SDK's range. It no longer reports an `expo` patch newer than the installed one, nor the remote range overrides Expo can publish between SDK patches. Upgrading to the newest compatible patches is a separate dependency change.

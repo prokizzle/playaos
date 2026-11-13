@@ -41,7 +41,7 @@
     "eas-build-pre-install": "bash ./eas-build-pre-install.sh",
     "typecheck": "tsc --noEmit",
     "build": "expo export --platform all --max-workers 2",
-    "check:expo": "expo install --check"
+    "check:expo": "EXPO_OFFLINE=1 expo install --check"
   },
   "dependencies": {
     "@expo/vector-icons": "15.1.1",
