@@ -22,12 +22,13 @@ import {
   eventScopeBody,
   eventScopeQuery,
   rejectInvalidScopeParams,
+  resolveMemberYearedEventScope,
   resolvePaymentWriteScope,
   resolveYearedEventScope,
 } from "../../lib/event-scope";
 import { requireApiScope } from "../../middleware/api-key-auth";
 import { isEventReadOnlyError } from "../../middleware/event-read-only";
-import { scopeToMember } from "../../middleware/member-auth";
+import { isActiveAdminMember, requireMember, scopeToMember } from "../../middleware/member-auth";
 import { requireAdminMember } from "../../middleware/require-admin-member";
 import { withApiKeyAndMember } from "../../middleware/with-api-key";
 import { rateLimit429 } from "./shared/rate-limit-response";
@@ -357,8 +358,8 @@ duesRouter.openapi(
     const filters = { userId: scopeToMember(c, userId), paymentStatus, limit: limit + 1, offset };
     // Neither param reads the configured active camp year, resolved like a year-only request
     // (playa-0i3qp.29): the annual ledger now excludes event rows, so an event year must read
-    // its event or its dues would show as unpaid.
-    const scope = await resolveYearedEventScope(orgId, { year, eventId });
+    // its event or its dues would show as unpaid. Drafts are admin-only (ADR-128, playa-0i3qp.11.127).
+    const scope = await resolveMemberYearedEventScope(orgId, { year, eventId }, isActiveAdminMember(requireMember(c)));
     if (scope.kind === "event") {
       const rows = await listEventDuesStatus(orgId, scope.event.id, filters);
       return c.json(

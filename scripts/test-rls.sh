@@ -152,6 +152,7 @@ pnpm --filter @playa-os/db exec vitest run \
   src/__tests__/event-dues-payment-queries.integration.test.ts \
   src/__tests__/year-finance-summary.integration.test.ts \
   src/__tests__/annual-rows.integration.test.ts \
+  src/__tests__/draft-event-rows.integration.test.ts \
   src/__tests__/annual-payment-status.integration.test.ts \
   src/__tests__/member-dues-status-annual-shelters.integration.test.ts \
   src/__tests__/event-participation-summary.integration.test.ts \

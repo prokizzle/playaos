@@ -66,11 +66,12 @@ vi.mock("../org/event-writable", () => ({
 }));
 
 import { profiles } from "@playa-os/db/schema";
-import { EventReadOnlyError } from "@playa-os/portal-infra/errors";
+import { EventReadOnlyError, NotFoundError } from "@playa-os/portal-infra/errors";
 
 const writes = await import("./member-checklist-writes");
 
-const actor = { orgId: "org-1", profileId: "member-1" };
+const actor = { orgId: "org-1", profileId: "member-1", seesDrafts: false };
+const admin = { ...actor, seesDrafts: true };
 const EVENT = { eventId: "event-a" };
 
 beforeEach(() => {
@@ -92,7 +93,7 @@ describe("progress and create (no existing row)", () => {
   ])("%s locks org, then the profile, then the event, then checks participation, then writes", async (_name, run) => {
     await run();
     expect(m.log).toEqual(["org key share", "profile for key share", "event share", "participation", "write"]);
-    expect(m.writable).toHaveBeenCalledWith(tx, "org-1", "event-a");
+    expect(m.writable).toHaveBeenCalledWith(tx, "org-1", "event-a", { hideDrafts: true });
   });
 
   it("writes the event scope through to the row", async () => {
@@ -156,7 +157,7 @@ describe("custom item update and delete (existing row)", () => {
       "participation",
       "write",
     ]);
-    expect(m.writable).toHaveBeenCalledWith(tx, "org-1", "event-a");
+    expect(m.writable).toHaveBeenCalledWith(tx, "org-1", "event-a", { hideDrafts: true });
   });
 
   it("refuses an item of an archived event (403 EVENT_READ_ONLY)", async () => {
@@ -177,5 +178,50 @@ describe("custom item update and delete (existing row)", () => {
     m.item = [{ eventId: null }];
     await writes.updateOwnCustomChecklistItem(actor, { itemId: "i", completed: false });
     expect(m.log).toEqual(["org key share", "profile for key share", "item for update", "write"]);
+  });
+});
+
+describe("drafts are admin-only (ADR-128, playa-0i3qp.11.127)", () => {
+  it.each([
+    [
+      "progress",
+      (a: typeof actor) => writes.setOwnOnboardingProgress(a, { itemId: "i", completed: true, scope: EVENT }),
+    ],
+    [
+      "create",
+      (a: typeof actor) => writes.createOwnCustomChecklistItem(a, { categoryId: "c", name: "n", scope: EVENT }),
+    ],
+    ["update", (a: typeof actor) => writes.updateOwnCustomChecklistItem(a, { itemId: "i", completed: true })],
+    ["delete", (a: typeof actor) => writes.deleteOwnCustomChecklistItem(a, { itemId: "i" })],
+  ])("%s passes the caller's own visibility to the event check", async (_name, run) => {
+    await run(actor);
+    await run(admin);
+    expect(m.writable.mock.calls.map((call) => call[3])).toEqual([{ hideDrafts: true }, { hideDrafts: false }]);
+  });
+
+  it.each([
+    ["update", () => writes.updateOwnCustomChecklistItem(actor, { itemId: "i", completed: true })],
+    ["delete", () => writes.deleteOwnCustomChecklistItem(actor, { itemId: "i" })],
+  ])(
+    "%s answers a member's own item attached to a hidden event like an unknown item: null, writing nothing",
+    async (_name, run) => {
+      // The caller sent only an item id, so the stored event's id must not surface in an error: the
+      // route turns null into the ordinary "Custom checklist item not found" (#2517 review round 2).
+      m.writable.mockRejectedValue(new NotFoundError("Event", "event-a"));
+      expect(await run()).toBeNull();
+      expect(m.log).toEqual(["org key share", "profile for key share", "item for update", "event share"]);
+      expect(m.update).not.toHaveBeenCalled();
+      expect(m.remove).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([
+    ["update", () => writes.updateOwnCustomChecklistItem(actor, { itemId: "i", completed: true })],
+    ["delete", () => writes.deleteOwnCustomChecklistItem(actor, { itemId: "i" })],
+  ])("%s answers an own item whose event participation is gone like an unknown item", async (_name, run) => {
+    m.participation = [];
+    expect(await run()).toBeNull();
+    expect(m.update).not.toHaveBeenCalled();
+    expect(m.remove).not.toHaveBeenCalled();
   });
 });

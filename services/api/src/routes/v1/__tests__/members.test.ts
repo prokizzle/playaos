@@ -42,7 +42,7 @@ const resolveYearedMock = vi.hoisted(() => vi.fn());
 const configuredYearMock = vi.hoisted(() => vi.fn());
 vi.mock("../../../lib/event-scope", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../../lib/event-scope")>()),
-  resolveYearedEventScope: resolveYearedMock,
+  resolveMemberYearedEventScope: resolveYearedMock,
   requireConfiguredCampYear: configuredYearMock,
 }));
 vi.mock("@playa-os/portal-data/settings/camp-year-lifecycle-reads", () => ({
@@ -71,7 +71,9 @@ vi.mock("@playa-os/auth", async (importOriginal) => {
 
 const { membersRouter } = await import("../members");
 const { errorHandler } = await import("../../../middleware/error-handler");
-const { asAdmin, asMember, MEMBER_HEADER, OTHER_PROFILE_ID, SELF_PROFILE_ID } = await import("./member-token-helpers");
+const { asAdmin, asMember, asPendingAdmin, MEMBER_HEADER, OTHER_PROFILE_ID, SELF_PROFILE_ID } = await import(
+  "./member-token-helpers"
+);
 
 membersRouter.onError(errorHandler);
 
@@ -229,7 +231,7 @@ describe("GET /members", () => {
     resolveYearedMock.mockRejectedValueOnce(new NotFoundError("Event", eventId));
     const res = await membersRouter.request(`/members?eventId=${eventId}&attending=false`, { headers: ORG_KEY_ONLY });
     expect(res.status).toBe(404);
-    expect(resolveYearedMock).toHaveBeenCalledWith(ORG_ID, { year: undefined, eventId });
+    expect(resolveYearedMock).toHaveBeenCalledWith(ORG_ID, { year: undefined, eventId }, true);
     expect(listProfilesMock).not.toHaveBeenCalled();
     expect(countProfilesMock).not.toHaveBeenCalled();
   });
@@ -249,7 +251,7 @@ describe("GET /members", () => {
     listProfilesMock.mockResolvedValue([profileRow()]);
     const res = await membersRouter.request("/members?year=2025&attending=true", { headers: ORG_KEY_ONLY });
     expect(res.status).toBe(200);
-    expect(resolveYearedMock).toHaveBeenCalledWith(ORG_ID, { year: 2025, eventId: undefined });
+    expect(resolveYearedMock).toHaveBeenCalledWith(ORG_ID, { year: 2025, eventId: undefined }, true);
     expect(listProfilesMock).toHaveBeenCalledWith(ORG_ID, expect.objectContaining({ attending: true, year: 2025 }));
     expect(getMemberListEnrichmentMock).toHaveBeenCalledWith(ORG_ID, [SELF_PROFILE_ID], 2025);
   });
@@ -1012,5 +1014,33 @@ describe("self original photo download", () => {
       profileId: OTHER_PROFILE_ID,
       original: true,
     });
+  });
+});
+
+describe("GET /members year scope hides drafts from non-admin member tokens (ADR-128, playa-0i3qp.11.127)", () => {
+  const seesDrafts = () => resolveYearedMock.mock.calls.at(-1)?.[2];
+
+  it.each([
+    ["a bare org key", () => ({}), true],
+    ["an active admin token", () => asAdmin(), true],
+    ["a member token", () => asMember(), false],
+    ["a not-yet-active admin token", () => asPendingAdmin(), false],
+  ])("resolves the scope for %s with seesDrafts=%s", async (_label, as, expected) => {
+    listProfilesMock.mockResolvedValue([]);
+    const headers = { ...ORG_KEY_ONLY, ...as() };
+    const res = await membersRouter.request("/members?year=2025", { headers });
+    expect(res.status).toBe(200);
+    expect(seesDrafts()).toBe(expected);
+  });
+
+  it("answers a member's hidden draft eventId 404 like an unknown one", async () => {
+    const eventId = "77777777-7777-4777-8777-777777777777";
+    resolveYearedMock.mockRejectedValueOnce(new NotFoundError("Event", eventId));
+    const res = await membersRouter.request(`/members?directory=true&eventId=${eventId}`, {
+      headers: { ...ORG_KEY_ONLY, ...asMember() },
+    });
+    expect(res.status).toBe(404);
+    expect(seesDrafts()).toBe(false);
+    expect(listProfilesMock).not.toHaveBeenCalled();
   });
 });

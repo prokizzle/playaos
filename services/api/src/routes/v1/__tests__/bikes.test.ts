@@ -517,7 +517,15 @@ describe("GET /members/bikes/status", () => {
     const body = (await res.json()) as Array<{ status: string; bike: { id: string } }>;
     expect(body[0].status).toBe("checked_out");
     expect(body[0].bike.id).toBe(BIKE_ID);
-    expect(getMemberBikeStatusMock).toHaveBeenCalledWith(ORG, MEMBER_ID);
+    // An active admin sees rentals under draft events (ADR-128).
+    expect(getMemberBikeStatusMock).toHaveBeenCalledWith(ORG, MEMBER_ID, { hideDraftEvents: false });
+  });
+
+  it("leaves a non-admin member's rentals under draft events out, in the query (playa-0i3qp.11.127)", async () => {
+    getMemberBikeStatusMock.mockResolvedValueOnce([]);
+    const res = await bikesRouter.request("/members/bikes/status", { headers: { ...ORG_KEY_ONLY, ...asMember() } });
+    expect(res.status).toBe(200);
+    expect(getMemberBikeStatusMock).toHaveBeenCalledWith(ORG, SELF_PROFILE_ID, { hideDraftEvents: true });
   });
 
   it("returns 404 when the member is not in this org (cross-tenant guard)", async () => {
@@ -572,7 +580,7 @@ describe("member scoping (PLA-1195)", () => {
     getMemberBikeStatusMock.mockResolvedValueOnce([]);
     const res = await bikesRouter.request("/members/bikes/status", { headers: { ...ORG_KEY_ONLY, ...asMember() } });
     expect(res.status).toBe(200);
-    expect(getMemberBikeStatusMock).toHaveBeenCalledWith(ORG, SELF_PROFILE_ID);
+    expect(getMemberBikeStatusMock).toHaveBeenCalledWith(ORG, SELF_PROFILE_ID, { hideDraftEvents: true });
   });
 
   it("returns 400 when an admin omits memberId (there is no 'whole camp' status)", async () => {
@@ -588,7 +596,7 @@ describe("member scoping (PLA-1195)", () => {
       headers: { ...ORG_KEY_ONLY, ...asMember() },
     });
     expect(own.status).toBe(200);
-    expect(getMemberBikeStatusMock).toHaveBeenCalledWith(ORG, SELF_PROFILE_ID);
+    expect(getMemberBikeStatusMock).toHaveBeenCalledWith(ORG, SELF_PROFILE_ID, { hideDraftEvents: true });
 
     const other = await bikesRouter.request(`/members/bikes/status?memberId=${OTHER_PROFILE_ID}`, {
       headers: { ...ORG_KEY_ONLY, ...asMember() },

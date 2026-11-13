@@ -19,16 +19,23 @@ vi.mock("@playa-os/portal-data/settings/camp-year-lifecycle-reads", () => active
 
 import { EventReadOnlyError as DomainEventReadOnlyError } from "@playa-os/portal-infra/errors/errors";
 
+import { HIDDEN_EVENT_CASES, resolveHiddenEventFixture } from "../routes/v1/__tests__/hidden-event-fixtures";
 import { EventRequiredError, NotFoundError, ValidationError } from "./errors";
 import {
   EventReadOnlyErrorSchema,
   EventRequiredErrorSchema,
   eventScopeBody,
   eventScopeQuery,
+  resolveCallerOptionalEventIdentity,
+  resolveCallerOptionalListScope,
+  resolveCallerRequestEventScope,
+  resolveCallerYearedEventScope,
   resolveEmbedYearedEventScope,
   resolveMemberYearedEventScope,
+  resolveOptionalCallerEventScope,
   resolveOptionalEventIdentity,
   resolveOptionalEventScope,
+  resolveOptionalEventStorageYear,
   resolvePaymentScope,
   resolvePaymentWriteScope,
   resolveRequestEventScope,
@@ -651,4 +658,144 @@ describe("resolveMemberYearedEventScope (ADR-128 drafts are admin-only)", () => 
     portalData.resolveEventScope.mockResolvedValue({ status: "event_required", year: 2027, candidates: [draft, main] });
     await expect(resolveMemberYearedEventScope("org-1", {}, true)).rejects.toBeInstanceOf(EventRequiredError);
   });
+});
+
+describe("resolveCallerRequestEventScope (ADR-128 drafts are admin-only, playa-0i3qp.11.127)", () => {
+  const draft = { ...main, id: "22222222-2222-4222-8222-222222222222", name: "Secret", status: "draft" };
+  const archived = { ...main, id: "33333333-3333-4333-8333-333333333333", name: "Past", status: "archived" };
+  const other = { ...main, id: "44444444-4444-4444-8444-444444444444", name: "Regional" };
+  const mainScope = { id: EVENT_ID, name: "Main", slug: "main", startDate: "2027-08-29" };
+  const unknownId = "55555555-5555-4555-8555-555555555555";
+
+  beforeEach(() => portalData.resolveEventScope.mockReset());
+
+  /** What a non-admin gets for an id: the error class and message, so hidden and unknown compare. */
+  async function memberOutcome(eventId: string, access: "read" | "write", year?: number) {
+    const error = await resolveCallerRequestEventScope("org-1", { eventId, year }, false, { access }).catch(
+      (err: unknown) => err,
+    );
+    return { type: (error as Error).constructor.name, message: (error as Error).message.replace(eventId, "<id>") };
+  }
+
+  it.each(["read", "write"] as const)("answers a draft eventId exactly as an unknown one on %s", async (access) => {
+    portalData.resolveEventScope.mockResolvedValueOnce({ status: "event", event: draft });
+    const hidden = await memberOutcome(draft.id, access);
+    portalData.resolveEventScope.mockResolvedValueOnce({ status: "event_not_found", eventId: unknownId });
+    const unknown = await memberOutcome(unknownId, access);
+    expect(hidden).toEqual(unknown);
+    expect(hidden.type).toBe(NotFoundError.name);
+  });
+
+  it("is 404, not 400, for a draft eventId with a year that disagrees", async () => {
+    portalData.resolveEventScope.mockResolvedValue({ status: "year_mismatch", eventId: draft.id, year: 2026 });
+    expect(await memberOutcome(draft.id, "write", 2026)).toMatchObject({ type: NotFoundError.name });
+  });
+
+  it("leaves drafts out of a year-only request", async () => {
+    portalData.resolveEventScope.mockResolvedValue({ status: "event_required", year: 2027, candidates: [draft, main] });
+    await expect(resolveCallerRequestEventScope("org-1", { year: 2027 }, false)).resolves.toEqual({
+      kind: "event",
+      event: mainScope,
+    });
+
+    portalData.resolveEventScope.mockResolvedValue({ status: "event", event: draft });
+    await expect(resolveCallerRequestEventScope("org-1", { year: 2027 }, false, { access: "write" })).resolves.toEqual({
+      kind: "annual",
+      year: 2027,
+    });
+
+    portalData.resolveEventScope.mockResolvedValue({
+      status: "event_required",
+      year: 2027,
+      candidates: [draft, main, other],
+    });
+    const error = await resolveCallerRequestEventScope("org-1", { year: 2027 }, false).catch((err: unknown) => err);
+    expect(error).toBeInstanceOf(EventRequiredError);
+    expect(((error as EventRequiredError).extra?.candidates as { id: string }[] | undefined)?.map((c) => c.id)).toEqual(
+      [EVENT_ID, other.id],
+    );
+  });
+
+  it("still refuses a visible archived event on write with 403 EVENT_READ_ONLY", async () => {
+    portalData.resolveEventScope.mockResolvedValue({ status: "event", event: archived });
+    await expect(
+      resolveCallerRequestEventScope("org-1", { eventId: archived.id }, false, { access: "write" }),
+    ).rejects.toBeInstanceOf(DomainEventReadOnlyError);
+    await expect(resolveCallerRequestEventScope("org-1", { eventId: archived.id }, false)).resolves.toMatchObject({
+      kind: "event",
+      event: { id: archived.id },
+    });
+  });
+
+  it("leaves an active admin on the unfiltered resolution", async () => {
+    portalData.resolveEventScope.mockResolvedValue({ status: "event", event: draft });
+    await expect(
+      resolveCallerRequestEventScope("org-1", { eventId: draft.id }, true, { access: "write" }),
+    ).resolves.toMatchObject({ kind: "event", event: { id: draft.id } });
+  });
+
+  it("resolves an identity under the same rule, and neither param to {}", async () => {
+    await expect(resolveCallerOptionalEventIdentity("org-1", {}, false)).resolves.toEqual({});
+    expect(portalData.resolveEventScope).not.toHaveBeenCalled();
+    portalData.resolveEventScope.mockResolvedValue({ status: "event", event: { ...main, startDate: null } });
+    await expect(resolveCallerOptionalEventIdentity("org-1", { eventId: EVENT_ID }, false)).resolves.toEqual({
+      eventId: EVENT_ID,
+    });
+    portalData.resolveEventScope.mockResolvedValue({ status: "event", event: draft });
+    await expect(resolveCallerOptionalEventIdentity("org-1", { eventId: draft.id }, false)).rejects.toBeInstanceOf(
+      NotFoundError,
+    );
+    await expect(resolveCallerOptionalEventIdentity("org-1", { eventId: draft.id }, true)).resolves.toEqual({
+      eventId: draft.id,
+    });
+  });
+});
+
+describe("every caller resolver checks event visibility first (ADR-128, playa-0i3qp.11.127)", () => {
+  type Params = { year?: number; eventId?: string };
+  const resolvers: ReadonlyArray<readonly [string, (params: Params) => Promise<unknown>]> = [
+    ["resolveCallerRequestEventScope", (p) => resolveCallerRequestEventScope("org-1", p, false)],
+    [
+      "resolveCallerRequestEventScope (write)",
+      (p) => resolveCallerRequestEventScope("org-1", p, false, { access: "write" }),
+    ],
+    ["resolveCallerOptionalEventIdentity", (p) => resolveCallerOptionalEventIdentity("org-1", p, false)],
+    ["resolveCallerOptionalListScope", (p) => resolveCallerOptionalListScope("org-1", p, false)],
+    ["resolveCallerYearedEventScope", (p) => resolveCallerYearedEventScope("org-1", p, false)],
+    ["resolveOptionalCallerEventScope", (p) => resolveOptionalCallerEventScope("org-1", p, false)],
+    ["resolveMemberYearedEventScope", (p) => resolveMemberYearedEventScope("org-1", p, false)],
+    [
+      "resolveMemberYearedEventScope (write)",
+      (p) => resolveMemberYearedEventScope("org-1", p, false, { access: "write" }),
+    ],
+    [
+      "resolveOptionalEventStorageYear (seesDrafts: false)",
+      (p) => resolveOptionalEventStorageYear("org-1", p, { seesDrafts: false }),
+    ],
+    // Only packing and the self profile pass this option, and only without an eventId; an eventId
+    // still gets the visibility rule rather than resolving the draft.
+    [
+      "resolveOptionalEventStorageYear (hideDraftCandidates)",
+      (p) => resolveOptionalEventStorageYear("org-1", p, { hideDraftCandidates: true }),
+    ],
+  ];
+
+  beforeEach(() => {
+    portalData.resolveEventScope.mockReset().mockImplementation(resolveHiddenEventFixture);
+    activeYear.getActiveYear.mockResolvedValue({ year: 2026 });
+  });
+
+  it.each(resolvers)(
+    "%s: a hidden draft, an unknown id, a mismatched year and an undated draft are one 404",
+    async (_name, resolve) => {
+      const messages: string[] = [];
+      for (const [, params, sent] of HIDDEN_EVENT_CASES) {
+        const error = await resolve(params).catch((err: unknown) => err);
+        expect(error).toBeInstanceOf(NotFoundError);
+        expect(error).toMatchObject({ statusCode: 404, code: "NOT_FOUND" });
+        messages.push((error as NotFoundError).message.replaceAll(sent, "<eventId>"));
+      }
+      expect(new Set(messages)).toEqual(new Set(["Event not found: <eventId>"]));
+    },
+  );
 });

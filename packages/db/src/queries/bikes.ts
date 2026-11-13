@@ -2,6 +2,7 @@ import { and, asc, desc, eq, isNull, notInArray, type SQL } from "drizzle-orm";
 
 import { dbAdmin } from "../client";
 import { bikeInventory, bikeRentals, bikeTypes, profiles } from "../schema/schema";
+import { excludeDraftEventRows } from "./annual-rows";
 
 /** Bike inventory statuses allowed by the bike_inventory_status_check constraint. */
 export type BikeStatus = "available" | "rented" | "maintenance" | "retired";
@@ -392,12 +393,18 @@ export async function registerBikeInterest(input: {
  * assigned bike + type. Used by the member "my bike status" endpoint — scoped
  * to the calling member so a member only ever sees their own rentals.
  */
-export async function getMemberBikeStatus(orgId: string, memberId: string) {
+export async function getMemberBikeStatus(
+  orgId: string,
+  memberId: string,
+  options: { hideDraftEvents?: boolean } = {},
+) {
   return dbAdmin.query.bikeRentals.findMany({
     where: and(
       eq(bikeRentals.memberId, memberId),
       eq(bikeRentals.orgId, orgId),
       notInArray(bikeRentals.status, ["returned", "cancelled"]),
+      // A rental under a draft event is hidden from a member who cannot see drafts (ADR-128).
+      options.hideDraftEvents ? excludeDraftEventRows(bikeRentals, orgId) : undefined,
     ),
     orderBy: [asc(bikeRentals.createdAt)],
     with: {

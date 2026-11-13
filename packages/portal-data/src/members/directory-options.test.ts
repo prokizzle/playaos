@@ -89,3 +89,25 @@ it("propagates database failure instead of showing empty choices", async () => {
   m.types.mockRejectedValue(new Error("offline"));
   await expect(getMemberDirectoryOptions(self, { year: 2030 })).rejects.toThrow("offline");
 });
+
+// A year whose only event is a draft resolves to the annual scope for a member (ADR-128,
+// playa-0i3qp.11.127). A shelter of that draft event keeps its year, so the annual year match alone
+// would still return it as `myShelterId` (#2517 review round 2).
+it("leaves a draft event's shelter out of the annual match for a caller who cannot see drafts", async () => {
+  await getMemberDirectoryOptions(self, { year: 2030 }, { hideDraftEvents: true });
+  const membership = sql(m.where.mock.calls[0][0]);
+  expect(membership.sql).toContain('"shelters"."year" = $4');
+  expect(membership.sql).toContain(
+    '("shelters"."event_id" is null or "shelters"."event_id" not in (select "id" from "events" where ("events"."org_id" = $5 and "events"."status" = $6)))',
+  );
+  expect(membership.params).toEqual(["org", "self", "confirmed", 2030, "org", "draft"]);
+});
+
+it("keeps the year-only match for a caller who sees drafts, and an event scope reads that event only", async () => {
+  await getMemberDirectoryOptions(self, { year: 2030 }, { hideDraftEvents: false });
+  expect(sql(m.where.mock.calls[0][0]).sql).not.toContain("events");
+  await getMemberDirectoryOptions(self, { year: 2030, eventId: "event-1" }, { hideDraftEvents: true });
+  const scoped = sql(m.where.mock.calls[2][0]);
+  expect(scoped.sql).not.toContain('"events"');
+  expect(scoped.params).toEqual(["org", "self", "confirmed", "event-1"]);
+});

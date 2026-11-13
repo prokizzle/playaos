@@ -48,7 +48,14 @@ const ORG = "11111111-1111-4111-8111-111111111111";
 // org-key-only and non-admin cases live in the "member scoping" block below.
 const ORG_KEY_ONLY = { Authorization: "Bearer pk_live_test" };
 const EVENT_ID = "abababab-abab-4bab-8bab-abababababab";
-const event = { id: EVENT_ID, name: "Burn 2027", slug: "burn-2027", startDate: "2027-08-29", endDate: null };
+const event = {
+  id: EVENT_ID,
+  name: "Burn 2027",
+  slug: "burn-2027",
+  startDate: "2027-08-29",
+  endDate: null,
+  status: "published",
+};
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -211,7 +218,11 @@ describe("shelter social event scope (ADR-132)", () => {
   });
   it("returns 409 EVENT_REQUIRED for an ambiguous year", async () => {
     asMember();
-    resolveEventScopeMock.mockResolvedValue({ status: "event_required", year: 2027, candidates: [event] });
+    resolveEventScopeMock.mockResolvedValue({
+      status: "event_required",
+      year: 2027,
+      candidates: [event, { ...event, id: "77777777-7777-4777-8777-777777777777", slug: "burn-2027-b" }],
+    });
     const res = await onboardingRouter.request(`/shelters/${id}/request-join?year=2027`, { method: "POST", headers });
     expect(res.status).toBe(409);
     expect((await res.json()).code).toBe("EVENT_REQUIRED");
@@ -223,5 +234,36 @@ describe("shelter social event scope (ADR-132)", () => {
     const res = await onboardingRouter.request(`/shelters/${id}/invite-candidates?eventId=${EVENT_ID}`, { headers });
     expect(res.status).toBe(404);
     expect(listMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("shelter social hides draft events from non-admins (ADR-128, playa-0i3qp.11.127)", () => {
+  const id = "99999999-9999-4999-8999-999999999999";
+  const headers = { ...ORG_KEY_ONLY, ...MEMBER_HEADER, "Content-Type": "application/json" };
+  const draft = { ...event, status: "draft" };
+  const requestJoin = () =>
+    onboardingRouter.request(`/shelters/${id}/request-join?eventId=${EVENT_ID}`, { method: "POST", headers });
+  const candidates = () =>
+    onboardingRouter.request(`/shelters/${id}/invite-candidates?eventId=${EVENT_ID}`, { headers });
+  it("answers a member's join request under a draft event like an unknown id", async () => {
+    asMember();
+    resolveEventScopeMock.mockResolvedValue({ status: "event", event: draft });
+    expect((await requestJoin()).status).toBe(404);
+    expect(updateMock).not.toHaveBeenCalled();
+  });
+  it("answers a member's invite candidates under a draft event like an unknown id", async () => {
+    asMember();
+    resolveEventScopeMock.mockResolvedValue({ status: "event", event: draft });
+    expect((await candidates()).status).toBe(404);
+    expect(listMock).not.toHaveBeenCalled();
+  });
+  it("still serves both under a draft event for an active admin", async () => {
+    resolveEventScopeMock.mockResolvedValue({ status: "event", event: draft });
+    updateMock.mockResolvedValue({ id });
+    listMock.mockResolvedValue([]);
+    expect((await requestJoin()).status).toBe(200);
+    expect(updateMock).toHaveBeenCalledWith(expect.objectContaining({ eventId: EVENT_ID }));
+    expect((await candidates()).status).toBe(200);
+    expect(listMock).toHaveBeenCalledWith(expect.objectContaining({ eventId: EVENT_ID }));
   });
 });

@@ -8,6 +8,7 @@ const upsertOnboardingProgressMock = vi.fn();
 const createCustomMock = vi.fn();
 const updateCustomMock = vi.fn();
 const deleteCustomMock = vi.fn();
+const writerSeesDraftsMock = vi.fn();
 const getActiveYearMock = vi.fn();
 const eventParticipationFindFirstMock = vi.fn().mockResolvedValue({ id: "participation-1" });
 
@@ -40,10 +41,19 @@ vi.mock("@playa-os/portal-data/settings/camp-year-lifecycle-reads", () => ({
 }));
 
 // Scope resolution reads events; the default stands in for an org whose years have no event.
+// The caller-aware resolver's draft rule is pinned in lib/event-scope.test.ts; here it records
+// whether the caller sees drafts and delegates to the scope mock.
 const resolveScopeMock = vi.hoisted(() => vi.fn());
+const seesDraftsMock = vi.hoisted(() => vi.fn());
 vi.mock("../../../lib/event-scope", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../../lib/event-scope")>();
-  return { ...actual, resolveRequestEventScope: resolveScopeMock };
+  return {
+    ...actual,
+    resolveCallerRequestEventScope: (orgId: string, params: unknown, seesDrafts: boolean, options: unknown) => {
+      seesDraftsMock(seesDrafts);
+      return resolveScopeMock(orgId, params, options);
+    },
+  };
 });
 const defaultScope = async (_orgId: string, params: { year?: number; eventId?: string }) =>
   params.eventId
@@ -60,7 +70,7 @@ vi.mock("@playa-os/db/client", () => ({
 // delegate to the db mocks so the route's mapping (scope, ownership, 404s) stays under test.
 vi.mock("@playa-os/portal-data/onboarding/member-checklist-writes", async () => {
   const { NotFoundError } = await import("@playa-os/portal-infra/errors");
-  type Actor = { orgId: string; profileId: string };
+  type Actor = { orgId: string; profileId: string; seesDrafts: boolean };
   const requireParticipation = async (scope: { eventId?: string } | { year: number }) => {
     if ("eventId" in scope && !(await eventParticipationFindFirstMock())) {
       throw new NotFoundError("Event participation");
@@ -71,6 +81,7 @@ vi.mock("@playa-os/portal-data/onboarding/member-checklist-writes", async () => 
       actor: Actor,
       input: { itemId: string; completed: boolean; scope: { eventId: string } | { year: number } },
     ) => {
+      writerSeesDraftsMock(actor.seesDrafts);
       await requireParticipation(input.scope);
       return upsertOnboardingProgressMock({
         orgId: actor.orgId,
@@ -84,6 +95,7 @@ vi.mock("@playa-os/portal-data/onboarding/member-checklist-writes", async () => 
       actor: Actor,
       input: { categoryId: string; name: string; scope: { eventId: string } | { year: number } },
     ) => {
+      writerSeesDraftsMock(actor.seesDrafts);
       await requireParticipation(input.scope);
       return createCustomMock({
         orgId: actor.orgId,
@@ -93,15 +105,19 @@ vi.mock("@playa-os/portal-data/onboarding/member-checklist-writes", async () => 
         ...input.scope,
       });
     },
-    updateOwnCustomChecklistItem: (actor: Actor, input: { itemId: string; completed: boolean }) =>
-      updateCustomMock({
+    updateOwnCustomChecklistItem: (actor: Actor, input: { itemId: string; completed: boolean }) => {
+      writerSeesDraftsMock(actor.seesDrafts);
+      return updateCustomMock({
         orgId: actor.orgId,
         userId: actor.profileId,
         itemId: input.itemId,
         completed: input.completed,
-      }),
-    deleteOwnCustomChecklistItem: (actor: Actor, input: { itemId: string }) =>
-      deleteCustomMock({ orgId: actor.orgId, userId: actor.profileId, itemId: input.itemId }),
+      });
+    },
+    deleteOwnCustomChecklistItem: (actor: Actor, input: { itemId: string }) => {
+      writerSeesDraftsMock(actor.seesDrafts);
+      return deleteCustomMock({ orgId: actor.orgId, userId: actor.profileId, itemId: input.itemId });
+    },
   };
 });
 
@@ -759,5 +775,119 @@ describe("archived event writes (ADR-132, playa-0i3qp.11.3.6)", () => {
     const res = await onboardingRouter.request(path, { method, headers, body: JSON.stringify(body) });
     expect(res.status).toBe(403);
     expect(await res.json()).toMatchObject({ code: "EVENT_READ_ONLY" });
+  });
+});
+
+describe("drafts are admin-only for checklist scope (ADR-128, playa-0i3qp.11.127)", () => {
+  const ITEM = "99999999-9999-4999-8999-999999999999";
+  const draftId = "77777777-7777-4777-8777-777777777777";
+  const json = (headers: Record<string, string>) => ({
+    ...ORG_KEY_ONLY,
+    ...headers,
+    "Content-Type": "application/json",
+  });
+
+  it("resolves a non-admin member's writes and reads without drafts", async () => {
+    upsertOnboardingProgressMock.mockResolvedValue({ ok: true, value: {} });
+    const member = asMember();
+    await onboardingRouter.request(`/onboarding/progress/${ITEM}`, {
+      method: "PUT",
+      headers: json(member),
+      body: JSON.stringify({ completed: true, eventId: draftId }),
+    });
+    await onboardingRouter.request("/onboarding/custom-items", {
+      method: "POST",
+      headers: json(member),
+      body: JSON.stringify({ categoryId: ITEM, name: "Socks", eventId: draftId }),
+    });
+    listOnboardingProgressMock.mockResolvedValue([]);
+    listMemberCustomChecklistItemsMock.mockResolvedValue([]);
+    await onboardingRouter.request(`/onboarding/progress?eventId=${draftId}`, {
+      headers: { ...ORG_KEY_ONLY, ...member },
+    });
+    await onboardingRouter.request(`/onboarding/custom-items?eventId=${draftId}`, {
+      headers: { ...ORG_KEY_ONLY, ...member },
+    });
+    expect(seesDraftsMock.mock.calls).toEqual([[false], [false], [false], [false]]);
+  });
+
+  it("keeps an active admin on the unfiltered resolution", async () => {
+    upsertOnboardingProgressMock.mockResolvedValue({ ok: true, value: {} });
+    await onboardingRouter.request(`/onboarding/progress/${ITEM}`, {
+      method: "PUT",
+      headers: json(asAdmin()),
+      body: JSON.stringify({ completed: true, eventId: draftId }),
+    });
+    expect(seesDraftsMock).toHaveBeenCalledWith(true);
+  });
+
+  it("answers a hidden event 404 Event not found and writes nothing", async () => {
+    const { NotFoundError: ApiNotFoundError } = await import("../../../lib/errors");
+    resolveScopeMock.mockRejectedValue(new ApiNotFoundError("Event", draftId));
+    const member = asMember();
+    const put = await onboardingRouter.request(`/onboarding/progress/${ITEM}`, {
+      method: "PUT",
+      headers: json(member),
+      body: JSON.stringify({ completed: true, eventId: draftId }),
+    });
+    const post = await onboardingRouter.request("/onboarding/custom-items", {
+      method: "POST",
+      headers: json(member),
+      body: JSON.stringify({ categoryId: ITEM, name: "Socks", eventId: draftId }),
+    });
+    for (const response of [put, post]) {
+      expect(response.status).toBe(404);
+      expect(await response.json()).toMatchObject({ error: expect.stringContaining("Event") });
+    }
+    expect(upsertOnboardingProgressMock).not.toHaveBeenCalled();
+    expect(createCustomMock).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["a member", asMember, false],
+    ["an active admin", asAdmin, true],
+  ])("tells every checklist writer whether %s sees drafts", async (_label, as, seesDrafts) => {
+    upsertOnboardingProgressMock.mockResolvedValue({ ok: true, value: {} });
+    createCustomMock.mockResolvedValue({ id: ITEM });
+    updateCustomMock.mockResolvedValue({ id: ITEM });
+    deleteCustomMock.mockResolvedValue({ id: ITEM });
+    const headers = json(as());
+    await onboardingRouter.request(`/onboarding/progress/${ITEM}`, {
+      method: "PUT",
+      headers,
+      body: JSON.stringify({ completed: true, eventId: draftId }),
+    });
+    await onboardingRouter.request("/onboarding/custom-items", {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ categoryId: ITEM, name: "Socks", eventId: draftId }),
+    });
+    await onboardingRouter.request(`/onboarding/custom-items/${ITEM}`, {
+      method: "PATCH",
+      headers,
+      body: JSON.stringify({ completed: true }),
+    });
+    await onboardingRouter.request(`/onboarding/custom-items/${ITEM}`, { method: "DELETE", headers });
+    expect(writerSeesDraftsMock.mock.calls).toEqual([[seesDrafts], [seesDrafts], [seesDrafts], [seesDrafts]]);
+  });
+});
+
+describe("all-years checklist lists hide draft-event rows (ADR-128, playa-0i3qp.11.127)", () => {
+  it.each([
+    ["/onboarding/progress", () => listOnboardingProgressMock],
+    ["/onboarding/custom-items", () => listMemberCustomChecklistItemsMock],
+  ])("GET %s with no scope asks the query to leave a member's draft rows out", async (path, list) => {
+    list().mockResolvedValue([]);
+    await onboardingRouter.request(path, { headers: { ...ORG_KEY_ONLY, ...asMember() } });
+    expect(list()).toHaveBeenCalledWith(ORG, expect.objectContaining({ hideDraftEvents: true }));
+  });
+
+  it.each([
+    ["/onboarding/progress", () => listOnboardingProgressMock],
+    ["/onboarding/custom-items", () => listMemberCustomChecklistItemsMock],
+  ])("GET %s keeps draft rows for an active admin", async (path, list) => {
+    list().mockResolvedValue([]);
+    await onboardingRouter.request(path, { headers: { ...ORG_KEY_ONLY, ...asAdmin() } });
+    expect(list()).toHaveBeenCalledWith(ORG, expect.objectContaining({ hideDraftEvents: false }));
   });
 });

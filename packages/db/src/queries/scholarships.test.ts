@@ -31,4 +31,21 @@ describe("listScholarships", () => {
     await listScholarships("org-1", { year: 2026 });
     expect(whereSql().sql).not.toContain("is null");
   });
+
+  it("leaves draft-event rows out in the query when hideDraftEvents is set (playa-0i3qp.11.127)", async () => {
+    await listScholarships("org-1", { userId: "user-1", hideDraftEvents: true, limit: 2 });
+    const { sql, params } = whereSql();
+    expect(sql).toContain(
+      '("scholarships"."event_id" is null or "scholarships"."event_id" not in (select "id" from "events" where ("events"."org_id" = $3 and "events"."status" = $4)))',
+    );
+    // The draft-id subquery is scoped to the caller's org too, not only the outer WHERE.
+    expect(params).toEqual(["org-1", "user-1", "org-1", "draft"]);
+    // The predicate is in the WHERE, so limit and offset apply to visible rows only.
+    expect(mockFindMany).toHaveBeenCalledWith(expect.objectContaining({ limit: 2 }));
+  });
+
+  it("adds no draft predicate by default", async () => {
+    await listScholarships("org-1", {});
+    expect(whereSql().sql).not.toContain("events");
+  });
 });

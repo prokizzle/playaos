@@ -38,7 +38,11 @@ const ids = {
   other: randomUUID(),
   shelterA: randomUUID(),
   shelterB: randomUUID(),
+  draftEvent: randomUUID(),
+  draftShelter: randomUUID(),
 };
+/** A year whose only event is a draft, kept apart so the same-year cases above stay deterministic. */
+const DRAFT_YEAR = YEAR + 1;
 const self = { orgId: ids.org, profileId: ids.self };
 
 function sql() {
@@ -75,6 +79,18 @@ describe.skipIf(!client)("member directory options in two same-year events (play
       // The self is a confirmed campmate in event B's shelter only.
       await tx`INSERT INTO public.shelter_assignments (org_id, event_id, shelter_id, user_id, is_owner, status)
         VALUES (${ids.org}, ${ids.eventB}, ${ids.shelterB}, ${ids.self}, false, 'confirmed')`;
+      // A draft event's shelter keeps its year; the self is a confirmed campmate in it.
+      await tx`INSERT INTO public.events (id, org_id, slug, name, status, start_date, end_date, timezone, preset)
+        VALUES (${ids.draftEvent}, ${ids.org}, 'burn-draft', 'burn-draft', 'draft', ${`${DRAFT_YEAR}-08-25`},
+          ${`${DRAFT_YEAR}-09-02`}, 'America/Denver', 'theme_camp')`;
+      for (const id of [ids.self, ids.other]) {
+        await tx`INSERT INTO public.event_participations (org_id, event_id, profile_id, status, attendance_response)
+          VALUES (${ids.org}, ${ids.draftEvent}, ${id}, 'confirmed', 'attending')`;
+      }
+      await tx`INSERT INTO public.shelters (id, org_id, event_id, year, owner_user_id, shelter_type, name, max_occupants)
+        VALUES (${ids.draftShelter}, ${ids.org}, ${ids.draftEvent}, ${DRAFT_YEAR}, ${ids.other}, 'tent', 'Tent D', 4)`;
+      await tx`INSERT INTO public.shelter_assignments (org_id, event_id, shelter_id, user_id, is_owner, status)
+        VALUES (${ids.org}, ${ids.draftEvent}, ${ids.draftShelter}, ${ids.self}, false, 'confirmed')`;
     });
   });
 
@@ -116,5 +132,18 @@ describe.skipIf(!client)("member directory options in two same-year events (play
 
   it("keeps the annual scope matching by year, so an event shelter of that year counts", async () => {
     expect((await getMemberDirectoryOptions(self, { year: YEAR })).myShelterId).toBe(ids.shelterB);
+  });
+
+  // ADR-128 (#2517 review round 2): for a caller who cannot see drafts, the year's only event being a
+  // draft resolves to the annual scope, and that draft's shelter must not come back as theirs.
+  it("leaves a draft event's shelter of the year out of the annual match when drafts are hidden", async () => {
+    expect(
+      (await getMemberDirectoryOptions(self, { year: DRAFT_YEAR }, { hideDraftEvents: true })).myShelterId,
+    ).toBeNull();
+    expect((await getMemberDirectoryOptions(self, { year: DRAFT_YEAR })).myShelterId).toBe(ids.draftShelter);
+    // A published event's shelter of the year still counts on the annual path.
+    expect((await getMemberDirectoryOptions(self, { year: YEAR }, { hideDraftEvents: true })).myShelterId).toBe(
+      ids.shelterB,
+    );
   });
 });

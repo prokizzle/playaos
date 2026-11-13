@@ -19,11 +19,11 @@ import {
   eventRequired409,
   eventRequiredOrConflict409,
   requireConfiguredCampYear,
-  resolveRequestEventScope,
+  resolveCallerRequestEventScope,
 } from "../../lib/event-scope";
 import { withDomainNotFound } from "../../lib/event-writable";
 import { requireApiScope } from "../../middleware/api-key-auth";
-import { requireMember, scopeToMember } from "../../middleware/member-auth";
+import { isActiveAdminMember, type MemberContext, requireMember, scopeToMember } from "../../middleware/member-auth";
 import { withApiKeyAndMember } from "../../middleware/with-api-key";
 import { rateLimit429 } from "./shared/rate-limit-response";
 
@@ -111,7 +111,7 @@ const progressRoute = createRoute({
   tags: ["Onboarding"],
   summary: "List member onboarding progress",
   description:
-    "Returns per-member checklist completion. Requires the onboarding:read scope. Requires a member token; a non-admin member sees only their own rows, an admin may filter by any member or none.",
+    "Returns per-member checklist completion. Requires the onboarding:read scope. Requires a member token; a non-admin member sees only their own rows, an admin may filter by any member or none. Draft events are admin-only (ADR-128): for anyone but an active admin, a draft `eventId` is 404 like an unknown one, even with a `year` that disagrees, and the list leaves rows of draft events out.",
   security: [{ apiKey: [], memberToken: [] }],
   request: {
     query: z.object({
@@ -143,7 +143,7 @@ const customItemsRoute = createRoute({
   tags: ["Onboarding"],
   summary: "List the acting member's custom checklist items",
   description:
-    "Member-scoped (PLA-1340). Custom checklist items a member added for a camp year. Requires the onboarding:read scope and a member token; non-admins see only their own rows.",
+    "Member-scoped (PLA-1340). Custom checklist items a member added for a camp year. Requires the onboarding:read scope and a member token; non-admins see only their own rows. Draft events are admin-only (ADR-128): for anyone but an active admin, a draft `eventId` is 404 like an unknown one, even with a `year` that disagrees, and the list leaves rows of draft events out.",
   security: [{ apiKey: [], memberToken: [] }],
   request: {
     query: z.object({
@@ -262,7 +262,7 @@ onboardingRouter.openapi(progressRoute, async (c) => {
   // Member-scoped (PLA-1195): non-admins are pinned to their own progress rows.
   const rows = await listOnboardingProgress(orgId, {
     userId: scopeToMember(c, userId),
-    ...(await checklistReadFilter(orgId, { year, eventId })),
+    ...(await checklistReadFilter(orgId, { year, eventId }, requireMember(c))),
     limit: limit + 1,
     offset,
   });
@@ -291,7 +291,7 @@ onboardingRouter.openapi(customItemsRoute, async (c) => {
   // Member-scoped (PLA-1195): non-admins are pinned to their own rows.
   const rows = await listMemberCustomChecklistItems(orgId, {
     userId: scopeToMember(c, userId),
-    ...(await checklistReadFilter(orgId, { year, eventId })),
+    ...(await checklistReadFilter(orgId, { year, eventId }, requireMember(c))),
     limit: limit + 1,
     offset,
   });
@@ -325,27 +325,34 @@ async function checklistScope(
   orgId: string,
   params: { year?: number; eventId?: string },
   access: EventScopeAccess,
+  seesDrafts: boolean,
 ): Promise<{ eventId: string } | { year: number }> {
-  const scope = await resolveRequestEventScope(orgId, params, { access });
+  // Drafts are admin-only (ADR-128, playa-0i3qp.11.127): for anyone else a draft is 404, as an
+  // unknown id is, and a year leaves its drafts out.
+  const scope = await resolveCallerRequestEventScope(orgId, params, seesDrafts, { access });
   return scope.kind === "event" ? { eventId: scope.event.id } : { year: scope.year };
 }
 
 /** A write with no scope lands in the configured camp year, then resolves like any year. */
-async function checklistWriteScope(orgId: string, params: { year?: number; eventId?: string }) {
+async function checklistWriteScope(orgId: string, params: { year?: number; eventId?: string }, member: MemberContext) {
   const year = params.year ?? (params.eventId ? undefined : await requireConfiguredCampYear(orgId));
-  return checklistScope(orgId, { year, eventId: params.eventId }, "write");
+  return checklistScope(orgId, { year, eventId: params.eventId }, "write", isActiveAdminMember(member));
 }
 
 /**
  * The read filter, symmetric with the writes: a sent year or eventId resolves exactly as a write
- * does, so a save made with a year reads back with that year. No params keeps the unfiltered list.
+ * does, so a save made with a year reads back with that year. No params keeps the all-years list.
  */
 async function checklistReadFilter(
   orgId: string,
   params: { year?: number; eventId?: string },
-): Promise<{ eventId?: string; year?: number }> {
-  if (params.year === undefined && params.eventId === undefined) return {};
-  return checklistScope(orgId, params, "read");
+  member: MemberContext,
+): Promise<{ eventId?: string; year?: number; hideDraftEvents: boolean }> {
+  const seesDrafts = isActiveAdminMember(member);
+  // No params lists every year: the query leaves draft-event rows out for a caller who cannot see
+  // drafts (ADR-128), before limit and offset, so a page never carries a hidden draft's rows.
+  if (params.year === undefined && params.eventId === undefined) return { hideDraftEvents: !seesDrafts };
+  return { ...(await checklistScope(orgId, params, "read", seesDrafts)), hideDraftEvents: !seesDrafts };
 }
 
 onboardingRouter.openapi(setProgressRoute, async (c) => {
@@ -353,11 +360,14 @@ onboardingRouter.openapi(setProgressRoute, async (c) => {
   const member = requireMember(c);
   const { itemId } = c.req.valid("param");
   const { completed, year, eventId } = c.req.valid("json");
-  const scope = await checklistWriteScope(orgId, { year, eventId });
+  const scope = await checklistWriteScope(orgId, { year, eventId }, member);
   // Archived event: 403 EVENT_READ_ONLY; unknown event or no participation in it: 404 (one
   // transaction, ADR-132).
   const result = await withDomainNotFound(() =>
-    setOwnOnboardingProgress({ orgId, profileId: member.profileId }, { itemId, completed, scope }),
+    setOwnOnboardingProgress(
+      { orgId, profileId: member.profileId, seesDrafts: isActiveAdminMember(member) },
+      { itemId, completed, scope },
+    ),
   );
   if (!result.ok) throw new NotFoundError("Checklist item");
   return c.json(
@@ -482,12 +492,13 @@ onboardingRouter.openapi(createCustomItemRoute, async (c) => {
   const scope = await checklistWriteScope(
     orgId,
     "eventId" in input ? { eventId: input.eventId } : { year: input.year },
+    member,
   );
   let row: Awaited<ReturnType<typeof createMemberCustomChecklistItem>>;
   try {
     row = await withDomainNotFound(() =>
       createOwnCustomChecklistItem(
-        { orgId, profileId: member.profileId },
+        { orgId, profileId: member.profileId, seesDrafts: isActiveAdminMember(member) },
         {
           categoryId: input.categoryId,
           name: input.name,
@@ -510,7 +521,7 @@ onboardingRouter.openapi(updateCustomItemRoute, async (c) => {
   const member = requireMember(c);
   const row = await withDomainNotFound(() =>
     updateOwnCustomChecklistItem(
-      { orgId, profileId: member.profileId },
+      { orgId, profileId: member.profileId, seesDrafts: isActiveAdminMember(member) },
       { itemId: c.req.valid("param").id, completed: c.req.valid("json").completed },
     ),
   );
@@ -522,7 +533,10 @@ onboardingRouter.openapi(deleteCustomItemRoute, async (c) => {
   const { orgId } = requireApiScope(c, "onboarding:write");
   const member = requireMember(c);
   const row = await withDomainNotFound(() =>
-    deleteOwnCustomChecklistItem({ orgId, profileId: member.profileId }, { itemId: c.req.valid("param").id }),
+    deleteOwnCustomChecklistItem(
+      { orgId, profileId: member.profileId, seesDrafts: isActiveAdminMember(member) },
+      { itemId: c.req.valid("param").id },
+    ),
   );
   if (!row) throw new NotFoundError("Custom checklist item");
   return c.json({ success: true as const }, 200);

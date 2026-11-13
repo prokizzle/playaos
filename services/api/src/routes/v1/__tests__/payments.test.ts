@@ -320,6 +320,24 @@ describe("GET /payments", () => {
   });
 });
 
+describe("GET /payments ledger and draft events (ADR-128, playa-0i3qp.11.127)", () => {
+  it("returns a member's own payment under a draft event without naming the event", async () => {
+    const draftId = "71717171-7171-4717-8717-717171717171";
+    // Even if a ledger row ever carried its event, the Payment shape names no event.
+    listPaymentLedgerMock.mockResolvedValueOnce([
+      paymentRow({ eventId: draftId, event: { id: draftId, name: "Secret Draft", status: "draft" } }),
+    ]);
+    const res = await paymentsRouter.request("/payments", { headers: { ...ORG_KEY_ONLY, ...asMember() } });
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as Array<Record<string, unknown>>;
+    expect(Object.keys(body[0] ?? {}).sort()).toEqual(
+      ["amount", "id", "memberId", "provider", "status", "timestamp", "type"].sort(),
+    );
+    expect(JSON.stringify(body)).not.toContain(draftId);
+    expect(JSON.stringify(body)).not.toContain("Secret Draft");
+  });
+});
+
 describe("GET /payments/:id", () => {
   it("returns a single payment scoped to org", async () => {
     getPaymentByIdMock.mockResolvedValueOnce(paymentRow());
