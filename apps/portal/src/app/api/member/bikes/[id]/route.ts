@@ -2,6 +2,7 @@ import type { NextRequest } from "next/server";
 
 import { BikeNotFoundError } from "@playa-os/db";
 import { cancelMemberBikeRental } from "@playa-os/portal-data/bikes/cancel-rental";
+import { actorSeesDrafts } from "@playa-os/portal-data/org/event-writable";
 import { apiError, apiSuccess, getAuthenticatedUser } from "@playa-os/portal-infra/api/auth";
 import { EventReadOnlyError } from "@playa-os/portal-infra/errors";
 import { logError } from "@playa-os/portal-infra/errors/logger";
@@ -20,7 +21,12 @@ export async function DELETE(request: NextRequest, { params }: { params: Promise
   try {
     const { id: rentalId } = await params;
 
-    await cancelMemberBikeRental({ orgId: user.orgId, memberId: user.id, rentalId });
+    await cancelMemberBikeRental({
+      orgId: user.orgId,
+      memberId: user.id,
+      rentalId,
+      hideDrafts: !actorSeesDrafts(user),
+    });
 
     return apiSuccess({ cancelled: true });
   } catch (error) {

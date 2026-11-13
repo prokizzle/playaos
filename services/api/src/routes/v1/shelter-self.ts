@@ -270,7 +270,14 @@ shelterSelfRouter.openapi(
     });
     await requireShelterInAnnualScope(orgId, id, scope);
     return c.json(
-      await ownerOperation(() => updateOwnedShelter({ orgId, userId }, id, c.req.valid("json"), scope.eventId)),
+      await ownerOperation(() =>
+        updateOwnedShelter(
+          { orgId, userId, hideDrafts: !isActiveAdminMember(member) },
+          id,
+          c.req.valid("json"),
+          scope.eventId,
+        ),
+      ),
       200,
     );
   },
@@ -287,7 +294,12 @@ shelterSelfRouter.openapi(
       access: "write",
     });
     await requireShelterInAnnualScope(orgId, id, scope);
-    return c.json(await ownerOperation(() => deleteOwnedShelter({ orgId, userId }, id, scope.eventId)), 200);
+    return c.json(
+      await ownerOperation(() =>
+        deleteOwnedShelter({ orgId, userId, hideDrafts: !isActiveAdminMember(member) }, id, scope.eventId),
+      ),
+      200,
+    );
   },
   rejectInvalidScopeParams,
 );

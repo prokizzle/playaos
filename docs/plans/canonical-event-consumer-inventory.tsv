@@ -2753,6 +2753,7 @@ packages/portal-data/src/shelters/archived-event-writers.test.ts	packages/portal
 packages/portal-data/src/shelters/archived-shelter-write.integration.test.ts	packages/portal-data	tests	not-annual	-	no legacy-context word, year predicate, clock year or active-year/camp-years import
 packages/portal-data/src/shelters/create-checked.test.ts	packages/portal-data	tests	not-annual	-	no legacy-context word, year predicate, clock year or active-year/camp-years import
 packages/portal-data/src/shelters/create-checked.ts	packages/portal-data	source-candidate	not-annual	-	no legacy-context word, year predicate, clock year or active-year/camp-years import
+packages/portal-data/src/shelters/draft-visibility.ts	packages/portal-data	source-candidate	not-annual	-	no legacy-context word, year predicate, clock year or active-year/camp-years import
 packages/portal-data/src/shelters/event-eligibility.test.ts	packages/portal-data	tests	not-annual	-	no legacy-context word, year predicate, clock year or active-year/camp-years import
 packages/portal-data/src/shelters/event-eligibility.ts	packages/portal-data	source-candidate	not-annual	-	no legacy-context word, year predicate, clock year or active-year/camp-years import
 packages/portal-data/src/shelters/join-token.ts	packages/portal-data	source-candidate	not-annual	-	no legacy-context word, year predicate, clock year or active-year/camp-years import

@@ -1,6 +1,6 @@
 import { deleteDocument as deleteDocumentRows } from "@playa-os/db";
 import { dbAdmin } from "@playa-os/db/client";
-import { documentSignatures, documents, organizations, profiles } from "@playa-os/db/schema";
+import { documentSignatures, documents, events, organizations, profiles } from "@playa-os/db/schema";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import { createSignedUploadUrl, deleteFile, getSignedDownloadUrl } from "@playa-os/portal-infra/storage/client";
 import { and, countDistinct, desc, eq, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
@@ -254,12 +254,24 @@ export async function sourceDocumentDownloadUrl(
   return { url: await getSignedDownloadUrl("documents", input.filePath, 3600, { download: input.download }) };
 }
 
+/**
+ * Neither the signature's event nor its document's event is a draft. Drafts are admin-only (ADR-128),
+ * so a member's signature for one is the unknown id's "Signature not found" (playa-0i3qp.11.138). The
+ * subquery uses SQL aliases, as `documentReadableByMember` does, because the relational query builder
+ * re-aliases every column object in `where` to the root table; only the root's own columns are objects.
+ */
+function signatureEventsNotDraft(orgId: string) {
+  return sql`not exists(select 1 from ${events} as sig_ev where sig_ev.org_id = ${orgId} and sig_ev.status = 'draft' and (sig_ev.id = ${documentSignatures.eventId} or sig_ev.id = (select sig_doc.event_id from ${documents} as sig_doc where sig_doc.id = ${documentSignatures.documentId} and sig_doc.org_id = ${orgId})))`;
+}
+
 export async function signatureDownloadUrl(input: { orgId: string; id: string; profileId: string; admin: boolean }) {
   const signature = await dbAdmin.query.documentSignatures.findFirst({
     where: and(
       eq(documentSignatures.id, input.id),
       eq(documentSignatures.orgId, input.orgId),
-      input.admin ? undefined : eq(documentSignatures.userId, input.profileId),
+      input.admin
+        ? undefined
+        : and(eq(documentSignatures.userId, input.profileId), signatureEventsNotDraft(input.orgId)),
     ),
   });
   if (!signature) throw new DocumentOperationError("not_found", "Signature not found");

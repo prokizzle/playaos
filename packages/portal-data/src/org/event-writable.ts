@@ -4,8 +4,10 @@
  */
 
 import type { Tx } from "@playa-os/db";
+import { statusCountsAgainstMemberCap } from "@playa-os/db/plan-limits";
 import { events } from "@playa-os/db/schema";
 import { EventReadOnlyError, NotFoundError } from "@playa-os/portal-infra/errors/errors";
+import { isAdminRole } from "@playa-os/shared";
 import { and, asc, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
 
@@ -15,6 +17,15 @@ import { eventIdsInLockOrder } from "./event-lock-order";
 export type EventWritableExecutor = Pick<Tx, "select">;
 
 const eventIdSchema = z.string().uuid();
+
+/**
+ * Whether a portal actor may see draft events (ADR-128: drafts are admin-only). The same rule as the
+ * API's `isActiveAdminMember`: an admin role on an approved or active profile. Portal routes pass it
+ * as `hideDrafts: !actorSeesDrafts(user)` to by-id member writes (playa-0i3qp.11.138).
+ */
+export function actorSeesDrafts(actor: { role: string | null; status: string | null }): boolean {
+  return isAdminRole(actor.role) && statusCountsAgainstMemberCap(actor.status ?? "");
+}
 
 /**
  * Refuse a write to an archived event's rows.

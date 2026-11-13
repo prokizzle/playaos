@@ -950,6 +950,7 @@ describe("requestShelterJoin", () => {
       userId: "user-123",
       shelterId: SHELTER_ID,
       eventId: "event-1",
+      hideDrafts: true,
     });
   });
 

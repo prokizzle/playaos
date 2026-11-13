@@ -46,6 +46,7 @@ import { logWizardDoneFailure } from "@playa-os/portal-data/shelters/wizard-done
 import { invalidate } from "@playa-os/portal-infra/cache";
 import { ConflictError, ForbiddenError, NotFoundError, withErrorHandling } from "@playa-os/portal-infra/errors";
 import { ValidationError } from "@playa-os/portal-infra/errors/errors";
+import { isAdminRole } from "@playa-os/shared";
 import { and, eq, inArray, isNotNull } from "drizzle-orm";
 
 import { resolveRenderedEvent } from "../../../lib/request-event-context";
@@ -675,7 +676,13 @@ export async function requestShelterJoin(renderedEventId: string | null, shelter
       );
       if (!selectedEvent) throw new NotFoundError("Selected event");
       try {
-        await requestShelterJoinData({ orgId, userId, shelterId, eventId: selectedEvent.id });
+        await requestShelterJoinData({
+          orgId,
+          userId,
+          shelterId,
+          eventId: selectedEvent.id,
+          hideDrafts: !isAdminRole(role),
+        });
       } catch (error) {
         throw toActionError(error);
       }

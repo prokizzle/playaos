@@ -139,7 +139,13 @@ describe.skipIf(!enabled)("member shelter writes against an archive (playa-0i3qp
     await sql().begin(async (tx) => {
       const [{ pid }] = await tx<{ pid: number }[]>`SELECT pg_backend_pid() AS pid`;
       await tx`UPDATE public.events SET status = 'archived' WHERE org_id = ${ids.org} AND id = ${ids.event}`;
-      join = joinShelter({ db: database(), orgId: ids.org, userId: ids.member, shelterId: ids.shelter });
+      join = joinShelter({
+        db: database(),
+        hideDrafts: false,
+        orgId: ids.org,
+        userId: ids.member,
+        shelterId: ids.shelter,
+      });
       await waitForBlockedBy(pid);
     });
 
@@ -159,6 +165,7 @@ describe.skipIf(!enabled)("member shelter writes against an archive (playa-0i3qp
       await tx`UPDATE public.events SET status = 'archived' WHERE org_id = ${ids.org} AND id = ${ids.event}`;
       leave = leaveShelter({
         db: database(),
+        hideDrafts: false,
         orgId: ids.org,
         userId: ids.member,
         assignmentId: assignment?.id ?? "",
@@ -179,6 +186,7 @@ describe.skipIf(!enabled)("member shelter writes against an archive (playa-0i3qp
       const [{ pid }] = (await outer.execute(dsql`SELECT pg_backend_pid() AS pid`)) as unknown as { pid: number }[];
       const result = await joinShelter({
         db: outer as unknown as Parameters<typeof joinShelter>[0]["db"],
+        hideDrafts: false,
         orgId: ids.org,
         userId: ids.member,
         shelterId: ids.shelter,
@@ -286,7 +294,14 @@ describe.skipIf(!enabled)("member shelter writes against an archive (playa-0i3qp
 
   it("locks the joining member's profile before the shelter and the event in a join", async () => {
     const join = await holdProfileThenEvent(ids.member, () =>
-      joinShelter({ db: database(), orgId: ids.org, userId: ids.member, shelterId: ids.shelter, eventId: ids.event }),
+      joinShelter({
+        db: database(),
+        hideDrafts: false,
+        orgId: ids.org,
+        userId: ids.member,
+        shelterId: ids.shelter,
+        eventId: ids.event,
+      }),
     );
     await expect(join.work).resolves.toMatchObject({ ok: true });
   });

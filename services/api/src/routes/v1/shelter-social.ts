@@ -155,7 +155,18 @@ shelterSocialRouter.openapi(
     });
     await requireShelterInAnnualScope(orgId, shelterId, scope);
     const { eventId } = scope;
-    return c.json(await run(() => requestShelterJoin({ orgId, userId: member.profileId, shelterId, eventId })), 200);
+    return c.json(
+      await run(() =>
+        requestShelterJoin({
+          orgId,
+          userId: member.profileId,
+          shelterId,
+          eventId,
+          hideDrafts: !isActiveAdminMember(member),
+        }),
+      ),
+      200,
+    );
   },
   rejectInvalidScopeParams,
 );
@@ -170,7 +181,15 @@ shelterSocialRouter.openapi(
     const { eventId } = scope;
     return c.json(
       {
-        data: await run(() => listShelterInviteCandidates({ orgId, userId: member.profileId, shelterId, eventId })),
+        data: await run(() =>
+          listShelterInviteCandidates({
+            orgId,
+            userId: member.profileId,
+            shelterId,
+            eventId,
+            hideDrafts: !isActiveAdminMember(member),
+          }),
+        ),
       },
       200,
     );

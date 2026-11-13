@@ -138,7 +138,17 @@ describe("GET /scholarships/:id", () => {
     expect(body.id).toBe(SCHOLARSHIP_ID);
     expect(body.orgId).toBe(ORG);
     expect(body.discountAmount).toBe("50.00");
-    expect(getScholarshipByIdMock).toHaveBeenCalledWith(SCHOLARSHIP_ID, ORG);
+    expect(getScholarshipByIdMock).toHaveBeenCalledWith(SCHOLARSHIP_ID, ORG, { hideDraftEvents: false });
+  });
+
+  // playa-0i3qp.11.138: a draft event's row is the unknown id's 404 for a member, before the owner check.
+  it("hides a draft event's scholarship from a member", async () => {
+    getScholarshipByIdMock.mockResolvedValueOnce(undefined);
+    const res = await scholarshipsRouter.request(`/scholarships/${SCHOLARSHIP_ID}`, {
+      headers: { ...ORG_KEY_ONLY, ...asMember() },
+    });
+    expect(res.status).toBe(404);
+    expect(getScholarshipByIdMock).toHaveBeenCalledWith(SCHOLARSHIP_ID, ORG, { hideDraftEvents: true });
   });
 
   it("returns 404 when the scholarship isn't in the org", async () => {

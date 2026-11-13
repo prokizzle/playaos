@@ -39,7 +39,7 @@ vi.mock("@playa-os/db/client", () => {
 import { cancelMemberBikeRental } from "./cancel-rental";
 
 const EVENT_ID = "11111111-1111-4111-8111-111111111111";
-const input = { orgId: "org-1", memberId: "member-1", rentalId: "rental-1" };
+const input = { orgId: "org-1", memberId: "member-1", rentalId: "rental-1", hideDrafts: false };
 
 beforeEach(() => {
   h.locks.length = 0;
@@ -71,6 +71,21 @@ describe("cancelMemberBikeRental (playa-0i3qp.11.2.33)", () => {
     h.rentalRows.mockReturnValue([]);
     await expect(cancelMemberBikeRental(input)).rejects.toBeInstanceOf(BikeNotFoundError);
     expect(h.updateReturning).not.toHaveBeenCalled();
+  });
+
+  // ADR-128: drafts are admin-only. A rental under a draft event the caller may not see reads as an
+  // unknown rental, the same 404 body, and nothing is written (#2517 review, class B').
+  it("404s a rental under a hidden draft event like an unknown one, without writing", async () => {
+    h.eventRows.mockReturnValue([{ status: "draft" }]);
+    const err = await cancelMemberBikeRental({ ...input, hideDrafts: true }).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(BikeNotFoundError);
+    expect((err as Error).message).toBe("Rental not found or cannot be cancelled");
+    expect(h.updateReturning).not.toHaveBeenCalled();
+  });
+
+  it("cancels a draft-event rental for a caller who sees drafts", async () => {
+    h.eventRows.mockReturnValue([{ status: "draft" }]);
+    await expect(cancelMemberBikeRental({ ...input, hideDrafts: false })).resolves.toEqual({ id: "rental-1" });
   });
 
   it("404s a rental that is no longer cancellable", async () => {

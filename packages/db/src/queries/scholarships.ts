@@ -43,8 +43,16 @@ export async function listScholarships(orgId: string, filters: ScholarshipFilter
 }
 
 /** Get a single scholarship by ID, scoped to org. */
-export async function getScholarshipById(id: string, orgId: string) {
+/**
+ * One scholarship by id, org-scoped. With `hideDraftEvents` a draft event's row is not found, as an
+ * unknown id is: drafts are admin-only (ADR-128, playa-0i3qp.11.138).
+ */
+export async function getScholarshipById(id: string, orgId: string, options: { hideDraftEvents?: boolean } = {}) {
   return dbAdmin.query.scholarships.findFirst({
-    where: and(eq(scholarships.id, id), eq(scholarships.orgId, orgId)),
+    where: and(
+      eq(scholarships.id, id),
+      eq(scholarships.orgId, orgId),
+      options.hideDraftEvents ? excludeDraftEventRows(scholarships, orgId) : undefined,
+    ),
   });
 }
