@@ -1,6 +1,8 @@
 "use client";
 
-import { create } from "zustand";
+import { createContext, createElement, type ReactNode, useContext, useState } from "react";
+
+import { createStore, type StoreApi, useStore } from "zustand";
 
 import type { TentShelterType } from "./actions";
 import type { MemberSearchResult } from "./member-search-input";
@@ -67,7 +69,7 @@ const DEFAULTS = {
   sentSummary: null as JoinSentSummary | null,
 };
 
-interface ShelterWizardState {
+export interface ShelterWizardState {
   wizardStep: WizardStep;
   setWizardStep: (step: WizardStep) => void;
 
@@ -105,33 +107,55 @@ interface ShelterWizardState {
   reset: () => void;
 }
 
-export const useShelterWizardStore = create<ShelterWizardState>((set) => ({
-  ...DEFAULTS,
+/**
+ * One store per mounted wizard (playa-0i3qp.11.136). The member layout keys its gate area on the
+ * rendered event, so a scope change mounts a new wizard with a fresh store: values typed for one
+ * event never render, or reach an action, under another. A module-level store was shared by every
+ * wizard in the tab and outlived that remount.
+ */
+export function createShelterWizardStore(): StoreApi<ShelterWizardState> {
+  return createStore<ShelterWizardState>((set) => ({
+    ...DEFAULTS,
 
-  setWizardStep: (wizardStep) => set({ wizardStep }),
+    setWizardStep: (wizardStep) => set({ wizardStep }),
 
-  setRvStep: (rvStep) => set({ rvStep }),
-  setDuesPayerChoice: (duesPayerChoice) => set({ duesPayerChoice }),
-  setSelectedDuesPayer: (selectedDuesPayer) => set({ selectedDuesPayer }),
-  setRvDetails: (patch) => set((s) => ({ rvDetails: { ...s.rvDetails, ...patch } })),
-  addRvMate: (member) =>
-    set((s) => ({
-      rvDetails: {
-        ...s.rvDetails,
-        mates: s.rvDetails.mates.some((m) => m.id === member.id) ? s.rvDetails.mates : [...s.rvDetails.mates, member],
-      },
-    })),
-  removeRvMate: (id) =>
-    set((s) => ({ rvDetails: { ...s.rvDetails, mates: s.rvDetails.mates.filter((m) => m.id !== id) } })),
+    setRvStep: (rvStep) => set({ rvStep }),
+    setDuesPayerChoice: (duesPayerChoice) => set({ duesPayerChoice }),
+    setSelectedDuesPayer: (selectedDuesPayer) => set({ selectedDuesPayer }),
+    setRvDetails: (patch) => set((s) => ({ rvDetails: { ...s.rvDetails, ...patch } })),
+    addRvMate: (member) =>
+      set((s) => ({
+        rvDetails: {
+          ...s.rvDetails,
+          mates: s.rvDetails.mates.some((m) => m.id === member.id) ? s.rvDetails.mates : [...s.rvDetails.mates, member],
+        },
+      })),
+    removeRvMate: (id) =>
+      set((s) => ({ rvDetails: { ...s.rvDetails, mates: s.rvDetails.mates.filter((m) => m.id !== id) } })),
 
-  setTentDetails: (patch) => set((s) => ({ tentDetails: { ...s.tentDetails, ...patch } })),
+    setTentDetails: (patch) => set((s) => ({ tentDetails: { ...s.tentDetails, ...patch } })),
 
-  setJoinStep: (joinStep) => set({ joinStep }),
-  setSelectedOwner: (selectedOwner) => set({ selectedOwner }),
-  setShelters: (shelters) => set({ shelters }),
-  setSelectedShelter: (selectedShelter) => set({ selectedShelter }),
-  completeJoinRequest: (sentSummary) =>
-    set({ sentSummary, selectedOwner: null, shelters: [], selectedShelter: null, joinStep: "search" }),
+    setJoinStep: (joinStep) => set({ joinStep }),
+    setSelectedOwner: (selectedOwner) => set({ selectedOwner }),
+    setShelters: (shelters) => set({ shelters }),
+    setSelectedShelter: (selectedShelter) => set({ selectedShelter }),
+    completeJoinRequest: (sentSummary) =>
+      set({ sentSummary, selectedOwner: null, shelters: [], selectedShelter: null, joinStep: "search" }),
 
-  reset: () => set({ ...DEFAULTS }),
-}));
+    reset: () => set({ ...DEFAULTS }),
+  }));
+}
+
+const ShelterWizardStoreContext = createContext<StoreApi<ShelterWizardState> | null>(null);
+
+/** Gives the wizard under it its own store, created once per mount. */
+export function ShelterWizardStoreProvider({ children }: { children: ReactNode }) {
+  const [store] = useState(createShelterWizardStore);
+  return createElement(ShelterWizardStoreContext.Provider, { value: store }, children);
+}
+
+export function useShelterWizardStore<T>(selector: (state: ShelterWizardState) => T): T {
+  const store = useContext(ShelterWizardStoreContext);
+  if (!store) throw new Error("useShelterWizardStore must be used inside ShelterWizardStoreProvider");
+  return useStore(store, selector);
+}

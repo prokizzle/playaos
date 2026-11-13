@@ -12,7 +12,7 @@ import type { RvShelterData, TentShelterData } from "./actions";
 import { JoinShelterForm } from "./join-shelter-form";
 import { RvShelterForm } from "./rv-shelter-form";
 import { TentShelterForm } from "./tent-shelter-form";
-import { useShelterWizardStore } from "./use-shelter-wizard-store";
+import { ShelterWizardStoreProvider, useShelterWizardStore } from "./use-shelter-wizard-store";
 
 export type ShelterPath = "own_shelter" | "rv" | "sharing" | "undecided";
 
@@ -53,15 +53,22 @@ const PATHS: { value: ShelterPath; emoji: string; label: string; description: st
   },
 ];
 
-export function ShelterWizard({
-  memberName,
-  actions,
-  logoSrc,
-}: {
+interface ShelterWizardProps {
   memberName: string;
   actions: ShelterWizardActions;
   logoSrc?: string;
-}) {
+}
+
+/** The wizard owns its store: a remount (the layout's scope key) starts from the defaults. */
+export function ShelterWizard(props: ShelterWizardProps) {
+  return (
+    <ShelterWizardStoreProvider>
+      <ShelterWizardSteps {...props} />
+    </ShelterWizardStoreProvider>
+  );
+}
+
+function ShelterWizardSteps({ memberName, actions, logoSrc }: ShelterWizardProps) {
   const router = useRouter();
   const step = useShelterWizardStore((s) => s.wizardStep);
   const setStep = useShelterWizardStore((s) => s.setWizardStep);

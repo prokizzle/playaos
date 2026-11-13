@@ -55,6 +55,12 @@ function isRoute(pathname: string, route: string): boolean {
   return pathname === route || pathname.startsWith(`${route}/`);
 }
 
+const READ_METHODS = new Set(["GET", "HEAD"]);
+
+function isMemberApiWrite(request: NextRequest): boolean {
+  return isRoute(request.nextUrl.pathname, "/api/member") && !READ_METHODS.has(request.method);
+}
+
 function isPublicRoute(pathname: string): boolean {
   return PUBLIC_ROUTES.some((route) => isRoute(pathname, route));
 }
@@ -183,6 +189,11 @@ function loginReturnPath(url: URL): string {
  * the cookie, and on /member/* it forwards `x-playaos-event-context-source: url` so the member
  * shell clears the remembered value once it renders. A remembered `year:<Y>` is forwarded on
  * /member/* only; elsewhere it reads as none.
+ *
+ * A write to /api/member/* (any method but GET or HEAD) never falls back to the cookie
+ * (playa-0i3qp.11.136): it takes an explicit `?eventId=`, else the configured year (or 409), as a
+ * cookie-less mobile call does. The cookie is the last event another tab selected, not the event
+ * the form that sent the write rendered. Reads keep the fallback.
  */
 function setEventContextHeaders(request: NextRequest, requestHeaders: Headers) {
   const isMemberPath = isRoute(request.nextUrl.pathname, "/member");
@@ -209,6 +220,7 @@ function setEventContextHeaders(request: NextRequest, requestHeaders: Headers) {
       break;
   }
 
+  if (isMemberApiWrite(request)) return;
   const preference = parseEventContextPreference(request.cookies.get(EVENT_CONTEXT_COOKIE)?.value);
   if (preference?.kind === "event") {
     requestHeaders.set("x-playaos-event-id", preference.eventId);

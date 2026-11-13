@@ -31,8 +31,13 @@ vi.mock("@playa-os/auth/supabase", () => ({
 
 const { default: middleware } = await import("./middleware");
 
-function makeRequest(pathname: string, host = "camp-name.playaos.app", headers: Record<string, string> = {}) {
-  return new NextRequest(`https://${host}${pathname}`, { headers: { host, ...headers } });
+function makeRequest(
+  pathname: string,
+  host = "camp-name.playaos.app",
+  headers: Record<string, string> = {},
+  method = "GET",
+) {
+  return new NextRequest(`https://${host}${pathname}`, { method, headers: { host, ...headers } });
 }
 
 function mockValidSupabaseClaims() {
@@ -262,6 +267,68 @@ describe("portal middleware", () => {
     expect(res.headers.get("x-middleware-request-x-playaos-event-id")).toBe(eventId);
     expect(res.headers.get("x-middleware-request-x-playaos-event-context-source")).toBe("preference");
     expect(res.cookies.get("playaos-event-context")).toBeUndefined();
+  });
+
+  // playa-0i3qp.11.136: the cookie is the last event any tab selected, not the event the form that
+  // sent a write rendered. With cookie B and no ?eventId=, a member write never lands in B: it reads
+  // the configured year, as a cookie-less mobile call does.
+  describe("member API writes never fall back to the remembered event", () => {
+    const COOKIE_EVENT_B = "00000000-0000-4000-8000-0000000000bb";
+    const EXPLICIT_EVENT_A = "00000000-0000-4000-8000-0000000000aa";
+
+    it.each([
+      ["POST", "/api/member/bikes"],
+      ["POST", "/api/member/documents/sign"],
+      ["POST", "/api/member/dues"],
+      ["PATCH", "/api/member/packing"],
+      ["PATCH", "/api/member/profile"],
+      ["POST", "/api/member/shelter"],
+      ["DELETE", "/api/member/shelter"],
+    ])("%s %s with cookie B and no eventId forwards no event", async (method, path) => {
+      mockValidSupabaseClaims();
+      const req = makeRequest(
+        path,
+        "my-camp.playaos.app",
+        { authorization: "Bearer supabase-token", cookie: `playaos-event-context=${COOKIE_EVENT_B}` },
+        method,
+      );
+
+      const res = await middleware(req);
+
+      expect(res.headers.get("x-middleware-request-x-playaos-event-id")).toBeNull();
+      expect(res.headers.get("x-middleware-request-x-playaos-event-context-source")).toBeNull();
+    });
+
+    it("still forwards an explicit eventId on a write", async () => {
+      mockValidSupabaseClaims();
+      const req = makeRequest(
+        `/api/member/dues?eventId=${EXPLICIT_EVENT_A}`,
+        "my-camp.playaos.app",
+        { authorization: "Bearer supabase-token", cookie: `playaos-event-context=${COOKIE_EVENT_B}` },
+        "POST",
+      );
+
+      const res = await middleware(req);
+
+      expect(res.headers.get("x-middleware-request-x-playaos-event-id")).toBe(EXPLICIT_EVENT_A);
+      expect(res.headers.get("x-middleware-request-x-playaos-event-context-source")).toBe("url");
+    });
+
+    it.each(["/api/member/shelters?ownerId=owner-1", "/api/member/directory?q=pat"])(
+      "keeps the cookie fallback for a GET read (%s)",
+      async (path) => {
+        mockValidSupabaseClaims();
+        const req = makeRequest(path, "my-camp.playaos.app", {
+          authorization: "Bearer supabase-token",
+          cookie: `playaos-event-context=${COOKIE_EVENT_B}`,
+        });
+
+        const res = await middleware(req);
+
+        expect(res.headers.get("x-middleware-request-x-playaos-event-id")).toBe(COOKIE_EVENT_B);
+        expect(res.headers.get("x-middleware-request-x-playaos-event-context-source")).toBe("preference");
+      },
+    );
   });
 
   it("clears an admin's remembered event when eventId is explicitly empty", async () => {

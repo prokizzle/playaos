@@ -14,10 +14,12 @@ export interface MemberApiUser {
 }
 
 /**
- * Resolve an `/api/member/*` request's event scope the way member pages do (ADR-132): an explicit
- * `?eventId=` (forwarded by portal middleware as `x-playaos-event-id`, Bearer requests included)
- * wins; otherwise the configured active camp year, never the server clock. Only published events
- * count for members. Map the result with `apiEventScopeError`.
+ * Resolve an `/api/member/*` request's event scope (ADR-132) from the `x-playaos-event-id` header
+ * portal middleware forwards: an explicit `?eventId=` (Bearer requests included), else, on a GET or
+ * HEAD only, the browser's remembered event cookie. With no header, the configured active camp
+ * year, never the server clock. A write never reads the cookie (playa-0i3qp.11.136): the middleware
+ * drops that fallback for non-GET /api/member/* requests. Only published events count for members.
+ * Map the result with `apiEventScopeError`.
  */
 export function getMemberApiEventScope(
   user: MemberApiUser,
