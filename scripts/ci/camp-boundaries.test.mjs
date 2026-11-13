@@ -1,6 +1,6 @@
 import { parse } from "yaml";
 
-import { selectScope } from "./camp-scope.mjs";
+import { selectScope, selectsScannerTests } from "./camp-scope.mjs";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -52,6 +52,8 @@ function activeUnitSteps(scope, docsOnly = false, eventName = "push") {
     WAFFLECAMP: String(scope.wafflecamp),
     BRC: String(scope.brc),
     MOBILE: String(scope.mobile),
+    // ci_gate's scan output defaults to true when unset, as on push and merge_group.
+    SCAN: String(scope.scan ?? true),
   };
   return workflow.jobs.test.steps.filter(
     (step) =>
@@ -144,6 +146,21 @@ test("pull requests run only affected tests without coverage; main runs the full
   const checkout = workflow.jobs.test.steps.find((step) => step.name === "Checkout");
   assert.ok(checkout.with?.["fetch-depth"] >= 2, "HEAD^1 must be present for --changed");
   assert.deepEqual(workflow.on.push?.branches, ["main"]);
+});
+
+test("camp-only PRs run the source scanners without a core build or the affected-test run (playa-0i3qp.11.135)", () => {
+  for (const paths of [["apps/wafflecamp/src/page.tsx"], ["apps/brc-pickleball-club/app/page.tsx"]]) {
+    const steps = activeUnitSteps({ ...selectScope(paths), scan: selectsScannerTests(paths) }, false, "pull_request");
+    assert.ok(
+      steps.some((step) => step.run?.includes("node scripts/ci/scanner-tests.mjs")),
+      `${paths}`,
+    );
+    assert.ok(!steps.some((step) => step.run === "pnpm build:packages"), `${paths}`);
+    assert.ok(!steps.some((step) => step.run?.includes("--changed")), `${paths}`);
+  }
+  const docs = ["docs/plans/rollout.md"];
+  const steps = activeUnitSteps({ ...selectScope(docs), scan: selectsScannerTests(docs) }, false, "pull_request");
+  assert.ok(!steps.some((step) => step.run?.includes("node scripts/ci/scanner-tests.mjs")));
 });
 
 test("mobile release and native smoke remain explicit manual operations", () => {

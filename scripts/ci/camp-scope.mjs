@@ -97,3 +97,30 @@ export function selectScope(paths) {
   }
   return scope;
 }
+
+// Documentation files the root source scanners read as inputs. scripts/canonical-event-consumer-inventory.ts
+// checks the consumer inventory against both TSVs, so a PR that edits only one of them still needs
+// the scanners. camp-scope.test.mjs fails if this drifts from the script's INVENTORY_PATH and
+// SCHEMA_INVENTORY_PATH.
+export const SCANNER_DOC_INPUTS = [
+  "docs/plans/canonical-event-consumer-inventory.tsv",
+  "docs/plans/canonical-event-schema-inventory.tsv",
+];
+
+/**
+ * Whether a pull request needs the root tests that read source from disk (scripts/ci/scanner-tests.mjs).
+ *
+ * Those scanners (the canonical-event consumer inventory, the namespace and guard ratchets) read
+ * camp app files too, so a camp-only PR runs them even though it selects no core suite
+ * (playa-0i3qp.11.135). They run whenever core runs, for any camp app path, and for an edit to a
+ * scanner's documentation input. A PR of other documentation only, camp Markdown included, still
+ * skips them.
+ * Fail-safe: empty, malformed or unrecognised input selects them.
+ */
+export function selectsScannerTests(paths) {
+  if (selectScope(paths).core) return true;
+  // Documentation inside a camp app (a README) is read by no scanner, so it stays docs-only (#2523 review).
+  const isCampSource = (path) =>
+    !isDocumentation(path) && Object.keys(CAMP_APP_DIRS).some((prefix) => path.startsWith(prefix));
+  return paths.some((path) => isCampSource(path) || SCANNER_DOC_INPUTS.includes(path));
+}

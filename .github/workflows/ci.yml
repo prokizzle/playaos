@@ -23,7 +23,10 @@ jobs:
   # On pull_request, detect docs-only changes (every file under docs/ or ending in
   # .md). Downstream required jobs always run so GitHub branch protection sees a
   # success, but they short-circuit when docs_only=true. Camp-only PRs select
-  # their own checks; shared/unknown paths, merge_group and push to main run everything.
+  # their own checks plus the root tests that read source from disk (scan), which
+  # scan the camp apps too (playa-0i3qp.11.135). A docs-only PR that edits a
+  # scanner's documentation input (the event inventory TSVs) is not docs_only.
+  # Shared/unknown paths, merge_group and push to main run everything.
   # Fail-safe: any detection error leaves docs_only unset → treated as false →
   # full suite runs.
   ci_gate:
@@ -38,6 +41,7 @@ jobs:
       wafflecamp: ${{ steps.docs_only.outputs.wafflecamp != 'false' }}
       brc: ${{ steps.docs_only.outputs.brc != 'false' }}
       mobile: ${{ steps.docs_only.outputs.mobile != 'false' }}
+      scan: ${{ steps.docs_only.outputs.scan != 'false' }}
       docs_only: ${{ github.event_name == 'pull_request' && steps.docs_only.outputs.docs_only == 'true' && 'true' || 'false' }}
     steps:
       - name: Checkout selector
@@ -49,7 +53,7 @@ jobs:
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9
         with:
           script: |
-            const { selectScope } = require("./scripts/ci/camp-scope.mjs");
+            const { selectScope, selectsScannerTests } = require("./scripts/ci/camp-scope.mjs");
             const changedPaths = [];
             let count = 0;
             let docsOnly = true;
@@ -84,7 +88,9 @@ jobs:
               changedPaths.push(null);
             }
             for (const [name, selected] of Object.entries(selectScope(changedPaths))) core.setOutput(name, selected);
-            core.setOutput("docs_only", docsOnly && count > 0);
+            const scan = selectsScannerTests(changedPaths);
+            core.setOutput("scan", scan);
+            core.setOutput("docs_only", docsOnly && count > 0 && !scan);
 
   lint:
     name: Lint
@@ -361,6 +367,7 @@ jobs:
       WAFFLECAMP: ${{ needs.ci_gate.outputs.wafflecamp }}
       BRC: ${{ needs.ci_gate.outputs.brc }}
       MOBILE: ${{ needs.ci_gate.outputs.mobile }}
+      SCAN: ${{ needs.ci_gate.outputs.scan }}
       EVENT_NAME: ${{ github.event_name }}
     steps:
       - name: Docs-only short-circuit
@@ -428,8 +435,11 @@ jobs:
       # --changed cannot see a test whose targets are read from disk rather than imported
       # (auth guards, namespace and migration checks), so pull requests always run those too.
       # scripts/ci/scanner-tests.mjs selects them by a text heuristic; see its header.
+      # SCAN is true whenever CORE is, and also for camp-only PRs: the event inventory and the
+      # ratchets read the camp apps (playa-0i3qp.11.135). The root Vitest config resolves
+      # workspace packages to their source, so this needs no `pnpm build:packages`.
       - name: Run tests that read source files from disk
-        if: env.DOCS_ONLY != 'true' && env.CORE == 'true' && env.EVENT_NAME == 'pull_request'
+        if: env.DOCS_ONLY != 'true' && env.SCAN == 'true' && env.EVENT_NAME == 'pull_request'
         run: |
           # Capture first so a selector failure fails the step; an empty list would run everything.
           list=$(node scripts/ci/scanner-tests.mjs)

@@ -1,4 +1,10 @@
-import { CAMP_FILE_CONSUMERS, CAMP_PACKAGE_CONSUMERS, selectScope } from "./camp-scope.mjs";
+import {
+  CAMP_FILE_CONSUMERS,
+  CAMP_PACKAGE_CONSUMERS,
+  SCANNER_DOC_INPUTS,
+  selectScope,
+  selectsScannerTests,
+} from "./camp-scope.mjs";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
@@ -213,4 +219,44 @@ test("files a camp's config reaches outside its own app select that camp", () =>
     brc: false,
     mobile: false,
   });
+});
+
+test("camp-only PRs still run the root source scanners, which read camp files (playa-0i3qp.11.135)", () => {
+  for (const path of [
+    "apps/wafflecamp/src/app/(portal)/member/page.tsx",
+    "apps/brc-pickleball-club/app/page.tsx",
+    "apps/wafflecamp-mobile/app/index.tsx",
+  ]) {
+    assert.equal(selectScope([path]).core, false, path);
+    assert.equal(selectsScannerTests([path]), true, path);
+  }
+  assert.equal(selectsScannerTests(["apps/wafflecamp/src/page.tsx", "docs/plans/rollout.md"]), true);
+});
+
+test("the scanners run whenever core runs, and on malformed or empty input", () => {
+  for (const paths of [["apps/portal/src/app/page.tsx"], ["services/api/src/index.ts"], [], null, [null], ["../x"]]) {
+    assert.equal(selectsScannerTests(paths), true, JSON.stringify(paths));
+  }
+});
+
+test("an edit to a scanner's documentation input selects the scanners; other documentation does not", () => {
+  for (const path of SCANNER_DOC_INPUTS) {
+    assert.equal(selectScope([path]).core, false, path);
+    assert.equal(selectsScannerTests([path]), true, path);
+  }
+  for (const paths of [
+    ["docs/plans/rollout.md"],
+    ["README.md", "context/evolution/changelog.d/x.md"],
+    // Markdown inside a camp app is documentation too (#2523 review).
+    ["apps/wafflecamp/README.md"],
+    ["apps/brc-pickleball-club/docs/setup.md", "apps/wafflecamp-mobile/README.md"],
+  ]) {
+    assert.equal(selectsScannerTests(paths), false, JSON.stringify(paths));
+  }
+});
+
+test("scanner documentation inputs match the inventory script's paths", () => {
+  const script = readFileSync(resolve(here, "../canonical-event-consumer-inventory.ts"), "utf8");
+  const declared = [...script.matchAll(/export const (?:SCHEMA_)?INVENTORY_PATH = "([^"]+)"/g)].map(([, path]) => path);
+  assert.deepEqual([...declared].sort(), [...SCANNER_DOC_INPUTS].sort());
 });

@@ -15,6 +15,7 @@ See [ADR-056](../../docs/decisions/056-ci-skip-docs-only-prs.md).
 ## Outcomes
 
 - 2026-10-12: PLA-1419 removes the missing-runner-CLI failure found in PR #2144. Regression coverage executes the workflow script against paginated file lists and uncertainty cases.
+- 2026-11-13: playa-0i3qp.11.135 adds a `scan` output. Camp-only PRs, and PRs that edit only an event inventory TSV, now run the root tests that read source from disk; such a TSV-only PR is no longer docs-only. See the ADR-056 amendment.
 
 ## Related
 
