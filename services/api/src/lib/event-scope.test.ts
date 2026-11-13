@@ -26,6 +26,7 @@ import {
   eventScopeBody,
   eventScopeQuery,
   resolveEmbedYearedEventScope,
+  resolveMemberYearedEventScope,
   resolveOptionalEventIdentity,
   resolveOptionalEventScope,
   resolvePaymentScope,
@@ -563,5 +564,91 @@ describe("an event's camp year (playa-0i3qp.11.107)", () => {
         eventId: EVENT_ID,
       });
     });
+  });
+});
+
+// playa-0i3qp.11.126: member self-reads (bootstrap, gates, dashboard, mobile dashboard) hide drafts
+// from non-admins. A draft beside the year's one published event must not turn their reads into 409.
+describe("resolveMemberYearedEventScope (ADR-128 drafts are admin-only)", () => {
+  const draft = { ...main, id: "22222222-2222-4222-8222-222222222222", name: "Secret", status: "draft" };
+  const archived = { ...main, id: "33333333-3333-4333-8333-333333333333", name: "Past", status: "archived" };
+  const other = { ...main, id: "44444444-4444-4444-8444-444444444444", name: "Regional" };
+  const mainScope = { id: EVENT_ID, name: "Main", slug: "main", startDate: "2027-08-29" };
+
+  beforeEach(() => {
+    portalData.resolveEventScope.mockReset();
+    activeYear.getActiveYear.mockReset().mockResolvedValue({ year: 2027 });
+  });
+
+  it("resolves the configured year's one published event when a draft sits beside it", async () => {
+    portalData.resolveEventScope.mockResolvedValue({ status: "event_required", year: 2027, candidates: [draft, main] });
+
+    await expect(resolveMemberYearedEventScope("org-1", {}, false)).resolves.toEqual({
+      kind: "event",
+      event: mainScope,
+      year: 2027,
+    });
+    expect(portalData.resolveEventScope).toHaveBeenCalledWith({ orgId: "org-1", year: 2027, eventId: undefined });
+  });
+
+  it("reads a year whose only event is a draft as the annual year", async () => {
+    portalData.resolveEventScope.mockResolvedValue({ status: "event", event: draft });
+
+    await expect(resolveMemberYearedEventScope("org-1", { year: 2027 }, false)).resolves.toEqual({
+      kind: "annual",
+      year: 2027,
+    });
+  });
+
+  it("is 409 listing no draft when several non-draft events remain", async () => {
+    portalData.resolveEventScope.mockResolvedValue({
+      status: "event_required",
+      year: 2027,
+      candidates: [draft, main, other],
+    });
+
+    const error = await resolveMemberYearedEventScope("org-1", { year: 2027 }, false).catch((err: unknown) => err);
+    expect(error).toBeInstanceOf(EventRequiredError);
+    const ids = (error as EventRequiredError).extra?.candidates as { id: string }[];
+    expect(ids.map((candidate) => candidate.id)).toEqual([EVENT_ID, other.id]);
+    expect((error as Error).message).not.toContain(draft.id);
+  });
+
+  it("is 404 for an explicit draft eventId", async () => {
+    portalData.resolveEventScope.mockResolvedValue({ status: "event", event: draft });
+
+    await expect(resolveMemberYearedEventScope("org-1", { eventId: draft.id }, false)).rejects.toBeInstanceOf(
+      NotFoundError,
+    );
+    expect(activeYear.getActiveYear).not.toHaveBeenCalled();
+  });
+
+  it("is 404, not 400, for a draft eventId with a year that disagrees", async () => {
+    portalData.resolveEventScope.mockResolvedValue({ status: "year_mismatch", eventId: draft.id, year: 2026 });
+
+    await expect(
+      resolveMemberYearedEventScope("org-1", { eventId: draft.id, year: 2026 }, false),
+    ).rejects.toBeInstanceOf(NotFoundError);
+  });
+
+  it("keeps an archived event readable by eventId", async () => {
+    portalData.resolveEventScope.mockResolvedValue({ status: "event", event: archived });
+
+    await expect(resolveMemberYearedEventScope("org-1", { eventId: archived.id }, false)).resolves.toMatchObject({
+      kind: "event",
+      event: { id: archived.id },
+      year: 2027,
+    });
+  });
+
+  it("leaves an active admin on the unfiltered resolution", async () => {
+    portalData.resolveEventScope.mockResolvedValue({ status: "event", event: draft });
+
+    await expect(resolveMemberYearedEventScope("org-1", { eventId: draft.id }, true)).resolves.toMatchObject({
+      kind: "event",
+      event: { id: draft.id },
+    });
+    portalData.resolveEventScope.mockResolvedValue({ status: "event_required", year: 2027, candidates: [draft, main] });
+    await expect(resolveMemberYearedEventScope("org-1", {}, true)).rejects.toBeInstanceOf(EventRequiredError);
   });
 });

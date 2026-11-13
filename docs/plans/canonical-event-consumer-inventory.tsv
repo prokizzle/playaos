@@ -2976,6 +2976,7 @@ services/api/src/lib/event-scope-mcp-parity.test.ts	services/api	tests	owned:pla
 services/api/src/lib/event-scope.test.ts	services/api	tests	owned:playa-0i3qp.11.3	playa-0i3qp.11.3	published REST contract accepts eventId under ADR-132
 services/api/src/lib/event-scope.ts	services/api	source-candidate	owned:playa-0i3qp.11.3	playa-0i3qp.11.3	published REST contract accepts eventId under ADR-132
 services/api/src/lib/event-writable.ts	services/api	source-candidate	owned:playa-0i3qp.11.3	playa-0i3qp.11.3	published REST contract accepts eventId under ADR-132
+services/api/src/lib/member-event-scope.integration.test.ts	services/api	tests	owned:playa-0i3qp.11.3	playa-0i3qp.11.3	published REST contract accepts eventId under ADR-132
 services/api/src/middleware/error-handler.test.ts	services/api	tests	owned:playa-0i3qp.11.3	playa-0i3qp.11.3	published REST contract accepts eventId under ADR-132
 services/api/src/middleware/error-handler.ts	services/api	source-candidate	owned:playa-0i3qp.11.3	playa-0i3qp.11.3	published REST contract accepts eventId under ADR-132
 services/api/src/routes/embed/__tests__/applications-event.integration.test.ts	services/api	tests	reviewed-exception	ADR-132	integration fixture seeds the annual compatibility mirror through withLegacyAnnualSeed
