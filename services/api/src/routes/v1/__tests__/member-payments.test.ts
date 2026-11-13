@@ -36,7 +36,14 @@ const { asMember, MEMBER_HEADER, SELF_PROFILE_ID } = await import("./member-toke
 memberPaymentsRouter.onError(errorHandler);
 const ORG_ID = "11111111-1111-4111-8111-111111111111";
 const EVENT_ID = "22222222-2222-4222-8222-222222222222";
-const event = { id: EVENT_ID, name: "Burn 2027", slug: "burn-2027", startDate: "2027-08-29", endDate: null };
+const event = {
+  id: EVENT_ID,
+  name: "Burn 2027",
+  slug: "burn-2027",
+  startDate: "2027-08-29",
+  endDate: null,
+  status: "published",
+};
 const headers = { Authorization: "Bearer pk_live_test", ...MEMBER_HEADER };
 beforeEach(() => {
   vi.clearAllMocks();
@@ -184,6 +191,27 @@ describe("member payment overview", () => {
       year: 2027,
       duesStatus: { totalPaid: 0, hasPaidBaseDues: false },
       payments: [],
+    });
+  });
+});
+describe("member payment overview hides draft events from non-admins (playa-0i3qp.11.127)", () => {
+  const draft = { ...event, status: "draft" };
+  const path = `/members/me/payment-overview?eventId=${EVENT_ID}`;
+  it("answers a member's draft event like an unknown id", async () => {
+    resolveScope.mockResolvedValue({ status: "event", event: draft });
+    const response = await memberPaymentsRouter.request(path, { headers });
+    expect(response.status).toBe(404);
+    expect(readPage).not.toHaveBeenCalled();
+  });
+  it("still reads a draft event for an active admin", async () => {
+    asMember("admin");
+    resolveScope.mockResolvedValue({ status: "event", event: draft });
+    const response = await memberPaymentsRouter.request(path, { headers });
+    expect(response.status).toBe(200);
+    expect(readPage).toHaveBeenCalledWith({
+      orgId: ORG_ID,
+      profileId: SELF_PROFILE_ID,
+      scope: { year: 2027, eventId: EVENT_ID },
     });
   });
 });

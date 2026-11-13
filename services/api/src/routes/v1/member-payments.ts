@@ -7,10 +7,10 @@ import {
   eventRequired409,
   eventScopeQuery,
   rejectInvalidScopeParams,
-  resolveYearedEventScope,
+  resolveMemberYearedEventScope,
 } from "../../lib/event-scope";
 import { requireApiScope } from "../../middleware/api-key-auth";
-import { requireMember } from "../../middleware/member-auth";
+import { isActiveAdminMember, requireMember } from "../../middleware/member-auth";
 import { withApiKeyAndMember } from "../../middleware/with-api-key";
 import { rateLimit429 } from "./shared/rate-limit-response";
 
@@ -70,12 +70,18 @@ memberPaymentsRouter.openapi(
   route,
   async (c) => {
     const { orgId } = requireApiScope(c, "members:read");
-    const { profileId } = requireMember(c);
+    const member = requireMember(c);
+    const { profileId } = member;
     c.header("Cache-Control", "private, no-store");
     try {
       const params = c.req.valid("query");
       const year = params.year ?? (params.eventId ? undefined : await configuredPaymentYear(orgId));
-      const resolved = await resolveYearedEventScope(orgId, { year, eventId: params.eventId });
+      // Drafts are admin-only (ADR-128, playa-0i3qp.11.127): a hidden event is 404 like an unknown one.
+      const resolved = await resolveMemberYearedEventScope(
+        orgId,
+        { year, eventId: params.eventId },
+        isActiveAdminMember(member),
+      );
       const scope =
         resolved.kind === "event" ? { year: resolved.year, eventId: resolved.event.id } : { year: resolved.year };
       return c.json(pageSchema.parse(await getMemberPaymentsPage({ orgId, profileId, scope })), 200);

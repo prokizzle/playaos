@@ -43,7 +43,7 @@ const ids = {
   category: randomUUID(),
   item: randomUUID(),
 };
-const actor = { orgId: ids.org, profileId: ids.member };
+const actor = { orgId: ids.org, profileId: ids.member, seesDrafts: false };
 const scope = { eventId: ids.event };
 
 function sql() {

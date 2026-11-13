@@ -53,7 +53,11 @@ it.each(["member", "admin"] as const)("pins %s to self and strips nonpublic fiel
   const result = await router.request("/members/me/directory-options?profileId=other&orgId=other", { headers });
   expect(result.status).toBe(200);
   // The configured camp year with no scope param, never the clock (playa-0i3qp.11.4.9).
-  expect(m.options).toHaveBeenCalledWith({ orgId: "org", profileId: SELF_PROFILE_ID }, { year: 2030 });
+  expect(m.options).toHaveBeenCalledWith(
+    { orgId: "org", profileId: SELF_PROFILE_ID },
+    { year: 2030 },
+    { hideDraftEvents: role === "member" },
+  );
   expect(await result.json()).toEqual({
     year: 2030,
     eventId: null,
@@ -86,7 +90,14 @@ it("does not turn domain failures into empty successful choices", async () => {
 
 const EVENT_A = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const FOREIGN = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
-const eventA = { id: EVENT_A, name: "Burn A", slug: "burn-a", startDate: "2030-08-25", endDate: "2030-09-02" };
+const eventA = {
+  id: EVENT_A,
+  name: "Burn A",
+  slug: "burn-a",
+  startDate: "2030-08-25",
+  endDate: "2030-09-02",
+  status: "published",
+};
 const get = (query: string) => router.request(`/members/me/directory-options?${query}`, { headers });
 
 describe("event scope (ADR-132, playa-0i3qp.11.3.6)", () => {
@@ -97,6 +108,7 @@ describe("event scope (ADR-132, playa-0i3qp.11.3.6)", () => {
     expect(m.options).toHaveBeenCalledWith(
       { orgId: "org", profileId: SELF_PROFILE_ID },
       { year: 2030, eventId: EVENT_A },
+      { hideDraftEvents: true },
     );
     expect((await result.json()).eventId).toBe(EVENT_A);
   });
@@ -105,7 +117,7 @@ describe("event scope (ADR-132, playa-0i3qp.11.3.6)", () => {
     m.resolveScope.mockResolvedValue({ status: "event", event: eventA });
     expect((await get("year=2030")).status).toBe(200);
     expect(m.resolveScope).toHaveBeenCalledWith({ orgId: "org", year: 2030, eventId: undefined });
-    expect(m.options).toHaveBeenCalledWith(expect.anything(), { year: 2030, eventId: EVENT_A });
+    expect(m.options).toHaveBeenCalledWith(expect.anything(), { year: 2030, eventId: EVENT_A }, expect.anything());
   });
 
   it("is 409 EVENT_REQUIRED for a year with two events", async () => {
@@ -126,13 +138,41 @@ describe("event scope (ADR-132, playa-0i3qp.11.3.6)", () => {
     expect(m.options).not.toHaveBeenCalled();
   });
 
-  it("is 400 when the year disagrees with eventId", async () => {
+  it("is 404 for a member when the year disagrees with eventId, so a 400 cannot confirm a hidden event", async () => {
     m.resolveScope.mockResolvedValue({ status: "year_mismatch", eventId: EVENT_A, year: 2029 });
-    expect((await get(`eventId=${EVENT_A}&year=2029`)).status).toBe(400);
+    expect((await get(`eventId=${EVENT_A}&year=2029`)).status).toBe(404);
   });
 
   it("is 400 for a malformed eventId", async () => {
     expect((await get("eventId=nope")).status).toBe(400);
     expect(m.options).not.toHaveBeenCalled();
+  });
+});
+
+describe("draft events stay admin-only (playa-0i3qp.11.127)", () => {
+  const draft = { ...eventA, status: "draft" };
+  it("answers a member's draft event like an unknown id", async () => {
+    m.resolveScope.mockResolvedValue({ status: "event", event: draft });
+    expect((await get(`eventId=${EVENT_A}`)).status).toBe(404);
+    expect(m.options).not.toHaveBeenCalled();
+  });
+  it("still reads a draft event for an active admin", async () => {
+    asMember("admin");
+    m.resolveScope.mockResolvedValue({ status: "event", event: draft });
+    expect((await get(`eventId=${EVENT_A}`)).status).toBe(200);
+    expect(m.options).toHaveBeenCalledWith(
+      expect.anything(),
+      { year: 2030, eventId: EVENT_A },
+      { hideDraftEvents: false },
+    );
+  });
+  // A year whose only event is a draft resolves to the annual scope for a member; the draft's
+  // shelter keeps its year, so the reader must be told to leave it out (#2517 review round 2).
+  it("tells the annual reader to leave a member's draft-event shelters out, and an admin's in", async () => {
+    expect((await get("year=2030")).status).toBe(200);
+    expect(m.options).toHaveBeenLastCalledWith(expect.anything(), { year: 2030 }, { hideDraftEvents: true });
+    asMember("admin");
+    expect((await get("year=2030")).status).toBe(200);
+    expect(m.options).toHaveBeenLastCalledWith(expect.anything(), { year: 2030 }, { hideDraftEvents: false });
   });
 });

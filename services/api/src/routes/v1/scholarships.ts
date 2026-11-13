@@ -24,11 +24,12 @@ import {
   eventScopeQuery,
   rejectInvalidScopeParams,
   requireConfiguredCampYear,
+  resolveCallerOptionalListScope,
   resolveRequestEventScope,
   resolveYearedEventScope,
 } from "../../lib/event-scope";
 import { requireApiScope } from "../../middleware/api-key-auth";
-import { canAccessMemberRow, requireMember, scopeToMember } from "../../middleware/member-auth";
+import { canAccessMemberRow, isActiveAdminMember, requireMember, scopeToMember } from "../../middleware/member-auth";
 import { withApiKeyAndMember } from "../../middleware/with-api-key";
 import { paymentOperation } from "./payments-admin";
 import { rateLimit429 } from "./shared/rate-limit-response";
@@ -160,7 +161,7 @@ const listRoute = createRoute({
   tags: ["Scholarships"],
   summary: "List scholarships",
   description:
-    "Returns assigned/used/expired scholarships. Requires the scholarships:read scope. Requires a member token; a non-admin member sees only their own rows, an admin may filter by any member or none. With neither `eventId` nor `year` the list is organization-wide. Otherwise the scope resolves under ADR-132: a year with one event lists that event's rows, a year with none lists the annual rows, an unknown or foreign event is 404, a year that disagrees with `eventId` is 400, and a year matching several events is 409 EVENT_REQUIRED.",
+    "Returns assigned/used/expired scholarships. Requires the scholarships:read scope. Requires a member token; a non-admin member sees only their own rows, an admin may filter by any member or none. With neither `eventId` nor `year` the list is organization-wide. Otherwise the scope resolves under ADR-132: a year with one event lists that event's rows, a year with none lists the annual rows, an unknown or foreign event is 404, a year that disagrees with `eventId` is 400, and a year matching several events is 409 EVENT_REQUIRED. Draft events are admin-only (ADR-128): for anyone but an active admin, a draft `eventId` is 404 like an unknown one, even with a `year` that disagrees, and the list leaves rows of draft events out.",
   security: [{ apiKey: [], memberToken: [] }],
   request: {
     query: z.object({
@@ -222,16 +223,6 @@ function serializeScholarship(row: NonNullable<Awaited<ReturnType<typeof getScho
 }
 
 /**
- * List filter for an optional scope: none is organization-wide, otherwise the resolved event or the
- * year's annual (`event_id IS NULL`) rows, so an event row that keeps its year is never mixed in.
- */
-async function listScopeFilter(orgId: string, params: { year?: number; eventId?: string }) {
-  if (params.year === undefined && params.eventId === undefined) return {};
-  const scope = await resolveRequestEventScope(orgId, params);
-  return scope.kind === "event" ? { eventId: scope.event.id } : { year: scope.year, annualOnly: true };
-}
-
-/**
  * Scope for a create (ADR-132). With neither param, the configured active camp year (never the
  * clock). This non-provider event path stores no year, so an undated event can take a scholarship by
  * `eventId` alone. Only the provider-managed path (`resolveYearedEventScope`) needs `year` for an
@@ -251,8 +242,11 @@ scholarshipsRouter.openapi(
     // Member-scoped (PLA-1195): non-admins are pinned to their own rows. Authorize the member
     // before resolving the scope, so a request without a member token gets 401, not a 409 listing events.
     const memberUserId = scopeToMember(c, userId);
+    const seesDrafts = isActiveAdminMember(requireMember(c));
     const rows = await listScholarships(orgId, {
-      ...(await listScopeFilter(orgId, { year, eventId })),
+      ...(await resolveCallerOptionalListScope(orgId, { year, eventId }, seesDrafts)),
+      // With no scope the list spans every year: the query leaves draft rows out, before paging.
+      hideDraftEvents: !seesDrafts,
       status,
       userId: memberUserId,
       limit: limit + 1,

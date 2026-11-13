@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import * as fixtures from "./hidden-event-fixtures";
+
 const mocks = vi.hoisted(() => ({
   key: vi.fn(),
   create: vi.fn(),
@@ -48,7 +50,14 @@ const shelterId = "22222222-2222-4222-8222-222222222222";
 const key = { Authorization: "Bearer pk_live_test", "Content-Type": "application/json" };
 const member = { ...key, ...MEMBER_HEADER };
 const eventId = "abababab-abab-4bab-8bab-abababababab";
-const event = { id: eventId, name: "Burn 2027", slug: "burn-2027", startDate: "2027-08-29", endDate: null };
+const event = {
+  id: eventId,
+  name: "Burn 2027",
+  slug: "burn-2027",
+  startDate: "2027-08-29",
+  endDate: null,
+  status: "published",
+};
 beforeEach(() => {
   vi.clearAllMocks();
   asMember();
@@ -231,5 +240,65 @@ describe("self shelter writes fast-fail on an archived event (playa-0i3qp.11.2.3
 
     // Assert
     expect(response.status).toBe(200);
+  });
+});
+describe("self shelter page hides draft events from non-admins (ADR-128, playa-0i3qp.11.127)", () => {
+  const draft = { ...event, status: "draft" };
+  it("answers a member's draft event like an unknown id", async () => {
+    mocks.resolveEventScope.mockResolvedValue({ status: "event", event: draft });
+    const response = await shelterSelfRouter.request(`/members/me/shelters?eventId=${eventId}`, { headers: member });
+    expect(response.status).toBe(404);
+    expect(mocks.page).not.toHaveBeenCalled();
+  });
+  it("reads a member's year whose only event is a draft as the annual year", async () => {
+    mocks.resolveEventScope.mockResolvedValue({ status: "event", event: draft });
+    const response = await shelterSelfRouter.request("/members/me/shelters?year=2027", { headers: member });
+    expect(response.status).toBe(200);
+    expect(mocks.page).toHaveBeenCalledWith({ orgId, userId: SELF_PROFILE_ID, scope: { year: 2027 } });
+  });
+  it("still reads a draft event for an active admin", async () => {
+    asMember("admin");
+    mocks.resolveEventScope.mockResolvedValue({ status: "event", event: draft });
+    const response = await shelterSelfRouter.request(`/members/me/shelters?eventId=${eventId}`, { headers: member });
+    expect(response.status).toBe(200);
+    expect(mocks.page).toHaveBeenCalledWith({ orgId, userId: SELF_PROFILE_ID, scope: { eventId } });
+  });
+});
+describe("own shelter edits hide draft events from non-admins (ADR-128, playa-0i3qp.11.127)", () => {
+  const draft = { ...event, status: "draft" };
+  const path = `/members/me/shelters/${shelterId}?eventId=${eventId}`;
+  it.each([
+    ["PATCH", { method: "PATCH", body: JSON.stringify({ name: "Renamed" }) }],
+    ["DELETE", { method: "DELETE" }],
+  ] as const)("answers a member's %s under a draft event like an unknown id", async (_name, init) => {
+    mocks.resolveEventScope.mockResolvedValue({ status: "event", event: draft });
+    const response = await shelterSelfRouter.request(path, { ...init, headers: member });
+    expect(response.status).toBe(404);
+    expect(mocks.update).not.toHaveBeenCalled();
+    expect(mocks.remove).not.toHaveBeenCalled();
+  });
+  it("still deletes under a draft event for an active admin", async () => {
+    asMember("admin");
+    mocks.resolveEventScope.mockResolvedValue({ status: "event", event: draft });
+    const response = await shelterSelfRouter.request(path, { method: "DELETE", headers: member });
+    expect(response.status).toBe(200);
+    expect(mocks.remove).toHaveBeenCalledWith({ orgId, userId: SELF_PROFILE_ID }, shelterId, eventId);
+  });
+});
+
+describe("POST /members/me/shelters checks event visibility first (ADR-128, playa-0i3qp.11.127)", () => {
+  it("answers a hidden draft, an unknown id, a mismatched year and an undated draft with one 404", async () => {
+    mocks.resolveEventScope.mockImplementation(fixtures.resolveHiddenEventFixture);
+    const responses: Array<readonly [Response, string]> = [];
+    for (const [, params, sent] of fixtures.HIDDEN_EVENT_CASES) {
+      const res = await shelterSelfRouter.request("/members/me/shelters", {
+        method: "POST",
+        headers: member,
+        body: JSON.stringify({ shelterType: "tent", maxOccupants: 2, ...params }),
+      });
+      responses.push([res, sent]);
+    }
+    await fixtures.expectSameHiddenEvent404(responses);
+    expect(mocks.create).not.toHaveBeenCalled();
   });
 });

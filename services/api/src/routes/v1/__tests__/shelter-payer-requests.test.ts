@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import * as fixtures from "./hidden-event-fixtures";
+
 const validateApiKeyMock = vi.fn();
 const updateMock = vi.fn();
 const listMock = vi.fn();
@@ -17,7 +19,14 @@ vi.mock("@playa-os/portal-data/org/event-scope", () => ({
 // No-scope requests read the configured active camp year, never the clock (ADR-132).
 vi.mock("@playa-os/portal-data/settings/camp-year-lifecycle-reads", () => ({ getActiveYear: activeYearMock }));
 const EVENT_ID = "abababab-abab-4bab-8bab-abababababab";
-const event = { id: EVENT_ID, name: "Burn 2027", slug: "burn-2027", startDate: "2027-08-29", endDate: null };
+const event = {
+  id: EVENT_ID,
+  name: "Burn 2027",
+  slug: "burn-2027",
+  status: "published",
+  startDate: "2027-08-29",
+  endDate: null,
+};
 
 vi.mock("@playa-os/db", async () => {
   const actual = await vi.importActual<typeof import("@playa-os/db")>("@playa-os/db");
@@ -271,5 +280,67 @@ describe("payer request event scope (ADR-132)", () => {
     expect(res.status).toBe(200);
     expect((await res.json()).data).toEqual([]);
     expect(listMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("GET payer requests hides draft events from non-admins (ADR-128, playa-0i3qp.11.127)", () => {
+  const headers = { ...ORG_KEY_ONLY, ...MEMBER_HEADER };
+  const draft = { ...event, status: "draft" };
+  it("answers a member's draft event like an unknown id", async () => {
+    asMember();
+    resolveEventScopeMock.mockResolvedValue({ status: "event", event: draft });
+    const res = await onboardingRouter.request(`/shelters/payer-requests?eventId=${EVENT_ID}`, { headers });
+    expect(res.status).toBe(404);
+    expect(listMock).not.toHaveBeenCalled();
+  });
+  it("still lists a draft event's requests for an active admin", async () => {
+    resolveEventScopeMock.mockResolvedValue({ status: "event", event: draft });
+    listMock.mockResolvedValue([]);
+    const res = await onboardingRouter.request(`/shelters/payer-requests?eventId=${EVENT_ID}`, { headers });
+    expect(res.status).toBe(200);
+    expect(listMock).toHaveBeenCalledWith({ orgId: ORG, userId: SELF_PROFILE_ID, eventId: EVENT_ID });
+  });
+});
+
+describe("POST payer-requests/resolve hides draft events from non-admins (ADR-128, playa-0i3qp.11.127)", () => {
+  const id = "99999999-9999-4999-8999-999999999999";
+  const headers = { ...ORG_KEY_ONLY, ...MEMBER_HEADER, "Content-Type": "application/json" };
+  const draft = { ...event, status: "draft" };
+  const send = () =>
+    onboardingRouter.request("/shelters/payer-requests/resolve", {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ shelterId: id, eventId: EVENT_ID, decisions: [{ assignmentId: id, approved: true }] }),
+    });
+  it("answers a member's draft event like an unknown id, before the write", async () => {
+    asMember();
+    resolveEventScopeMock.mockResolvedValue({ status: "event", event: draft });
+    expect((await send()).status).toBe(404);
+    expect(resolveMock).not.toHaveBeenCalled();
+  });
+  it("still resolves under a draft event for an active admin", async () => {
+    resolveEventScopeMock.mockResolvedValue({ status: "event", event: draft });
+    resolveMock.mockResolvedValue({ ok: true, value: { resolved: 1 } });
+    expect((await send()).status).toBe(200);
+    expect(resolveMock).toHaveBeenCalledWith(expect.objectContaining({ eventId: EVENT_ID }));
+  });
+});
+
+describe("POST /shelters/payer-requests checks event visibility first (ADR-128, playa-0i3qp.11.127)", () => {
+  const payerUserId = "99999999-9999-4999-8999-999999999999";
+  it("answers a hidden draft, an unknown id, a mismatched year and an undated draft with one 404", async () => {
+    resolveEventScopeMock.mockImplementation(fixtures.resolveHiddenEventFixture);
+    const member = asMember();
+    const responses: Array<readonly [Response, string]> = [];
+    for (const [, params, sent] of fixtures.HIDDEN_EVENT_CASES) {
+      const res = await onboardingRouter.request("/shelters/payer-requests", {
+        method: "POST",
+        headers: { ...ORG_KEY_ONLY, ...member, "Content-Type": "application/json" },
+        body: JSON.stringify({ payerUserId, ...params }),
+      });
+      responses.push([res, sent]);
+    }
+    await fixtures.expectSameHiddenEvent404(responses);
+    expect(updateMock).not.toHaveBeenCalled();
   });
 });

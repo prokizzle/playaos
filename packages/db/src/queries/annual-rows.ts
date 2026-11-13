@@ -1,4 +1,7 @@
-import { and, type Column, eq, isNull, type SQL } from "drizzle-orm";
+import { and, type Column, eq, isNull, notInArray, or, type SQL } from "drizzle-orm";
+import { QueryBuilder } from "drizzle-orm/pg-core";
+
+import { events } from "../schema/events";
 
 /** A table stored under a camp year that may also belong to an event. */
 export interface AnnualScopedTable {
@@ -27,4 +30,21 @@ export function yearOrEventRows(
   if (filters.eventId !== undefined) return eq(table.eventId, filters.eventId);
   if (filters.year !== undefined) return annualRows(table, filters.year);
   return undefined;
+}
+
+/**
+ * Rows that do not belong to a draft event: annual rows plus rows of published or archived events
+ * (ADR-128, playa-0i3qp.11.127). A list read with no year or eventId returns every year, so for a
+ * caller who cannot see drafts the query itself leaves draft rows out, before limit and offset.
+ *
+ * The draft ids come from a subquery builder, not raw SQL: a relational `findMany` re-aliases every
+ * column in its `where` to the root table, which would turn `events.id` into the root table's id.
+ */
+export function excludeDraftEventRows(table: { eventId: Column }, orgId: string): SQL {
+  // Scoped to the caller's org like the outer query, so the subquery reads only this tenant's events.
+  const draftEventIds = new QueryBuilder()
+    .select({ id: events.id })
+    .from(events)
+    .where(and(eq(events.orgId, orgId), eq(events.status, "draft")));
+  return or(isNull(table.eventId), notInArray(table.eventId, draftEventIds)) as SQL;
 }

@@ -24,10 +24,16 @@ import {
   eventScopeQuery,
   rejectInvalidScopeParams,
   requireConfiguredCampYear,
-  resolveYearedEventScope,
+  resolveMemberYearedEventScope,
 } from "../../lib/event-scope";
 import { requireApiScope } from "../../middleware/api-key-auth";
-import { getMember, isAdminMember, requireMember, resolveMemberTarget } from "../../middleware/member-auth";
+import {
+  getMember,
+  isActiveAdminMember,
+  isAdminMember,
+  requireMember,
+  resolveMemberTarget,
+} from "../../middleware/member-auth";
 import { requireAdminMember } from "../../middleware/require-admin-member";
 import { withApiKeyAndMember } from "../../middleware/with-api-key";
 import {
@@ -491,7 +497,11 @@ membersRouter.openapi(
     let year: number | null;
     let eventId: string | undefined;
     if (scoped) {
-      const scope = await resolveYearedEventScope(orgId, { year: yearParam, eventId: eventIdParam });
+      // Drafts are admin-only (ADR-128, playa-0i3qp.11.127): a member token that is not an active
+      // admin gets the member rule; a bare org key keeps seeing every event.
+      const caller = getMember(c);
+      const seesDrafts = !caller || isActiveAdminMember(caller);
+      const scope = await resolveMemberYearedEventScope(orgId, { year: yearParam, eventId: eventIdParam }, seesDrafts);
       year = scope.year;
       eventId = scope.kind === "event" ? scope.event.id : undefined;
     } else {

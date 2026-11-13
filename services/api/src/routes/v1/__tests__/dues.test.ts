@@ -158,7 +158,14 @@ describe("GET /dues", () => {
 
 describe("GET /dues with an event scope (ADR-132)", () => {
   const EVENT = "33333333-3333-4333-8333-333333333333";
-  const event = { id: EVENT, name: "Burn 2027", slug: "burn-2027", startDate: "2027-08-29", endDate: null };
+  const event = {
+    id: EVENT,
+    name: "Burn 2027",
+    slug: "burn-2027",
+    startDate: "2027-08-29",
+    endDate: null,
+    status: "published",
+  };
 
   // playa-0i3qp.29: the annual ledger excludes event rows, so a no-param read must resolve the
   // active camp year or an event-year org would read every member as unpaid.
@@ -578,5 +585,44 @@ describe("admin dues views with an event scope (ADR-132)", () => {
     expect(res.status).toBe(200);
     expect(resolveEventScopeMock).toHaveBeenCalledWith(expect.objectContaining({ eventId: EVENT_ID, year: 2027 }));
     expect(listEventMemberDuesStatusMock).toHaveBeenCalledWith(ORG_ID, EVENT_ID);
+  });
+});
+
+describe("GET /dues hides draft events from non-admins (ADR-128, playa-0i3qp.11.127)", () => {
+  const EVENT = "33333333-3333-4333-8333-333333333333";
+  const draft = {
+    id: EVENT,
+    name: "Burn 2027",
+    slug: "burn-2027",
+    startDate: "2027-08-29",
+    endDate: null,
+    status: "draft",
+  };
+
+  it("answers a member's draft event like an unknown id", async () => {
+    asMember();
+    resolveEventScopeMock.mockResolvedValue({ status: "event", event: draft });
+    const res = await duesRouter.request(`/dues?eventId=${EVENT}`, { headers: AUTH_HEADER });
+    expect(res.status).toBe(404);
+    expect(listEventDuesStatusMock).not.toHaveBeenCalled();
+    expect(getDuesStatusMock).not.toHaveBeenCalled();
+  });
+
+  it("reads a member's year whose only event is a draft as the annual year", async () => {
+    asMember();
+    resolveEventScopeMock.mockResolvedValue({ status: "event", event: draft });
+    getDuesStatusMock.mockResolvedValue([]);
+    const res = await duesRouter.request("/dues?year=2027", { headers: AUTH_HEADER });
+    expect(res.status).toBe(200);
+    expect(listEventDuesStatusMock).not.toHaveBeenCalled();
+    expect(getDuesStatusMock).toHaveBeenCalledWith(ORG_ID, expect.objectContaining({ year: 2027 }));
+  });
+
+  it("still reads a draft event for an active admin", async () => {
+    resolveEventScopeMock.mockResolvedValue({ status: "event", event: draft });
+    listEventDuesStatusMock.mockResolvedValue([]);
+    const res = await duesRouter.request(`/dues?eventId=${EVENT}`, { headers: AUTH_HEADER });
+    expect(res.status).toBe(200);
+    expect(listEventDuesStatusMock).toHaveBeenCalledWith(ORG_ID, EVENT, expect.anything());
   });
 });

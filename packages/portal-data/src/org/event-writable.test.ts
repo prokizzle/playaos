@@ -54,6 +54,25 @@ describe("assertEventWritable", () => {
     expect(fake.queries).toHaveLength(0);
   });
 
+  it("hides a draft from a caller who may not see drafts, as the same not found as an unknown id", async () => {
+    fake.queue("select", "events", [{ status: "draft" }]);
+
+    const error = await assertEventWritable(executor, ORG, EVENT, { hideDrafts: true }).catch((e: unknown) => e);
+
+    expect(error).toBeInstanceOf(NotFoundError);
+    expect((error as Error).message).toBe(`Event not found: ${EVENT}`);
+    expect(fake.writes()).toHaveLength(0);
+  });
+
+  it.each(["published", "archived"])("leaves a %s event to the usual rule under hideDrafts", async (status) => {
+    fake.queue("select", "events", [{ status }]);
+
+    const outcome = await assertEventWritable(executor, ORG, EVENT, { hideDrafts: true }).catch((e: unknown) => e);
+
+    if (status === "archived") expect(outcome).toBeInstanceOf(EventReadOnlyError);
+    else expect(outcome).toBeUndefined();
+  });
+
   it("lets an annual row (no event) be written without querying", async () => {
     await expect(assertEventWritable(executor, ORG, null)).resolves.toBeUndefined();
     expect(fake.queries).toHaveLength(0);
