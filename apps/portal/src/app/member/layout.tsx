@@ -1,7 +1,7 @@
 import { headers } from "next/headers";
 import Image from "next/image";
 import Link from "next/link";
-import { redirect } from "next/navigation";
+import { notFound } from "next/navigation";
 
 import { listMemberEvents } from "@playa-os/db/queries";
 import { requireOrgContext } from "@playa-os/portal-auth/context";
@@ -19,13 +19,19 @@ import { Button, Card, MemberShellLayout } from "@playaos/ui-kit";
 import { GateShellLayout } from "@/components/gate-shell-layout";
 import { MemberEventPicker } from "@/components/member-event-picker";
 import { MemberNav } from "@/components/member-nav";
+import { NotSignedUpNotice } from "@/components/not-signed-up-notice";
 import { NotificationToastListener } from "@/components/notification-toast-listener";
+import { RememberEventSelection } from "@/components/remember-event-selection";
 import { UserMenu } from "@/components/user-menu";
+import { YearNotCurrentNotice } from "@/components/year-not-current-notice";
 import { redirectMissingProfileToNoAccess } from "@/lib/auth/no-access";
 import { getLogoProps } from "@/lib/branding/site-images";
-import { getRequestEventFeatures } from "@/lib/event-features";
+import { getScopedEventFeatures } from "@/lib/event-features";
 import { getGravatarUrl } from "@/lib/gravatar";
-import { getRequestEventContext, MEMBER_EVENT_OPTIONS } from "@/lib/request-event-context";
+import { redirectWithinMember } from "@/lib/member-redirect";
+import { rememberEventSelection } from "@/lib/remember-event-selection";
+import { MEMBER_EVENT_OPTIONS, readUrlEventSelectionValue } from "@/lib/request-event-context";
+import { getMemberRequestEventScope, yearHasJoinableEvent } from "@/lib/request-event-scope";
 
 import { signDocument } from "./documents/actions";
 import { loadMemberContext } from "./load-member-context";
@@ -50,6 +56,11 @@ import { ProfileGate } from "./onboarding/profile-gate";
 import { QuestionnaireGate } from "./onboarding/questionnaire-gate";
 import { ShelterWizard } from "./onboarding/shelter-wizard";
 
+/** The current member page as a same-origin link target, else the dashboard. */
+function memberAction(pathname: string): `/${string}` {
+  return pathname.startsWith("/member") ? `/${pathname.slice(1)}` : "/member/dashboard";
+}
+
 export default async function MemberLayout({ children }: { children: React.ReactNode }) {
   // Sanity draft preview: render children directly with minimal shell when ?_sanity_c is present
   const headerList = await headers();
@@ -69,10 +80,21 @@ export default async function MemberLayout({ children }: { children: React.React
   }
   const { profileId, orgId } = authContext;
   const eventActor = { orgId, profileId, role: authContext.role };
-  const [selectedEvent, memberEvents] = await Promise.all([
-    getRequestEventContext(eventActor, "read_member_event", MEMBER_EVENT_OPTIONS),
+  // The layout and its pages share one scope (ADR-132, playa-0i3qp.11.124): with no selection, a
+  // configured year with exactly one visible event opens that event; several ask for a choice.
+  const [scope, memberEvents, urlSelectionValue] = await Promise.all([
+    getMemberRequestEventScope(eventActor, "read_member_event", MEMBER_EVENT_OPTIONS),
     listMemberEvents(orgId, profileId),
+    readUrlEventSelectionValue(),
   ]);
+  if (scope.kind === "event_not_found") notFound();
+  const selectedEvent = scope.kind === "event" ? scope.event : undefined;
+  const yearNotCurrent = scope.kind === "year_not_current" ? scope : undefined;
+  // The configured year has events, but none this member may use: no visible participation, or
+  // only drafts, archived events or another camp year's. The shell renders as for an annual year
+  // (org features, annual gates) instead of blocking; pages that need an event show their own
+  // notice (playa-0i3qp.11.124).
+  const noEventThisYear = scope.kind === "event_required" && scope.candidates.length === 0 ? scope : undefined;
 
   // Member-feature ACL: if this route belongs to a feature an admin disabled,
   // bounce to the dashboard — can't be bypassed by typing the URL. The nav below
@@ -88,12 +110,14 @@ export default async function MemberLayout({ children }: { children: React.React
     // addressed to this profile that postdate its notifications_last_seen_at high-water mark.
     // Single query on purpose — this layout renders on every member page.
     countUnreadNotificationsForNav({ orgId, profileId }),
-    getRequestEventFeatures("member"),
+    // The nav follows the resolved scope, not the raw selection: a year (or no selection) that
+    // resolves to the year's single event shows that event's features, as its pages gate on them.
+    getScopedEventFeatures(orgId, selectedEvent?.id ?? null),
   ]);
   const inGroup = ledGroup !== null || managedMembership !== null;
   const requestPathname = headerList.get("x-pathname") ?? "";
   if (!isPathAllowed(featureAccess, requestPathname)) {
-    redirect("/member/dashboard");
+    await redirectWithinMember("/member/dashboard");
   }
 
   // Load shared profile data plus readiness for only the selected event.
@@ -129,7 +153,17 @@ export default async function MemberLayout({ children }: { children: React.React
     !needsPasswordSetup &&
     profile?.role !== "applicant" &&
     attendanceResponse === null;
-  const needsEventSelection = !selectedEvent && memberEvents.length > 0 && profile?.role !== "applicant";
+  // A year with several events asks for a choice. With no configured year (or an undated selected
+  // event) the member's own events are offered, as before the year rule applied here.
+  const needsEventSelection =
+    profile?.role !== "applicant" &&
+    ((scope.kind === "event_required" && scope.candidates.length > 0) ||
+      (scope.kind === "year_required" && memberEvents.length > 0));
+  // Point at /member/events only when the year has an event the member could join.
+  const showNotSignedUp =
+    noEventThisYear !== undefined &&
+    profile?.role !== "applicant" &&
+    (await yearHasJoinableEvent(orgId, noEventThisYear.year));
   const firstName = (profile?.name ?? "").split(" ")[0];
   // Bind gate writes to the event this page rendered, not the shared preference cookie.
   const renderedEventId = selectedEvent?.id ?? null;
@@ -222,6 +256,7 @@ export default async function MemberLayout({ children }: { children: React.React
     !eventReadiness.hasConfirmedShelter;
 
   const isGateActive =
+    yearNotCurrent !== undefined ||
     needsEventSelection ||
     needsPasswordSetup ||
     needsAttendanceConfirmation ||
@@ -250,7 +285,7 @@ export default async function MemberLayout({ children }: { children: React.React
     shelter: "Tell us about your shelter",
   };
   const activeGate =
-    !isGateActive || needsEventSelection
+    !isGateActive || needsEventSelection || yearNotCurrent
       ? null
       : needsAttendanceConfirmation
         ? "attendance"
@@ -286,6 +321,14 @@ export default async function MemberLayout({ children }: { children: React.React
       <Card title="We couldn't load your event status">
         <p className="text-base-content/60">Refresh the page to try again.</p>
       </Card>
+    );
+  } else if (yearNotCurrent) {
+    mainContent = (
+      <YearNotCurrentNotice
+        year={yearNotCurrent.year}
+        configuredYear={yearNotCurrent.configuredYear}
+        action={memberAction(requestPathname)}
+      />
     );
   } else if (needsEventSelection) {
     mainContent = (
@@ -362,6 +405,17 @@ export default async function MemberLayout({ children }: { children: React.React
     mainContent = children;
   }
 
+  // Remember the link's selection only once this shell rendered ready under it: never for a
+  // rejected, ambiguous, other-year or unloadable scope (playa-0i3qp.11.124). An explicit clear
+  // (`?eventId=` or `?year=` empty) names nothing to reject, so it clears in any branch; otherwise a
+  // multi-event year would show the picker and keep the cookie the member asked to drop.
+  const renderedReady = (scope.kind === "event" || scope.kind === "annual") && !eventReadinessUnavailable;
+  const isExplicitClear = urlSelectionValue === "";
+  const rememberSelection =
+    urlSelectionValue !== null && (renderedReady || isExplicitClear) ? (
+      <RememberEventSelection value={urlSelectionValue} actions={{ rememberEventSelection }} />
+    ) : null;
+
   const navbarLogo = <Image src={logo.src} alt={logo.alt} width={927} height={888} className="h-8 w-auto" priority />;
   const sidebarLogo = <Image src={logo.src} alt={logo.alt} width={927} height={888} className="w-[180px]" priority />;
 
@@ -380,6 +434,8 @@ export default async function MemberLayout({ children }: { children: React.React
         {isGateActive ? (
           <GateShellLayout navbarLogo={navbarLogo} userMenuSlot={userMenuSlot} step={gateStep}>
             <div className="mx-auto w-full max-w-5xl space-y-4">
+              {rememberSelection}
+              {showNotSignedUp && <NotSignedUpNotice />}
               <MemberEventPicker events={memberEvents} selectedEventId={selectedEvent?.id} />
               {mainContent}
             </div>
@@ -407,6 +463,8 @@ export default async function MemberLayout({ children }: { children: React.React
             }
           >
             <div className="space-y-4">
+              {rememberSelection}
+              {showNotSignedUp && <NotSignedUpNotice />}
               <MemberEventPicker events={memberEvents} selectedEventId={selectedEvent?.id} />
               {mainContent}
             </div>

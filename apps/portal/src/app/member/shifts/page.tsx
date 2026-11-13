@@ -10,8 +10,9 @@ import { and, asc, count, eq, gte, inArray, isNull, or } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { Users } from "lucide-react";
 
-import { requireEventFeature } from "@/lib/event-features";
-import { getRequestEventContext } from "@/lib/request-event-context";
+import { requireEventFeatureInScope } from "@/lib/event-features";
+import { MEMBER_EVENT_OPTIONS } from "@/lib/request-event-context";
+import { getRequestEventScope } from "@/lib/request-event-scope";
 
 import { cancelShiftSignup, signUpForShift } from "./actions";
 import { type AvailableShift, AvailableShifts } from "./available-shifts";
@@ -216,10 +217,13 @@ async function fetchAvailableShifts(
 
 export default async function MemberShiftsPage() {
   const { orgId, profileId, role } = await requireOrgContext();
-  await requireEventFeature("ShiftScheduling", "member");
-  const selectedEvent = await getRequestEventContext({ orgId, profileId, role }, "read_member_event", {
-    allowEvent: (event) => event.status === "published",
-  });
+  // The layout's scope (playa-0i3qp.11.124): a year selection, or none, that resolves to the
+  // year's single event shows that event's shifts. Shifts belong to an event, so an annual year or
+  // one that asks for a choice shows the "Select an event" card.
+  const scope = await getRequestEventScope({ orgId, profileId, role }, "read_member_event", MEMBER_EVENT_OPTIONS);
+  if (scope.kind === "event_not_found") notFound();
+  const selectedEvent = scope.kind === "event" ? scope.event : null;
+  await requireEventFeatureInScope("ShiftScheduling", orgId, selectedEvent?.id ?? null);
 
   const [profile, participation, org] = await Promise.all([
     dbAdmin.query.profiles.findFirst({
