@@ -13,10 +13,10 @@ import {
   eventRequiredOrConflict409,
   eventScopeQuery,
   rejectInvalidScopeParams,
-  resolveOptionalEventIdentity,
+  resolveCallerOptionalEventIdentity,
 } from "../../lib/event-scope";
 import { requireApiScope } from "../../middleware/api-key-auth";
-import { requireMember } from "../../middleware/member-auth";
+import { isActiveAdminMember, requireMember } from "../../middleware/member-auth";
 import { withApiKeyAndMember } from "../../middleware/with-api-key";
 import { requireShelterInAnnualScope } from "./shared/annual-shelter-scope";
 import { rateLimit429 } from "./shared/rate-limit-response";
@@ -150,7 +150,9 @@ shelterSocialRouter.openapi(
     const { orgId } = requireApiScope(c, "members:write");
     const member = requireMember(c);
     const shelterId = c.req.valid("param").id;
-    const scope = await resolveOptionalEventIdentity(orgId, c.req.valid("query"), { access: "write" });
+    const scope = await resolveCallerOptionalEventIdentity(orgId, c.req.valid("query"), isActiveAdminMember(member), {
+      access: "write",
+    });
     await requireShelterInAnnualScope(orgId, shelterId, scope);
     const { eventId } = scope;
     return c.json(await run(() => requestShelterJoin({ orgId, userId: member.profileId, shelterId, eventId })), 200);
@@ -163,7 +165,7 @@ shelterSocialRouter.openapi(
     const { orgId } = requireApiScope(c, "members:read");
     const member = requireMember(c);
     const shelterId = c.req.valid("param").id;
-    const scope = await resolveOptionalEventIdentity(orgId, c.req.valid("query"));
+    const scope = await resolveCallerOptionalEventIdentity(orgId, c.req.valid("query"), isActiveAdminMember(member));
     await requireShelterInAnnualScope(orgId, shelterId, scope);
     const { eventId } = scope;
     return c.json(

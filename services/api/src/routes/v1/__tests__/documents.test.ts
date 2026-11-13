@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import * as fixtures from "./hidden-event-fixtures";
+
 // Mock validateApiKey + the documents query helpers before importing the
 // router so the apiKeyAuth middleware and route handlers use our stubs
 // instead of hitting the real DB.
@@ -146,7 +148,9 @@ beforeEach(() => {
   asAdmin();
   vi.clearAllMocks();
   getActiveYearMock.mockResolvedValue({ year: 2026 });
-  resolveEventScopeMock.mockImplementation(async ({ year }: { year?: number }) => ({ status: "annual", year }));
+  resolveEventScopeMock
+    .mockReset()
+    .mockImplementation(async ({ year }: { year?: number }) => ({ status: "annual", year }));
   listMemberEventsMock.mockResolvedValue([]);
   getDocumentByIdMock.mockResolvedValue(makeDoc());
   writable.assert.mockResolvedValue(undefined);
@@ -435,7 +439,7 @@ describe("GET /members/documents on the mounted v1 app (route precedence)", () =
   });
 });
 
-const { asMember } = await import("./member-token-helpers");
+const { asMember, asPendingAdmin } = await import("./member-token-helpers");
 
 describe("member document signing (PLA-1258)", () => {
   it("POST /members/documents/{id}/sign signs and returns the signature", async () => {
@@ -457,7 +461,14 @@ describe("member document signing (PLA-1258)", () => {
 
   describe("request event scope (playa-0i3qp.11.55)", () => {
     const SIGN_EVENT = "99999999-9999-4999-8999-999999999999";
-    const signEvent = { id: SIGN_EVENT, name: "Regional", slug: "regional", startDate: "2027-03-01", endDate: null };
+    const signEvent = {
+      id: SIGN_EVENT,
+      name: "Regional",
+      slug: "regional",
+      startDate: "2027-03-01",
+      endDate: null,
+      status: "published",
+    };
     const sign = (body: Record<string, unknown>) =>
       documentsRouter.request(`/members/documents/${DOC_ID}/sign`, {
         method: "POST",
@@ -498,7 +509,11 @@ describe("member document signing (PLA-1258)", () => {
     });
 
     it("returns 409 EVENT_REQUIRED for an ambiguous year, signing nothing", async () => {
-      resolveEventScopeMock.mockResolvedValue({ status: "event_required", year: 2027, candidates: [signEvent] });
+      resolveEventScopeMock.mockResolvedValue({
+        status: "event_required",
+        year: 2027,
+        candidates: [signEvent, { ...signEvent, id: "77777777-7777-4777-8777-777777777777", slug: "regional-2" }],
+      });
       const res = await sign({ year: 2027 });
       expect(res.status).toBe(409);
       expect(((await res.json()) as { code: string }).code).toBe("EVENT_REQUIRED");
@@ -610,7 +625,14 @@ describe("member document signing (PLA-1258)", () => {
     const DOWNLOAD_EVENT = "99999999-9999-4999-8999-999999999999";
     resolveEventScopeMock.mockResolvedValueOnce({
       status: "event",
-      event: { id: DOWNLOAD_EVENT, name: "Regional", slug: "regional", startDate: "2027-03-01", endDate: null },
+      event: {
+        id: DOWNLOAD_EVENT,
+        name: "Regional",
+        slug: "regional",
+        startDate: "2027-03-01",
+        endDate: null,
+        status: "published",
+      },
     });
     getMemberDocumentDownloadUrlMock.mockResolvedValue({ ok: true, value: { url: "https://signed", signed: true } });
     const res = await documentsRouter.request(`/members/documents/${DOC_ID}/download-url?eventId=${DOWNLOAD_EVENT}`, {
@@ -767,7 +789,14 @@ it("resolves admin active-year lists and rejects conflicting explicit years", as
 describe("documents with an event scope (ADR-132)", () => {
   const EVENT = "66666666-6666-4666-8666-666666666666";
   const MEMBER_ID = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
-  const event = { id: EVENT, name: "Regional", slug: "regional", startDate: "2027-03-01", endDate: null };
+  const event = {
+    id: EVENT,
+    name: "Regional",
+    slug: "regional",
+    startDate: "2027-03-01",
+    endDate: null,
+    status: "published",
+  };
   const headers = { ...AUTH_HEADER, ...MEMBER_HEADER };
   const create = (payload: Record<string, unknown>) =>
     documentsRouter.request("/documents", {
@@ -867,6 +896,17 @@ describe("documents with an event scope (ADR-132)", () => {
     expect(management.page).toHaveBeenCalledWith(ORG_ID, MEMBER_ID, 2027, EVENT, { readableEventIds: [EVENT] });
   });
 
+  it("reads a not-yet-active admin's member page like a member's, with drafts hidden (playa-0i3qp.11.127)", async () => {
+    asPendingAdmin(MEMBER_ID);
+    resolveEventScopeMock.mockResolvedValueOnce({ status: "event", event });
+    listMemberEventsMock.mockResolvedValueOnce([{ id: EVENT }]);
+    management.page.mockResolvedValue({ defaultLegalName: "Name", documents: [], pastYearGroups: [] });
+    const res = await documentsRouter.request(`/members/documents/page?eventId=${EVENT}`, { headers });
+    expect(res.status).toBe(200);
+    expect(listMemberEventsMock).toHaveBeenCalledWith(ORG_ID, MEMBER_ID);
+    expect(management.page).toHaveBeenCalledWith(ORG_ID, MEMBER_ID, 2027, EVENT, { readableEventIds: [EVENT] });
+  });
+
   it("keeps the annual page for a member with no participation who sends no scope", async () => {
     asMember("member");
     // The active year's sole event is that year's camp year (#2487 review).
@@ -901,7 +941,14 @@ describe("documents with an event scope (ADR-132)", () => {
   });
 
   describe("year matching several events", () => {
-    const candidate = (id: string) => ({ id, name: id, slug: id, startDate: "2027-08-01", endDate: null });
+    const candidate = (id: string) => ({
+      id,
+      name: id,
+      slug: id,
+      startDate: "2027-08-01",
+      endDate: null,
+      status: "published",
+    });
     const OTHER = "00000000-0000-4000-8000-0000000000ee";
     const ambiguous = () =>
       resolveEventScopeMock.mockResolvedValueOnce({
@@ -967,7 +1014,14 @@ describe("documents with an event scope (ADR-132)", () => {
 describe("archived events are read-only on document writes (ADR-128/132)", () => {
   const EVENT = "77777777-7777-4777-8777-777777777777";
   const SIG_ID = "44444444-4444-4444-8444-444444444444";
-  const event = { id: EVENT, name: "Regional", slug: "regional", startDate: "2027-03-01", endDate: null };
+  const event = {
+    id: EVENT,
+    name: "Regional",
+    slug: "regional",
+    startDate: "2027-03-01",
+    endDate: null,
+    status: "published",
+  };
   const headers = { ...AUTH_HEADER, ...MEMBER_HEADER };
   const archiveEvent = () =>
     writable.assert.mockImplementation(async (_executor: unknown, _orgId: string, eventId: string | null) => {
@@ -1155,5 +1209,74 @@ describe("archived events are read-only on document writes (ADR-128/132)", () =>
     // Assert
     expect(res.status).toBe(404);
     expect(writable.assert).not.toHaveBeenCalled();
+  });
+});
+
+describe("member document sign and download hide draft events from non-admins (ADR-128, playa-0i3qp.11.127)", () => {
+  const EVENT = "99999999-9999-4999-8999-999999999999";
+  const draft = {
+    id: EVENT,
+    name: "Regional",
+    slug: "regional",
+    startDate: "2027-03-01",
+    endDate: null,
+    status: "draft",
+  };
+  const sign = (member: Record<string, string>) =>
+    documentsRouter.request(`/members/documents/${DOC_ID}/sign`, {
+      method: "POST",
+      headers: { ...AUTH_HEADER, ...member },
+      body: JSON.stringify({ eventId: EVENT }),
+    });
+  const download = (member: Record<string, string>) =>
+    documentsRouter.request(`/members/documents/${DOC_ID}/download-url?eventId=${EVENT}`, {
+      headers: { ...AUTH_HEADER, ...member },
+    });
+
+  it.each([
+    ["a member", () => asMember()],
+    ["an admin who is not active yet", () => asPendingAdmin()],
+  ])("answers %s's draft event like an unknown id, before the domain call", async (_label, as) => {
+    resolveEventScopeMock.mockResolvedValue({ status: "event", event: draft });
+    const signed = await sign(as());
+    expect(signed.status).toBe(404);
+    expect(await signed.json()).toMatchObject({ code: "NOT_FOUND" });
+    const downloaded = await download(as());
+    expect(downloaded.status).toBe(404);
+    expect(signMemberDocumentMock).not.toHaveBeenCalled();
+    expect(signContractDocumentMock).not.toHaveBeenCalled();
+    expect(getMemberDocumentDownloadUrlMock).not.toHaveBeenCalled();
+  });
+
+  it("still signs and downloads a draft event's copy for an active admin, with the admin exemption", async () => {
+    resolveEventScopeMock.mockResolvedValue({ status: "event", event: draft });
+    signMemberDocumentMock.mockResolvedValue({
+      ok: true,
+      value: { id: "sig-9", signedAt: "2027-03-01T00:00:00.000Z", signedPdfPath: null },
+    });
+    getMemberDocumentDownloadUrlMock.mockResolvedValue({ ok: true, value: { url: "https://signed", signed: true } });
+    expect((await sign(asAdmin())).status).toBe(200);
+    expect(signMemberDocumentMock).toHaveBeenCalledWith(
+      expect.objectContaining({ admin: true, renderedEventId: EVENT }),
+    );
+    expect((await download(asAdmin())).status).toBe(200);
+    expect(getMemberDocumentDownloadUrlMock).toHaveBeenCalledWith(
+      expect.objectContaining({ admin: true, renderedEventId: EVENT }),
+    );
+  });
+});
+
+describe("GET /members/documents/page checks event visibility first (ADR-128, playa-0i3qp.11.127)", () => {
+  it("answers a hidden draft, an unknown id, a mismatched year and an undated draft with one 404", async () => {
+    resolveEventScopeMock.mockImplementation(fixtures.resolveHiddenEventFixture);
+    const responses: Array<readonly [Response, string]> = [];
+    for (const [, params, eventId] of fixtures.HIDDEN_EVENT_CASES) {
+      const res = await documentsRouter.request(`/members/documents/page?${fixtures.caseQuery(params)}`, {
+        headers: { ...AUTH_HEADER, ...asMember() },
+      });
+      responses.push([res, eventId]);
+    }
+    await fixtures.expectSameHiddenEvent404(responses);
+    expect(management.page).not.toHaveBeenCalled();
   });
 });

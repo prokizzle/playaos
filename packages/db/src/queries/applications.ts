@@ -4,6 +4,7 @@ import { dbAdmin, dbRls } from "../client";
 import type { Tx } from "../plan-limits";
 import { buildRlsToken } from "../rls";
 import { applications, profiles } from "../schema/schema";
+import { excludeDraftEventRows } from "./annual-rows";
 
 /** All application statuses allowed by the DB CHECK constraint. */
 export type ApplicationStatus =
@@ -29,6 +30,8 @@ type ApplicationFilters = {
   annualOnly?: boolean;
   /** Only this applicant's rows (PLA-1195). */
   userId?: string;
+  /** Leave out rows of draft events, for a caller who cannot see drafts (ADR-128). */
+  hideDraftEvents?: boolean;
   virginBurner?: boolean;
   hasReferral?: boolean;
   search?: string;
@@ -96,6 +99,7 @@ export async function listApplications(orgId: string, filters: ApplicationFilter
   if (filters.userId !== undefined) {
     conditions.push(eq(applications.userId, filters.userId));
   }
+  if (filters.hideDraftEvents) conditions.push(excludeDraftEventRows(applications, orgId));
   if (filters.virginBurner !== undefined) {
     conditions.push(eq(applications.burningManBefore, !filters.virginBurner));
   }

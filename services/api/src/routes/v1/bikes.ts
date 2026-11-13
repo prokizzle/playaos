@@ -397,7 +397,7 @@ const statusRoute = createRoute({
   tags: ["Bikes"],
   summary: "Get a member's current bike/rental status",
   description:
-    "Returns the member's active (non-terminal) bike rentals with the assigned bike and type. Requires a member token; a non-admin member may omit memberId (or pass their own), an admin must name the member.",
+    "Returns the member's active (non-terminal) bike rentals with the assigned bike and type. Requires a member token; a non-admin member may omit memberId (or pass their own), an admin must name the member. Draft events are admin-only (ADR-128): for anyone but an active admin, rentals under a draft event are left out.",
   security: [{ apiKey: [], memberToken: [] }],
   request: {
     query: z.object({
@@ -618,7 +618,10 @@ bikesRouter.openapi(statusRoute, async (c) => {
   // Only expose rental status for members in the key's org (PLA-764).
   const member = await getProfileById(memberId, orgId);
   if (!member) return c.json({ error: "Member not found", code: "NOT_FOUND" }, 404);
-  const rows = await getMemberBikeStatus(orgId, memberId);
+  // Drafts are admin-only (ADR-128): this all-years read leaves rentals under a draft event out.
+  const rows = await getMemberBikeStatus(orgId, memberId, {
+    hideDraftEvents: !isActiveAdminMember(requireMember(c)),
+  });
   return c.json(
     rows.map((r) => ({
       id: r.id,

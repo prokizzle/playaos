@@ -33,13 +33,13 @@ import {
   eventScopeYear,
   rejectInvalidScopeParams,
   requireConfiguredCampYear,
-  resolveOptionalEventIdentity,
+  resolveCallerOptionalEventIdentity,
   resolveRequestEventScope,
   resolveYearedEventScope,
 } from "../../lib/event-scope";
 import { assertRowEventsWritable, assertRowEventWritable, withDomainNotFound } from "../../lib/event-writable";
 import { requireApiScope } from "../../middleware/api-key-auth";
-import { isAdminMember, requireMember } from "../../middleware/member-auth";
+import { isActiveAdminMember, requireMember } from "../../middleware/member-auth";
 import { requireAdminMember } from "../../middleware/require-admin-member";
 import { withApiKeyAndMember } from "../../middleware/with-api-key";
 import { documentManagementRouter } from "./documents-management";
@@ -682,8 +682,10 @@ documentsRouter.openapi(
     const member = requireMember(c);
     const { id } = c.req.valid("param");
     const { signature, strict, audit, eventId, year } = c.req.valid("json");
-    // The event the signature is for; with neither param it is annual, as before (ADR-132).
-    const scope = await resolveOptionalEventIdentity(orgId, { eventId, year }, { access: "write" });
+    // The event the signature is for; with neither param it is annual, as before (ADR-132). Drafts
+    // are admin-only (ADR-128): a hidden event is 404 here, before the domain refusal (playa-0i3qp.11.127).
+    const admin = isActiveAdminMember(member);
+    const scope = await resolveCallerOptionalEventIdentity(orgId, { eventId, year }, admin, { access: "write" });
     const ipAddress = c.req.header("x-forwarded-for")?.split(",")[0]?.trim() || null;
     const result = strict
       ? await signContractDocument({
@@ -693,7 +695,7 @@ documentsRouter.openapi(
           signature,
           ipAddress: audit?.ipAddress ?? ipAddress,
           userAgent: audit?.userAgent ?? c.req.header("user-agent") ?? null,
-          admin: isAdminMember(member),
+          admin,
           renderedEventId: scope.eventId ?? null,
         })
       : await signMemberDocument({
@@ -703,7 +705,7 @@ documentsRouter.openapi(
           documentId: id,
           ipAddress,
           signature,
-          admin: isAdminMember(member),
+          admin,
           renderedEventId: scope.eventId ?? null,
         });
     if (!result.ok) {
@@ -727,12 +729,13 @@ documentsRouter.openapi(
     // Which of the member's signatures to hand back (ADR-132). Neither param is a legacy call
     // (renderedEventId undefined) that keeps any signed copy; a scope selects strictly (#2358 review).
     const legacy = eventId === undefined && year === undefined;
-    const scope = await resolveOptionalEventIdentity(orgId, { eventId, year }, { access: "read" });
+    const admin = isActiveAdminMember(member);
+    const scope = await resolveCallerOptionalEventIdentity(orgId, { eventId, year }, admin, { access: "read" });
     const result = await getMemberDocumentDownloadUrl({
       orgId,
       profileId: member.profileId,
       documentId: id,
-      admin: isAdminMember(member),
+      admin,
       renderedEventId: legacy ? undefined : (scope.eventId ?? null),
     });
     if (!result.ok) {

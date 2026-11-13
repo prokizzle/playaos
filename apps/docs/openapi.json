@@ -10905,7 +10905,7 @@
       "get": {
         "tags": ["Applications"],
         "summary": "List camp applications",
-        "description": "List applications with optional status and event filters. Includes profile info and custom fields. Requires a member token; applicants and members see only their own application, admins the whole camp. Scoped with `eventId` or `year` (ADR-132): an event's applications, or a year's when it has no event. With neither, every year. An unknown event is 404; a year matching several events is 409 EVENT_REQUIRED.",
+        "description": "List applications with optional status and event filters. Includes profile info and custom fields. Requires a member token; applicants and members see only their own application, admins the whole camp. Scoped with `eventId` or `year` (ADR-132): an event's applications, or a year's when it has no event. With neither, every year. An unknown event is 404; a year matching several events is 409 EVENT_REQUIRED. Draft events are admin-only (ADR-128): for anyone but an active admin, a draft `eventId` is 404 like an unknown one, even with a `year` that disagrees, and the list leaves rows of draft events out.",
         "security": [
           {
             "apiKey": [],
@@ -24580,7 +24580,7 @@
       "get": {
         "tags": ["Bikes"],
         "summary": "Get a member's current bike/rental status",
-        "description": "Returns the member's active (non-terminal) bike rentals with the assigned bike and type. Requires a member token; a non-admin member may omit memberId (or pass their own), an admin must name the member.",
+        "description": "Returns the member's active (non-terminal) bike rentals with the assigned bike and type. Requires a member token; a non-admin member may omit memberId (or pass their own), an admin must name the member. Draft events are admin-only (ADR-128): for anyone but an active admin, rentals under a draft event are left out.",
         "security": [
           {
             "apiKey": [],
@@ -32183,7 +32183,7 @@
       "get": {
         "tags": ["Scholarships"],
         "summary": "List scholarships",
-        "description": "Returns assigned/used/expired scholarships. Requires the scholarships:read scope. Requires a member token; a non-admin member sees only their own rows, an admin may filter by any member or none. With neither `eventId` nor `year` the list is organization-wide. Otherwise the scope resolves under ADR-132: a year with one event lists that event's rows, a year with none lists the annual rows, an unknown or foreign event is 404, a year that disagrees with `eventId` is 400, and a year matching several events is 409 EVENT_REQUIRED.",
+        "description": "Returns assigned/used/expired scholarships. Requires the scholarships:read scope. Requires a member token; a non-admin member sees only their own rows, an admin may filter by any member or none. With neither `eventId` nor `year` the list is organization-wide. Otherwise the scope resolves under ADR-132: a year with one event lists that event's rows, a year with none lists the annual rows, an unknown or foreign event is 404, a year that disagrees with `eventId` is 400, and a year matching several events is 409 EVENT_REQUIRED. Draft events are admin-only (ADR-128): for anyone but an active admin, a draft `eventId` is 404 like an unknown one, even with a `year` that disagrees, and the list leaves rows of draft events out.",
         "security": [
           {
             "apiKey": [],
@@ -33431,7 +33431,7 @@
       "get": {
         "tags": ["Onboarding"],
         "summary": "List member onboarding progress",
-        "description": "Returns per-member checklist completion. Requires the onboarding:read scope. Requires a member token; a non-admin member sees only their own rows, an admin may filter by any member or none.",
+        "description": "Returns per-member checklist completion. Requires the onboarding:read scope. Requires a member token; a non-admin member sees only their own rows, an admin may filter by any member or none. Draft events are admin-only (ADR-128): for anyone but an active admin, a draft `eventId` is 404 like an unknown one, even with a `year` that disagrees, and the list leaves rows of draft events out.",
         "security": [
           {
             "apiKey": [],
@@ -33564,7 +33564,7 @@
       "get": {
         "tags": ["Onboarding"],
         "summary": "List the acting member's custom checklist items",
-        "description": "Member-scoped (PLA-1340). Custom checklist items a member added for a camp year. Requires the onboarding:read scope and a member token; non-admins see only their own rows.",
+        "description": "Member-scoped (PLA-1340). Custom checklist items a member added for a camp year. Requires the onboarding:read scope and a member token; non-admins see only their own rows. Draft events are admin-only (ADR-128): for anyone but an active admin, a draft `eventId` is 404 like an unknown one, even with a `year` that disagrees, and the list leaves rows of draft events out.",
         "security": [
           {
             "apiKey": [],

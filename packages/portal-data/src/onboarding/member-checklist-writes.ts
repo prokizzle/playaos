@@ -11,6 +11,10 @@
  * through its foreign key anyway. Taken late, while holding the event FOR SHARE, it waits on a
  * registration that holds the profile FOR UPDATE and wants the event next: a deadlock (40P01).
  * KEY SHARE is the mode the foreign key takes, so nothing here upgrades it later.
+ *
+ * Drafts are admin-only (ADR-128, playa-0i3qp.11.127). The caller states whether the actor sees
+ * drafts; for one who does not, a draft event reads as unknown (`NotFoundError`), for a new row and
+ * for an existing row attached to one alike.
  */
 import type { Tx } from "@playa-os/db";
 import {
@@ -32,6 +36,8 @@ export type ChecklistWriteScope = { eventId: string } | { year: number };
 interface Actor {
   orgId: string;
   profileId: string;
+  /** True only for an active admin. Required, so every adapter decides rather than defaults. */
+  seesDrafts: boolean;
 }
 
 /** Mark a checklist item done or not done for one event or year. No existing row is locked first. */
@@ -110,6 +116,11 @@ function inTransaction<T>(fn: (tx: Tx) => Promise<T>): Promise<T> {
 /**
  * Lock the member's own item FOR UPDATE and check its event, read from the locked row. False when
  * the item is not the member's in this org.
+ *
+ * The caller named only the item, so a not-found on the stored event (a draft the actor may not
+ * see, ADR-128) or on the member's participation in it is also false: the item then reads exactly
+ * like an unknown one, and no error carries the stored event's id (#2517 review round 2). An
+ * archived event stays `EventReadOnlyError`, since a visible event's read-only state is public.
  */
 async function lockOwnItemScope(tx: Tx, actor: Actor, itemId: string): Promise<boolean> {
   const [item] = await tx
@@ -124,17 +135,22 @@ async function lockOwnItemScope(tx: Tx, actor: Actor, itemId: string): Promise<b
     )
     .for("update");
   if (!item) return false;
-  await lockScopeEvent(tx, actor, item.eventId ? { eventId: item.eventId } : null);
+  try {
+    await lockScopeEvent(tx, actor, item.eventId ? { eventId: item.eventId } : null);
+  } catch (error) {
+    if (error instanceof NotFoundError) return false;
+    throw error;
+  }
   return true;
 }
 
 /**
- * Hold the scope's event FOR SHARE (archived: `EventReadOnlyError`; unknown or foreign:
- * `NotFoundError`), then require the member's participation in it. The annual path takes no lock.
+ * Hold the scope's event FOR SHARE (archived: `EventReadOnlyError`; unknown, foreign, or a draft
+ * the actor may not see: `NotFoundError`), then require the member's participation in it. The annual path takes no lock.
  */
 async function lockScopeEvent(tx: Tx, actor: Actor, scope: ChecklistWriteScope | null): Promise<void> {
   if (!scope || !("eventId" in scope)) return;
-  await assertEventWritable(tx, actor.orgId, scope.eventId);
+  await assertEventWritable(tx, actor.orgId, scope.eventId, { hideDrafts: !actor.seesDrafts });
   const [participation] = await tx
     .select({ id: eventParticipations.id })
     .from(eventParticipations)

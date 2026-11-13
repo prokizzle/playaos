@@ -14,12 +14,12 @@ import {
   eventScopeBody,
   eventScopeQuery,
   rejectInvalidScopeParams,
-  resolveOptionalEventIdentity,
-  resolveRequestEventScope,
-  resolveYearedEventScope,
+  resolveCallerOptionalEventIdentity,
+  resolveCallerRequestEventScope,
+  resolveMemberYearedEventScope,
 } from "../../lib/event-scope";
 import { requireApiScope } from "../../middleware/api-key-auth";
-import { requireMember } from "../../middleware/member-auth";
+import { isActiveAdminMember, requireMember } from "../../middleware/member-auth";
 import { withApiKeyAndMember } from "../../middleware/with-api-key";
 import { requireShelterInAnnualScope } from "./shared/annual-shelter-scope";
 import { rateLimit429 } from "./shared/rate-limit-response";
@@ -203,32 +203,43 @@ async function ownerOperation<T>(operation: () => Promise<T>): Promise<T> {
 }
 export const shelterSelfRouter = new OpenAPIHono();
 shelterSelfRouter.use("*", ...withApiKeyAndMember());
-/** Neither param: the configured active camp year (never the clock), resolved like a year-only call. */
+/**
+ * Neither param: the configured active camp year (never the clock), resolved like a year-only call.
+ * Drafts are admin-only (ADR-128): for anyone else a draft `eventId` is 404 before the year is
+ * checked, so a mismatched or missing year cannot tell a hidden draft from an unknown id.
+ */
 async function memberShelterScope(
   orgId: string,
   params: { year?: number; eventId?: string },
+  seesDrafts: boolean,
   options: EventScopeOptions = {},
 ) {
-  const scope = await resolveYearedEventScope(orgId, params, options);
+  const scope = await resolveMemberYearedEventScope(orgId, params, seesDrafts, options);
   return scope.kind === "event" ? { year: scope.year, eventId: scope.event.id } : { year: scope.year };
 }
-/** The page scope: the event alone when `eventId` is sent (an undated event needs no year label), else the year. */
+/**
+ * The page scope: the event alone when `eventId` is sent (an undated event needs no year label), else
+ * the year. Drafts are admin-only (ADR-128, playa-0i3qp.11.127): for a caller who does not see them,
+ * a draft `eventId` is 404 like an unknown one and a year leaves its drafts out.
+ */
 async function shelterPageScope(
   orgId: string,
   params: { year?: number; eventId?: string },
+  seesDrafts: boolean,
 ): Promise<MemberShelterScope> {
   const scope = params.eventId
-    ? await resolveRequestEventScope(orgId, params)
-    : await resolveYearedEventScope(orgId, params);
+    ? await resolveCallerRequestEventScope(orgId, params, seesDrafts)
+    : await resolveMemberYearedEventScope(orgId, params, seesDrafts);
   return scope.kind === "event" ? { eventId: scope.event.id } : { year: scope.year };
 }
 shelterSelfRouter.openapi(
   listRoute,
   async (c) => {
     const { orgId } = requireApiScope(c, "members:read");
-    const { profileId: userId } = requireMember(c);
+    const member = requireMember(c);
     const params = c.req.valid("query");
-    return c.json(await getMemberShelterPage({ orgId, userId, scope: await shelterPageScope(orgId, params) }), 200);
+    const scope = await shelterPageScope(orgId, params, isActiveAdminMember(member));
+    return c.json(await getMemberShelterPage({ orgId, userId: member.profileId, scope }), 200);
   },
   rejectInvalidScopeParams,
 );
@@ -236,9 +247,10 @@ shelterSelfRouter.openapi(
   create,
   async (c) => {
     const { orgId } = requireApiScope(c, "members:write");
-    const { profileId: userId, supabaseUserId } = requireMember(c);
+    const member = requireMember(c);
+    const { profileId: userId, supabaseUserId } = member;
     const { year, eventId, ...data } = c.req.valid("json");
-    const scope = await memberShelterScope(orgId, { year, eventId }, { access: "write" });
+    const scope = await memberShelterScope(orgId, { year, eventId }, isActiveAdminMember(member), { access: "write" });
     return c.json(
       await ownerOperation(() => createOwnedShelter({ orgId, userId, supabaseUserId }, { ...data, ...scope })),
       201,
@@ -250,9 +262,12 @@ shelterSelfRouter.openapi(
   update,
   async (c) => {
     const { orgId } = requireApiScope(c, "members:write");
-    const { profileId: userId } = requireMember(c);
+    const member = requireMember(c);
+    const userId = member.profileId;
     const { id } = c.req.valid("param");
-    const scope = await resolveOptionalEventIdentity(orgId, c.req.valid("query"), { access: "write" });
+    const scope = await resolveCallerOptionalEventIdentity(orgId, c.req.valid("query"), isActiveAdminMember(member), {
+      access: "write",
+    });
     await requireShelterInAnnualScope(orgId, id, scope);
     return c.json(
       await ownerOperation(() => updateOwnedShelter({ orgId, userId }, id, c.req.valid("json"), scope.eventId)),
@@ -265,9 +280,12 @@ shelterSelfRouter.openapi(
   remove,
   async (c) => {
     const { orgId } = requireApiScope(c, "members:write");
-    const { profileId: userId } = requireMember(c);
+    const member = requireMember(c);
+    const userId = member.profileId;
     const { id } = c.req.valid("param");
-    const scope = await resolveOptionalEventIdentity(orgId, c.req.valid("query"), { access: "write" });
+    const scope = await resolveCallerOptionalEventIdentity(orgId, c.req.valid("query"), isActiveAdminMember(member), {
+      access: "write",
+    });
     await requireShelterInAnnualScope(orgId, id, scope);
     return c.json(await ownerOperation(() => deleteOwnedShelter({ orgId, userId }, id, scope.eventId)), 200);
   },

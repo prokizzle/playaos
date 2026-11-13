@@ -394,6 +394,43 @@ export async function resolveOptionalCallerEventScope(
 }
 
 /**
+ * {@link resolveRequestEventScope} for a member-callable route (ADR-128: drafts are admin-only;
+ * playa-0i3qp.11.127). An active admin (`seesDrafts`) resolves every event, as on admin routes.
+ * For anyone else a hidden event reads exactly like an unknown id, 404 "Event not found":
+ * - an explicit `eventId` takes the member visibility rule: a draft is 404, and so is a year that
+ *   disagrees with it, so a 400 cannot confirm the event exists;
+ * - a year-only request leaves drafts out of the year's events: one non-draft left resolves to it,
+ *   only drafts read as the annual year, several non-drafts are 409 EVENT_REQUIRED listing no draft.
+ * `access: "write"` still refuses an archived event with 403 EVENT_READ_ONLY, after visibility.
+ */
+export async function resolveCallerRequestEventScope(
+  orgId: string,
+  params: { year?: number; eventId?: string },
+  seesDrafts: boolean,
+  options: EventScopeOptions = {},
+): Promise<RequestEventScope> {
+  if (seesDrafts) return resolveRequestEventScope(orgId, params, options);
+  return params.eventId
+    ? resolveMemberVisibleEventScope(orgId, params, options)
+    : resolveHidingDraftCandidates(orgId, params, options);
+}
+
+/**
+ * {@link resolveOptionalEventIdentity} under the caller rule of {@link resolveCallerRequestEventScope}
+ * (playa-0i3qp.11.127): neither param is `{}`; a hidden event is 404 for anyone but an active admin.
+ */
+export async function resolveCallerOptionalEventIdentity(
+  orgId: string,
+  params: { year?: number; eventId?: string },
+  seesDrafts: boolean,
+  options: EventScopeOptions = {},
+): Promise<{ eventId?: string; year?: number }> {
+  if (params.year === undefined && !params.eventId) return {};
+  const scope = await resolveCallerRequestEventScope(orgId, params, seesDrafts, options);
+  return scope.kind === "event" ? { eventId: scope.event.id } : { year: scope.year };
+}
+
+/**
  * Scope for an operation that keeps its annual behavior when no scope is sent, such as an id-keyed
  * write or a documented organization-wide read: neither param returns `{}`. Otherwise it resolves
  * like `resolveYearedEventScope`, returning the event (with its year label) or the annual year.
@@ -417,17 +454,20 @@ export async function resolveOptionalEventScope(
  *   year's events: one non-draft event left resolves to it, only drafts read as the annual year, and
  *   several non-drafts are 409 EVENT_REQUIRED listing no draft.
  * A draft created beside a camp's one published event therefore never turns members' reads into 409.
+ * `access: "write"` refuses an archived event with 403 EVENT_READ_ONLY, after visibility, so a
+ * member write resolves its scope here too (playa-0i3qp.11.127).
  */
 export async function resolveMemberYearedEventScope(
   orgId: string,
   params: { year?: number; eventId?: string },
   seesDrafts: boolean,
+  options: EventScopeOptions = {},
 ): Promise<YearedEventScope> {
-  if (seesDrafts) return resolveYearedEventScope(orgId, params);
+  if (seesDrafts) return resolveYearedEventScope(orgId, params, options);
   const year = params.year ?? (params.eventId ? undefined : await requireConfiguredCampYear(orgId));
   const scope = params.eventId
-    ? await resolveMemberVisibleEventScope(orgId, { year, eventId: params.eventId }, {})
-    : await resolveHidingDraftCandidates(orgId, { year }, {});
+    ? await resolveMemberVisibleEventScope(orgId, { year, eventId: params.eventId }, options)
+    : await resolveHidingDraftCandidates(orgId, { year }, options);
   return withScopeYear(orgId, scope, params.year, year);
 }
 
@@ -437,6 +477,8 @@ async function resolveHidingDraftCandidates(
   params: { year?: number; eventId?: string },
   options: EventScopeOptions,
 ): Promise<RequestEventScope> {
+  // An explicit event takes the visibility rule first, so a draft id is 404 like an unknown one.
+  if (params.eventId) return resolveMemberVisibleEventScope(orgId, params, options);
   const resolution = await resolveEventScope({ orgId, year: params.year, eventId: params.eventId });
   // A year whose only event is a draft reads as a year with no event, so nothing reads that event.
   if (
@@ -559,6 +601,22 @@ export async function resolveOptionalListScope(
   if (params.year === undefined && !params.eventId) return {};
   const scope = await resolveRequestEventScope(orgId, params);
   // The annual path is `event_id IS NULL`: backfilled event rows keep their year (ADR-132).
+  return scope.kind === "event" ? { eventId: scope.event.id } : { year: scope.year, annualOnly: true };
+}
+
+/**
+ * {@link resolveOptionalListScope} under the caller rule of {@link resolveCallerRequestEventScope}
+ * (ADR-128, playa-0i3qp.11.127): for anyone but an active admin a hidden event is 404 before
+ * anything else can answer, and a year leaves its drafts out. Neither param keeps the unscoped
+ * list, so the caller also passes `hideDraftEvents` to the query for that all-years path.
+ */
+export async function resolveCallerOptionalListScope(
+  orgId: string,
+  params: { year?: number; eventId?: string },
+  seesDrafts: boolean,
+): Promise<{ eventId?: string; year?: number; annualOnly?: true }> {
+  if (params.year === undefined && !params.eventId) return {};
+  const scope = await resolveCallerRequestEventScope(orgId, params, seesDrafts);
   return scope.kind === "event" ? { eventId: scope.event.id } : { year: scope.year, annualOnly: true };
 }
 

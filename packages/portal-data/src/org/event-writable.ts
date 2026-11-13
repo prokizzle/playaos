@@ -33,12 +33,17 @@ const eventIdSchema = z.string().uuid();
  * that locks the event FOR UPDATE (`bike_rentals_event_window_guard`). Two writers that both held
  * FOR SHARE would each wait for the other to upgrade, and deadlock. Taking the trigger's mode up
  * front makes the second one wait here instead.
+ *
+ * `hideDrafts` is for a caller who may not see drafts (ADR-128: drafts are admin-only;
+ * playa-0i3qp.11.127): a draft event is the same `NotFoundError` as an unknown one, checked before
+ * the archive rule so a hidden event is never reported as read-only. The caller passes its own
+ * visibility; this never infers it from a role.
  */
 export async function assertEventWritable(
   executor: EventWritableExecutor,
   orgId: string,
   eventId: string | null,
-  options: { lock?: "share" | "update" } = {},
+  options: { lock?: "share" | "update"; hideDrafts?: boolean } = {},
 ): Promise<void> {
   if (eventId === null) return;
   if (!eventIdSchema.safeParse(eventId).success) throw new NotFoundError("Event", eventId);
@@ -48,7 +53,7 @@ export async function assertEventWritable(
     .where(and(eq(events.orgId, orgId), eq(events.id, eventId)))
     .limit(1)
     .for(options.lock ?? "share");
-  if (!event) throw new NotFoundError("Event", eventId);
+  if (!event || (options.hideDrafts && event.status === "draft")) throw new NotFoundError("Event", eventId);
   if (event.status === "archived") throw new EventReadOnlyError(eventId);
 }
 

@@ -15,6 +15,7 @@ import {
 } from "@playa-os/portal-data/shelters/api-writes";
 import { createShelterChecked } from "@playa-os/portal-data/shelters/create-checked";
 import { inviteToShelter, joinShelter, leaveShelter, respondToInvite } from "@playa-os/portal-data/shelters/membership";
+import type { Context } from "hono";
 
 import { decodeCursor, paginate, paginatedResponse, paginationQuery } from "../../lib/cursor";
 import {
@@ -31,13 +32,13 @@ import {
   eventScopeBody,
   eventScopeQuery,
   rejectInvalidScopeParams,
-  resolveOptionalEventIdentity,
+  resolveCallerOptionalEventIdentity,
   resolveOptionalEventScope,
   resolveYearedEventScope,
 } from "../../lib/event-scope";
 import { withDomainNotFound } from "../../lib/event-writable";
 import { requireApiScope } from "../../middleware/api-key-auth";
-import { requireMember, resolveMemberTarget } from "../../middleware/member-auth";
+import { isActiveAdminMember, requireMember, resolveMemberTarget } from "../../middleware/member-auth";
 import { requireAdminMember } from "../../middleware/require-admin-member";
 import { withApiKeyAndMember } from "../../middleware/with-api-key";
 import { requireAssignmentInAnnualScope, requireShelterInAnnualScope } from "./shared/annual-shelter-scope";
@@ -561,6 +562,13 @@ const respondToInviteRoute = createRoute({
   },
 });
 
+/**
+ * Whether the caller resolves draft events (ADR-128, playa-0i3qp.11.127): an active admin does.
+ * Anyone else gets 404 for a hidden event before the domain write, so a later refusal never
+ * answers a draft differently from an unknown id.
+ */
+const seesDrafts = (c: Context) => isActiveAdminMember(requireMember(c));
+
 export const sheltersRouter = new OpenAPIHono();
 
 // Shelter CRUD (the camp layout) stays org-level; the assignment endpoints are member-scoped.
@@ -669,7 +677,9 @@ sheltersRouter.openapi(
     const { year, eventId, memberId: requestedMemberId } = c.req.valid("json");
     // Member-scoped (PLA-1195): a member may only assign themselves.
     const memberId = resolveMemberTarget(c, requestedMemberId);
-    const scope = await resolveOptionalEventIdentity(orgId, { year, eventId }, { access: "write" });
+    const scope = await resolveCallerOptionalEventIdentity(orgId, { year, eventId }, seesDrafts(c), {
+      access: "write",
+    });
     const result = await assignMemberToShelterChecked(orgId, id, memberId, scope);
     if (result.notFound) {
       return c.json({ error: "Shelter not found", code: "NOT_FOUND" }, 404);
@@ -691,7 +701,7 @@ sheltersRouter.openapi(
     const { orgId } = requireApiScope(c, "members:read");
     // Member-scoped (PLA-1195): a member may only read their own assignment.
     const memberId = resolveMemberTarget(c, c.req.valid("param").memberId);
-    const scope = await resolveOptionalEventIdentity(orgId, c.req.valid("query"));
+    const scope = await resolveCallerOptionalEventIdentity(orgId, c.req.valid("query"), seesDrafts(c));
     const assignment = await getShelterAssignment(memberId, orgId, scope);
     if (!assignment) {
       return c.json({ error: "No shelter assignment", code: "NOT_FOUND" }, 404);
@@ -708,7 +718,9 @@ sheltersRouter.openapi(
     // Member-scoped (PLA-1195): a member may only update their own assignment.
     const memberId = resolveMemberTarget(c, c.req.valid("param").memberId);
     const { shelterId, status, year, eventId } = c.req.valid("json");
-    const scope = await resolveOptionalEventIdentity(orgId, { year, eventId }, { access: "write" });
+    const scope = await resolveCallerOptionalEventIdentity(orgId, { year, eventId }, seesDrafts(c), {
+      access: "write",
+    });
     // Holding a place in an event shelter needs confirmed, attending participation; declining never does.
     if (scope.eventId && status !== "declined" && !(await isEventShelterEligible(orgId, scope.eventId, memberId))) {
       return c.json(
@@ -731,7 +743,9 @@ sheltersRouter.openapi(
     const { orgId } = requireApiScope(c, "members:write");
     const member = requireMember(c);
     const { shelterId } = c.req.valid("param");
-    const scope = await resolveOptionalEventIdentity(orgId, c.req.valid("query"), { access: "write" });
+    const scope = await resolveCallerOptionalEventIdentity(orgId, c.req.valid("query"), seesDrafts(c), {
+      access: "write",
+    });
     await requireShelterInAnnualScope(orgId, shelterId, scope);
     const { eventId } = scope;
     const result = await joinShelter({ db: dbAdmin, orgId, userId: member.profileId, shelterId, eventId });
@@ -748,7 +762,9 @@ sheltersRouter.openapi(
     const member = requireMember(c);
     const { shelterId } = c.req.valid("param");
     const { inviteeUserId, year, eventId: requestedEventId } = c.req.valid("json");
-    const scope = await resolveOptionalEventIdentity(orgId, { year, eventId: requestedEventId }, { access: "write" });
+    const scope = await resolveCallerOptionalEventIdentity(orgId, { year, eventId: requestedEventId }, seesDrafts(c), {
+      access: "write",
+    });
     await requireShelterInAnnualScope(orgId, shelterId, scope);
     const { eventId } = scope;
     const result = await inviteToShelter({
@@ -771,7 +787,9 @@ sheltersRouter.openapi(
     const { orgId } = requireApiScope(c, "members:write");
     const member = requireMember(c);
     const { assignmentId } = c.req.valid("param");
-    const scope = await resolveOptionalEventIdentity(orgId, c.req.valid("query"), { access: "write" });
+    const scope = await resolveCallerOptionalEventIdentity(orgId, c.req.valid("query"), seesDrafts(c), {
+      access: "write",
+    });
     await requireAssignmentInAnnualScope(orgId, assignmentId, scope);
     const { eventId } = scope;
     const result = await leaveShelter({ db: dbAdmin, orgId, userId: member.profileId, assignmentId, eventId });
@@ -788,7 +806,9 @@ sheltersRouter.openapi(
     const member = requireMember(c);
     const { assignmentId } = c.req.valid("param");
     const { accept, year, eventId: requestedEventId } = c.req.valid("json");
-    const scope = await resolveOptionalEventIdentity(orgId, { year, eventId: requestedEventId }, { access: "write" });
+    const scope = await resolveCallerOptionalEventIdentity(orgId, { year, eventId: requestedEventId }, seesDrafts(c), {
+      access: "write",
+    });
     await requireAssignmentInAnnualScope(orgId, assignmentId, scope);
     const { eventId } = scope;
     const result = await respondToInvite({

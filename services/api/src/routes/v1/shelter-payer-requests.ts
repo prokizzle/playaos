@@ -13,12 +13,12 @@ import {
   eventScopeBody,
   eventScopeQuery,
   rejectInvalidScopeParams,
-  resolveOptionalEventIdentity,
-  resolveRequestEventScope,
-  resolveYearedEventScope,
+  resolveCallerOptionalEventIdentity,
+  resolveCallerRequestEventScope,
+  resolveMemberYearedEventScope,
 } from "../../lib/event-scope";
 import { requireApiScope } from "../../middleware/api-key-auth";
-import { requireMember } from "../../middleware/member-auth";
+import { isActiveAdminMember, requireMember } from "../../middleware/member-auth";
 import { withApiKeyAndMember } from "../../middleware/with-api-key";
 import { requireShelterInAnnualScope } from "./shared/annual-shelter-scope";
 import { rateLimit429 } from "./shared/rate-limit-response";
@@ -129,9 +129,17 @@ function fail(result: { code: string; error: string }, eventId?: string): never 
 }
 export const shelterPayerRequestsRouter = new OpenAPIHono();
 shelterPayerRequestsRouter.use("*", ...withApiKeyAndMember());
-/** Neither param: the active camp year, resolved like a year-only call. */
-async function payerScope(orgId: string, params: { year?: number; eventId?: string }, options: EventScopeOptions = {}) {
-  const scope = await resolveYearedEventScope(orgId, params, options);
+/**
+ * Neither param: the active camp year, resolved like a year-only call. Drafts are admin-only
+ * (ADR-128): for anyone else a draft `eventId` is 404 before the year is checked.
+ */
+async function payerScope(
+  orgId: string,
+  params: { year?: number; eventId?: string },
+  seesDrafts: boolean,
+  options: EventScopeOptions = {},
+) {
+  const scope = await resolveMemberYearedEventScope(orgId, params, seesDrafts, options);
   return scope.kind === "event" ? { year: scope.year, eventId: scope.event.id } : { year: scope.year };
 }
 shelterPayerRequestsRouter.openapi(
@@ -140,7 +148,7 @@ shelterPayerRequestsRouter.openapi(
     const { orgId } = requireApiScope(c, "members:write");
     const member = requireMember(c);
     const { payerUserId, year, eventId } = c.req.valid("json");
-    const scope = await payerScope(orgId, { year, eventId }, { access: "write" });
+    const scope = await payerScope(orgId, { year, eventId }, isActiveAdminMember(member), { access: "write" });
     const result = await requestPayerShelter({ payerUserId, ...scope, orgId, userId: member.profileId });
     if (!result.ok) fail(result, "eventId" in scope ? scope.eventId : undefined);
     return c.json(result.value, 200);
@@ -161,8 +169,13 @@ shelterPayerRequestsRouter.openapi(
       if (configured === null) return c.json({ data: [] }, 200);
       year = configured;
     }
-    // The event path filters on the event alone, so an undated event needs no year label.
-    const resolved = await resolveRequestEventScope(orgId, { year, eventId: params.eventId });
+    // The event path filters on the event alone, so an undated event needs no year label. Drafts are
+    // admin-only (ADR-128, playa-0i3qp.11.127).
+    const resolved = await resolveCallerRequestEventScope(
+      orgId,
+      { year, eventId: params.eventId },
+      isActiveAdminMember(member),
+    );
     const scope = resolved.kind === "event" ? { eventId: resolved.event.id } : { year: resolved.year };
     return c.json({ data: await listPendingPayerRequests({ ...scope, orgId, userId: member.profileId }) }, 200);
   },
@@ -174,7 +187,12 @@ shelterPayerRequestsRouter.openapi(
     const { orgId } = requireApiScope(c, "members:write");
     const member = requireMember(c);
     const { year, eventId: requestedEventId, ...body } = c.req.valid("json");
-    const scope = await resolveOptionalEventIdentity(orgId, { year, eventId: requestedEventId }, { access: "write" });
+    const scope = await resolveCallerOptionalEventIdentity(
+      orgId,
+      { year, eventId: requestedEventId },
+      isActiveAdminMember(member),
+      { access: "write" },
+    );
     // An annual year must name the shelter's own year; with no scope the shelter decides it.
     await requireShelterInAnnualScope(orgId, body.shelterId, scope);
     const result = await resolvePayerRequests({ ...body, eventId: scope.eventId, orgId, userId: member.profileId });

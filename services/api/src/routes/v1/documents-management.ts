@@ -23,12 +23,12 @@ import {
   eventRequired409,
   eventScopeQuery,
   rejectInvalidScopeParams,
-  resolveYearedEventScope,
+  resolveMemberYearedEventScope,
   type YearedEventScope,
 } from "../../lib/event-scope";
 import { assertRowEventWritable } from "../../lib/event-writable";
 import { requireApiScope } from "../../middleware/api-key-auth";
-import { isAdminMember, requireMember } from "../../middleware/member-auth";
+import { isActiveAdminMember, isAdminMember, requireMember } from "../../middleware/member-auth";
 import { requireAdminMember } from "../../middleware/require-admin-member";
 import { withApiKeyAndMember } from "../../middleware/with-api-key";
 import { rateLimit429 } from "./shared/rate-limit-response";
@@ -352,8 +352,9 @@ documentManagementRouter.openapi(
     const { orgId } = requireApiScope(c, "documents:read");
     const member = requireMember(c);
     const query = c.req.valid("query");
-    // Draft events stay admin-only; a member reads only a published event they take part in.
-    const readableEventIds = isAdminMember(member)
+    // Draft events stay admin-only (an active admin, ADR-128); a member reads only a published event
+    // they take part in.
+    const readableEventIds = isActiveAdminMember(member)
       ? undefined
       : (await listMemberEvents(orgId, member.profileId)).map((event) => event.id);
     const scope = await resolveMemberPageScope(orgId, query, readableEventIds);
@@ -388,7 +389,8 @@ async function resolveMemberPageScope(
   readableEventIds: string[] | undefined,
 ): Promise<YearedEventScope> {
   try {
-    return await resolveYearedEventScope(orgId, query);
+    // Visibility first (ADR-128): a non-admin's draft eventId is 404 before the year is checked.
+    return await resolveMemberYearedEventScope(orgId, query, readableEventIds === undefined);
   } catch (err) {
     if (!(err instanceof EventRequiredError) || !readableEventIds || query.eventId) throw err;
     const readable = err.candidates.filter((candidate) => readableEventIds.includes(candidate.id));

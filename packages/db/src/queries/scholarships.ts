@@ -2,6 +2,7 @@ import { and, eq, isNull, type SQL } from "drizzle-orm";
 
 import { dbAdmin } from "../client";
 import { scholarships } from "../schema/payments";
+import { excludeDraftEventRows } from "./annual-rows";
 
 type ScholarshipFilters = {
   /** Filter by camp year. */
@@ -14,6 +15,8 @@ type ScholarshipFilters = {
   status?: (typeof scholarships.$inferSelect)["status"];
   /** Filter to a single member. */
   userId?: string;
+  /** Leave out rows of draft events, for a caller who cannot see drafts (ADR-128). */
+  hideDraftEvents?: boolean;
   /** Max rows to return (pagination). */
   limit?: number;
   /** Rows to skip (pagination). */
@@ -29,6 +32,7 @@ export async function listScholarships(orgId: string, filters: ScholarshipFilter
   if (filters.annualOnly) conditions.push(isNull(scholarships.eventId));
   if (filters.status !== undefined) conditions.push(eq(scholarships.status, filters.status));
   if (filters.userId !== undefined) conditions.push(eq(scholarships.userId, filters.userId));
+  if (filters.hideDraftEvents) conditions.push(excludeDraftEventRows(scholarships, orgId));
 
   return dbAdmin.query.scholarships.findMany({
     where: and(...conditions),

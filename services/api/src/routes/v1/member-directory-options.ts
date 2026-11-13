@@ -7,10 +7,10 @@ import {
   eventRequiredOrConflict409,
   eventScopeQuery,
   rejectInvalidScopeParams,
-  resolveYearedEventScope,
+  resolveMemberYearedEventScope,
 } from "../../lib/event-scope";
 import { requireApiScope } from "../../middleware/api-key-auth";
-import { requireMember } from "../../middleware/member-auth";
+import { isActiveAdminMember, requireMember } from "../../middleware/member-auth";
 import { withApiKeyAndMember } from "../../middleware/with-api-key";
 import { rateLimit429 } from "./shared/rate-limit-response";
 
@@ -49,13 +49,15 @@ memberDirectoryOptionsRouter.openapi(
   route,
   async (c) => {
     const { orgId } = requireApiScope(c, "members:read");
-    const { profileId } = requireMember(c);
+    const member = requireMember(c);
+    const { profileId } = member;
     const params = c.req.valid("query");
     // With no scope param, a missing camp year stays the documented 409 rather than the
     // resolver's 400 (playa-0i3qp.11.4.9).
-    let scope: Awaited<ReturnType<typeof resolveYearedEventScope>>;
+    let scope: Awaited<ReturnType<typeof resolveMemberYearedEventScope>>;
     try {
-      scope = await resolveYearedEventScope(orgId, params);
+      // Drafts are admin-only (ADR-128, playa-0i3qp.11.127).
+      scope = await resolveMemberYearedEventScope(orgId, params, isActiveAdminMember(member));
     } catch (error) {
       const unscoped = params.year === undefined && params.eventId === undefined;
       if (unscoped && error instanceof ValidationError) throw new ConflictError("No active camp year configured");
@@ -65,6 +67,8 @@ memberDirectoryOptionsRouter.openapi(
     const options = await getMemberDirectoryOptions(
       { orgId, profileId },
       eventId ? { year: scope.year, eventId } : { year: scope.year },
+      // The annual fallback still matches shelters by year: leave a member's draft-event ones out.
+      { hideDraftEvents: !isActiveAdminMember(member) },
     );
     return c.json(responseSchema.parse({ ...options, eventId }), 200);
   },

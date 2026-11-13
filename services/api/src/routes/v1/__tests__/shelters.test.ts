@@ -107,9 +107,8 @@ vi.mock("@playa-os/portal-data/shelters/api-writes", () => ({
 
 const { sheltersRouter } = await import("../shelters");
 const { errorHandler } = await import("../../../middleware/error-handler");
-const { asAdmin, asInactiveAdmin, asMember, MEMBER_HEADER, OTHER_PROFILE_ID, SELF_PROFILE_ID } = await import(
-  "./member-token-helpers"
-);
+const { asAdmin, asInactiveAdmin, asMember, asPendingAdmin, MEMBER_HEADER, OTHER_PROFILE_ID, SELF_PROFILE_ID } =
+  await import("./member-token-helpers");
 const { encodeCursor } = await import("../../../lib/cursor");
 
 sheltersRouter.onError(errorHandler);
@@ -120,7 +119,14 @@ const MEMBER_ID = "44444444-4444-4444-8444-444444444444";
 const ASSIGNMENT_ID = "55555555-5555-4555-8555-555555555555";
 const EVENT_ID = "abababab-abab-4bab-8bab-abababababab";
 const OTHER_EVENT_ID = "cdcdcdcd-cdcd-4dcd-8dcd-cdcdcdcdcdcd";
-const event = { id: EVENT_ID, name: "Burn 2027", slug: "burn-2027", startDate: "2027-08-29", endDate: null };
+const event = {
+  id: EVENT_ID,
+  name: "Burn 2027",
+  slug: "burn-2027",
+  startDate: "2027-08-29",
+  endDate: null,
+  status: "published",
+};
 
 // Existing tests call as a camp admin (org key + admin member token); the
 // org-key-only and non-admin cases live in the "member scoping" block below.
@@ -995,5 +1001,63 @@ describe("archived events are read-only on shelter writes (ADR-132, playa-0i3qp.
         eventId: EVENT_ID,
       },
     );
+  });
+});
+
+describe("member shelter identity routes hide draft events from non-admins (ADR-128, playa-0i3qp.11.127)", () => {
+  const draft = { ...event, status: "draft" };
+  const q = `?eventId=${EVENT_ID}`;
+  const json = (body: Record<string, unknown>) => JSON.stringify({ ...body, eventId: EVENT_ID });
+  const domainMocks = [
+    assignMemberToShelterMock,
+    getShelterAssignmentMock,
+    updateMemberShelterStatusMock,
+    joinShelterMock,
+    inviteToShelterMock,
+    leaveShelterMock,
+    respondToInviteMock,
+  ];
+  it.each([
+    ["POST /shelters/{id}/assign", "POST", `/shelters/${SHELTER_ID}/assign`, json({})],
+    ["GET /members/me/shelter", "GET", `/members/me/shelter${q}`, undefined],
+    ["PATCH /members/me/shelter", "PATCH", "/members/me/shelter", json({ shelterId: SHELTER_ID, status: "declined" })],
+    ["POST /shelters/{id}/join", "POST", `/shelters/${SHELTER_ID}/join${q}`, undefined],
+    ["POST /shelters/{id}/invites", "POST", `/shelters/${SHELTER_ID}/invites`, json({ inviteeUserId: MEMBER_ID })],
+    ["DELETE /shelter-assignments/{id}", "DELETE", `/shelter-assignments/${ASSIGNMENT_ID}${q}`, undefined],
+    [
+      "PUT /shelter-assignments/{id}/response",
+      "PUT",
+      `/shelter-assignments/${ASSIGNMENT_ID}/response`,
+      json({ accept: false }),
+    ],
+  ])(
+    "%s answers a member's draft event like an unknown id, before the domain call",
+    async (_name, method, path, body) => {
+      resolveEventScopeMock.mockResolvedValue({ status: "event", event: draft });
+      const res = await sheltersRouter.request(path, {
+        method,
+        headers: { ...ORG_KEY_ONLY, ...asMember(), "Content-Type": "application/json" },
+        body,
+      });
+      expect(res.status).toBe(404);
+      expect(await res.json()).toMatchObject({ code: "NOT_FOUND" });
+      for (const mock of domainMocks) expect(mock).not.toHaveBeenCalled();
+      expect(isEventShelterEligibleMock).not.toHaveBeenCalled();
+    },
+  );
+  it("treats an admin who is not active yet like a member", async () => {
+    resolveEventScopeMock.mockResolvedValue({ status: "event", event: draft });
+    const res = await sheltersRouter.request(`/members/me/shelter${q}`, {
+      headers: { ...ORG_KEY_ONLY, ...asPendingAdmin() },
+    });
+    expect(res.status).toBe(404);
+    expect(getShelterAssignmentMock).not.toHaveBeenCalled();
+  });
+  it("still reads a draft event's assignment for an active admin", async () => {
+    resolveEventScopeMock.mockResolvedValue({ status: "event", event: draft });
+    getShelterAssignmentMock.mockResolvedValue(assignmentRow());
+    const res = await sheltersRouter.request(`/members/me/shelter${q}`, { headers: AUTH_HEADER });
+    expect(res.status).toBe(200);
+    expect(getShelterAssignmentMock).toHaveBeenCalledWith(expect.any(String), ORG_ID, { eventId: EVENT_ID });
   });
 });

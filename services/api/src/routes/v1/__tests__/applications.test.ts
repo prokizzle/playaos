@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import * as fixtures from "./hidden-event-fixtures";
+
 // Mock @playa-os/db before importing the router so apiKeyAuth and the
 // application queries use our stubs instead of the real DB.
 const validateApiKeyMock = vi.fn();
@@ -142,7 +144,14 @@ describe("GET /applications/{id} (member scoping, PLA-1195)", () => {
 describe("GET /applications event scope (ADR-132)", () => {
   const EVENT_ID = "44444444-4444-4444-8444-444444444444";
   const OTHER_EVENT_ID = "55555555-5555-4555-8555-555555555555";
-  const event = { id: EVENT_ID, name: "Burn 2026", slug: "burn-2026", startDate: "2026-08-25", endDate: null };
+  const event = {
+    id: EVENT_ID,
+    name: "Burn 2026",
+    slug: "burn-2026",
+    status: "published",
+    startDate: "2026-08-25",
+    endDate: null,
+  };
 
   beforeEach(() => listApplicationsMock.mockResolvedValue([]));
 
@@ -208,6 +217,49 @@ describe("GET /applications event scope (ADR-132)", () => {
     expect(listApplicationsMock).toHaveBeenCalledWith(
       ORG_ID,
       expect.objectContaining({ eventId: EVENT_ID, userId: SELF_PROFILE_ID }),
+    );
+  });
+});
+
+describe("GET /applications hides draft events from non-admins (ADR-128, playa-0i3qp.11.127)", () => {
+  it("answers a hidden draft, an unknown id, a mismatched year and an undated draft with one 404", async () => {
+    resolveScopeMock.mockImplementation(fixtures.resolveHiddenEventFixture);
+    const member = asMember("applicant");
+    const responses: Array<readonly [Response, string]> = [];
+    for (const [, params, eventId] of fixtures.HIDDEN_EVENT_CASES) {
+      const res = await applicationsRouter.request(`/applications?${fixtures.caseQuery(params)}`, {
+        headers: { ...ORG_KEY_ONLY, ...member },
+      });
+      responses.push([res, eventId]);
+    }
+    await fixtures.expectSameHiddenEvent404(responses);
+    expect(listApplicationsMock).not.toHaveBeenCalled();
+  });
+
+  it("leaves draft-event rows out of a non-admin's all-years list, in the query", async () => {
+    listApplicationsMock.mockResolvedValue([]);
+    await applicationsRouter.request("/applications", { headers: { ...ORG_KEY_ONLY, ...asMember("applicant") } });
+    expect(listApplicationsMock).toHaveBeenCalledWith(ORG_ID, expect.objectContaining({ hideDraftEvents: true }));
+  });
+
+  it("keeps drafts for an active admin", async () => {
+    listApplicationsMock.mockResolvedValue([]);
+    resolveScopeMock.mockImplementation(fixtures.resolveHiddenEventFixture);
+    const all = await applicationsRouter.request("/applications", { headers: ADMIN_HEADER });
+    const draft = await applicationsRouter.request(
+      `/applications?eventId=${fixtures.DRAFT_EVENT_ID}&year=${fixtures.DRAFT_YEAR}`,
+      { headers: { ...ORG_KEY_ONLY, ...asAdmin() } },
+    );
+    expect([all.status, draft.status]).toEqual([200, 200]);
+    expect(listApplicationsMock).toHaveBeenNthCalledWith(
+      1,
+      ORG_ID,
+      expect.objectContaining({ hideDraftEvents: false }),
+    );
+    expect(listApplicationsMock).toHaveBeenNthCalledWith(
+      2,
+      ORG_ID,
+      expect.objectContaining({ eventId: fixtures.DRAFT_EVENT_ID, hideDraftEvents: false }),
     );
   });
 });

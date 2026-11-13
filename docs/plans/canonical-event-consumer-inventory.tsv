@@ -1943,6 +1943,7 @@ packages/db/src/__tests__/canonical-event-backfill-locks.integration.test.ts	pac
 packages/db/src/__tests__/canonical-event-backfill.integration.test.ts	packages/db	tests	reviewed-exception	ADR-132	integration fixture seeds the annual compatibility mirror through withLegacyAnnualSeed
 packages/db/src/__tests__/canonical-event-preflight.integration.test.ts	packages/db	tests	reviewed-exception	ADR-132	integration fixture seeds the annual compatibility mirror through withLegacyAnnualSeed
 packages/db/src/__tests__/documents-storage.integration.test.ts	packages/db	tests	not-annual	-	no legacy-context word, year predicate, clock year or active-year/camp-years import
+packages/db/src/__tests__/draft-event-rows.integration.test.ts	packages/db	tests	not-annual	-	no legacy-context word, year predicate, clock year or active-year/camp-years import
 packages/db/src/__tests__/dues-collections.test.ts	packages/db	tests	not-annual	-	no legacy-context word, year predicate, clock year or active-year/camp-years import
 packages/db/src/__tests__/dues-status-paid-flags-net.integration.test.ts	packages/db	tests	reviewed-exception	ADR-132	integration fixture seeds the annual compatibility mirror through withLegacyAnnualSeed
 packages/db/src/__tests__/dues-summary-discount-codes-rls.integration.test.ts	packages/db	tests	not-annual	-	no legacy-context word, year predicate, clock year or active-year/camp-years import
@@ -3031,6 +3032,7 @@ services/api/src/routes/v1/__tests__/event-scoped-reports.test.ts	services/api	t
 services/api/src/routes/v1/__tests__/export.test.ts	services/api	tests	owned:playa-0i3qp.11.3	playa-0i3qp.11.3	published REST contract accepts eventId under ADR-132
 services/api/src/routes/v1/__tests__/finance-config-scope.test.ts	services/api	tests	owned:playa-0i3qp.11.3	playa-0i3qp.11.3	published REST contract accepts eventId under ADR-132
 services/api/src/routes/v1/__tests__/givebutter-admin.test.ts	services/api	tests	owned:playa-0i3qp.11.3	playa-0i3qp.11.3	published REST contract accepts eventId under ADR-132
+services/api/src/routes/v1/__tests__/hidden-event-fixtures.ts	services/api	tests	owned:playa-0i3qp.11.3	playa-0i3qp.11.3	published REST contract accepts eventId under ADR-132
 services/api/src/routes/v1/__tests__/important-dates.test.ts	services/api	tests	migrated	-	uses the event resolver or event-keyed queries; no legacy-context, clock-year or annual reader left
 services/api/src/routes/v1/__tests__/inventory.test.ts	services/api	tests	annual-exception	ADR-132	ADR-132 annual-only: organization-owned inventory
 services/api/src/routes/v1/__tests__/kitchen.test.ts	services/api	tests	owned:playa-0i3qp.11.3	playa-0i3qp.11.3	published REST contract accepts eventId under ADR-132

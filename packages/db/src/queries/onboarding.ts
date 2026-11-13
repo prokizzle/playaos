@@ -8,7 +8,7 @@ import {
   memberChecklistProgress,
   memberCustomChecklistItems,
 } from "../schema/checklists";
-import { yearOrEventRows } from "./annual-rows";
+import { excludeDraftEventRows, yearOrEventRows } from "./annual-rows";
 
 type ChecklistItemFilters = {
   /** Max rows to return (pagination). */
@@ -24,6 +24,8 @@ type OnboardingProgressFilters = {
   year?: number;
   /** Filter to one canonical event. When omitted, returns annual and event progress. */
   eventId?: string;
+  /** Leave out rows of draft events, for a caller who cannot see drafts (ADR-128). */
+  hideDraftEvents?: boolean;
   /** Max rows to return (pagination). */
   limit?: number;
   /** Rows to skip (pagination). */
@@ -52,6 +54,7 @@ export async function listOnboardingProgress(orgId: string, filters: OnboardingP
   if (filters.userId !== undefined) conditions.push(eq(memberChecklistProgress.userId, filters.userId));
   const scope = yearOrEventRows(memberChecklistProgress, filters);
   if (scope) conditions.push(scope);
+  if (filters.hideDraftEvents) conditions.push(excludeDraftEventRows(memberChecklistProgress, orgId));
 
   return dbAdmin.query.memberChecklistProgress.findMany({
     where: and(...conditions),
@@ -64,13 +67,21 @@ export async function listOnboardingProgress(orgId: string, filters: OnboardingP
 /** List a member's custom checklist items for a year, scoped to org (PLA-1340). */
 export async function listMemberCustomChecklistItems(
   orgId: string,
-  filters: { userId?: string; year?: number; eventId?: string; limit?: number; offset?: number } = {},
+  filters: {
+    userId?: string;
+    year?: number;
+    eventId?: string;
+    hideDraftEvents?: boolean;
+    limit?: number;
+    offset?: number;
+  } = {},
   tx?: Tx,
 ) {
   const conditions: SQL[] = [eq(memberCustomChecklistItems.orgId, orgId)];
   if (filters.userId !== undefined) conditions.push(eq(memberCustomChecklistItems.userId, filters.userId));
   const scope = yearOrEventRows(memberCustomChecklistItems, filters);
   if (scope) conditions.push(scope);
+  if (filters.hideDraftEvents) conditions.push(excludeDraftEventRows(memberCustomChecklistItems, orgId));
 
   return (tx ?? dbAdmin).query.memberCustomChecklistItems.findMany({
     where: and(...conditions),

@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import * as fixtures from "./hidden-event-fixtures";
+
 /**
  * Scholarship scope on /api/v1 (ADR-132, playa-0i3qp.11.4.11). The shared resolver's outcome is
  * stubbed at `resolveEventScope`; the route's mapping (event / annual / 409 / 400 / 404) is real.
@@ -59,7 +61,7 @@ const { scholarshipsRouter } = await import("../scholarships");
 const { scholarshipsAdminRouter } = await import("../scholarships-admin");
 const { errorHandler } = await import("../../../middleware/error-handler");
 const { ForbiddenError } = await import("@playa-os/portal-infra/errors");
-const { asAdmin, MEMBER_HEADER } = await import("./member-token-helpers");
+const { asAdmin, asMember, MEMBER_HEADER } = await import("./member-token-helpers");
 scholarshipsRouter.onError(errorHandler);
 scholarshipsAdminRouter.onError(errorHandler);
 
@@ -345,5 +347,50 @@ describe("GET /scholarships scope (ADR-132)", () => {
     });
     expect(res.status).toBe(401);
     expect(m.resolveScope).not.toHaveBeenCalled();
+  });
+});
+
+describe("GET /scholarships hides draft events from non-admins (ADR-128, playa-0i3qp.11.127)", () => {
+  const draft = { ...event, status: "draft" };
+
+  it("answers a member's draft event like an unknown id", async () => {
+    asMember();
+    m.resolveScope.mockResolvedValue({ status: "event", event: draft });
+    expect((await get(scholarshipsRouter, `/scholarships?eventId=${EVENT_ID}`)).status).toBe(404);
+    expect(m.list).not.toHaveBeenCalled();
+  });
+
+  it("still lists a draft event's rows for an active admin", async () => {
+    m.resolveScope.mockResolvedValue({ status: "event", event: draft });
+    expect((await get(scholarshipsRouter, `/scholarships?eventId=${EVENT_ID}`)).status).toBe(200);
+    expect(m.list).toHaveBeenCalledWith(ORG, expect.objectContaining({ eventId: EVENT_ID }));
+  });
+});
+
+describe("GET /scholarships hides draft events from non-admins (ADR-128, playa-0i3qp.11.127)", () => {
+  it("leaves a member's draft-event rows out of the all-years list, in the query", async () => {
+    m.list.mockResolvedValue([]);
+    await scholarshipsRouter.request("/scholarships", { headers: { ...headers, ...asMember() } });
+    expect(m.list).toHaveBeenCalledWith(ORG, expect.objectContaining({ hideDraftEvents: true }));
+  });
+
+  it("keeps draft rows for an active admin", async () => {
+    m.list.mockResolvedValue([]);
+    await get(scholarshipsRouter, "/scholarships");
+    expect(m.list).toHaveBeenCalledWith(ORG, expect.objectContaining({ hideDraftEvents: false }));
+  });
+
+  it("answers a hidden draft, an unknown id, a mismatched year and an undated draft with one 404", async () => {
+    m.resolveScope.mockImplementation(fixtures.resolveHiddenEventFixture);
+    const member = asMember();
+    const responses: Array<readonly [Response, string]> = [];
+    for (const [, params, sent] of fixtures.HIDDEN_EVENT_CASES) {
+      const res = await scholarshipsRouter.request(`/scholarships?${fixtures.caseQuery(params)}`, {
+        headers: { ...headers, ...member },
+      });
+      responses.push([res, sent]);
+    }
+    await fixtures.expectSameHiddenEvent404(responses);
+    expect(m.list).not.toHaveBeenCalled();
   });
 });
