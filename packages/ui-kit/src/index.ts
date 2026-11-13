@@ -97,6 +97,7 @@ export {
   type ProfileEditorSection,
   type ProfileEventDateRange,
   type ProfileReferrer,
+  type ProfileTravelWindow,
 } from "@playaos/ui-default/profile";
 export { MemberShiftSignup, type MemberShiftSignupCopy, type MemberShiftSignupProps } from "@playaos/ui-default/shifts";
 

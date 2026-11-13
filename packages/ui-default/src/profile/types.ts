@@ -16,6 +16,15 @@ export interface ProfileEventDateRange {
   burnWeekStart: string;
   burnWeekEnd: string;
 }
+/**
+ * Travel dates for an event with no burn-week phases: the event's own start and end, or neither when it
+ * has no dates yet. Travel stays editable; the window, when known, bounds the arrival and departure
+ * inputs, and the build-week and strike controls (burn-week phases) are not offered.
+ */
+export interface ProfileTravelWindow {
+  rangeStart?: string;
+  rangeEnd?: string;
+}
 export interface ProfileReferrer {
   id: string;
   name: string | null;
@@ -34,7 +43,7 @@ export interface MemberProfileEditorProps {
   year: number;
   campName?: string;
   sections?: Partial<Record<ProfileEditorSection, boolean>>;
-  eventDates?: ProfileEventDateRange | null;
+  eventDates?: ProfileEventDateRange | ProfileTravelWindow | null;
   options?: ProfileEditorOptions;
   referrers?: { initial: ProfileReferrer | null; search: (query: string) => Promise<ProfileReferrer[]> };
   renderDirectoryPreview?: (context: { draft: MemberSelfProfilePatch; profile: MemberProfileDetails }) => ReactNode;

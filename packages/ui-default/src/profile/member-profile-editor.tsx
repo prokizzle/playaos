@@ -18,6 +18,7 @@ export type {
   ProfileEditorSection,
   ProfileEventDateRange,
   ProfileReferrer,
+  ProfileTravelWindow,
 } from "./types.js";
 
 type MemberProfileUpdate = NonNullable<MemberSelfProfilePatch["profile"]>;
@@ -147,6 +148,10 @@ export function MemberProfileEditor({
   onRefresh,
   onError,
 }: MemberProfileEditorProps) {
+  // Burn-week phases offer build week and strike; an event's own window (or none) only bounds travel.
+  const phases = eventDates && "burnWeekStart" in eventDates ? eventDates : null;
+  const windowStart = phases ? undefined : eventDates?.rangeStart;
+  const windowEnd = phases ? undefined : eventDates?.rangeEnd;
   const [profile, setProfile] = useState(initialProfile);
   const [draft, setDraft] = useState<MemberSelfProfilePatch>({});
   const [saving, setSaving] = useState(false);
@@ -632,8 +637,8 @@ export function MemberProfileEditor({
             (eventDates ? (
               <Section title={label("travel", "Arrival & Departure")}>
                 <div className="grid gap-4 md:grid-cols-2">
-                  {travelField("arrivalDate", "Arrival Date")}
-                  {travelField("departureDate", "Departure Date")}
+                  {travelField("arrivalDate", "Arrival Date", "date", windowStart, windowEnd)}
+                  {travelField("departureDate", "Departure Date", "date", windowStart, windowEnd)}
                 </div>
                 <div className="grid gap-4 md:grid-cols-2">
                   {(["arrivalTime", "departureTime"] as const).map((key) => (
@@ -657,44 +662,48 @@ export function MemberProfileEditor({
                     </fieldset>
                   ))}
                 </div>
-                {checkbox("isBuildWeek", "I'm joining build week", !!t("isBuildWeek"), (checked) =>
-                  changeTravel("isBuildWeek", checked),
-                )}
-                {t("isBuildWeek") &&
-                  specialDate(
-                    "buildArrivalDate",
-                    "When can you arrive for Build Week?",
-                    eventDates.rangeStart,
-                    shiftDate(eventDates.burnWeekStart, -1),
-                  )}
-                {checkbox(
-                  "isStrike",
-                  "I'm staying past the mandatory Saturday/Sunday strike shift to help with strike",
-                  !!t("isStrike"),
-                  (checked) => changeTravel("isStrike", checked),
-                )}
-                {t("isStrike") &&
-                  specialDate(
-                    "departureDate",
-                    "I'll be helping with strike until",
-                    shiftDate(eventDates.burnWeekEnd, 1),
-                    eventDates.rangeEnd,
-                  )}
-                {t("arrivalDate") && String(t("arrivalDate")) < eventDates.burnWeekStart && !t("isBuildWeek") && (
-                  <p className="rounded-lg border border-warning/30 bg-warning/10 p-3 text-sm">
-                    {label(
-                      "buildWarning",
-                      "Your arrival date falls during build week — please join build crew or adjust your arrival date.",
+                {phases && (
+                  <>
+                    {checkbox("isBuildWeek", "I'm joining build week", !!t("isBuildWeek"), (checked) =>
+                      changeTravel("isBuildWeek", checked),
                     )}
-                  </p>
-                )}
-                {t("departureDate") && String(t("departureDate")) > eventDates.burnWeekEnd && !t("isStrike") && (
-                  <p className="rounded-lg border border-warning/30 bg-warning/10 p-3 text-sm">
-                    {label(
-                      "strikeWarning",
-                      "Your departure date falls during strike — please join strike crew or adjust your departure date.",
+                    {t("isBuildWeek") &&
+                      specialDate(
+                        "buildArrivalDate",
+                        "When can you arrive for Build Week?",
+                        phases.rangeStart,
+                        shiftDate(phases.burnWeekStart, -1),
+                      )}
+                    {checkbox(
+                      "isStrike",
+                      "I'm staying past the mandatory Saturday/Sunday strike shift to help with strike",
+                      !!t("isStrike"),
+                      (checked) => changeTravel("isStrike", checked),
                     )}
-                  </p>
+                    {t("isStrike") &&
+                      specialDate(
+                        "departureDate",
+                        "I'll be helping with strike until",
+                        shiftDate(phases.burnWeekEnd, 1),
+                        phases.rangeEnd,
+                      )}
+                    {t("arrivalDate") && String(t("arrivalDate")) < phases.burnWeekStart && !t("isBuildWeek") && (
+                      <p className="rounded-lg border border-warning/30 bg-warning/10 p-3 text-sm">
+                        {label(
+                          "buildWarning",
+                          "Your arrival date falls during build week — please join build crew or adjust your arrival date.",
+                        )}
+                      </p>
+                    )}
+                    {t("departureDate") && String(t("departureDate")) > phases.burnWeekEnd && !t("isStrike") && (
+                      <p className="rounded-lg border border-warning/30 bg-warning/10 p-3 text-sm">
+                        {label(
+                          "strikeWarning",
+                          "Your departure date falls during strike — please join strike crew or adjust your departure date.",
+                        )}
+                      </p>
+                    )}
+                  </>
                 )}
                 <div className="grid gap-4 md:grid-cols-2">
                   {transport("transportMode", "Arrival Transportation")}

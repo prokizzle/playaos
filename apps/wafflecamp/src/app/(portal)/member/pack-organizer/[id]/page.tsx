@@ -2,8 +2,11 @@ import type { JSX } from "react";
 
 import { notFound, redirect } from "next/navigation";
 
+import { ScopeReloadNotice, ShellScopeMatch } from "@/components/member/shell-scope";
 import { PageHeader } from "@/components/page-header";
+import { hrefInScope } from "@/lib/playaos/event-selection";
 import { globalBackend } from "@/lib/playaos/flag";
+import { loadInSelectedScope } from "@/lib/playaos/member-page-scope";
 import { requirePlayaosMember } from "@/lib/playaos/request";
 import { createClient } from "@/lib/supabase/server";
 
@@ -29,31 +32,45 @@ export default async function BinDetailPage({ params }: BinDetailPageProps): Pro
   const { id: binId } = await params;
   if (globalBackend() === "playaos") {
     const { domains } = await requirePlayaosMember();
-    const { bins, items, year } = await domains.packingOrganizer.getList();
+    // As the organizer list: the selected event's year, and every write bound to it (playa-0i3qp.11.140).
+    const loaded = await loadInSelectedScope(domains, (scope) => domains.packingOrganizer.getList(scope));
+    if (loaded.kind === "pick") return <ScopeReloadNotice />;
+    const { bins, items, year } = loaded.value;
     const bin = bins.find((entry) => entry.id === binId);
     if (!bin) notFound();
     return (
-      <div className="container space-y-6 py-6">
-        <PageHeader
-          title={bin.name}
-          subtitle={`Pack Organizer · ${year}`}
-          actions={
-            <a href="/member/pack-organizer" className="btn btn-ghost btn-sm">
-              &larr; Back
-            </a>
-          }
-        />
-        <BinDetail
-          bin={bin}
-          assignedItems={items.filter((item) => item.containerId === binId)}
-          unassignedItems={items.filter((item) => !item.containerId)}
-          accountContainers
-          actions={{ updateBin, deleteBin, assignItemToBin, removeItemFromBin }}
-        />
-      </div>
+      <ShellScopeMatch scope={loaded.scope}>
+        <div className="container space-y-6 py-6">
+          <PageHeader
+            title={bin.name}
+            subtitle={`Pack Organizer · ${year}`}
+            actions={
+              <a href={hrefInScope("/member/pack-organizer", loaded.scope)} className="btn btn-ghost btn-sm">
+                &larr; Back
+              </a>
+            }
+          />
+          <BinDetail
+            bin={bin}
+            assignedItems={items.filter((item) => item.containerId === binId)}
+            unassignedItems={items.filter((item) => !item.containerId)}
+            accountContainers
+            actions={{
+              updateBin: updateBin.bind(null, year),
+              deleteBin: deleteBin.bind(null, year),
+              assignItemToBin: assignItemToBin.bind(null, year),
+              removeItemFromBin: removeItemFromBin.bind(null, year),
+            }}
+          />
+        </div>
+      </ShellScopeMatch>
     );
   }
+  return legacyBinDetailPage(binId);
+}
 
+/** The legacy backend's bin: the calendar year, read from Supabase, with no event scope. */
+async function legacyBinDetailPage(binId: string): Promise<JSX.Element> {
   const supabase = await createClient();
   const {
     data: { user },
@@ -154,7 +171,12 @@ export default async function BinDetailPage({ params }: BinDetailPageProps): Pro
         bin={bin}
         assignedItems={assignedItems}
         unassignedItems={unassignedItems}
-        actions={{ updateBin, deleteBin, assignItemToBin, removeItemFromBin }}
+        actions={{
+          updateBin: updateBin.bind(null, undefined),
+          deleteBin: deleteBin.bind(null, undefined),
+          assignItemToBin: assignItemToBin.bind(null, undefined),
+          removeItemFromBin: removeItemFromBin.bind(null, undefined),
+        }}
       />
     </div>
   );

@@ -3,7 +3,10 @@ import { redirect } from "next/navigation";
 import { Calendar } from "lucide-react";
 import type { Metadata } from "next";
 
+import { ScopeReloadNotice, ShellScopeMatch } from "@/components/member/shell-scope";
+import type { EventSelectionScope } from "@/lib/playaos/event-selection";
 import { globalBackend } from "@/lib/playaos/flag";
+import { loadInSelectedScope } from "@/lib/playaos/member-page-scope";
 import { requirePlayaosMember } from "@/lib/playaos/request";
 import { ADMIN_LEVEL_ROLES, hasProfileRole } from "@/lib/queries";
 import { createClient } from "@/lib/supabase/server";
@@ -95,11 +98,19 @@ async function loadLegacyMeetings() {
 }
 
 export default async function MemberMeetingsPage() {
-  const { meetings, rsvpMap } = await (async () => {
-    if (globalBackend() !== "playaos") return loadLegacyMeetings();
+  const read = await (async () => {
+    if (globalBackend() !== "playaos") return { ...(await loadLegacyMeetings()), scope: undefined };
     const { domains, member } = await requirePlayaosMember();
-    const year = await domains.importantDates.getActiveYear();
-    const [rows, profile] = await Promise.all([domains.meetings.listMeetings({ year }), domains.members.getById("me")]);
+    // The shell's selected event (playa-0i3qp.11.140). Without a selection the page sends the active
+    // year as on main: `GET /meetings` with no scope lists every active meeting, not one year's.
+    const [loaded, profile] = await Promise.all([
+      loadInSelectedScope(domains, async (selected) =>
+        domains.meetings.listMeetings(selected ?? { year: await domains.importantDates.getActiveYear() }),
+      ),
+      domains.members.getById("me"),
+    ]);
+    if (loaded.kind === "pick") return "pick" as const;
+    const rows = loaded.value;
     const isAdmin = member.role === "admin" || member.role === "super_admin";
     const meetings = rows
       .filter((m) => m.target_group !== "admins" || isAdmin)
@@ -111,8 +122,10 @@ export default async function MemberMeetingsPage() {
         if (option.rsvps.some((rsvp) => rsvp.user.id === member.id)) rsvpMap.set(meeting.id, option.id);
       }
     }
-    return { meetings, rsvpMap };
+    return { meetings, rsvpMap, scope: loaded.scope as EventSelectionScope | undefined };
   })();
+  if (read === "pick") return <ScopeReloadNotice />;
+  const { meetings, rsvpMap, scope } = read;
 
   // Split into upcoming (has future date options) and past
   const now = new Date();
@@ -120,60 +133,62 @@ export default async function MemberMeetingsPage() {
   const past = meetings.filter((m) => m.date_options.every((opt) => new Date(opt.starts_at) < now));
 
   return (
-    <div className="space-y-8">
-      <div>
-        <h1 className="font-bold text-2xl">Meetings</h1>
-        <p className="text-base-content/60">View upcoming meetings and RSVP to your preferred time</p>
-      </div>
-
-      {/* Upcoming Meetings */}
-      <section>
-        <div className="mb-4 flex items-center gap-2">
-          <Calendar className="h-5 w-5 text-primary" />
-          <h2 className="font-semibold text-lg">Upcoming</h2>
-          <span className="badge badge-outline">{upcoming.length}</span>
+    <ShellScopeMatch scope={scope}>
+      <div className="space-y-8">
+        <div>
+          <h1 className="font-bold text-2xl">Meetings</h1>
+          <p className="text-base-content/60">View upcoming meetings and RSVP to your preferred time</p>
         </div>
 
-        {upcoming.length > 0 ? (
-          <div className="grid gap-4 md:grid-cols-2">
-            {upcoming.map((meeting) => (
-              <MeetingRsvpCard
-                key={meeting.id}
-                meeting={meeting}
-                currentRsvpOptionId={rsvpMap.get(meeting.id) ?? null}
-                actions={{ rsvpToMeeting, cancelRsvp }}
-              />
-            ))}
-          </div>
-        ) : (
-          <div className="rounded-lg border py-12 text-center text-base-content/60">
-            <Calendar className="mx-auto mb-4 h-12 w-12 opacity-50" />
-            <p>No upcoming meetings.</p>
-          </div>
-        )}
-      </section>
-
-      {/* Past Meetings */}
-      {past.length > 0 && (
+        {/* Upcoming Meetings */}
         <section>
           <div className="mb-4 flex items-center gap-2">
-            <Calendar className="h-5 w-5 text-base-content/40" />
-            <h2 className="font-semibold text-base-content/60 text-lg">Past</h2>
-            <span className="badge badge-ghost badge-sm">{past.length}</span>
+            <Calendar className="h-5 w-5 text-primary" />
+            <h2 className="font-semibold text-lg">Upcoming</h2>
+            <span className="badge badge-outline">{upcoming.length}</span>
           </div>
 
-          <div className="grid gap-4 opacity-60 md:grid-cols-2">
-            {past.map((meeting) => (
-              <MeetingRsvpCard
-                key={meeting.id}
-                meeting={meeting}
-                currentRsvpOptionId={rsvpMap.get(meeting.id) ?? null}
-                actions={{ rsvpToMeeting, cancelRsvp }}
-              />
-            ))}
-          </div>
+          {upcoming.length > 0 ? (
+            <div className="grid gap-4 md:grid-cols-2">
+              {upcoming.map((meeting) => (
+                <MeetingRsvpCard
+                  key={meeting.id}
+                  meeting={meeting}
+                  currentRsvpOptionId={rsvpMap.get(meeting.id) ?? null}
+                  actions={{ rsvpToMeeting, cancelRsvp }}
+                />
+              ))}
+            </div>
+          ) : (
+            <div className="rounded-lg border py-12 text-center text-base-content/60">
+              <Calendar className="mx-auto mb-4 h-12 w-12 opacity-50" />
+              <p>No upcoming meetings.</p>
+            </div>
+          )}
         </section>
-      )}
-    </div>
+
+        {/* Past Meetings */}
+        {past.length > 0 && (
+          <section>
+            <div className="mb-4 flex items-center gap-2">
+              <Calendar className="h-5 w-5 text-base-content/40" />
+              <h2 className="font-semibold text-base-content/60 text-lg">Past</h2>
+              <span className="badge badge-ghost badge-sm">{past.length}</span>
+            </div>
+
+            <div className="grid gap-4 opacity-60 md:grid-cols-2">
+              {past.map((meeting) => (
+                <MeetingRsvpCard
+                  key={meeting.id}
+                  meeting={meeting}
+                  currentRsvpOptionId={rsvpMap.get(meeting.id) ?? null}
+                  actions={{ rsvpToMeeting, cancelRsvp }}
+                />
+              ))}
+            </div>
+          </section>
+        )}
+      </div>
+    </ShellScopeMatch>
   );
 }

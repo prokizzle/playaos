@@ -121,21 +121,22 @@ export default async function MemberPackingPage() {
   if (read === "pick") return <ScopeReloadNotice />;
   const { categories, allItems, scope } = read;
 
+  // The whole page renders inside the shell-scope check (#2522 review): one wrapper, every view.
   return (
-    <div className="container space-y-6 py-6">
-      <div>
-        <h1 className="font-bold text-2xl">Packing List</h1>
-        <p className="text-base-content/60">Track your Burning Man packing progress</p>
-      </div>
+    <ShellScopeMatch scope={scope}>
+      <div className="container space-y-6 py-6">
+        <div>
+          <h1 className="font-bold text-2xl">Packing List</h1>
+          <p className="text-base-content/60">Track your Burning Man packing progress</p>
+        </div>
 
-      <ShellScopeMatch scope={scope}>
         <PackingList
           canSetReview={globalBackend() !== "playaos"}
           categories={categories}
           items={allItems}
           actions={{ updateItemStatus: updateItemStatus.bind(null, scope), addCustomItem, deleteCustomItem }}
         />
-      </ShellScopeMatch>
-    </div>
+      </div>
+    </ShellScopeMatch>
   );
 }

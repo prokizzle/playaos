@@ -84,6 +84,33 @@ describe("Wafflecamp dashboard widget adapter", () => {
     expect(dashboardWidgets(data)).toEqual({ gettingStarted: undefined, readiness: undefined });
   });
 
+  it("pins every in-app href to the page's scope; external links and the unscoped page stay as they are (r4563980042)", () => {
+    const data = dashboard();
+    data.onboardingStatus.owns_rv_shelter = true;
+    data.gateStatuses.photo.requirements = [
+      { id: "photo", label: "Photo review", status: "pending", actionUrl: "/member/profile" },
+    ];
+    data.cmsOnboardingSteps = [
+      { stepId: "guide", title: "Guide", tier: "optional", actionUrl: "https://example.com/guide", isExternal: true },
+    ];
+    const scoped = dashboardWidgets(data, { eventId: "event-a", year: 2031 });
+    const hrefs = [
+      ...(scoped.gettingStarted?.items ?? []),
+      ...(scoped.readiness?.sections.flatMap((section) => section.items) ?? []),
+    ]
+      .map((entry) => entry.href)
+      .filter((href): href is string => href?.startsWith("/") ?? false);
+    expect(hrefs).toContain("/member/pay-rv-fees?eventId=event-a&year=2031");
+    expect(hrefs).toContain("/member/documents?eventId=event-a&year=2031");
+    expect(hrefs.filter((href) => !href.includes("eventId=event-a"))).toEqual([]);
+    expect(scoped.gettingStarted?.suggestions).toEqual([
+      expect.objectContaining({ id: "guide", href: "https://example.com/guide" }),
+    ]);
+    expect(dashboardWidgets(data).gettingStarted?.items.find((item) => item.id === "pay_rv_dues")?.href).toBe(
+      "/member/pay-rv-fees",
+    );
+  });
+
   it("translates only actual legacy display values and never fabricates gate decisions", () => {
     const result = dashboardDisplayData(dashboard());
     expect(result.profile).toMatchObject({ firstName: "Jane", playaName: "Spark", profilePhotoPath: "/photo.jpg" });

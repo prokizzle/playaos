@@ -15,4 +15,5 @@ export {
   type ProfileEditorSection,
   type ProfileEventDateRange,
   type ProfileReferrer,
+  type ProfileTravelWindow,
 } from "./profile/member-profile-editor.js";

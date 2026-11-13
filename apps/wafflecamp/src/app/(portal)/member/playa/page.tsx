@@ -4,7 +4,8 @@ import { redirect } from "next/navigation";
 
 import { Calendar, ExternalLink, Palette } from "lucide-react";
 
-import { redirectToPlayaosPortal } from "@/lib/playaos/dispositions";
+import { redirectToPortalInSelectedScope } from "@/components/member/selected-scope-portal-redirect";
+import { globalBackend } from "@/lib/playaos/flag";
 import { getProfileById } from "@/lib/queries";
 import { createClient } from "@/lib/supabase/server";
 
@@ -94,7 +95,8 @@ async function ResourceLinks({ isFirstTimer }: { isFirstTimer: boolean }) {
 }
 
 export default async function PlayaResourcesPage() {
-  redirectToPlayaosPortal("/member/playa");
+  // The portal gates the page on the selected event's features: open it in the scope this shell renders.
+  if (globalBackend() === "playaos") return redirectToPortalInSelectedScope("/member/playa");
   const supabase = await createClient();
   const {
     data: { user },

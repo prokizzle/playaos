@@ -44,6 +44,19 @@ export function parsePageScope(value: unknown): EventSelectionScope | undefined 
   return parsed.data;
 }
 
+const renderedYearSchema = z.number().int().min(MIN_YEAR).max(MAX_YEAR);
+
+/**
+ * The camp year a year-granular page rendered for (the pack organizer, playa-0i3qp.11.140), as its
+ * server actions receive it bound by the page. It arrives from the client, so it is re-checked here;
+ * anything else is a stale or forged page and the write is refused.
+ */
+export function parseRenderedYear(value: unknown): number {
+  const parsed = renderedYearSchema.safeParse(value);
+  if (!parsed.success) throw new ValidationError(STALE_SCOPE_MESSAGE);
+  return parsed.data;
+}
+
 const checklistScopeSchema = z.union([
   z.object({ year: z.number().int().min(MIN_YEAR).max(MAX_YEAR) }).strict(),
   pageScopeSchema,
@@ -78,4 +91,18 @@ export function parseChecklistScope(value: unknown): ChecklistScope {
  */
 export function portalPathForScope(portalPath: string, scope: EventSelectionScope | undefined): string {
   return scope ? `${portalPath}?${new URLSearchParams({ eventId: scope.eventId })}` : portalPath;
+}
+
+/**
+ * The camp year the server resolves for a validated scope: the member bootstrap's, read with the scope
+ * whole, its year included when the pair has one (#2522 review, r4563980171, r4563980212). A page and
+ * its save guard both take the year from here, so they cannot disagree. The pair's own year is never
+ * the answer: an event can start in one year and be stored under another camp year, and an undated
+ * event with no mapping resolves only with the year it was linked with.
+ */
+export async function serverYearForScope(
+  domains: { memberPortal: { getOnboarding(scope?: EventSelectionScope): Promise<{ year: number }> } },
+  scope: EventSelectionScope,
+): Promise<number> {
+  return (await domains.memberPortal.getOnboarding(scope)).year;
 }

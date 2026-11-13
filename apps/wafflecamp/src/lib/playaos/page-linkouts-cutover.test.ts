@@ -40,9 +40,8 @@ const cases: [() => Promise<PageModule>, string][] = [
   [() => import("@/app/(portal)/admin/headcounts/strike/page"), "/admin/roster/strike-crew"],
   [() => import("@/app/(portal)/admin/headcounts/tshirts/page"), "/admin/headcounts/tshirts"],
   [() => import("@/app/(portal)/admin/logistics/unsure-dates/page"), "/admin/logistics/unsure-dates"],
-  [() => import("@/app/(portal)/member/referrals/page"), "/member/referrals"],
-  [() => import("@/app/(portal)/member/directory/[id]/page"), "/member/directory/id"],
-  [() => import("@/app/(portal)/member/playa/page"), "/member/playa"],
+  // The member link-outs (referrals, directory/[id], playa) open the portal in the shell's scope; the
+  // real loader is exercised in member/scope-followups.request.test.tsx (#2522 review, r4563613192).
 ];
 beforeEach(() => {
   vi.stubEnv("NEXT_PUBLIC_PLAYAOS_ORG_SLUG", "wafflecamp");

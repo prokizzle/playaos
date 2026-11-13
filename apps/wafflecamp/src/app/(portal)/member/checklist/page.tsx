@@ -80,23 +80,24 @@ export default async function MemberChecklistPage() {
     rendered,
   } = read;
 
+  // The whole page renders inside the shell-scope check (#2522 review): one wrapper, every view.
   return (
-    <div className="container space-y-6 py-6">
-      <div className="flex items-center gap-4">
-        <Image
-          src="/images/mascots/acid-cat-7.webp"
-          alt=""
-          width={1200}
-          height={1200}
-          className="h-16 w-16 object-contain sm:h-20 sm:w-20"
-        />
-        <div>
-          <h1 className="font-bold text-2xl">Preparation Checklist</h1>
-          <p className="text-base-content/60">Track your pre-departure and post-event tasks</p>
+    <ShellScopeMatch scope={rendered}>
+      <div className="container space-y-6 py-6">
+        <div className="flex items-center gap-4">
+          <Image
+            src="/images/mascots/acid-cat-7.webp"
+            alt=""
+            width={1200}
+            height={1200}
+            className="h-16 w-16 object-contain sm:h-20 sm:w-20"
+          />
+          <div>
+            <h1 className="font-bold text-2xl">Preparation Checklist</h1>
+            <p className="text-base-content/60">Track your pre-departure and post-event tasks</p>
+          </div>
         </div>
-      </div>
 
-      <ShellScopeMatch scope={rendered}>
         <Checklist
           categories={categories}
           items={allItems}
@@ -107,7 +108,7 @@ export default async function MemberChecklistPage() {
             deleteCustomChecklistItem,
           }}
         />
-      </ShellScopeMatch>
-    </div>
+      </div>
+    </ShellScopeMatch>
   );
 }

@@ -69,6 +69,8 @@ vi.mock("@/app/(portal)/admin/settings/integrations/resend-contact-sync-panel", 
 }));
 
 vi.mock("@/lib/cache", () => ({ invalidate: { memberPackOrganizer: vi.fn() } }));
+// No event selection: the organizer pages read the active year, as before (playa-0i3qp.11.140).
+vi.mock("@/lib/playaos/event-selection-server", () => ({ getEventSelection: async () => ({ kind: "none" }) }));
 vi.mock("@/app/(portal)/member/pack-organizer/pack-organizer-list", () => ({ PackOrganizerList: () => null }));
 vi.mock("@/app/(portal)/member/pack-organizer/[id]/bin-detail", () => ({ BinDetail: () => null }));
 
@@ -194,9 +196,9 @@ describe("under PLAYAOS_BACKEND=playaos", () => {
     await expect(render(() => import("@/app/(portal)/member/pack-organizer/page"))).resolves.toBeTruthy();
     await expect(render(() => import("@/app/(portal)/member/pack-organizer/[id]/page"))).resolves.toBeTruthy();
     const { deleteBin } = await import("@/app/(portal)/member/pack-organizer/actions");
-    await expect(deleteBin(id)).resolves.toHaveProperty("success", true);
+    await expect(deleteBin(2026, id)).resolves.toHaveProperty("success", true);
     expect(organizer.getList).toHaveBeenCalledTimes(2);
-    expect(organizer.deleteBin).toHaveBeenCalledWith(id);
+    expect(organizer.deleteBin).toHaveBeenCalledWith(id, 2026);
     expect(organizer.member).toHaveBeenCalledTimes(3);
   });
 

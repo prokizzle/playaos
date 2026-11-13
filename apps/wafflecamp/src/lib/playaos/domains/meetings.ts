@@ -3,6 +3,7 @@ import type { Meeting as ApiMeeting, PlayaOSClient } from "@playaos/api-client";
 import { ActionError } from "@/lib/errors/errors";
 import { createClient } from "@/lib/supabase/server";
 
+import type { EventSelectionScope } from "../event-selection";
 import { type PlayaosBackend, resolveBackend } from "../flag";
 
 /**
@@ -46,8 +47,11 @@ export interface MeetingsDomain {
   archive(meetingId: string): Promise<void>;
   rsvp(meetingId: string, dateOptionId: string, memberId: string): Promise<void>;
   cancelRsvp(meetingId: string, memberId: string): Promise<void>;
-  /** Active meetings for a camp year, newest-created first. */
-  listMeetings(input: { year: number }): Promise<MeetingRow[]>;
+  /**
+   * Active meetings for a camp year or a selected event (ADR-132), newest-created first. `GET /meetings`
+   * with no scope lists every active meeting, so there is no scope-less form here.
+   */
+  listMeetings(input: { year: number } | EventSelectionScope): Promise<MeetingRow[]>;
 }
 
 const PAGE_LIMIT = 100;
@@ -103,12 +107,12 @@ function playaosMeetings(getClient: () => PlayaOSClient): MeetingsDomain {
     async cancelRsvp(meetingId) {
       await getClient().meetings.cancelRsvp(meetingId);
     },
-    async listMeetings({ year }) {
+    async listMeetings(scope) {
       const client = getClient();
       const rows: ApiMeeting[] = [];
       let cursor: string | undefined;
       for (let page = 0; page < MAX_PAGES; page++) {
-        const result = await client.meetings.list({ year, limit: PAGE_LIMIT, cursor });
+        const result = await client.meetings.list({ ...scope, limit: PAGE_LIMIT, cursor });
         rows.push(...result.data);
         if (!result.nextCursor) break;
         cursor = result.nextCursor;
@@ -149,7 +153,10 @@ function legacyMeetings(): MeetingsDomain {
         .eq("user_id", memberId);
       if (error) throw new ActionError(error.message, "DATABASE");
     },
-    async listMeetings({ year }) {
+    async listMeetings(scope) {
+      // The legacy table has no events; only the PlayaOS backend reads a selected event.
+      if (scope.year === undefined) throw new Error("Event-scoped meetings require the PlayaOS backend");
+      const year = scope.year;
       const supabase = await createClient();
       const { data } = await supabase
         .from("meetings")

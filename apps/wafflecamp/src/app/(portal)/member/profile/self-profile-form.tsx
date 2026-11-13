@@ -3,10 +3,11 @@
 import { useRouter } from "next/navigation";
 
 import type { MemberProfileDetails } from "@playaos/api-client";
-import { MemberProfileEditor, type ProfileEventDateRange } from "@playaos/ui-kit/profile";
+import { MemberProfileEditor, type ProfileEventDateRange, type ProfileTravelWindow } from "@playaos/ui-kit/profile";
 
 import { DirectoryProfileCard } from "@/components/member/directory-profile-card";
 import { logError } from "@/lib/errors/logger";
+import type { EventSelectionScope } from "@/lib/playaos/event-selection";
 
 import { searchMembers } from "./actions";
 import { deriveDirectoryDisplayName } from "./components/profile-form.selectors";
@@ -17,14 +18,18 @@ import type { ProfileReferrer } from "./types/profile-referrer";
 interface SelfProfileFormProps {
   initialProfile: MemberProfileDetails;
   year: number;
+  /** The scope the page rendered for; every load and save is bound to it (playa-0i3qp.11.140). */
+  scope: EventSelectionScope | undefined;
   initialReferrer: ProfileReferrer | null;
   gravatarUrl: string | null;
-  eventDates: ProfileEventDateRange | null;
+  /** Burn week's phases, an event's own window, or null for the annual scope without burn week. */
+  eventDates: ProfileEventDateRange | ProfileTravelWindow | null;
 }
 
 export function SelfProfileForm({
   initialProfile,
   year,
+  scope,
   initialReferrer,
   gravatarUrl,
   eventDates,
@@ -35,12 +40,12 @@ export function SelfProfileForm({
       initialProfile={initialProfile}
       year={year}
       loadProfile={async () => {
-        const result = await loadMemberProfile();
+        const result = await loadMemberProfile(scope);
         if (!result.success) throw new Error(result.error);
         return result.data;
       }}
       saveProfile={async (patch) => {
-        const result = await saveMemberProfile(patch);
+        const result = await saveMemberProfile(scope, year, patch);
         if (!result.success) throw new Error(result.error);
       }}
       onRefresh={() => router.refresh()}

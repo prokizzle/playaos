@@ -2,14 +2,16 @@ import { redirect } from "next/navigation";
 
 import { Users } from "lucide-react";
 
-import { redirectToPlayaosPortal } from "@/lib/playaos/dispositions";
+import { redirectToPortalInSelectedScope } from "@/components/member/selected-scope-portal-redirect";
+import { globalBackend } from "@/lib/playaos/flag";
 import { getProfileById } from "@/lib/queries";
 import { createClient, createServiceClient } from "@/lib/supabase/server";
 
 import { CopyLinkButton } from "./copy-link-button";
 
 export default async function MemberReferralsPage() {
-  redirectToPlayaosPortal("/member/referrals");
+  // The portal page reads the request's event scope: open it in the scope this shell renders (#2522 review).
+  if (globalBackend() === "playaos") return redirectToPortalInSelectedScope("/member/referrals");
   const supabase = await createClient();
 
   const {

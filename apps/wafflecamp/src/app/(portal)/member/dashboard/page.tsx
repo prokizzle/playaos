@@ -12,6 +12,7 @@ import { ScopeReloadNotice, ShellScopeMatch } from "@/components/member/shell-sc
 import { getGravatarUrl } from "@/lib/gravatar";
 import { formatMeetingDateShort } from "@/lib/meeting-time";
 import { getPlayaos } from "@/lib/playaos";
+import { hrefInScope } from "@/lib/playaos/event-selection";
 import { loadInSelectedScope } from "@/lib/playaos/member-page-scope";
 import { getMemberToken } from "@/lib/playaos/token";
 
@@ -28,7 +29,9 @@ export default async function DashboardPage() {
   if (loaded.kind === "pick") return <ScopeReloadNotice />;
   const dashboard = loaded.value;
   const { profile, yearsAttended, gateStatuses } = dashboard;
-  const widgets = dashboardWidgets(dashboard);
+  // Every in-app link keeps the scope this page was read for (#2522 review, r4563980042).
+  const pin = (href: string) => hrefInScope(href, loaded.scope);
+  const widgets = dashboardWidgets(dashboard, loaded.scope);
   const cookieStore = await cookies();
   const photoGateSkipped = cookieStore.get("photo_gate_skipped")?.value === "1";
 
@@ -45,11 +48,11 @@ export default async function DashboardPage() {
         {...widgets}
         formatMeetingDate={formatMeetingDateShort}
         links={{
-          profile: "/member/profile",
-          shifts: "/member/shifts",
-          dates: "/member/important-dates",
-          meetings: "/member/meetings",
-          documents: "/member/documents",
+          profile: pin("/member/profile"),
+          shifts: pin("/member/shifts"),
+          dates: pin("/member/important-dates"),
+          meetings: pin("/member/meetings"),
+          documents: pin("/member/documents"),
         }}
         header={
           <div className="flex items-center justify-between overflow-hidden rounded-xl bg-gradient-to-br from-primary/20 to-secondary/20 p-6">
@@ -76,6 +79,7 @@ export default async function DashboardPage() {
             yearsAttended={yearsAttended}
             photoUrl={profile.profile_photo_path}
             gravatarUrl={getGravatarUrl(profile.email, 96, "404")}
+            href={pin("/member/profile")}
           />
         }
         afterGettingStarted={
@@ -90,6 +94,7 @@ export default async function DashboardPage() {
               restrictions={profile.dietary_restrictions || []}
               otherAllergies={(profile as Record<string, unknown>).other_allergies as string | null}
               hasEpipen={profile.has_epipen || false}
+              profileHref={pin("/member/profile")}
             />
 
             {/* Referral Link */}
@@ -129,10 +134,12 @@ function DietaryInfoCard({
   restrictions,
   otherAllergies,
   hasEpipen,
+  profileHref,
 }: {
   restrictions: string[];
   otherAllergies: string | null;
   hasEpipen: boolean;
+  profileHref: string;
 }) {
   const hasRestrictions = restrictions.length > 0 && !restrictions.includes("none");
   const hasOther = !!otherAllergies;
@@ -147,7 +154,7 @@ function DietaryInfoCard({
             <UtensilsCrossed className="h-5 w-5" />
             Your Dietary Info
           </h2>
-          <Link href="/member/profile" className="link link-primary text-sm">
+          <Link href={profileHref} className="link link-primary text-sm">
             Edit
           </Link>
         </div>

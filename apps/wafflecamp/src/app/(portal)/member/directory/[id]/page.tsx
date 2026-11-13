@@ -4,14 +4,17 @@ import { notFound, redirect } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 
 import { DirectoryProfileCard } from "@/components/member/directory-profile-card";
+import { redirectToPortalInSelectedScope } from "@/components/member/selected-scope-portal-redirect";
 import { getGravatarUrl } from "@/lib/gravatar";
-import { redirectToPlayaosPortal } from "@/lib/playaos/dispositions";
+import { globalBackend } from "@/lib/playaos/flag";
 import { getCampYear, getYearsAttended } from "@/lib/queries/camp-years";
 import { createClient } from "@/lib/supabase/server";
 
 export default async function MemberDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  redirectToPlayaosPortal(`/member/directory/${encodeURIComponent(id)}`);
+  // The portal profile is event-scoped: open it in the scope this shell renders (#2522 review, r4563613192).
+  if (globalBackend() === "playaos")
+    return redirectToPortalInSelectedScope(`/member/directory/${encodeURIComponent(id)}`);
   const supabase = await createClient();
 
   const {

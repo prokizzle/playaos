@@ -58,6 +58,16 @@ describe("meetings domain — playaos backend (PLA-1354/1355)", () => {
     expect(rows[0].date_options[0].rsvps[0].user).toEqual({ id: "u1", name: "Ada" });
   });
 
+  it("lists a selected event's meetings by its id (playa-0i3qp.11.140)", async () => {
+    const list = vi.fn().mockResolvedValue({ data: [], nextCursor: null });
+    const domain = buildMeetingsDomain(fakeClient({ list }), "playaos");
+    const eventId = "11111111-1111-4111-8111-111111111111";
+
+    await domain.listMeetings({ eventId, year: 2031 });
+
+    expect(list).toHaveBeenCalledWith({ eventId, year: 2031, limit: 100, cursor: undefined });
+  });
+
   it("falls back to the id + Unknown when the rsvp profile is missing", async () => {
     const list = vi.fn().mockResolvedValue({
       data: [

@@ -71,6 +71,7 @@ describe("Wafflecamp shared self-profile adoption", () => {
       <SelfProfileForm
         initialProfile={profile()}
         year={2031}
+        scope={undefined}
         initialReferrer={null}
         gravatarUrl={null}
         eventDates={null}
@@ -96,6 +97,7 @@ describe("Wafflecamp shared self-profile adoption", () => {
       <SelfProfileForm
         initialProfile={initialProfile}
         year={2031}
+        scope={undefined}
         initialReferrer={null}
         gravatarUrl={null}
         eventDates={null}
@@ -105,7 +107,7 @@ describe("Wafflecamp shared self-profile adoption", () => {
     fireEvent.change(screen.getByLabelText("Bio"), { target: { value: "" } });
     fireEvent.click(screen.getByRole("button", { name: "Save Changes" }));
     await waitFor(() => expect(saveMemberProfile).toHaveBeenCalledOnce());
-    expect(saveMemberProfile).toHaveBeenCalledWith({ year: 2031, profile: { bio: null } });
+    expect(saveMemberProfile).toHaveBeenCalledWith(undefined, 2031, { year: 2031, profile: { bio: null } });
     await screen.findByText("Profile saved successfully!");
     expect(loadMemberProfile).toHaveBeenCalledOnce();
     expect(refresh).toHaveBeenCalledOnce();
@@ -117,6 +119,7 @@ describe("Wafflecamp shared self-profile adoption", () => {
       <SelfProfileForm
         initialProfile={profile()}
         year={2031}
+        scope={undefined}
         initialReferrer={null}
         gravatarUrl={null}
         eventDates={null}
@@ -137,6 +140,7 @@ describe("Wafflecamp shared self-profile adoption", () => {
         <SelfProfileForm
           initialProfile={profile()}
           year={2027}
+          scope={undefined}
           initialReferrer={null}
           gravatarUrl={null}
           eventDates={null}
@@ -162,6 +166,7 @@ describe("Wafflecamp shared self-profile adoption", () => {
       <SelfProfileForm
         initialProfile={initialProfile}
         year={2031}
+        scope={undefined}
         initialReferrer={null}
         gravatarUrl={null}
         eventDates={null}

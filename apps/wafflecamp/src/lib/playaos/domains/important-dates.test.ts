@@ -77,6 +77,18 @@ describe("important-dates domain — playaos backend", () => {
 
     expect(list).toHaveBeenCalledWith(undefined);
   });
+
+  it("passes a selected event, with its year when it has one (playa-0i3qp.11.140)", async () => {
+    const list = vi.fn().mockResolvedValue([]);
+    const domain = buildImportantDatesDomain(fakeClient(list), "playaos");
+    const eventId = "11111111-1111-4111-8111-111111111111";
+
+    await domain.list({ eventId });
+    await domain.list({ eventId, year: 2031 });
+
+    expect(list).toHaveBeenNthCalledWith(1, { eventId });
+    expect(list).toHaveBeenNthCalledWith(2, { eventId, year: 2031 });
+  });
 });
 
 describe("important-dates domain — legacy backend", () => {

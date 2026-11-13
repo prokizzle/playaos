@@ -39,9 +39,13 @@ export interface ImportantDatesDomain {
     }>
   >;
   adminOperation: PlayaOSClient["importantDates"]["adminOperation"];
-  getEventPhases(year: number): Promise<EventPhaseDates | null>;
-  /** Visible camp dates, optionally pinned to a year. */
-  list(input?: { year?: number }): Promise<ImportantDate[]>;
+  /** Burn week's phases for a camp year, or for a selected event's dates (ADR-132; PlayaOS only). */
+  getEventPhases(scope: number | { eventId: string; year?: number }): Promise<EventPhaseDates | null>;
+  /**
+   * Visible camp dates, optionally pinned to an event or a year (ADR-132). With neither, every visible
+   * date: callers that mean one year must send it. The legacy table has no events, so it reads by year.
+   */
+  list(input?: { year?: number; eventId?: string }): Promise<ImportantDate[]>;
 }
 
 function fromApi(row: ApiImportantDate): ImportantDate {
@@ -78,13 +82,17 @@ function playaosImportantDates(getClient: () => PlayaOSClient): ImportantDatesDo
         is_system: row.isSystem,
       }));
     },
-    async getEventPhases(year) {
-      const rows = await getClient().importantDates.list({ year });
+    async getEventPhases(scope) {
+      const rows = await getClient().importantDates.list(typeof scope === "number" ? { year: scope } : scope);
       const burnWeek = rows.find((row) => row.slug === "burn_week");
       return burnWeek?.endDate ? buildEventPhaseDates(burnWeek.date, burnWeek.endDate) : null;
     },
     async list(input) {
-      const rows = await getClient().importantDates.list(input?.year ? { year: input.year } : undefined);
+      const scope = {
+        ...(input?.eventId ? { eventId: input.eventId } : {}),
+        ...(input?.year ? { year: input.year } : {}),
+      };
+      const rows = await getClient().importantDates.list(Object.keys(scope).length > 0 ? scope : undefined);
       return rows.map(fromApi);
     },
   };
@@ -131,8 +139,10 @@ function legacyImportantDates(): ImportantDatesDomain {
       }
       return { success: true };
     },
-    async getEventPhases(year) {
-      return getEventPhaseDates(await createClient(), year);
+    async getEventPhases(scope) {
+      // The legacy table has no events; only the PlayaOS backend reads a selected event.
+      if (typeof scope !== "number") throw new Error("Event-scoped dates require the PlayaOS backend");
+      return getEventPhaseDates(await createClient(), scope);
     },
     async list(input) {
       const supabase = await createClient();

@@ -13,6 +13,7 @@ import type {
 import { ActionError } from "@/lib/errors/errors";
 import { createClient } from "@/lib/supabase/server";
 
+import type { EventSelectionScope } from "../event-selection";
 import { type PlayaosBackend, resolveBackend } from "../flag";
 import type { ImportantDate, ImportantDatesDomain } from "./important-dates";
 import { scopeShiftOperation } from "./shift-event-scope";
@@ -57,7 +58,8 @@ export interface AdminShiftsPageData {
 export type MemberSchedule = Pick<MemberShiftView, "arrivalDate" | "departureDate" | "shifts">;
 
 export interface ShiftsDomain {
-  getMemberSchedule(): Promise<MemberSchedule>;
+  /** With a selected event, that event's schedule (ADR-132); without, the API's configured camp year. */
+  getMemberSchedule(scope?: EventSelectionScope): Promise<MemberSchedule>;
   mobile: PlayaOSClient["shifts"]["mobile"];
   memberAction: PlayaOSClient["shifts"]["memberAction"];
   getMemberView: typeof import("./shifts-legacy-member").getLegacyMemberShiftView;
@@ -127,9 +129,9 @@ function eventRange(dates: ImportantDate[]) {
   return { eventStartDate: events[0]?.date ?? null, eventEndDate: events.at(-1)?.date ?? null };
 }
 
-/** No year is known for a member, so no scope is sent and the API resolves its configured camp year (ADR-132). */
-function scopedMemberView(client: PlayaOSClient): Promise<MemberShiftView> {
-  return client.shifts.memberView();
+/** A member's view: the selected event when one is passed, else no scope and the API's configured camp year (ADR-132). */
+function scopedMemberView(client: PlayaOSClient, scope?: EventSelectionScope): Promise<MemberShiftView> {
+  return scope ? client.shifts.memberView(scope) : client.shifts.memberView();
 }
 
 /** The year alone: the API resolves which event (or the annual path) it means (ADR-132). */
@@ -148,7 +150,7 @@ async function adminShiftRows(client: PlayaOSClient, year: number): Promise<Admi
 function playaosShifts(getClient: () => PlayaOSClient, importantDates: ImportantDatesDomain): ShiftsDomain {
   return {
     ...buildShiftPlannerReads(getClient),
-    getMemberSchedule: () => scopedMemberView(getClient()),
+    getMemberSchedule: (scope) => scopedMemberView(getClient(), scope),
     // A caller's scope passes through; without one the API resolves its configured camp year (ADR-132).
     mobile: (params, opts) => getClient().shifts.mobile(params, opts),
     memberAction: (input, opts) => getClient().shifts.memberAction(input, opts),
@@ -211,7 +213,9 @@ async function legacyBoundYear(importantDates: ImportantDatesDomain, year: numbe
 
 function legacyShifts(importantDates: ImportantDatesDomain): ShiftsDomain {
   return {
-    async getMemberSchedule() {
+    async getMemberSchedule(scope) {
+      // The legacy tables have no events; only the PlayaOS backend reads a selected event.
+      if (scope) throw new Error("Event-scoped shift schedules require the PlayaOS backend");
       const { getLegacyMemberShiftView } = await import("./shifts-legacy-member");
       const data = await getLegacyMemberShiftView();
       return {

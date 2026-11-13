@@ -153,6 +153,8 @@ export interface MembersDomain extends SelfProfileOperations, AdminMemberOperati
     search?: string;
     attendingOnly?: boolean;
     role?: "member" | "admin";
+    /** A selected event (ADR-132): the API then lists that event's participants. Omitted, as before. */
+    scope?: { eventId: string; year?: number };
   }): Promise<DirectoryEntry[]>;
   /**
    * One page of the combined member + admin directory (the mobile directory
@@ -246,6 +248,7 @@ function playaosMembers(getClient: () => PlayaOSClient): MembersDomain {
           role: input?.role ?? "member",
           q: input?.search,
           attending: input?.attendingOnly ? "true" : undefined,
+          ...input?.scope,
           limit: 100,
           offset,
           sortBy: "name",

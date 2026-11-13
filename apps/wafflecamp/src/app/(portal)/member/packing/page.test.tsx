@@ -29,11 +29,12 @@ import MemberPackingPage from "./page";
 type PackingListProps = { categories: unknown[]; items: unknown[] };
 
 function packingListProps(page: ReactElement): PackingListProps {
-  const children = (page.props as { children: ReactElement[] }).children;
-  // The list renders under ShellScopeMatch, which compares its scope with the member shell's.
-  const match = children.find((child) => child?.type === ShellScopeMatch);
-  const list = (match?.props as { children?: ReactElement } | undefined)?.children;
-  if (list?.type !== PackingList) throw new Error("PackingList not rendered");
+  // The whole page renders under ShellScopeMatch, which compares its scope with the member shell's.
+  if (page.type !== ShellScopeMatch) throw new Error("the page is not wrapped in ShellScopeMatch");
+  const body = (page.props as { children: ReactElement }).children;
+  const children = (body.props as { children: ReactElement[] }).children;
+  const list = children.find((child) => child?.type === PackingList);
+  if (!list) throw new Error("PackingList not rendered");
   return list.props as PackingListProps;
 }
 

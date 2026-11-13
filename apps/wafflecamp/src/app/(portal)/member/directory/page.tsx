@@ -3,12 +3,15 @@ import { redirect } from "next/navigation";
 
 import { MapPin, Plane } from "lucide-react";
 
+import { ScopeReloadNotice, ShellScopeMatch } from "@/components/member/shell-scope";
 import { Avatar } from "@/components/ui/avatar";
 import { logError } from "@/lib/errors/logger";
 import { getGravatarUrl } from "@/lib/gravatar";
 import { getMemberDuesStatus } from "@/lib/payments/member-dues-status";
 import { type DirectoryEntry, getPlayaos } from "@/lib/playaos";
+import { type EventSelectionScope, hrefInScope } from "@/lib/playaos/event-selection";
 import { globalBackend } from "@/lib/playaos/flag";
+import { loadInSelectedScope } from "@/lib/playaos/member-page-scope";
 import { requirePlayaosMember } from "@/lib/playaos/request";
 import { getMemberToken } from "@/lib/playaos/token";
 import { ADMIN_LEVEL_ROLES, hasProfileRole } from "@/lib/queries";
@@ -28,51 +31,116 @@ function getDirectoryDisplayName(name: string | null, playaName: string | null, 
   }
 }
 
+/** The viewer's directory access and, under a selected event, which event the list is for. */
+type DirectoryAccess =
+  | { kind: "pick" }
+  | {
+      kind: "ready";
+      allowed: boolean;
+      scope?: EventSelectionScope;
+      eventName?: string;
+      /** PlayaOS: the campers, read in the same scope as the gate. Legacy reads them after the gate. */
+      regularMembers?: DirectoryEntry[];
+    };
+
+interface DirectoryQuery {
+  search: string | undefined;
+  attendingOnly: boolean;
+}
+
+/**
+ * PlayaOS: the dues gate and the campers, both in the shell's selected event (playa-0i3qp.11.140).
+ * Dues are paid per event, so the gate reads the dashboard in that event; an admin skips the gate as
+ * before. The campers are read inside the same load, so a refused remembered pair falls back for the
+ * list too, never only for the gate. Under an event `GET /members` lists that event's participants
+ * (the portal's rule since #2359). Without a selection the requests are main's.
+ */
+async function loadPlayaosAccess({ search, attendingOnly }: DirectoryQuery): Promise<DirectoryAccess> {
+  const { domains, member } = await requirePlayaosMember();
+  const isAdmin = member.role === "admin" || member.role === "super_admin";
+  const loaded = await loadInSelectedScope(domains, async (scope) => {
+    const allowed = isAdmin || (await domains.memberPortal.getDashboard(scope)).onboardingStatus.pay_dues;
+    if (!allowed) return { allowed };
+    const regularMembers = await domains.members.listDirectory({
+      search,
+      attendingOnly,
+      role: "member",
+      ...(scope ? { scope } : {}),
+    });
+    if (!scope) return { allowed, regularMembers };
+    const event = (await domains.memberPortal.listPublishedEvents()).find((row) => row.id === scope.eventId);
+    return { allowed, regularMembers, eventName: event?.name };
+  });
+  if (loaded.kind === "pick") return { kind: "pick" };
+  return { kind: "ready", ...loaded.value, scope: loaded.scope };
+}
+
 export default async function DirectoryPage(props: { searchParams: Promise<{ q?: string; filter?: string }> }) {
   const searchParams = await props.searchParams;
-  const canAccessDirectory = await (async () => {
-    if (globalBackend() === "playaos") {
-      const { domains, member } = await requirePlayaosMember();
-      if (member.role === "admin" || member.role === "super_admin") return true;
-      const dashboard = await domains.memberPortal.getDashboard();
-      return dashboard.onboardingStatus.pay_dues;
-    }
+  const search = searchParams.q;
+  const attendingOnly = searchParams.filter === "attending";
+  const access = await (async (): Promise<DirectoryAccess> => {
+    if (globalBackend() === "playaos") return loadPlayaosAccess({ search, attendingOnly });
     const supabase = await createClient();
     const {
       data: { user },
     } = await supabase.auth.getUser();
     if (!user) redirect("/login");
-    if (await hasProfileRole(supabase, user.id, ADMIN_LEVEL_ROLES)) return true;
+    if (await hasProfileRole(supabase, user.id, ADMIN_LEVEL_ROLES)) return { kind: "ready", allowed: true };
     const duesStatusResult = await getMemberDuesStatus(supabase, user.id);
     if (duesStatusResult.error)
       logError(duesStatusResult.error, { action: "directory.viewerDuesStatus", userId: user.id });
-    return duesStatusResult.data?.has_paid_base_dues === true;
+    return { kind: "ready", allowed: duesStatusResult.data?.has_paid_base_dues === true };
   })();
 
-  if (!canAccessDirectory) {
-    return (
-      <div className="space-y-8">
-        <div>
-          <h1 className="font-bold text-3xl">Camp Directory</h1>
-          <p className="text-base-content/60">Find your fellow campmates</p>
-        </div>
-        <div className="card bg-base-100 shadow">
-          <div className="card-body items-center text-center">
-            <h2 className="card-title">Complete your camp investment to access the directory</h2>
-            <p className="max-w-md text-base-content/60">
-              The camp directory is available after you have completed your camp investment. Complete your payment to
-              connect with your fellow campmates.
-            </p>
-            <div className="card-actions mt-4">
-              <Link href="/member/pay-dues" className="btn btn-primary">
-                Pay camp investment
-              </Link>
-            </div>
+  if (access.kind === "pick") return <ScopeReloadNotice />;
+  // Every view of a selected event, the dues gate included, renders inside the shell-scope check
+  // (#2522 review, r4563613115): a page read for another event than the shell shows reloads.
+  return (
+    <ShellScopeMatch scope={access.scope}>
+      {access.allowed ? await directoryList(access, searchParams) : directoryDuesGate(access.scope)}
+    </ShellScopeMatch>
+  );
+}
+
+/**
+ * The dues gate: the directory opens after the camp investment is paid. The payment link keeps the
+ * event whose dues were checked (#2522 review, r4563980042): a non-participant viewing an event does
+ * not have it remembered, so a bare link could open another event's payment page.
+ */
+function directoryDuesGate(scope: EventSelectionScope | undefined) {
+  return (
+    <div className="space-y-8">
+      <div>
+        <h1 className="font-bold text-3xl">Camp Directory</h1>
+        <p className="text-base-content/60">Find your fellow campmates</p>
+      </div>
+      <div className="card bg-base-100 shadow">
+        <div className="card-body items-center text-center">
+          <h2 className="card-title">Complete your camp investment to access the directory</h2>
+          <p className="max-w-md text-base-content/60">
+            The camp directory is available after you have completed your camp investment. Complete your payment to
+            connect with your fellow campmates.
+          </p>
+          <div className="card-actions mt-4">
+            <Link href={hrefInScope("/member/pay-dues", scope)} className="btn btn-primary">
+              Pay camp investment
+            </Link>
           </div>
         </div>
       </div>
-    );
-  }
+    </div>
+  );
+}
+
+/** The directory itself, for a viewer past the gate, in the scope the access was read for. */
+async function directoryList(
+  access: Extract<DirectoryAccess, { kind: "ready" }>,
+  searchParams: { q?: string; filter?: string },
+) {
+  const { scope, eventName } = access;
+  const search = searchParams.q;
+  const attendingOnly = searchParams.filter === "attending";
 
   const currentYear = new Date().getFullYear();
 
@@ -82,14 +150,12 @@ export default async function DirectoryPage(props: { searchParams: Promise<{ q?:
   }
   const playaos = getPlayaos(memberToken);
 
-  const search = searchParams.q;
-  const attendingOnly = searchParams.filter === "attending";
-
   // One domain operation per query: the regular campers, and the council block
   // (hidden while searching, as before). Years attended + this year's attendance
-  // ride on each row — no separate camp-year read.
+  // ride on each row — no separate camp-year read. PlayaOS read the campers with the gate, in the
+  // selected scope; the council is the camp's, so it stays unscoped.
   const [regularMembers, adminProfiles] = await Promise.all([
-    playaos.members.listDirectory({ search, attendingOnly, role: "member" }),
+    access.regularMembers ?? playaos.members.listDirectory({ search, attendingOnly, role: "member" }),
     search ? Promise.resolve<DirectoryEntry[]>([]) : playaos.members.listDirectory({ role: "admin" }),
   ]);
 
@@ -97,7 +163,9 @@ export default async function DirectoryPage(props: { searchParams: Promise<{ q?:
     <div className="space-y-8">
       <div>
         <h1 className="font-bold text-3xl">Camp Directory</h1>
-        <p className="text-base-content/60">Find your fellow campmates</p>
+        <p className="text-base-content/60">
+          {scope ? `Campmates taking part in ${eventName ?? "the selected event"}` : "Find your fellow campmates"}
+        </p>
       </div>
 
       {/* Waffle Council Section */}
@@ -115,7 +183,10 @@ export default async function DirectoryPage(props: { searchParams: Promise<{ q?:
               const displayName = getDirectoryDisplayName(admin.name, admin.playaName, admin.directoryNameDisplay);
               return (
                 <li key={admin.id}>
-                  <Link href={`/member/directory/${admin.id}`} className="flex items-center gap-3 hover:opacity-80">
+                  <Link
+                    href={hrefInScope(`/member/directory/${admin.id}`, scope)}
+                    className="flex items-center gap-3 hover:opacity-80"
+                  >
                     <Avatar name={admin.name} photoUrl={admin.profilePhotoPath} gravatarUrl={gravatarUrl} size="md" />
                     <div>
                       <div className="flex items-center gap-2">
@@ -139,6 +210,9 @@ export default async function DirectoryPage(props: { searchParams: Promise<{ q?:
       {/* Search and Filter */}
       <div className="flex gap-4">
         <form className="flex-1">
+          {/* A search reloads this page: it stays in the event the list was read for. */}
+          {scope && <input type="hidden" name="eventId" value={scope.eventId} />}
+          {scope?.year !== undefined && <input type="hidden" name="year" value={scope.year} />}
           <input
             name="q"
             placeholder="Search by name..."
@@ -148,7 +222,7 @@ export default async function DirectoryPage(props: { searchParams: Promise<{ q?:
         </form>
         <div className="flex gap-2">
           <a
-            href="/member/directory"
+            href={hrefInScope("/member/directory", scope)}
             className={`rounded-md px-3 py-2 text-sm ${
               !searchParams.filter ? "bg-primary text-primary-content" : "bg-base-200"
             }`}
@@ -156,7 +230,7 @@ export default async function DirectoryPage(props: { searchParams: Promise<{ q?:
             All
           </a>
           <a
-            href="/member/directory?filter=attending"
+            href={hrefInScope("/member/directory?filter=attending", scope)}
             className={`rounded-md px-3 py-2 text-sm ${
               searchParams.filter === "attending" ? "bg-primary text-primary-content" : "bg-base-200"
             }`}
@@ -181,7 +255,7 @@ export default async function DirectoryPage(props: { searchParams: Promise<{ q?:
           return (
             <Link
               key={member.id}
-              href={`/member/directory/${member.id}`}
+              href={hrefInScope(`/member/directory/${member.id}`, scope)}
               className="card bg-base-100 shadow transition-shadow hover:shadow-lg"
             >
               <div className="card-body pt-6">

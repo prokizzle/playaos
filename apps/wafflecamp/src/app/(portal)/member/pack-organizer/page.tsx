@@ -2,8 +2,10 @@ import type { JSX } from "react";
 
 import { redirect } from "next/navigation";
 
+import { ScopeReloadNotice, ShellScopeMatch } from "@/components/member/shell-scope";
 import { PageHeader } from "@/components/page-header";
 import { globalBackend } from "@/lib/playaos/flag";
+import { loadInSelectedScope } from "@/lib/playaos/member-page-scope";
 import { requirePlayaosMember } from "@/lib/playaos/request";
 import { createClient } from "@/lib/supabase/server";
 
@@ -27,24 +29,40 @@ import type { PackingListItemRow } from "./types/packing-list-item-row";
 export default async function PackOrganizerPage(): Promise<JSX.Element> {
   if (globalBackend() === "playaos") {
     const { domains } = await requirePlayaosMember();
-    const { year, bins, items } = await domains.packingOrganizer.getList();
+    // The year of the shell's selected event (playa-0i3qp.11.140); without one, the API's active year
+    // as before. Every write is bound to the year shown here.
+    const loaded = await loadInSelectedScope(domains, (scope) => domains.packingOrganizer.getList(scope));
+    if (loaded.kind === "pick") return <ScopeReloadNotice />;
+    const { year, bins, items } = loaded.value;
     return (
-      <div className="container space-y-6 py-6">
-        <PageHeader title="Pack Organizer" subtitle={`Organize your ${year} packing list into containers`} />
-        <p className="text-base-content/60 text-sm">
-          Your bins are available across all years. Item assignments are for {year}.
-        </p>
-        <PackOrganizerList
-          bins={bins}
-          unassignedItems={items.filter((item) => !item.containerId)}
-          totalPackableItems={items.length}
-          assignedCount={items.filter((item) => item.containerId).length}
-          accountContainers
-          actions={{ createBin, updateBin, deleteBin, assignItemToBin }}
-        />
-      </div>
+      <ShellScopeMatch scope={loaded.scope}>
+        <div className="container space-y-6 py-6">
+          <PageHeader title="Pack Organizer" subtitle={`Organize your ${year} packing list into containers`} />
+          <p className="text-base-content/60 text-sm">
+            Your bins are available across all years. Item assignments are for {year}.
+          </p>
+          <PackOrganizerList
+            bins={bins}
+            unassignedItems={items.filter((item) => !item.containerId)}
+            totalPackableItems={items.length}
+            assignedCount={items.filter((item) => item.containerId).length}
+            accountContainers
+            actions={{
+              createBin: createBin.bind(null, year),
+              updateBin: updateBin.bind(null, year),
+              deleteBin: deleteBin.bind(null, year),
+              assignItemToBin: assignItemToBin.bind(null, year),
+            }}
+          />
+        </div>
+      </ShellScopeMatch>
     );
   }
+  return legacyPackOrganizerPage();
+}
+
+/** The legacy backend's organizer: the calendar year, read from Supabase, with no event scope. */
+async function legacyPackOrganizerPage(): Promise<JSX.Element> {
   const supabase = await createClient();
 
   const {
@@ -118,7 +136,12 @@ export default async function PackOrganizerPage(): Promise<JSX.Element> {
         unassignedItems={unassignedItems}
         totalPackableItems={totalPackableItems}
         assignedCount={assignedCount}
-        actions={{ createBin, updateBin, deleteBin, assignItemToBin }}
+        actions={{
+          createBin: createBin.bind(null, undefined),
+          updateBin: updateBin.bind(null, undefined),
+          deleteBin: deleteBin.bind(null, undefined),
+          assignItemToBin: assignItemToBin.bind(null, undefined),
+        }}
       />
     </div>
   );

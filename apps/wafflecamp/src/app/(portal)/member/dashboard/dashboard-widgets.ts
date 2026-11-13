@@ -1,6 +1,7 @@
 import type { DashboardChecklistItem, DashboardChecklistSection, MemberDashboardProps } from "@playaos/ui-kit";
 
 import type { MemberPortalDomain } from "@/lib/playaos";
+import { type EventSelectionScope, hrefInScope } from "@/lib/playaos/event-selection";
 
 type Dashboard = Awaited<ReturnType<MemberPortalDomain["getDashboard"]>>;
 
@@ -32,7 +33,17 @@ export function dashboardDisplayData(data: Dashboard) {
 }
 
 /** Preserve Wafflecamp's supplemental checklist; portal entry gates remain API-owned in the layout. */
-export function dashboardWidgets(data: Dashboard): Pick<MemberDashboardProps, "gettingStarted" | "readiness"> {
+/**
+ * The dashboard's checklist widgets. `scope` is the one the page was read for: every in-app link is
+ * pinned to it (#2522 review, r4563980042), so a click opens the event the page showed. External links
+ * and links outside /member are left as they are.
+ */
+export function dashboardWidgets(
+  data: Dashboard,
+  scope?: EventSelectionScope,
+): Pick<MemberDashboardProps, "gettingStarted" | "readiness"> {
+  const pin = <T extends { href?: string }>(entry: T): T =>
+    entry.href ? { ...entry, href: hrefInScope(entry.href, scope) } : entry;
   const { onboardingStatus: status, gateStatuses: gates, campSettings: settings, cmsOnboardingSteps } = data;
   const item = (
     id: string,
@@ -162,7 +173,13 @@ export function dashboardWidgets(data: Dashboard): Pick<MemberDashboardProps, "g
   return {
     gettingStarted: items.every((entry) => entry.status === "complete")
       ? undefined
-      : { items, suggestions: suggestions.filter((entry) => entry.href) },
-    readiness: gates.overallReadiness < 100 ? { percent: gates.overallReadiness, sections } : undefined,
+      : { items: items.map(pin), suggestions: suggestions.filter((entry) => entry.href).map(pin) },
+    readiness:
+      gates.overallReadiness < 100
+        ? {
+            percent: gates.overallReadiness,
+            sections: sections.map((section) => ({ ...section, items: section.items.map(pin) })),
+          }
+        : undefined,
   };
 }

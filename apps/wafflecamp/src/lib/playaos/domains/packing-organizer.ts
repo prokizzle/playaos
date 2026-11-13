@@ -2,6 +2,7 @@ import type { PackingItem } from "@playaos/api-client";
 
 import { NotFoundError, ValidationError } from "@/lib/errors/errors";
 
+import type { EventSelectionScope } from "../event-selection";
 import { decodePackingItemId, encodePackingItemId } from "./member-packing";
 
 export interface OrganizerBin {
@@ -19,7 +20,7 @@ export interface OrganizerItem {
 }
 export interface PackingOrganizerClient {
   packing: {
-    list(): Promise<{ year: number }>;
+    list(params?: { eventId?: string; year?: number }): Promise<{ year: number }>;
     containers: {
       list(input: {
         year: number;
@@ -35,13 +36,19 @@ export interface PackingOrganizerClient {
     };
   };
 }
+/**
+ * The organizer is year-granular by design: containers and placements are keyed by camp year, and two
+ * events in one year share it (playa-0i3qp.11.64). `getList` resolves that year from the shell's
+ * selected event through `GET /packing`; each write takes the year the page rendered, so a submit
+ * never re-reads an unscoped year (playa-0i3qp.11.140).
+ */
 export interface PackingOrganizerDomain {
-  getList(): Promise<{ year: number; bins: OrganizerBin[]; items: OrganizerItem[] }>;
-  createBin(name: string): Promise<void>;
-  updateBin(id: string, name: string): Promise<void>;
-  deleteBin(id: string): Promise<void>;
-  assignItem(binId: string, encodedItemId: string): Promise<void>;
-  removeItem(binId: string, encodedItemId: string): Promise<void>;
+  getList(scope?: EventSelectionScope): Promise<{ year: number; bins: OrganizerBin[]; items: OrganizerItem[] }>;
+  createBin(name: string, year: number): Promise<void>;
+  updateBin(id: string, name: string, year: number): Promise<void>;
+  deleteBin(id: string, year: number): Promise<void>;
+  assignItem(binId: string, encodedItemId: string, year: number): Promise<void>;
+  removeItem(binId: string, encodedItemId: string, year: number): Promise<void>;
 }
 
 const nameOf = (name: string) => {
@@ -51,14 +58,11 @@ const nameOf = (name: string) => {
 
 /** Request callers supply a client already bound to the verified member token. */
 export function buildPackingOrganizerDomain(getClient: () => PackingOrganizerClient): PackingOrganizerDomain {
-  async function current() {
-    const client = getClient();
-    const { year } = await client.packing.list();
-    return { client, year };
-  }
   return {
-    async getList() {
-      const { client, year } = await current();
+    async getList(scope) {
+      const client = getClient();
+      // Without a selection the list is read unscoped, as before: the API's active camp year.
+      const { year } = await (scope ? client.packing.list(scope) : client.packing.list());
       const [containers, placements] = await Promise.all([
         client.packing.containers.list({ year }),
         client.packing.placements.list({ year }),
@@ -75,26 +79,22 @@ export function buildPackingOrganizerDomain(getClient: () => PackingOrganizerCli
         })),
       };
     },
-    async createBin(name) {
-      const { client, year } = await current();
-      await client.packing.containers.create({ name: nameOf(name), type: "other", year });
+    async createBin(name, year) {
+      await getClient().packing.containers.create({ name: nameOf(name), type: "other", year });
     },
-    async updateBin(id, name) {
-      const { client, year } = await current();
-      await client.packing.containers.update(id, { name: nameOf(name), year });
+    async updateBin(id, name, year) {
+      await getClient().packing.containers.update(id, { name: nameOf(name), year });
     },
-    async deleteBin(id) {
-      const { client, year } = await current();
-      await client.packing.containers.remove(id, { year });
+    async deleteBin(id, year) {
+      await getClient().packing.containers.remove(id, { year });
     },
-    async assignItem(binId, encodedItemId) {
+    async assignItem(binId, encodedItemId, year) {
       const slug = decodePackingItemId(encodedItemId);
-      const { client, year } = await current();
-      await client.packing.placements.place({ slug, containerId: binId, year });
+      await getClient().packing.placements.place({ slug, containerId: binId, year });
     },
-    async removeItem(binId, encodedItemId) {
+    async removeItem(binId, encodedItemId, year) {
       const slug = decodePackingItemId(encodedItemId);
-      const { client, year } = await current();
+      const client = getClient();
       const { items } = await client.packing.placements.list({ year });
       if (!items.some((item) => item.slug === slug && item.containerId === binId))
         throw new NotFoundError("Item is not assigned to this bin");

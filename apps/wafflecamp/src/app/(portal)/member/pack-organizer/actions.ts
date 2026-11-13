@@ -7,19 +7,25 @@ import { withErrorHandling } from "@/lib/errors/handler";
 import { requireAuth } from "@/lib/errors/helpers";
 import type { Result } from "@/lib/errors/result";
 import { globalBackend } from "@/lib/playaos/flag";
+import { parseRenderedYear } from "@/lib/playaos/member-page-scope";
 import { requirePlayaosMember } from "@/lib/playaos/request";
 import { createClient } from "@/lib/supabase/server";
 
 export type PackTransportType = "shipping" | "carrying" | "container";
 
-export async function createBin(formData: FormData): Promise<Result<void>> {
+// Every action's first argument is the camp year the page rendered, bound by the page
+// (`action.bind(null, year)`). PlayaOS writes land in that year, re-checked here, never in a year
+// re-read at submit: the organizer is year-granular by design, two events in one year share it
+// (playa-0i3qp.11.64, .11.140). The legacy backend binds `undefined` and ignores it.
+
+export async function createBin(renderedYear: unknown, formData: FormData): Promise<Result<void>> {
   return withErrorHandling(
     async () => {
       if (globalBackend() === "playaos") {
         const { domains } = await requirePlayaosMember();
         const name = formData.get("name");
         if (typeof name !== "string" || !name.trim()) throw new ValidationError("Name is required");
-        await domains.packingOrganizer.createBin(name.trim());
+        await domains.packingOrganizer.createBin(name.trim(), parseRenderedYear(renderedYear));
         invalidate.memberPackOrganizer();
         return;
       }
@@ -65,6 +71,7 @@ export async function createBin(formData: FormData): Promise<Result<void>> {
 }
 
 export async function updateBin(
+  renderedYear: unknown,
   binId: string,
   updates: { name?: string; transport_type?: PackTransportType },
 ): Promise<Result<void>> {
@@ -74,7 +81,8 @@ export async function updateBin(
         const { domains } = await requirePlayaosMember();
         if (updates.transport_type !== undefined)
           throw new ValidationError("Transport methods are unavailable on PlayaOS");
-        if (updates.name !== undefined) await domains.packingOrganizer.updateBin(binId, updates.name);
+        const year = parseRenderedYear(renderedYear);
+        if (updates.name !== undefined) await domains.packingOrganizer.updateBin(binId, updates.name, year);
         invalidate.memberPackOrganizer();
         return;
       }
@@ -102,12 +110,12 @@ export async function updateBin(
   );
 }
 
-export async function deleteBin(binId: string): Promise<Result<void>> {
+export async function deleteBin(renderedYear: unknown, binId: string): Promise<Result<void>> {
   return withErrorHandling(
     async () => {
       if (globalBackend() === "playaos") {
         const { domains } = await requirePlayaosMember();
-        await domains.packingOrganizer.deleteBin(binId);
+        await domains.packingOrganizer.deleteBin(binId, parseRenderedYear(renderedYear));
         invalidate.memberPackOrganizer();
         return;
       }
@@ -126,12 +134,17 @@ export async function deleteBin(binId: string): Promise<Result<void>> {
   );
 }
 
-export async function assignItemToBin(binId: string, itemId: string, isCustom: boolean): Promise<Result<void>> {
+export async function assignItemToBin(
+  renderedYear: unknown,
+  binId: string,
+  itemId: string,
+  isCustom: boolean,
+): Promise<Result<void>> {
   return withErrorHandling(
     async () => {
       if (globalBackend() === "playaos") {
         const { domains } = await requirePlayaosMember();
-        await domains.packingOrganizer.assignItem(binId, itemId);
+        await domains.packingOrganizer.assignItem(binId, itemId, parseRenderedYear(renderedYear));
         invalidate.memberPackOrganizer();
         return;
       }
@@ -190,12 +203,17 @@ export async function assignItemToBin(binId: string, itemId: string, isCustom: b
   );
 }
 
-export async function removeItemFromBin(binId: string, itemId: string, isCustom: boolean): Promise<Result<void>> {
+export async function removeItemFromBin(
+  renderedYear: unknown,
+  binId: string,
+  itemId: string,
+  isCustom: boolean,
+): Promise<Result<void>> {
   return withErrorHandling(
     async () => {
       if (globalBackend() === "playaos") {
         const { domains } = await requirePlayaosMember();
-        await domains.packingOrganizer.removeItem(binId, itemId);
+        await domains.packingOrganizer.removeItem(binId, itemId, parseRenderedYear(renderedYear));
         invalidate.memberPackOrganizer();
         return;
       }

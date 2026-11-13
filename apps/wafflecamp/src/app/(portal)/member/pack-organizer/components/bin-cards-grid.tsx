@@ -2,6 +2,8 @@ import type { JSX } from "react";
 
 import { Box, MoreVertical, Trash2 } from "lucide-react";
 
+import { useShellHref } from "@/components/member/shell-scope";
+
 import { formatItemCount } from "../pack-organizer.utils";
 import type { BinWithCounts } from "../types/bin-with-counts";
 import { TransportBadge } from "./transport-badge";
@@ -19,6 +21,8 @@ export const BinCardsGrid = ({
   onDeleteBin,
   accountContainers = false,
 }: BinCardsGridProps): JSX.Element => {
+  // A bin's page reads the organizer in the shell's scope, so its link keeps that scope.
+  const shellHref = useShellHref();
   if (bins.length === 0) {
     return (
       <div className="card bg-base-100 shadow">
@@ -36,7 +40,7 @@ export const BinCardsGrid = ({
         <div key={bin.id} className="card bg-base-100 shadow">
           <div className="card-body">
             <div className="flex items-center justify-between">
-              <a href={`/member/pack-organizer/${bin.id}`} className="link link-hover font-semibold">
+              <a href={shellHref(`/member/pack-organizer/${bin.id}`)} className="link link-hover font-semibold">
                 {bin.name}
               </a>
               <details className="relative">
@@ -45,7 +49,7 @@ export const BinCardsGrid = ({
                 </summary>
                 <ul className="menu absolute top-full right-0 z-10 w-40 rounded-box bg-base-100 shadow-lg">
                   <li>
-                    <a href={`/member/pack-organizer/${bin.id}`}>Edit</a>
+                    <a href={shellHref(`/member/pack-organizer/${bin.id}`)}>Edit</a>
                   </li>
                   <li>
                     <button

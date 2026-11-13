@@ -11,8 +11,16 @@ vi.mock("@/lib/playaos/request", () => ({
     domains: {
       shifts: { getMemberSchedule: read },
       importantDates: { getConfiguredActiveYear: configuredYear },
+      memberPortal: { listPublishedEvents: vi.fn(async () => []) },
     },
   })),
+}));
+// The page reads the shell's selection (playa-0i3qp.11.140); none here, so it reads as on main.
+vi.mock("@/lib/playaos/event-selection-server", () => ({ getEventSelection: async () => ({ kind: "none" }) }));
+// ShellScopeMatch reads the router to reload on a scope mismatch.
+vi.mock("next/navigation", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("next/navigation")>()),
+  useRouter: () => ({ refresh: vi.fn() }),
 }));
 
 const data: MemberShiftView = {

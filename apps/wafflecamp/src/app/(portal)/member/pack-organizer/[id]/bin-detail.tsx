@@ -5,6 +5,7 @@ import { useMemo, useState, useTransition } from "react";
 
 import { useRouter } from "next/navigation";
 
+import { useShellHref } from "@/components/member/shell-scope";
 import type { Result } from "@/lib/errors/result";
 
 import type { PackTransportType } from "../actions";
@@ -38,6 +39,7 @@ export function BinDetail({
   accountContainers = false,
 }: BinDetailProps): JSX.Element {
   const router = useRouter();
+  const shellHref = useShellHref();
   const [isPending, startTransition] = useTransition();
   const [showAddModal, setShowAddModal] = useState(false);
   const [addSearch, setAddSearch] = useState("");
@@ -57,7 +59,7 @@ export function BinDetail({
     startTransition(async () => {
       const result = await actions.deleteBin(bin.id);
       if (!result.success) setError(result.error ?? "Failed to delete bin");
-      else router.push("/member/pack-organizer");
+      else router.push(shellHref("/member/pack-organizer")); // stays in the shown event (#2522 review)
     });
   }
 

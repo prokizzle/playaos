@@ -11,6 +11,8 @@ interface ProfileCardProps {
   yearsAttended?: number[] | null;
   photoUrl?: string | null;
   gravatarUrl?: string | null;
+  /** The profile link, pinned by the page to the scope it was read for. */
+  href?: string;
 }
 
 export function ProfileCard({
@@ -22,12 +24,13 @@ export function ProfileCard({
   yearsAttended,
   photoUrl,
   gravatarUrl,
+  href = "/member/profile",
 }: ProfileCardProps) {
   return (
     <MemberProfileSummary
       profile={{ name, firstName, playaName: playaName ?? null, homeCity: homeCity ?? null, bio: bio ?? null }}
       yearsAttended={yearsAttended ?? []}
-      href="/member/profile"
+      href={href}
       avatar={<Avatar name={playaName || firstName} photoUrl={photoUrl} gravatarUrl={gravatarUrl} size="md" />}
       copy={{ emptyAttendance: "No burns yet" }}
     />

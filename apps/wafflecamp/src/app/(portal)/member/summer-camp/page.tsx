@@ -1,6 +1,8 @@
 import { Calendar } from "lucide-react";
 
+import { ScopeReloadNotice, ShellScopeMatch } from "@/components/member/shell-scope";
 import { globalBackend } from "@/lib/playaos/flag";
+import { loadInSelectedScope } from "@/lib/playaos/member-page-scope";
 import { requirePlayaosMember } from "@/lib/playaos/request";
 import { createClient } from "@/lib/supabase/server";
 
@@ -11,12 +13,32 @@ import type { SummerCampAttendee, SummerCampEvent, SummerCampRSVP } from "./type
 export default async function MemberSummerCampPage() {
   if (globalBackend() === "playaos") {
     const { domains, member } = await requirePlayaosMember();
-    const year = await domains.importantDates.getActiveYear();
+    // Summer-camp rows are not ADR-132 events: the page picks the one whose year is the shell scope's
+    // camp year (playa-0i3qp.11.140). A selected event's year comes from the member bootstrap, which
+    // also checks the selection; without one, the active year exactly as on main.
+    const loaded = await loadInSelectedScope(domains, async (scope) =>
+      scope ? (await domains.memberPortal.getOnboarding(scope)).year : domains.importantDates.getActiveYear(),
+    );
+    if (loaded.kind === "pick") return <ScopeReloadNotice />;
+    const year = loaded.value;
     const { event, rsvp, attendees } = await domains.summerCamp.page(member.id, year);
-    if (!event) return <NoSummerCamp year={year} />;
-    if (rsvp && rsvp.status !== "cancelled") return <PostSignupView event={event} rsvp={rsvp} attendees={attendees} />;
-    return <PreSignupView event={event} attendees={attendees} existingRsvp={rsvp} />;
+    return (
+      <ShellScopeMatch scope={loaded.scope}>
+        {!event ? (
+          <NoSummerCamp year={year} />
+        ) : rsvp && rsvp.status !== "cancelled" ? (
+          <PostSignupView event={event} rsvp={rsvp} attendees={attendees} />
+        ) : (
+          <PreSignupView event={event} attendees={attendees} existingRsvp={rsvp} />
+        )}
+      </ShellScopeMatch>
+    );
   }
+  return legacySummerCampPage();
+}
+
+/** The legacy backend's summer camp: the calendar year, read from Supabase, with no event scope. */
+async function legacySummerCampPage() {
   const supabase = await createClient();
   const year = new Date().getFullYear();
 

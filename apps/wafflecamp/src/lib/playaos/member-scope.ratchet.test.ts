@@ -20,7 +20,7 @@ const CALLS_PLAYAOS = /\b(getPlayaos|requirePlayaosMember)\(/;
 
 /** Reads, or binds, the shell's scope through the one loader (or a parser of what it bound). */
 const READS_SHELL_SCOPE =
-  /\b(loadInSelectedScope|parsePageScope|parseChecklistScope|redirectToPortalInSelectedScope)\b/;
+  /\b(loadInSelectedScope|parsePageScope|parseChecklistScope|parseRenderedYear|redirectToPortalInSelectedScope)\b/;
 
 /**
  * Reads the request's raw selection: the decoded header, the cookie, or the proxy's inputs. Anything
@@ -60,23 +60,28 @@ const ALLOWLIST: Record<string, string> = {
   // Not event data: the API has no event scope for these.
   "profile/preferences-actions.ts": "notification preferences are per member, not per event",
   "settings/preferences/page.tsx": "notification preferences are per member, not per event",
-  "pack-organizer/actions.ts": "bins are per member and address their own rows by id",
   "bikes/actions.ts": "a reservation request names its vendor listing; the API scopes it by that row",
   "meetings/actions.ts": "an RSVP addresses its meeting and date option by id; the API scopes it by that row",
   "summer-camp/actions.ts": "submit names its event id; cancel addresses its RSVP by id",
-  // Still read the configured camp year: follow-ups reported on #2509, outside round 5's page set.
-  "bikes/page.tsx": "follow-up: vendor page reads the configured year",
-  "directory/page.tsx": "follow-up: dashboard read for the directory gate is unscoped",
-  "important-dates/page.tsx": "follow-up: lists the configured year's dates",
-  "meetings/page.tsx": "follow-up: lists the configured year's meetings",
-  "pack-organizer/page.tsx": "follow-up: organizer list reads the configured year",
-  "pack-organizer/[id]/page.tsx": "follow-up: organizer list reads the configured year",
-  "profile/page.tsx": "follow-up: camp-year profile reads the configured year",
-  "profile/actions.ts": "follow-up: camp-year profile writes the configured year",
-  "profile/profile-editor-actions.ts": "follow-up: camp-year profile writes the configured year",
-  "shifts/page.tsx": "follow-up: reads the configured year and shows its own ambiguous-year notice",
-  "summer-camp/page.tsx": "follow-up: reads the configured year's summer camp",
+  "bikes/page.tsx": "DustJunkie catalog, waiver and reservations are camp-wide; the API takes no event scope",
+  // The legacy members backend only: the page renders ProfileForm (`updateProfile`, `getMember`) only
+  // when there is no canonical profile, and the legacy tables have no events. The PlayaOS editor's
+  // camp-year reads and writes are profile-editor-actions.ts, which binds the rendered scope.
+  "profile/actions.ts": "legacy members backend writer; its tables have no events (playa-0i3qp.11.140)",
 };
+
+/*
+ * The check is per file, not per call (playa-0i3qp.11.140): a file that reads the shell's scope once
+ * passes, so a second, unscoped PlayaOS read in it is not caught here. A per-call check needs a
+ * TypeScript AST walk with its own exceptions, so instead these files are known to make PlayaOS reads
+ * outside the scoped load, each reviewed as not event data:
+ * - directory/page.tsx: the Waffle Council list (the camp's council, not an event's participants).
+ * - meetings/page.tsx: members.getById("me") (the member's own profile, for the target-group filter).
+ * - profile/page.tsx: the referrer lookup and the photo actions (per member, no event).
+ * - summer-camp/page.tsx: summerCamp.page, given the scope's camp year (summer-camp rows are not
+ *   ADR-132 events, so they are chosen by year).
+ * Add a file here when you add such a read; review the rest of the file when you scope one.
+ */
 
 const SCANNED = /(^|\/)(page\.tsx|route\.ts|actions\.ts|[a-z-]+-actions\.ts)$/;
 
