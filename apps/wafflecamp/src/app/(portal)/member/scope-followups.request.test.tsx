@@ -42,7 +42,13 @@ const h = vi.hoisted(() => ({
   events: [] as unknown[],
   importantDates: [] as unknown[],
   /** The rows `GET /members` lists, by role. */
-  directory: [] as { id: string; name: string; role: string }[],
+  directory: [] as {
+    id: string;
+    name: string;
+    role: string;
+    attendanceResponse?: string;
+    yearsAttended?: number[];
+  }[],
   /** The selected event has no dates and no year mapping: the bootstrap resolves it only with a year (else 400). */
   undatedEvent: false,
 }));
@@ -360,6 +366,54 @@ describe("directory", () => {
     expect(screen.getAllByRole("link").map((link) => link.getAttribute("href"))).toContain(
       `/member/directory/${CAMPER}`,
     );
+  });
+
+  describe("attendance labels (playa-0i3qp.11.148)", () => {
+    const CAMPER = "44444444-4444-4444-8444-444444444444";
+    const attendingCamper = { id: CAMPER, name: "Camper One", role: "member", attendanceResponse: "attending" };
+
+    it("under A: the filter names the event and the badges use the server's year for A, not the clock", async () => {
+      vi.useFakeTimers({ toFake: ["Date"] });
+      vi.setSystemTime(new Date("2026-03-01T12:00:00Z"));
+      try {
+        select("linkedA");
+        h.eventYear = 2027;
+        h.events = [{ ...EVENT_SUMMARY, id: EVENT_A, name: "Love Burn", startDate: null, endDate: null }];
+        h.directory = [{ ...attendingCamper, yearsAttended: [2025, 2027] }];
+        render((await DirectoryPage(all)) as ReactElement);
+        expect(screen.getByRole("link", { name: "Attending Love Burn" })).toBeTruthy();
+        expect(screen.queryByText(/Attending 2026/)).toBeNull();
+        // The attending badge is A's year; 2027 is not repeated as a past year, and the clock year is absent.
+        expect(screen.getAllByText("2027")).toHaveLength(1);
+        expect(screen.getByText("2025")).toBeTruthy();
+        expect(screen.queryByText("2026")).toBeNull();
+        expect(reads("/members/me/bootstrap")).toEqual([{ eventId: EVENT_A }]);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it("under an event missing from the published list: the filter falls back to the server's year", async () => {
+      select("linkedPair");
+      h.eventYear = 2031;
+      h.directory = [attendingCamper];
+      render((await DirectoryPage(all)) as ReactElement);
+      expect(screen.getByRole("link", { name: "Attending 2031" })).toBeTruthy();
+      expect(reads("/members/me/bootstrap")).toEqual([{ eventId: EVENT_A, year: "2031" }]);
+    });
+
+    it("no selection: the clock-year label and no bootstrap read, as on main", async () => {
+      vi.useFakeTimers({ toFake: ["Date"] });
+      vi.setSystemTime(new Date("2026-03-01T12:00:00Z"));
+      try {
+        h.directory = [attendingCamper];
+        render((await DirectoryPage(all)) as ReactElement);
+        expect(screen.getByRole("link", { name: "Attending 2026" })).toBeTruthy();
+        expect(reads("/members/me/bootstrap")).toEqual([]);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
   });
 
   it("a non-participant viewing A: no dues paid in A, so the dues gate, and no camper list is read", async () => {

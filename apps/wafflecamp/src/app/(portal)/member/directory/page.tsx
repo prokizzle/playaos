@@ -11,7 +11,7 @@ import { getMemberDuesStatus } from "@/lib/payments/member-dues-status";
 import { type DirectoryEntry, getPlayaos } from "@/lib/playaos";
 import { type EventSelectionScope, hrefInScope } from "@/lib/playaos/event-selection";
 import { globalBackend } from "@/lib/playaos/flag";
-import { loadInSelectedScope } from "@/lib/playaos/member-page-scope";
+import { loadInSelectedScope, serverYearForScope } from "@/lib/playaos/member-page-scope";
 import { requirePlayaosMember } from "@/lib/playaos/request";
 import { getMemberToken } from "@/lib/playaos/token";
 import { ADMIN_LEVEL_ROLES, hasProfileRole } from "@/lib/queries";
@@ -39,6 +39,11 @@ type DirectoryAccess =
       allowed: boolean;
       scope?: EventSelectionScope;
       eventName?: string;
+      /**
+       * Under a selected event, the year the server resolves for that scope (playa-0i3qp.11.148), so the
+       * labels say which event's attendance they show, never the clock year.
+       */
+      year?: number;
       /** PlayaOS: the campers, read in the same scope as the gate. Legacy reads them after the gate. */
       regularMembers?: DirectoryEntry[];
     };
@@ -68,8 +73,11 @@ async function loadPlayaosAccess({ search, attendingOnly }: DirectoryQuery): Pro
       ...(scope ? { scope } : {}),
     });
     if (!scope) return { allowed, regularMembers };
-    const event = (await domains.memberPortal.listPublishedEvents()).find((row) => row.id === scope.eventId);
-    return { allowed, regularMembers, eventName: event?.name };
+    const [events, year] = await Promise.all([
+      domains.memberPortal.listPublishedEvents(),
+      serverYearForScope(domains, scope),
+    ]);
+    return { allowed, regularMembers, eventName: events.find((row) => row.id === scope.eventId)?.name, year };
   });
   if (loaded.kind === "pick") return { kind: "pick" };
   return { kind: "ready", ...loaded.value, scope: loaded.scope };
@@ -142,7 +150,10 @@ async function directoryList(
   const search = searchParams.q;
   const attendingOnly = searchParams.filter === "attending";
 
-  const currentYear = new Date().getFullYear();
+  // Under a selected event, `isAttendingThisYear` is attendance in that event, so the labels name the
+  // event and the server's year for it (playa-0i3qp.11.148). Without one they stay as on main.
+  const currentYear = access.year ?? new Date().getFullYear();
+  const attendingLabel = scope ? (eventName ?? String(currentYear)) : String(currentYear);
 
   const memberToken = await getMemberToken();
   if (!memberToken) {
@@ -235,7 +246,7 @@ async function directoryList(
               searchParams.filter === "attending" ? "bg-primary text-primary-content" : "bg-base-200"
             }`}
           >
-            Attending {currentYear}
+            Attending {attendingLabel}
           </a>
         </div>
       </div>
