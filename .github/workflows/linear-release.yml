@@ -32,7 +32,7 @@ jobs:
     runs-on: self-hosted
     # Skip on forks and by default: the release API is a paid Linear feature and fails
     # hard when the workspace cannot access it.
-    if: github.repository == 'feeling-mindful/playa-os' && vars.LINEAR_RELEASE_ENABLED == 'true'
+    if: github.repository == 'prokizzle/playa-os' && vars.LINEAR_RELEASE_ENABLED == 'true'
     steps:
       - uses: actions/checkout@v7
         with:
