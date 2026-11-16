@@ -7,7 +7,7 @@
   "topbarLinks": [{ "name": "PlayaOS", "url": "https://playaos.app" }],
   "topbarCtaButton": { "name": "Get API Key", "url": "https://app.playaos.app" },
   "tabs": [{ "name": "API Reference", "url": "api-reference" }],
-  "anchors": [{ "name": "GitHub", "icon": "github", "url": "https://github.com/feeling-mindful/playa-os" }],
+  "anchors": [{ "name": "GitHub", "icon": "github", "url": "https://github.com/prokizzle/playa-os" }],
   "navigation": [
     { "group": "Getting Started", "pages": ["introduction", "authentication", "scopes", "errors"] },
     { "group": "SDKs", "pages": ["sdks/sdk", "sdks/application-form", "sdks/api-client", "sdks/mcp"] },
