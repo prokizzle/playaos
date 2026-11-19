@@ -165,7 +165,7 @@ git push                # CI gate + Lint run on GitHub
 pnpm verify:local       # typecheck, affected tests, app builds; posts the required `Local verify` status
 ```
 
-`verify:local` needs a clean tree and a pushed HEAD, and it attests to that exact commit, so re-run it after every push. `LOCAL_VERIFY_FULL=1` runs the whole unit suite. Never run two at once on one machine. `main` gets the full suite with coverage nightly (09:00 UTC), not on every merge. Do not add CI jobs that run on every PR; put new checks in `scripts/ci/local-verify.sh`.
+`verify:local` needs a clean tree and a pushed HEAD, and it attests to that exact commit, so re-run it after every push. `LOCAL_VERIFY_FULL=1` runs the whole unit suite. Never run two at once on one machine. `main` gets the full suite nightly at 09:00 UTC (coverage gate on Sundays only), not on every merge. Do not add CI jobs that run on every PR; put new checks in `scripts/ci/local-verify.sh`.
 
 Use `git push` + `gh pr create` for all PRs. Once `Local verify` is green and review threads are resolved, arm GitHub auto-merge:
 
