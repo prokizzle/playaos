@@ -5,6 +5,7 @@ import type { Tx } from "../plan-limits";
 import { buildRlsToken } from "../rls";
 import { applications, profiles } from "../schema/schema";
 import { excludeDraftEventRows } from "./annual-rows";
+import { escapeLikePattern, memberNameSearch } from "./member-name-search";
 
 /** All application statuses allowed by the DB CHECK constraint. */
 export type ApplicationStatus =
@@ -110,19 +111,23 @@ export async function listApplications(orgId: string, filters: ApplicationFilter
       conditions.push(isNull(applications.referredByUserId));
     }
   }
-  if (filters.search) {
-    // Case-insensitive match on the applicant profile, mirroring the Waffles
-    // admin list's client-side search (name or email). The applicant is the
-    // `applications.user_id` FK, so scope the subquery to that profile rather
-    // than joining the whole relation into the page query.
-    const term = `%${filters.search}%`;
+  const search = filters.search?.trim();
+  if (search) {
+    // Match the applicant profile by name (ADR-130: accent-insensitive, typo-tolerant) or by
+    // literal email substring. The applicant is the `applications.user_id` FK, so scope the
+    // subquery to that profile in this org rather than joining the whole relation into the page query.
     conditions.push(
       inArray(
         applications.userId,
         dbAdmin
           .select({ id: profiles.id })
           .from(profiles)
-          .where(or(ilike(profiles.name, term), ilike(profiles.email, term))),
+          .where(
+            and(
+              eq(profiles.orgId, orgId),
+              or(memberNameSearch(profiles.name, search), ilike(profiles.email, `%${escapeLikePattern(search)}%`)),
+            ),
+          ),
       ),
     );
   }

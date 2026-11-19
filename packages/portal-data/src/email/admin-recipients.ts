@@ -1,4 +1,5 @@
 import { dbAdmin } from "@playa-os/db/client";
+import { memberNameSearch } from "@playa-os/db/queries";
 import {
   campParticipationDetails,
   eventParticipations,
@@ -11,7 +12,7 @@ import {
 } from "@playa-os/db/schema";
 import { MEMBER_VISIBLE_PARTICIPATION_STATUSES } from "@playa-os/db/schema/event-participation";
 import { eventMemberDuesStatus, eventUserPaymentStatus, memberDuesStatus } from "@playa-os/db/schema/views";
-import { and, asc, eq, ilike, inArray, type SQL, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, type SQL, sql } from "drizzle-orm";
 
 import type { SegmentCounts } from "../contracts/segments";
 import { getActiveYear } from "../settings/camp-year-lifecycle-reads";
@@ -163,7 +164,7 @@ export async function getEmailComposerOptions(orgId: string, q: string | undefin
         and(
           eq(profiles.orgId, orgId),
           eq(profiles.status, "active"),
-          q?.trim() ? ilike(profiles.name, `%${q.trim().replace(/[\\%_]/g, "\\$&")}%`) : undefined,
+          q?.trim() ? memberNameSearch(profiles.name, q.trim()) : undefined,
         ),
       )
       .orderBy(asc(profiles.name))

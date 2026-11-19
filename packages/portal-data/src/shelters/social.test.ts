@@ -1,3 +1,4 @@
+import { PgDialect } from "drizzle-orm/pg-core";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
@@ -43,7 +44,13 @@ vi.mock("./profile-lock", () => profileLocks);
 const orgLock = vi.hoisted(() => vi.fn().mockResolvedValue(undefined));
 vi.mock("../participation/org-lock", () => ({ lockOrgKeyShare: orgLock }));
 
-import { decideShelterJoin, listShelterInviteCandidates, previewShelterJoin, requestShelterJoin } from "./social";
+import {
+  decideShelterJoin,
+  listShelterInviteCandidates,
+  previewShelterJoin,
+  requestShelterJoin,
+  searchShelterMembers,
+} from "./social";
 
 const actor = { orgId: "org-1", userId: "requester-1", shelterId: "shelter-1", hideDrafts: false };
 const shelter = {
@@ -326,5 +333,27 @@ describe("draft events hidden from members", () => {
   it("does not read the event's status for an admin (hideDrafts false)", async () => {
     await expect(listShelterInviteCandidates(actor)).rejects.toThrow("Only the owner");
     expect(mocks.draftEvent).not.toHaveBeenCalled();
+  });
+});
+
+describe("searchShelterMembers (ADR-130)", () => {
+  it("matches names with the shared accent-insensitive, fuzzy predicate", async () => {
+    let where: unknown;
+    mocks.select.mockReturnValue({
+      from: () => ({
+        where: (condition: unknown) => {
+          where = condition;
+          return { orderBy: () => ({ limit: async () => [] }) };
+        },
+      }),
+    });
+
+    await searchShelterMembers({ orgId: "org-1", userId: "requester-1", q: " Zoë_ " });
+
+    const query = new PgDialect().sqlToQuery(where as never);
+    expect(query.sql).toContain("strpos(lower(public.immutable_unaccent(");
+    expect(query.sql).toContain("public.word_similarity");
+    expect(query.sql).not.toContain("ilike");
+    expect(query.params).toEqual(expect.arrayContaining(["org-1", "requester-1", "Zoë_"]));
   });
 });

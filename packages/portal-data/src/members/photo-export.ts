@@ -1,4 +1,5 @@
 import { dbAdmin } from "@playa-os/db/client";
+import { escapeLikePattern, memberNameSearch } from "@playa-os/db/queries";
 import { eventParticipations, events, memberPhotoExportJobs, profiles } from "@playa-os/db/schema";
 import { MEMBER_VISIBLE_PARTICIPATION_STATUSES } from "@playa-os/db/schema/event-participation";
 import { NotFoundError } from "@playa-os/portal-infra/errors";
@@ -59,13 +60,14 @@ function buildProfileConditions(orgId: string, filters: MemberPhotoExportFilters
     conditions.push(eq(profiles.status, filters.status));
   }
 
-  if (filters.search) {
-    const value = filters.search.trim().replace(/[\\%_]/g, "\\$&");
+  const term = filters.search?.trim();
+  if (term) {
+    // Names use the shared predicate (ADR-130); email stays a literal substring.
     const search = or(
-      ilike(profiles.name, `%${value}%`),
-      ilike(profiles.email, `%${value}%`),
-      ilike(profiles.firstName, `%${value}%`),
-      ilike(profiles.lastName, `%${value}%`),
+      memberNameSearch(profiles.name, term),
+      ilike(profiles.email, `%${escapeLikePattern(term)}%`),
+      memberNameSearch(profiles.firstName, term),
+      memberNameSearch(profiles.lastName, term),
     );
     if (search) conditions.push(search);
   }

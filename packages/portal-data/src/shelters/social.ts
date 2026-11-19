@@ -1,4 +1,5 @@
 import { dbAdmin } from "@playa-os/db/client";
+import { memberNameSearch } from "@playa-os/db/queries";
 import { eventParticipations, events, memberCampYears } from "@playa-os/db/schema";
 import { organizations } from "@playa-os/db/schema/organizations";
 import { profiles } from "@playa-os/db/schema/profiles";
@@ -6,7 +7,7 @@ import { shelterAssignments, shelters } from "@playa-os/db/schema/shelters";
 import { EventReadOnlyError } from "@playa-os/portal-infra/errors";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import { orgOrigin } from "@playa-os/shared";
-import { and, eq, ilike, inArray, isNull, ne, notInArray } from "drizzle-orm";
+import { and, eq, inArray, isNull, ne, notInArray } from "drizzle-orm";
 
 import { sendEmail } from "../email/client";
 import { ShelterJoinRequestEmail } from "../email/templates/shelter-join-request";
@@ -393,7 +394,6 @@ export async function decideShelterJoin(input: { orgId: string; token: string; a
 
 /** Minimal identity projection for the shelter wizard's payer/member picker. */
 export async function searchShelterMembers(input: { orgId: string; userId: string; q: string }) {
-  const pattern = `%${input.q.replace(/[\\%_]/g, "\\$&")}%`;
   return dbAdmin
     .select({ id: profiles.id, name: profiles.name })
     .from(profiles)
@@ -403,7 +403,7 @@ export async function searchShelterMembers(input: { orgId: string; userId: strin
         ne(profiles.id, input.userId),
         eq(profiles.isTestAccount, false),
         inArray(profiles.status, ["active", "pending"]),
-        ilike(profiles.name, pattern),
+        memberNameSearch(profiles.name, input.q.trim()),
       ),
     )
     .orderBy(profiles.name, profiles.id)
