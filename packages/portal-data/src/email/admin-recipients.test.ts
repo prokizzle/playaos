@@ -139,11 +139,15 @@ describe("getEmailComposerOptions", () => {
     expect(result.tags).toEqual([]);
   });
 
-  it("escapes LIKE wildcards in the member search", async () => {
+  it("matches member names with the shared predicate, treating LIKE wildcards as text", async () => {
     await getEmailComposerOptions("org-1", " 50%_off ", { year: 2030 });
     // The second query is the member search (tags are first).
-    const { params } = whereAt(1);
-    expect(params).toContain("%50\\%\\_off%");
+    const { sql, params } = whereAt(1);
+    // ADR-130: strpos + word_similarity on unaccented names; no LIKE pattern, so % and _ are literal.
+    expect(params).toContain("50%_off");
+    expect(sql).toContain("strpos(lower(public.immutable_unaccent(");
+    expect(sql).toContain("public.word_similarity");
+    expect(sql).not.toContain("ilike");
   });
 });
 

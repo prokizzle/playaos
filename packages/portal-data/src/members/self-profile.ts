@@ -1,8 +1,9 @@
 import { dbAdmin } from "@playa-os/db/client";
+import { memberNameSearch } from "@playa-os/db/queries";
 import { campYears, memberCampYears } from "@playa-os/db/schema/camp-years";
 import { transportMode } from "@playa-os/db/schema/enums";
 import { profiles } from "@playa-os/db/schema/profiles";
-import { and, eq, ilike, inArray, lte, ne } from "drizzle-orm";
+import { and, eq, inArray, lte, ne } from "drizzle-orm";
 import { z } from "zod";
 
 import { normalizeDietaryRestrictions } from "../contracts/dietary-restrictions";
@@ -524,7 +525,8 @@ export async function updateMemberSelfProfile(
   return result;
 }
 
-export async function findMemberReferrers(orgId: string, profileId: string, query: string) {
+export async function findMemberReferrers(orgId: string, profileId: string, rawQuery: string) {
+  const query = rawQuery.trim();
   if (query.length < 2) return [];
   return dbAdmin
     .select({ id: profiles.id, name: profiles.name })
@@ -534,7 +536,7 @@ export async function findMemberReferrers(orgId: string, profileId: string, quer
         eq(profiles.orgId, orgId),
         ne(profiles.id, profileId),
         inArray(profiles.role, ["member", "admin", "super_admin"]),
-        ilike(profiles.name, `%${query}%`),
+        memberNameSearch(profiles.name, query),
       ),
     )
     .limit(5);

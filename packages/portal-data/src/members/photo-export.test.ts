@@ -55,6 +55,10 @@ vi.mock("drizzle-orm", () => ({
   desc: (...a: unknown[]) => ({ op: "desc", a }),
 }));
 
+vi.mock("@playa-os/db/queries", () => ({
+  memberNameSearch: (...a: unknown[]) => ({ op: "memberNameSearch", a }),
+  escapeLikePattern: (value: string) => value.replace(/[\\%_]/g, "\\$&"),
+}));
 vi.mock("@playa-os/queue", () => ({ enqueue: mockEnqueue }));
 vi.mock("@playa-os/portal-infra/storage/client", () => ({ getSignedDownloadUrl: mockSigned }));
 
@@ -143,6 +147,10 @@ it("excludes test accounts and resolves attendance against the selected event", 
   expect(filter).toContain("partProfile");
   expect(filter).not.toContain("year");
   expect(filter).toContain("a\\\\%b");
+  // ADR-130: names use the shared predicate; only email stays a literal ILIKE.
+  expect(filter).toContain('{"op":"memberNameSearch","a":["name","a%b"]}');
+  expect(filter).toContain('{"op":"memberNameSearch","a":["firstName","a%b"]}');
+  expect(filter).toContain('{"op":"memberNameSearch","a":["lastName","a%b"]}');
   // Declined and cancelled participations count as no participation.
   expect(filter).toContain("legacy_unknown");
   expect(filter).not.toContain("declined");

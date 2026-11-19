@@ -1,4 +1,4 @@
-import type { SQL } from "drizzle-orm";
+import { type SQL, sql } from "drizzle-orm";
 import { PgDialect } from "drizzle-orm/pg-core";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -65,6 +65,32 @@ describe("applications queries", () => {
   describe("listApplications", () => {
     beforeEach(() => {
       mockApplicationsFindMany.mockResolvedValue([]);
+    });
+
+    it("searches applicant names with the shared predicate and email literally, in this org (ADR-130)", async () => {
+      let subWhere: SQL | undefined;
+      mockSelect.mockReturnValue({
+        from: () => ({
+          where: (where: SQL) => {
+            subWhere = where;
+            return sql`select 1`;
+          },
+        }),
+      });
+
+      await listApplications("org-1", { search: "  José_% " });
+
+      const query = rendered(subWhere as SQL);
+      expect(query.sql).toContain('"profiles"."org_id" =');
+      expect(query.sql).toContain("strpos(lower(public.immutable_unaccent(");
+      expect(query.sql).toContain("public.word_similarity");
+      expect(query.sql).toContain('"profiles"."email" ilike');
+      expect(query.params).toEqual(expect.arrayContaining(["org-1", "José_%", "%José\\_\\%%"]));
+    });
+
+    it("skips the applicant search for blank input", async () => {
+      await listApplications("org-1", { search: "   " });
+      expect(mockSelect).not.toHaveBeenCalled();
     });
 
     it("lists with only org filter", async () => {
