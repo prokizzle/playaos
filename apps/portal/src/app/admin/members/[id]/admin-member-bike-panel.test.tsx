@@ -90,18 +90,11 @@ const ORG = "org-1";
 const MEMBER = "member-1";
 const ADMIN = { orgId: ORG, profileId: "admin-1", role: "admin" };
 const EVENT_A = eventScopeFixture({ id: "event-a", name: "Event A" }, 2026);
-const OLD = "2026-03-01T00:00:00.000Z";
-const NEW = "2026-06-01T00:00:00.000Z";
 
 function eventRow(overrides: Record<string, unknown> = {}) {
   return {
     wantsBikeRental: true,
     bikeTypePreference: "ebike",
-    detailsUpdatedAt: NEW,
-    yearWantsBikeRental: false,
-    yearBikeTypePreference: null,
-    yearUpdatedAt: OLD,
-    mainEventId: null,
     ...overrides,
   };
 }
@@ -139,8 +132,7 @@ describe("AdminMemberBikePanel", () => {
 
   it("shows event A's camp_participation_details answer, not member_camp_years, and binds A's token", async () => {
     mocks.getScope.mockResolvedValue(EVENT_A);
-    // A newer annual "no" must not override A's own answer when A is not the year's main event.
-    mocks.rows = [eventRow({ yearUpdatedAt: "2026-12-01T00:00:00.000Z" })];
+    mocks.rows = [eventRow()];
 
     await renderPanel();
 
@@ -154,21 +146,15 @@ describe("AdminMemberBikePanel", () => {
     expect(mocks.action).toHaveBeenCalledWith("event-a", MEMBER, false, null);
   });
 
-  it("falls back to the annual answer on the year's main event when its details have none", async () => {
+  it("shows no answer when the event's details have none, without reading the annual row", async () => {
     mocks.getScope.mockResolvedValue(EVENT_A);
-    mocks.rows = [
-      eventRow({
-        mainEventId: "event-a",
-        wantsBikeRental: null,
-        bikeTypePreference: null,
-        yearWantsBikeRental: true,
-        yearBikeTypePreference: "pedal",
-      }),
-    ];
+    mocks.rows = [eventRow({ wantsBikeRental: null, bikeTypePreference: null })];
 
     await renderPanel();
 
-    expect(toggle()).toMatchObject({ wantsBikeRental: "true", bikeTypePreference: "pedal" });
+    // playa-0i3qp.25: an event read never falls back to member_camp_years, even on the main event.
+    expect(mocks.selects.map((s) => s.table)).toEqual([eventParticipations]);
+    expect(toggle()).toMatchObject({ wantsBikeRental: "false", bikeTypePreference: "null" });
   });
 
   it("shows a non-participant as not participating in the event, with no toggle", async () => {

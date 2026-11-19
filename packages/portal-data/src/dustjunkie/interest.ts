@@ -1,12 +1,5 @@
-import { soleMappedEventSql } from "@playa-os/db";
 import { dbAdmin } from "@playa-os/db/client";
-import {
-  campParticipationDetails,
-  eventParticipations,
-  legacyCampYearDetails,
-  memberCampYears,
-  profiles,
-} from "@playa-os/db/schema";
+import { campParticipationDetails, eventParticipations, memberCampYears, profiles } from "@playa-os/db/schema";
 import { MEMBER_VISIBLE_PARTICIPATION_STATUSES } from "@playa-os/db/schema/event-participation";
 import { and, eq, inArray, isNull, ne, or } from "drizzle-orm";
 
@@ -61,29 +54,16 @@ export async function listBikeInterestForYear(orgId: string, year: number): Prom
  * `not_attending`. Pending, waitlisted, undecided and unanswered rows stay in,
  * matching the annual rule above.
  *
- * Interim read fallback (playa-0i3qp.24): admin edits now also write the main
- * event's tables, but rows saved before that exist only in `member_camp_years`
- * until the backfill script in `scripts/sql/` is applied. For the year's main
- * event (the only event with a `legacy_camp_year_details` row for `year`), the
- * member's row for that year (same org) is used when the details row has no
- * answer or is older. When two events map to the year, neither falls back. Other events in the same year read details only, so
- * annual interest never leaks into a work weekend.
+ * The event's own rows are the only source. `member_camp_years` is never read here: every annual
+ * writer mirrors onto the year's main event, and the rows saved before that were copied by the
+ * canonical backfill (playa-0i3qp.25).
  */
-export async function listBikeInterestForEvent(
-  orgId: string,
-  eventId: string,
-  year: number,
-): Promise<BikeInterestRow[]> {
+export async function listBikeInterestForEvent(orgId: string, eventId: string): Promise<BikeInterestRow[]> {
   const rows = await dbAdmin
     .select({
       userId: eventParticipations.profileId,
       wantsBikeRental: campParticipationDetails.wantsBikeRental,
       bikeTypePreference: campParticipationDetails.bikeTypePreference,
-      detailsUpdatedAt: campParticipationDetails.updatedAt,
-      yearWantsBikeRental: memberCampYears.wantsBikeRental,
-      yearBikeTypePreference: memberCampYears.bikeTypePreference,
-      yearUpdatedAt: memberCampYears.updatedAt,
-      mainEventId: legacyCampYearDetails.eventId,
       arrivalDate: eventParticipations.arrivalDate,
       name: profiles.name,
       email: profiles.email,
@@ -98,24 +78,6 @@ export async function listBikeInterestForEvent(
         eq(campParticipationDetails.orgId, orgId),
       ),
     )
-    .leftJoin(
-      legacyCampYearDetails,
-      and(
-        eq(legacyCampYearDetails.orgId, orgId),
-        eq(legacyCampYearDetails.eventId, eventId),
-        eq(legacyCampYearDetails.sourceYear, year),
-        // Only the year's sole camp-year mapping falls back; two mapped events both read details.
-        soleMappedEventSql(orgId, eventId, year),
-      ),
-    )
-    .leftJoin(
-      memberCampYears,
-      and(
-        eq(memberCampYears.userId, eventParticipations.profileId),
-        eq(memberCampYears.orgId, orgId),
-        eq(memberCampYears.year, year),
-      ),
-    )
     .where(
       and(
         eq(eventParticipations.orgId, orgId),
@@ -125,30 +87,11 @@ export async function listBikeInterestForEvent(
       ),
     );
 
-  return rows.map((row) => {
-    // Take both answers from one source so a preference never pairs with the other row's yes/no.
-    const fromYear = row.mainEventId !== null && prefersYearAnswer(row);
-    return {
-      userId: row.userId,
-      wantsBikeRental: fromYear ? row.yearWantsBikeRental : row.wantsBikeRental,
-      bikeTypePreference: fromYear ? row.yearBikeTypePreference : row.bikeTypePreference,
-      arrivalDate: row.arrivalDate,
-      profiles: { name: row.name, email: row.email },
-    };
-  });
-}
-
-export interface AnswerSources {
-  wantsBikeRental: boolean | null;
-  detailsUpdatedAt: string | null;
-  yearWantsBikeRental: boolean | null;
-  yearUpdatedAt: string | null;
-}
-
-/** The year row answers when details have none, or when it is strictly newer. Ties go to details. */
-export function prefersYearAnswer(row: AnswerSources): boolean {
-  if (row.yearWantsBikeRental === null) return false;
-  if (row.wantsBikeRental === null) return true;
-  if (row.yearUpdatedAt === null || row.detailsUpdatedAt === null) return false;
-  return Date.parse(row.yearUpdatedAt) > Date.parse(row.detailsUpdatedAt);
+  return rows.map((row) => ({
+    userId: row.userId,
+    wantsBikeRental: row.wantsBikeRental,
+    bikeTypePreference: row.bikeTypePreference,
+    arrivalDate: row.arrivalDate,
+    profiles: { name: row.name, email: row.email },
+  }));
 }
