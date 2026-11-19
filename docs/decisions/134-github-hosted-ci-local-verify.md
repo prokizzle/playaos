@@ -27,14 +27,17 @@ again. At roughly 100 merges and 150 PR pushes a month, that is well over 10,000
    refuses to run on a dirty tree, so the status describes exactly the tested commit.
 4. **Branch protection requires `Local verify`** alongside `CI gate` and `Lint`. A PR cannot merge
    until someone ran the script on its exact head commit.
-5. **`main` gets the full suite once a night** (`schedule`, 09:00 UTC): Type Check plus Unit Tests
-   with the coverage gate. Push-to-main no longer triggers CI. The nightly run skips the app
+5. **`main` gets the full suite once a night** (`schedule`, 09:00 UTC): Type Check plus the full
+   unit suite, Monday to Saturday without coverage and on Sunday with the coverage gate. The
+   first hosted run showed the coverage suite exceeds 43 minutes on a 2-core runner, too much to
+   spend nightly. Push-to-main no longer triggers CI. The nightly run skips the app
    builds: they are too heavy for a 2-core hosted runner, verify:local already built them, and
    Vercel builds again on deploy. `workflow_dispatch` runs everything, builds included.
 6. **E2E is manual-only.** A run takes up to 90 minutes, so a nightly schedule alone would spend
    most of the budget.
 
-Expected spend: about 4 minutes per PR push (CI gate plus Lint), about 40 minutes per nightly run,
+Expected spend: about 4 minutes per PR push (CI gate plus Lint), about 40 minutes per nightly run
+(about 60 on Sunday),
 plus small jobs such as Linear Release and Squawk. That is roughly 2,000 minutes a month.
 
 ## Consequences

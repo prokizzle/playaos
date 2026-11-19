@@ -10,8 +10,12 @@ on:
   # GitHub-hosted minutes are capped at 3,000/month (ADR-134). Pull requests run only CI gate and
   # Lint here; the heavy suites run on the developer's machine through `pnpm verify:local`, which
   # posts the required `Local verify` status. main gets the full suite once a night, not per merge.
+  # Mon–Sat: full suite without coverage. Sunday: with the coverage gate. On a 2-core hosted runner
+  # the coverage run takes ~45+ minutes, too much to spend nightly. The weekday cron string is
+  # matched in the test job's COVERAGE env, so keep the two in sync.
   schedule:
-    - cron: "0 9 * * *"
+    - cron: "0 9 * * 1-6"
+    - cron: "0 9 * * 0"
   workflow_dispatch:
 
 concurrency:
@@ -343,7 +347,9 @@ jobs:
     # Workspace setup (Node setup alone can take 3+ min), coverage (~20 min) and the
     # three camp suites (~6 min) now total ~31 min, so 30 cancelled passing runs.
     # Keep a bounded margin so passing tests report success.
-    timeout-minutes: 45
+    # The weekly coverage run takes ~45+ minutes on a 2-core hosted runner; the nightly run without
+    # coverage and workflow_dispatch fit well inside this.
+    timeout-minutes: 90
     env:
       DOCS_ONLY: ${{ needs.ci_gate.outputs.docs_only }}
       CORE: ${{ needs.ci_gate.outputs.core }}
@@ -352,6 +358,8 @@ jobs:
       MOBILE: ${{ needs.ci_gate.outputs.mobile }}
       SCAN: ${{ needs.ci_gate.outputs.scan }}
       EVENT_NAME: ${{ github.event_name }}
+      # 'false' only on the Mon–Sat cron (see `on.schedule`); every other non-PR run keeps coverage.
+      COVERAGE: ${{ github.event.schedule != '0 9 * * 1-6' }}
     steps:
       - name: Docs-only short-circuit
         if: env.DOCS_ONLY == 'true'
@@ -435,8 +443,12 @@ jobs:
       # PLA-210: on main, the full suite plus v8 coverage with the 80% floor from
       # vitest.config.ts. Thresholds fail the job when gated packages regress.
       - name: Run unit tests with coverage
-        if: env.DOCS_ONLY != 'true' && env.CORE == 'true' && env.EVENT_NAME != 'pull_request'
+        if: env.DOCS_ONLY != 'true' && env.CORE == 'true' && env.EVENT_NAME != 'pull_request' && env.COVERAGE == 'true'
         run: pnpm test:coverage --pool=forks --maxWorkers=2
+
+      - name: Run full unit suite without coverage
+        if: env.DOCS_ONLY != 'true' && env.CORE == 'true' && env.EVENT_NAME != 'pull_request' && env.COVERAGE != 'true'
+        run: pnpm test --pool=forks --maxWorkers=2
 
       - name: Enforce application action coverage
         if: env.DOCS_ONLY != 'true' && env.CORE == 'true'
