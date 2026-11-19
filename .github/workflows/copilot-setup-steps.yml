@@ -5,7 +5,7 @@ on:
 
 jobs:
   copilot-setup-steps:
-    runs-on: self-hosted
+    runs-on: ubuntu-latest
     # The Copilot agent honors this workflow's permissions block; without it the
     # job token carries no `contents` scope on this repo, so the checkout of the
     # private repository 404s ("repository not found").

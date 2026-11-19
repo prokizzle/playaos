@@ -29,7 +29,7 @@ permissions:
 
 jobs:
   linear-release:
-    runs-on: self-hosted
+    runs-on: ubuntu-latest
     # Skip on forks and by default: the release API is a paid Linear feature and fails
     # hard when the workspace cannot access it.
     if: github.repository == 'prokizzle/playa-os' && vars.LINEAR_RELEASE_ENABLED == 'true'
