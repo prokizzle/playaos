@@ -263,15 +263,30 @@ export function SupabaseAuthForm({
     event?.preventDefault();
     setError(null);
     setNotice(null);
+    if (captchaRequired && !captchaToken) {
+      setError("Please complete the captcha and try again.");
+      return;
+    }
     setIsSubmitting(true);
     const normalizedEmail = email.trim();
     Sentry.addBreadcrumb({ category: "auth", level: "info", message: "passcode requested" });
     // shouldCreateUser:false → sign-in only; Supabase rejects unknown emails.
-    const { error: otpError } = await supabase.auth.signInWithOtp({
-      email: normalizedEmail,
-      options: { shouldCreateUser: false },
-    });
-    setIsSubmitting(false);
+    let otpError: Awaited<ReturnType<typeof supabase.auth.signInWithOtp>>["error"];
+    try {
+      ({ error: otpError } = await supabase.auth.signInWithOtp({
+        email: normalizedEmail,
+        options: { shouldCreateUser: false, ...(captchaToken ? { captchaToken } : {}) },
+      }));
+    } catch (err) {
+      // A thrown request (network fault, client bug) must not escape the submit handler unreported.
+      Sentry.captureException(err, { tags: { area: "auth", flow: "passcode-request" } });
+      setError("We couldn't send a sign-in code. Check your connection and try again.");
+      return;
+    } finally {
+      setIsSubmitting(false);
+      // The token is single-use whatever the outcome, a throw included: a retry or a resend needs a new one.
+      resetCaptcha();
+    }
     // Hide email enumeration: the "no such user" signal (otp_disabled) is swallowed
     // so unknown and known emails advance identically. Real faults (rate limit,
     // network, misconfig) still surface.
@@ -384,7 +399,7 @@ export function SupabaseAuthForm({
               <button
                 type="button"
                 className="link link-hover"
-                disabled={isSubmitting}
+                disabled={isSubmitting || (captchaRequired && !captchaToken)}
                 onClick={() => {
                   setPasscode("");
                   void requestPasscode();
@@ -393,6 +408,9 @@ export function SupabaseAuthForm({
                 Resend code
               </button>
             </div>
+
+            {/* Resending is a new code request, so it needs its own captcha token. */}
+            <TurnstileWidget key={captchaResetKey} onVerify={setCaptchaToken} onExpire={handleCaptchaExpire} />
           </form>
         ) : (
           <form className="flex flex-col gap-4" onSubmit={requestPasscode}>
@@ -412,7 +430,15 @@ export function SupabaseAuthForm({
               />
             </div>
 
-            <Button type="submit" variant="primary" size="lg" className="mt-1 w-full" disabled={isSubmitting}>
+            <TurnstileWidget key={captchaResetKey} onVerify={setCaptchaToken} onExpire={handleCaptchaExpire} />
+
+            <Button
+              type="submit"
+              variant="primary"
+              size="lg"
+              className="mt-1 w-full"
+              disabled={isSubmitting || (captchaRequired && !captchaToken)}
+            >
               {isSubmitting ? <span className="loading loading-spinner loading-sm" /> : null}
               Email me a code
             </Button>

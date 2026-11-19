@@ -34,6 +34,7 @@ delegate administration without handing over everything.
 - [ ] Camps can configure their available sign-in options
 - [x] Withdrawing Apple consent or deleting an Apple account disables the member’s accounts and ends their saved sign-ins (PLA-1184, PLA-1437)
 - [x] Password sign-in can require Cloudflare Turnstile when configured (PLA-1062)
+- [x] One-time code sign-in sends a Turnstile token with every code request, including a resend, when Turnstile is configured (playa-9wmg0.1)
 - [x] Expected password failures (wrong credentials, captcha, rate limit) do not page on-call; submitted emails are never sent to Sentry
 - [x] Admin Server Actions must assert authorization in the action itself (layout/middleware are not enough); remediation tracked under PLA-1070 / ADR-077
 - [x] Admin member directory server actions require full admin (`role` admin|super_admin); granting or demoting admin-conferring roles requires super_admin (PLA-1057). Org-wide action inventory remains PLA-1070.
