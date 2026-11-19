@@ -41,6 +41,7 @@ import { profiles } from "@playa-os/db/schema/profiles";
 
 import { buildMemberGatePlan } from "./onboarding-gates";
 import {
+  findMemberReferrers,
   getMemberSelfProfile,
   MEMBER_CAMP_YEAR_FIELDS,
   memberSelfProfilePatchSchema,
@@ -438,5 +439,32 @@ describe("a member who answers 'None' (PR #2349 review)", () => {
     const patch = memberSelfProfilePatchSchema.parse({ profile: { dietaryRestrictions: answer } });
     expect(patch.profile?.dietaryRestrictions).toEqual(["None"]);
     expect(dietaryGateComplete(patch.profile?.dietaryRestrictions)).toBe(true);
+  });
+});
+
+describe("findMemberReferrers (ADR-130)", () => {
+  it("matches names with the shared accent-insensitive, fuzzy predicate on the trimmed query", async () => {
+    let where: unknown;
+    mocks.readSelect.mockReturnValue({
+      from: () => ({
+        where: (condition: unknown) => {
+          where = condition;
+          return { limit: async () => [] };
+        },
+      }),
+    });
+
+    await findMemberReferrers(org, member, "  Jose%  ");
+
+    const query = new PgDialect().sqlToQuery(where as never);
+    expect(query.sql).toContain("strpos(lower(public.immutable_unaccent(");
+    expect(query.sql).toContain("public.word_similarity");
+    expect(query.sql).not.toContain("ilike");
+    expect(query.params).toEqual(expect.arrayContaining([org, member, "Jose%"]));
+  });
+
+  it("does not search for a query shorter than two characters after trimming", async () => {
+    await expect(findMemberReferrers(org, member, " a ")).resolves.toEqual([]);
+    expect(mocks.readSelect).not.toHaveBeenCalled();
   });
 });

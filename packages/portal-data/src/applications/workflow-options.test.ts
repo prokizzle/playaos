@@ -44,7 +44,11 @@ it("scopes selectors and workload joins to the authenticated camp and data year"
   expect(join.params).toEqual(["org", 2027]);
   const referrer = dialect.sqlToQuery(mocks.where.mock.calls[2][0]);
   expect(referrer.params).toContain("applicant");
-  expect(referrer.params).toContain("%Alice%");
+  // ADR-130: referrer names match accent-insensitively and fuzzily, not by raw ILIKE.
+  expect(referrer.params).toContain("Alice");
+  expect(referrer.sql).toContain("public.immutable_unaccent");
+  expect(referrer.sql).toContain("public.word_similarity");
+  expect(referrer.sql).not.toContain("ilike");
   expect(mocks.limit).toHaveBeenCalledWith(8);
 });
 

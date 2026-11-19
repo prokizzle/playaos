@@ -1,7 +1,8 @@
 import { annualRows } from "@playa-os/db";
 import { dbAdmin } from "@playa-os/db/client";
+import { memberNameSearch } from "@playa-os/db/queries";
 import { applications, profiles } from "@playa-os/db/schema";
-import { and, eq, ilike, inArray, ne, sql } from "drizzle-orm";
+import { and, eq, inArray, ne, sql } from "drizzle-orm";
 
 import type { CampScope } from "../org/camp-scope";
 
@@ -58,7 +59,7 @@ export async function getApplicationWorkflowOptions(
             and(
               eq(profiles.orgId, orgId),
               inArray(profiles.role, ["member", "admin", "super_admin"]),
-              ilike(profiles.name, `%${q.replace(/[\\%_]/g, "\\$&")}%`),
+              memberNameSearch(profiles.name, q),
               input.excludeUserId ? ne(profiles.id, input.excludeUserId) : undefined,
             ),
           )
