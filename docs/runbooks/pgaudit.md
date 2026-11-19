@@ -10,6 +10,22 @@ The role-scoped fix is described in [ADR-111](../decisions/111-pgaudit-metadata-
 Production rollout and external-delivery evidence are recorded on
 [PLA-1145](https://linear.app/feelingmindful/issue/PLA-1145).
 
+### Production verification — 2026-11-18
+
+The role-scoped settings were still in force after the 2026-11-07 database restart and the
+2026-11-15 repository transfer:
+
+- `scripts/audit/pgaudit-health.sql` passed with no drift for `authenticator`, `postgres` and
+  `rls_client`. No open connection (backend session in `pg_stat_activity`) for those roles started before the
+  2026-10-12 21:55Z rollout, so every live session had loaded the settings.
+- `postgres_logs` held 13,807 `AUDIT: SESSION ... WRITE` rows in 24 hours. All 13,812 AUDIT rows
+  in the window ended with `<not logged>,<not logged>`: no statement text and no bind values.
+- Much of the volume is pg_net deleting rows in `net.http_request_queue` and `net._http_response`.
+  Weigh this before paying per event for a drain.
+
+Retention beyond Supabase's built-in log window still needs a Log Drain. That is a paid decision
+for the owner, tracked in bead `playa-2c6pt`.
+
 | Setting | Intended value |
 |---------|----------------|
 | Login roles | postgres, rls_client, authenticator, scoped to the current database |
