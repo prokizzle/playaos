@@ -43,10 +43,11 @@ for (const [app, directories] of [
 }
 
 // Exercise the actual job conditions: a different job's build cannot supply dist.
-function activeUnitSteps(scope, docsOnly = false, eventName = "push") {
+function activeUnitSteps(scope, docsOnly = false, eventName = "push", coverage = true) {
   const workflow = parse(readFileSync(resolve(root, ".github/workflows/ci.yml"), "utf8"));
   const env = {
     EVENT_NAME: eventName,
+    COVERAGE: String(coverage),
     DOCS_ONLY: String(docsOnly),
     CORE: String(scope.core),
     WAFFLECAMP: String(scope.wafflecamp),
@@ -137,6 +138,16 @@ test("pull requests run only affected tests without coverage; main runs the full
   assert.ok(pr.some((step) => step.run?.startsWith("pnpm test:application-actions")));
   const scanners = pr.findIndex((step) => step.run?.includes("node scripts/ci/scanner-tests.mjs"));
   assert.ok(scanners > pr.indexOf(changed[0]), "PRs also run tests that read source files from disk");
+
+  const nightly = activeUnitSteps(scope, false, "schedule", false);
+  assert.ok(
+    nightly.some((step) => step.run === "pnpm test --pool=forks --maxWorkers=2"),
+    "nightly runs the full suite",
+  );
+  assert.ok(!nightly.some((step) => step.run?.startsWith("pnpm test:coverage")), "nightly skips coverage");
+  const ci = parse(readFileSync(resolve(root, ".github/workflows/ci.yml"), "utf8"));
+  const weekday = ci.on.schedule.find((entry) => entry.cron.endsWith("1-6"))?.cron;
+  assert.ok(weekday && ci.jobs.test.env.COVERAGE.includes(`'${weekday}'`), "COVERAGE must match the weekday cron");
 
   const main = activeUnitSteps(scope, false, "push");
   assert.ok(main.some((step) => step.run?.startsWith("pnpm test:coverage")));
