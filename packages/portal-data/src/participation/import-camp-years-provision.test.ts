@@ -65,7 +65,7 @@ describe("provisionImportedCampYears", () => {
     expect(store.recordIntent).not.toHaveBeenCalled();
   });
 
-  it("returns each refused year with why", async () => {
+  it("returns each refused year with why, and closes only a finalized one", async () => {
     mocks.openImportedCampYear.mockImplementation(async (_orgId: string, target: { year: number }) => {
       if (target.year === 2022) return { eventId: null, refusal: "year_finalized" };
       if (target.year === 2023) return { eventId: null, refusal: "event_unresolved" };
@@ -76,8 +76,8 @@ describe("provisionImportedCampYears", () => {
     const refused = await provisionImportedCampYears("org-1", [source(2022), source(2023), source(2024)], store);
 
     expect([...refused]).toEqual([
-      [2022, "2022 is finalized in PlayaOS, so its event is read-only"],
-      [2023, "2023 has no single event to write to"],
+      [2022, { reason: "2022 is finalized in PlayaOS, so its event is read-only", closed: true }],
+      [2023, { reason: "2023 has no single event to write to", closed: false }],
     ]);
   });
 
@@ -97,8 +97,40 @@ describe("provisionImportedCampYears", () => {
     const refused = await provisionImportedCampYears("org-1", [source(2022), source(2023), source(2024)], store);
 
     expect([...refused]).toEqual([
-      [2023, "2023's camp-year mapping is unresolved (its event has no dates)"],
-      [2024, "2024's camp-year mapping does not name its event"],
+      [2023, { reason: "2023's camp-year mapping is unresolved (its event has no dates)", closed: false }],
+      [2024, { reason: "2024's camp-year mapping does not name its event", closed: false }],
+    ]);
+  });
+
+  // Copilot (#2512): an archived event's blocker closes its year, at the open and at the mapping read.
+  it("closes a year whose event is archived, not left for a re-run", async () => {
+    mocks.openImportedCampYear.mockImplementation(async (_orgId: string, target: { year: number }) => {
+      if (target.year === 2022)
+        return {
+          eventId: null,
+          refusal: "event_unresolved",
+          event: { link: "blocked", eventId: null, blocker: "camp_year_event_archived" },
+        };
+      return { eventId: `ev-${target.year}`, refusal: null };
+    });
+    mocks.campYearEvent.mockImplementation(async (_tx: unknown, _orgId: string, year: number) => {
+      if (year === 2023) return { status: "blocked", reason: "camp_year_event_archived", archived: true };
+      // Copilot (#2512): a mapped event archived after the open closes its year too.
+      if (year === 2024) return { status: "mapped", event: { id: "ev-2024", name: "2024", status: "archived" } };
+      return { status: "mapped", event: { id: `ev-${year}`, name: String(year), status: "draft" } };
+    });
+    const store = { intents: new Map(), recordIntent: vi.fn() };
+
+    const refused = await provisionImportedCampYears(
+      "org-1",
+      [source(2022), source(2023), source(2024), source(2025)],
+      store,
+    );
+
+    expect([...refused]).toEqual([
+      [2022, { reason: "2022's event is archived and read-only", closed: true }],
+      [2023, { reason: "2023's event is archived and read-only", closed: true }],
+      [2024, { reason: "2024's event is archived and read-only", closed: true }],
     ]);
   });
 });

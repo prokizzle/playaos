@@ -119,6 +119,11 @@ export function applyGenerator(generator: GeneratorId): string {
 
 export type FkResolution = { kind: "value"; value: string | null } | { kind: "skip" };
 
+/** A `fail` FK whose source value does not resolve: the runner's table errors on it. */
+export class UnresolvedReferenceError extends Error {
+  override name = "UnresolvedReferenceError";
+}
+
 /**
  * Resolve a source member-FK value to a PlayaOS `profiles.id` using the map-users lookup
  * (member id → profile id). Applies the per-FK `onUnresolved` policy when the member can't be
@@ -139,7 +144,7 @@ export function resolveMemberFk(
     case "skip_row":
       return { kind: "skip" };
     case "fail":
-      throw new Error(`Could not resolve source reference "${sourceMemberId ?? ""}" to a target id`);
+      throw new UnresolvedReferenceError(`Could not resolve source reference "${sourceMemberId ?? ""}" to a target id`);
     default:
       return assertNever(onUnresolved);
   }

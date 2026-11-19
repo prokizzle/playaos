@@ -9,6 +9,7 @@
  * twice. Warnings: extra source columns that will be dropped (per the unmapped-source policy).
  */
 
+import { keyConflicts } from "./migration-key-ownership";
 import type {
   ColumnMapping,
   FanoutMapping,
@@ -16,7 +17,8 @@ import type {
   TableMapping,
   TargetTableName,
 } from "./migration-mapping-types";
-import { type TargetColumnMeta, targetColumnMeta } from "./migration-target-schema";
+import { autoCopyTargets, columnTargets, unownedReferences } from "./migration-owned-references";
+import { foreignKeyColumns, type TargetColumnMeta, targetColumnMeta } from "./migration-target-schema";
 import { requirePayerRequestYear } from "./migration-transforms";
 import type { SourceTableSchema } from "./migration-types";
 import { EVENT_COLUMNS, ownsEventColumn } from "./migration-year-event";
@@ -30,12 +32,6 @@ export interface ValidationIssue {
 export interface ValidationResult {
   errors: ValidationIssue[];
   warnings: ValidationIssue[];
-}
-
-function columnTargets(c: ColumnMapping): string[] {
-  if (c.kind === "split") return c.targetColumns;
-  if (c.kind === "drop") return [];
-  return [c.targetColumn];
 }
 
 function columnSource(c: ColumnMapping): string | null {
@@ -94,6 +90,20 @@ function validateFanout(fan: FanoutMapping, errors: ValidationIssue[]): void {
       column: "event_id",
       message: "event_id is set by the importer from the camp year; remove its mapping (fan-out)",
     });
+  // A fan-out column is copied from the parent's source row with no FK remap and no existence check,
+  // so a foreign key it set could name a row the target does not have (rolling the fan-out back) or
+  // the wrong one. Only the parent and the org stamp may be set. `fee_tier_id` is left to
+  // `unownedReferences`, which refuses it as a reference to an imported parent: the fee tier lookup
+  // accepts any tier of the org, so a copied source id that happened to exist would move the row's event.
+  const checkedReferences = new Set([fan.parentUserIdColumn, "org_id", "fee_tier_id"]);
+  const references = new Set(foreignKeyColumns(fan.targetTable));
+  for (const column of fan.columns.flatMap(columnTargets))
+    if (references.has(column) && !checkedReferences.has(column))
+      errors.push({
+        table: fan.targetTable,
+        column,
+        message: `${column} references another table, which a fan-out cannot remap; import it as its own table (fan-out)`,
+      });
   const meta = targetColumnMeta(fan.targetTable);
   const written = [fan.parentUserIdColumn, fan.yearColumn, ...fan.columns.flatMap(columnTargets)];
   const writtenSet = checkTargets(fan.targetTable, written, meta, errors);
@@ -116,6 +126,7 @@ function validateTableMapping(
   warnings: ValidationIssue[],
 ): void {
   const meta = targetColumnMeta(t.targetTable);
+  const autoCopy = autoCopyTargets(t);
   if (t.rowTransform) {
     const expected = {
       wafw_shelter_assignment: "shelter_assignments",
@@ -215,7 +226,7 @@ function validateTableMapping(
   const source = sourceCols.get(t.sourceTable);
   // Required coverage: satisfied by an explicit write OR a same-name source column (auto-copied).
   for (const req of meta.required) {
-    if (!writtenSet.has(req) && !source?.has(req)) {
+    if (!writtenSet.has(req) && !(autoCopy.has(req) && source?.has(req))) {
       errors.push({ table: t.targetTable, column: req, message: `required column "${req}" has no mapping` });
     }
   }
@@ -239,7 +250,7 @@ function validateTableMapping(
       for (const s of source) {
         // A same-name target auto-copies the column — but only if it exists, isn't GENERATED, and
         // isn't already written explicitly. Otherwise the source column is effectively dropped.
-        const autoCopiable = meta.all.has(s) && !meta.generated.has(s) && !writtenSet.has(s);
+        const autoCopiable = autoCopy.has(s) && !writtenSet.has(s);
         if (!consumed.has(s) && !autoCopiable) {
           const issue: ValidationIssue = {
             table: t.targetTable,
@@ -265,5 +276,9 @@ export function validateMappingPlan(plan: MappingPlan, sourceSchemas: SourceTabl
     if (!t.enabled) continue;
     validateTableMapping(t, plan.unmappedSourcePolicy, sourceCols, errors, warnings);
   }
+  // The runner refuses the same plans (`assertOwnedReferences`), whatever path calls it.
+  for (const { table, column, message } of unownedReferences(plan)) errors.push({ table, column, message });
+  // The runner refuses these too (`assertKeyOwnership`): one id-map key names rows of one table only.
+  for (const { table, message } of keyConflicts(plan)) errors.push({ table, message });
   return { errors, warnings };
 }

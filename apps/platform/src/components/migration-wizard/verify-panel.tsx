@@ -2,7 +2,12 @@
 
 import { Button, Card } from "@playaos/ui-kit";
 
-import { downloadCompletionReport, generateCompletionReport } from "./completion-report";
+import {
+  type CompletionReport,
+  downloadCompletionReport,
+  generateCompletionReport,
+  type ReportTableStatus,
+} from "./completion-report";
 import { type FinalizeYearsActions, FinalizeYearsPanel } from "./finalize-years-panel";
 import { useMigrationWizard } from "./wizard-context";
 
@@ -45,25 +50,10 @@ function VerifySummary({
   return (
     <Card title="Verify" className="shadow-sm">
       <p className="text-base-content/70">
-        Migration complete. Review the imported data below, then download the report for your records.
+        The import finished. Review the imported data below, then download the report for your records.
       </p>
 
-      {/* Summary banner */}
-      {report.totals.error === 0 ? (
-        <div className="alert alert-success mt-4">
-          <span>
-            All {report.totals.done} tables imported successfully — {report.totals.inserted.toLocaleString()} rows
-            written.
-          </span>
-        </div>
-      ) : (
-        <div className="alert alert-warning mt-4">
-          <span>
-            {report.totals.done} tables imported ({report.totals.inserted.toLocaleString()} rows), {report.totals.error}{" "}
-            table{report.totals.error !== 1 ? "s" : ""} with errors.
-          </span>
-        </div>
-      )}
+      <SummaryBanner totals={report.totals} />
 
       {/* Per-table detail */}
       <div className="mt-4 overflow-x-auto">
@@ -87,13 +77,7 @@ function VerifySummary({
                 <td className="text-right">{t.inserted.toLocaleString()}</td>
                 <td className="text-right">{t.skipped.toLocaleString()}</td>
                 <td>
-                  {t.status === "done" ? (
-                    <span className="badge badge-success badge-sm">Done</span>
-                  ) : (
-                    <span className="badge badge-error badge-sm" title={t.error}>
-                      Error
-                    </span>
-                  )}
+                  <StatusBadge status={t.status} title={t.error} />
                 </td>
               </tr>
             ))}
@@ -111,6 +95,30 @@ function VerifySummary({
           </tfoot>
         </table>
       </div>
+
+      {/* Incomplete detail: each table's reason codes and the lines a re-run clears */}
+      {report.tables.some((t) => t.status === "incomplete") && (
+        <div className="mt-4" data-testid="verify-incomplete">
+          <h3 className="font-semibold text-sm">Work left for a re-run</h3>
+          <ul className="mt-1 list-disc pl-5 text-sm">
+            {report.tables
+              .filter((t) => t.status === "incomplete")
+              .map((t) => (
+                <li key={`${t.sourceTable}->${t.targetTable}`}>
+                  <span className="font-mono text-xs">{t.targetTable}</span>
+                  {t.incompleteReasons?.length ? ` (${t.incompleteReasons.join(", ").replaceAll("_", " ")})` : ""}
+                  {t.unfinished?.length ? (
+                    <ul className="list-disc pl-5 text-base-content/70">
+                      {t.unfinished.map((line) => (
+                        <li key={line}>{line}</li>
+                      ))}
+                    </ul>
+                  ) : null}
+                </li>
+              ))}
+          </ul>
+        </div>
+      )}
 
       {/* Error detail rows */}
       {report.tables.filter((t) => t.error).length > 0 && (
@@ -134,5 +142,59 @@ function VerifySummary({
         </Button>
       </div>
     </Card>
+  );
+}
+
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
+
+/**
+ * Success only when every table is done. Errors warn; tables with work left get a neutral banner,
+ * since "Re-run incomplete" on the execute step picks them up.
+ */
+function SummaryBanner({ totals }: { totals: CompletionReport["totals"] }) {
+  const rows = `${totals.inserted.toLocaleString()} rows written`;
+  if (totals.done === totals.tables) {
+    return (
+      <div className="alert alert-success mt-4" data-testid="verify-banner-success">
+        <span>
+          All {totals.done} tables imported successfully — {rows}.
+        </span>
+      </div>
+    );
+  }
+  const left =
+    totals.incomplete > 0
+      ? ` ${plural(totals.incomplete, "table")} ${totals.incomplete === 1 ? "has" : "have"} work left; "Re-run incomplete" on the Execute step picks ${totals.incomplete === 1 ? "it" : "them"} up.`
+      : "";
+  if (totals.error > 0) {
+    return (
+      <div className="alert alert-warning mt-4" data-testid="verify-banner-error">
+        <span>
+          {totals.done} tables imported ({rows}), {plural(totals.error, "table")} with errors.{left}
+        </span>
+      </div>
+    );
+  }
+  return (
+    <div className="alert alert-info mt-4" data-testid="verify-banner-incomplete">
+      <span>
+        {totals.done} of {totals.tables} tables imported completely ({rows}).{left}
+      </span>
+    </div>
+  );
+}
+
+const BADGES: Record<ReportTableStatus, { label: string; className: string }> = {
+  done: { label: "Done", className: "badge-success" },
+  incomplete: { label: "Incomplete", className: "badge-warning" },
+  error: { label: "Error", className: "badge-error" },
+};
+
+function StatusBadge({ status, title }: { status: ReportTableStatus; title?: string }) {
+  const badge = BADGES[status];
+  return (
+    <span className={`badge badge-sm ${badge.className}`} title={title}>
+      {badge.label}
+    </span>
   );
 }

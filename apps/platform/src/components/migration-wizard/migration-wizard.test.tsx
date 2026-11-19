@@ -221,6 +221,20 @@ describe("canAdvanceStep", () => {
     expect(canAdvanceStep("verify", { ...base, execute: exec({ tables: [et("done"), et("error")] }) })).toBe(true);
   });
 
+  // Copilot on #2512: a finished run with held rows reaches Verify; finalize checks each year itself.
+  it.each([
+    ["done", true],
+    ["incomplete", true],
+    ["error", true],
+    ["pending", false],
+    ["running", false],
+  ] as const)("execute and verify with a %s table: advance %s", (status, advances) => {
+    const base = { connection: {}, validation: null };
+    const execute = exec({ tables: [et("done"), et(status)] });
+    expect(canAdvanceStep("execute", { ...base, execute })).toBe(advances);
+    expect(canAdvanceStep("verify", { ...base, execute })).toBe(advances);
+  });
+
   it("other steps advance freely", () => {
     expect(canAdvanceStep("inspect", { connection: null, validation: null, execute: null })).toBe(true);
     expect(canAdvanceStep("map-users", { connection: null, validation: null, execute: null })).toBe(true);

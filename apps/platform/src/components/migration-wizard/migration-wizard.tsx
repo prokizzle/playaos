@@ -10,7 +10,7 @@ import { type RecordOrigin, RecordOriginSection } from "./record-origin-section"
 import { useRunActivity } from "./run-activity";
 import { StepPanel } from "./step-panels";
 import { STEPS } from "./steps";
-import { type ExecuteState, MigrationWizardProvider, useMigrationWizard } from "./wizard-context";
+import { type ExecuteState, type ExecuteTable, MigrationWizardProvider, useMigrationWizard } from "./wizard-context";
 
 interface MigrationWizardProps {
   orgName: string;
@@ -38,9 +38,14 @@ interface GateState {
  * Per-step exit gate. `connect` needs a live connection; `map-fields` needs a mapping plan that
  * validates clean; `execute` needs a *finished* run where every table reached a terminal state (so an
  * aborted/partial run with still-`pending` tables can't advance) and no fatal run-level error (which
- * must be retried first). Failed individual tables can advance — they're re-runnable in-panel.
+ * must be retried first). Failed and `incomplete` tables can advance: they are re-runnable in-panel,
+ * and whether a year may be finalized is decided by finalize's own per-year pending check, so one
+ * held row must not keep the operator from verifying or finalizing the years that are complete.
  * Other steps walk through freely until their own slices add gating.
  */
+/** The table statuses a finished run ends in; `pending` and `running` are not. */
+const TERMINAL_TABLE_STATUSES: ReadonlySet<ExecuteTable["status"]> = new Set(["done", "incomplete", "error"]);
+
 export function canAdvanceStep(stepId: string | undefined, state: GateState): boolean {
   if (stepId === "connect") return state.connection !== null;
   if (stepId === "map-fields") return state.validation !== null && state.validation.errors.length === 0;
@@ -48,7 +53,7 @@ export function canAdvanceStep(stepId: string | undefined, state: GateState): bo
     const e = state.execute;
     if (e?.status !== "done" || e.error) return false;
     // A run that processed zero tables (empty plan / empty `only`) is not a migration — don't advance.
-    return e.tables.length > 0 && e.tables.every((t) => t.status === "done" || t.status === "error");
+    return e.tables.length > 0 && e.tables.every((t) => TERMINAL_TABLE_STATUSES.has(t.status));
   }
   return true;
 }

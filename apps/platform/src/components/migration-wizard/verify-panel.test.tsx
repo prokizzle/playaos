@@ -112,4 +112,64 @@ describe("VerifyPanel", () => {
     expect(screen.getAllByText("Done")).toHaveLength(1);
     expect(screen.getAllByText("Error")).toHaveLength(1);
   });
+
+  // Copilot (#2512): success only when every table is done; an incomplete run gets its own banner.
+  const incomplete: ExecuteTable = {
+    targetTable: "fee_assignments",
+    sourceTable: "fee_assignments",
+    status: "incomplete",
+    read: 4,
+    inserted: 2,
+    skipped: 2,
+    incompleteReasons: ["held_year"],
+    unfinished: ["2 fee_assignments row(s) for 2072 were not imported: camp years held the year."],
+  };
+  const done: ExecuteTable = {
+    targetTable: "profiles",
+    sourceTable: "members",
+    status: "done",
+    read: 1,
+    inserted: 1,
+    skipped: 0,
+  };
+  const failed: ExecuteTable = {
+    targetTable: "payments",
+    sourceTable: "payments",
+    status: "error",
+    read: 0,
+    inserted: 0,
+    skipped: 0,
+    error: "fail",
+  };
+
+  it("shows the success banner only when every table is done", () => {
+    mockExecute([done]);
+    render(<VerifyPanel orgName={ORG} />);
+    expect(screen.getByTestId("verify-banner-success")).toBeDefined();
+    expect(screen.queryByTestId("verify-incomplete")).toBeNull();
+  });
+
+  it("shows a neutral banner naming the tables with work left, with their reasons and lines", () => {
+    mockExecute([done, incomplete]);
+    render(<VerifyPanel orgName={ORG} />);
+    expect(screen.queryByTestId("verify-banner-success")).toBeNull();
+    expect(screen.getByTestId("verify-banner-incomplete").textContent).toContain(
+      '1 table has work left; "Re-run incomplete" on the Execute step picks it up.',
+    );
+    expect(screen.getAllByText("Incomplete")).toHaveLength(1);
+    const detail = screen.getByTestId("verify-incomplete").textContent;
+    expect(detail).toContain("fee_assignments (held year)");
+    expect(detail).toContain("camp years held the year.");
+  });
+
+  it("warns on errors and still names the tables with work left", () => {
+    mockExecute([done, incomplete, failed]);
+    render(<VerifyPanel orgName={ORG} />);
+    const banner = screen.getByTestId("verify-banner-error").textContent;
+    expect(banner).toContain("1 table with errors.");
+    expect(banner).toContain("1 table has work left");
+    expect(screen.getAllByText("Done")).toHaveLength(1);
+    expect(screen.getAllByText("Incomplete")).toHaveLength(1);
+    expect(screen.getAllByText("Error")).toHaveLength(1);
+  });
 });

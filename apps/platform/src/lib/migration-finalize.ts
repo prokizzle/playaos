@@ -24,7 +24,12 @@ import {
 } from "./migration-provenance";
 import { UnreadableRequirementError } from "./migration-requirements";
 import type { RunnerPorts } from "./migration-runner";
-import { type ImportedYearPending, importedYearPending, type PendingContext } from "./migration-year-pending";
+import {
+  type ExcludedTable,
+  type ImportedYearPending,
+  importedYearPending,
+  type PendingContext,
+} from "./migration-year-pending";
 
 /**
  * The operator finalize under Org > Import (playa-0i3qp.11.5.13): verify one imported camp year
@@ -36,7 +41,9 @@ import { type ImportedYearPending, importedYearPending, type PendingContext } fr
  */
 
 export type FinalizeOutcome =
-  | { ok: true; outcome: "verified" | "already_verified"; year: number }
+  | { ok: true; outcome: "already_verified"; year: number }
+  /** `excluded`: the year's final rows left out of pending, which the operator is told about. */
+  | { ok: true; outcome: "verified"; year: number; excluded: ExcludedTable[] }
   | { ok: false; outcome: "not_imported"; year: number }
   | { ok: false; outcome: "busy"; year: number }
   | { ok: false; outcome: "source_missing"; year: number }
@@ -82,8 +89,20 @@ function blockingDetail(result: FinalizeOutcome): RunSummary {
   return { refusal: null };
 }
 
-/** The run's stored summary: the outcome, what blocked it, and counts. */
+/** The year's final rows left out of pending, for a verified or a pending outcome. */
+function excludedOf(result: FinalizeOutcome): ExcludedTable[] {
+  if (result.outcome === "verified") return result.excluded;
+  if (result.outcome === "pending") return result.pending.excluded;
+  return [];
+}
+
+/**
+ * The run's stored summary: the outcome, what blocked it, and counts. Rows left out as final are
+ * stored too, so the run history says why a verified year is short of them: `excludedTables` is
+ * `table:reason:count:parent` (the noun the sentence names), `excludedSample` is `table:id,id,…` (source ids only), each `;`-separated.
+ */
 function summarize(result: FinalizeOutcome): { status: "done"; summary: RunSummary } {
+  const excluded = excludedOf(result);
   return {
     status: "done",
     summary: {
@@ -91,6 +110,9 @@ function summarize(result: FinalizeOutcome): { status: "done"; summary: RunSumma
       ...blockingDetail(result),
       pending: result.outcome === "pending" ? result.pending.total : 0,
       pendingOrgWide: result.outcome === "pending" ? result.pending.orgCount : 0,
+      excluded: excluded.reduce((n, t) => n + t.count, 0),
+      excludedTables: excluded.map((t) => `${t.targetTable}:${t.reason}:${t.count}:${t.parent}`).join(";") || null,
+      excludedSample: excluded.map((t) => `${t.targetTable}:${t.sampleIds.join(",")}`).join(";") || null,
     },
   };
 }
@@ -99,7 +121,7 @@ const isVerified = (orgId: string, year: number) => dbAdmin.transaction((tx) => 
 
 /** The connected source, as the operator's migration session reaches it. */
 export interface FinalizeSource {
-  ports: Pick<RunnerPorts, "readSource" | "loadLookup">;
+  ports: Pick<RunnerPorts, "readSource" | "loadLookup" | "loadParentEvents" | "loadArchivedEvents">;
   /** The session's normalized project origin (`https://<ref>.supabase.co`). */
   origin: string;
   /** The tables the source exposes (schema discovery). */
@@ -186,7 +208,7 @@ export async function finalizeImportedYear(
       const pending = await importedYearPending(year, ports, context);
       if (pending.total > 0) return { ok: false, outcome: "pending", year, pending };
 
-      return await complete(orgId, sourceYear, run.fence);
+      return await complete(orgId, sourceYear, run.fence, pending.excluded);
     });
   } catch (err) {
     if (err instanceof LeaseHeldError) return { ok: false, outcome: "busy", year };
@@ -204,6 +226,7 @@ async function complete(
   orgId: string,
   sourceYear: Parameters<typeof completeImportedCampYear>[1],
   fence: (tx: Tx) => Promise<void>,
+  excluded: ExcludedTable[],
 ): Promise<FinalizeOutcome> {
   const { year } = sourceYear;
   try {
@@ -211,7 +234,7 @@ async function complete(
       fence,
       onCompleted: (tx, eventId) => recordImportedYearVerified(tx, orgId, year, eventId),
     });
-    return { ok: true, outcome: "verified", year };
+    return { ok: true, outcome: "verified", year, excluded };
   } catch (err) {
     if (err instanceof ImportedYearCompletionError)
       return { ok: false, outcome: "lifecycle_refused", year, refusal: err.detail };

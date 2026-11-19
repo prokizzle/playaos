@@ -37,10 +37,26 @@ function summarizeImport(result: RunResult, aborted: boolean): { status: RunOutc
   const sum = (key: "read" | "inserted" | "skipped") => result.tables.reduce((n, t) => n + t[key], 0);
   const errors = result.tables.filter((t) => t.status === "error").length;
   const remaining = result.remaining?.length ?? 0;
+  // A run that finished but left rows for a re-run is still `done`; its row says which tables, by
+  // name and reason code only (`table:reason+reason`, comma-separated), so it never reads as clean.
+  const incomplete = result.tables.filter((t) => t.status === "incomplete");
+  // Error tables whose own rows were written before the error: their counts are in the sums below.
+  const partial = result.tables.filter((t) => t.status === "error" && t.writtenBeforeError);
   return {
     status: errors > 0 || aborted ? "failed" : "done",
     summary: {
       ...(remaining > 0 ? { outcome: "budget_exhausted", remaining } : {}),
+      ...(incomplete.length > 0
+        ? {
+            incomplete: incomplete.length,
+            incompleteTables: incomplete
+              .map((t) => `${t.targetTable}:${(t.incompleteReasons ?? []).join("+")}`)
+              .join(","),
+          }
+        : {}),
+      ...(partial.length > 0
+        ? { partialErrors: partial.length, partialTables: partial.map((t) => t.targetTable).join(",") }
+        : {}),
       tables: result.tables.length,
       errors,
       read: sum("read"),

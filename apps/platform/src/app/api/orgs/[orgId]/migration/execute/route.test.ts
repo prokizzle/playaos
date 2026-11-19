@@ -259,6 +259,70 @@ describe("POST /api/orgs/[orgId]/migration/execute", () => {
     );
   });
 
+  // An import that left rows for a re-run is done but not clean: the row names them by code (#2512 review).
+  it("records the incomplete tables by name and reason code, keeping the run done", async () => {
+    vi.mocked(runMigration).mockResolvedValueOnce({
+      tables: [
+        { targetTable: "profiles", sourceTable: "members", read: 1, inserted: 1, skipped: 0, status: "done" },
+        {
+          targetTable: "fee_assignments",
+          sourceTable: "fees",
+          read: 2,
+          inserted: 1,
+          skipped: 1,
+          status: "incomplete",
+          unfinished: ["1 fee_assignments row(s) for 2072 were not imported: held."],
+          incompleteReasons: ["camp_years_failed", "held_year"],
+        },
+      ],
+    });
+    const res = await POST(req({ sessionHandle: "h", plan: PLAN }), ctx);
+    await res.text();
+    expect(lease.close).toHaveBeenCalledWith(
+      "done",
+      expect.objectContaining({ incomplete: 1, incompleteTables: "fee_assignments:camp_years_failed+held_year" }),
+    );
+    // Codes only: no operator-facing line reaches the stored summary.
+    const summary = (lease.close.mock.calls.at(-1) as unknown[] | undefined)?.[1];
+    expect(JSON.stringify(summary)).not.toContain("were not imported");
+  });
+
+  // 22 (#2512): an audit row must not read as 0 inserted when an errored table wrote rows.
+  it("records a table that wrote rows before failing, with its inserted rows in the total", async () => {
+    vi.mocked(runMigration).mockResolvedValueOnce({
+      tables: [
+        { targetTable: "profiles", sourceTable: "members", read: 1, inserted: 1, skipped: 0, status: "done" },
+        {
+          targetTable: "member_tags",
+          sourceTable: "tags",
+          read: 2,
+          inserted: 2,
+          skipped: 0,
+          status: "error",
+          error: "fee_assignments fan-out failed after 2 member_tags row(s) were written: boom",
+          writtenBeforeError: true,
+        },
+      ],
+    });
+    const res = await POST(req({ sessionHandle: "h", plan: PLAN }), ctx);
+    await res.text();
+    expect(lease.close).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ inserted: 3, partialErrors: 1, partialTables: "member_tags" }),
+    );
+  });
+
+  it("stores no incomplete fields for a run whose tables all finished", async () => {
+    vi.mocked(runMigration).mockResolvedValueOnce({
+      tables: [{ targetTable: "profiles", sourceTable: "members", read: 1, inserted: 1, skipped: 0, status: "done" }],
+    });
+    const res = await POST(req({ sessionHandle: "h", plan: PLAN }), ctx);
+    await res.text();
+    const summary = (lease.close.mock.calls.at(-1) as unknown[] | undefined)?.[1];
+    expect(summary).not.toHaveProperty("incomplete");
+    expect(summary).not.toHaveProperty("incompleteTables");
+  });
+
   it("releases the run as failed when the runner throws", async () => {
     vi.mocked(runMigration).mockRejectedValueOnce(new Error("boom"));
     const res = await POST(req({ sessionHandle: "h", plan: PLAN }), ctx);

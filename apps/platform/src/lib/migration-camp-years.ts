@@ -27,8 +27,9 @@ import { CAMP_YEAR_INTENT_KEY } from "@playa-os/portal-data/settings/camp-year-i
 import type { ImportedCampYear } from "@playa-os/portal-data/settings/camp-year-lifecycle";
 
 import { loadLookup, recordMappings } from "./migration-id-map";
+import { bindKey } from "./migration-key-binding-write";
 import type { SourceRow, TargetRow } from "./migration-runner";
-import { archivedReason } from "./migration-year-event";
+import { refusalOfResolution, type YearRefusal } from "./migration-year-event";
 
 export { CAMP_YEAR_INTENT_KEY };
 
@@ -101,7 +102,7 @@ export const loadIntents = async (orgId: string) =>
 
 /** What the run's first step returns: refused years and their warnings. */
 export interface RunYearStates {
-  refused: Map<number, string>;
+  refused: Map<number, YearRefusal>;
   warnings: string[];
 }
 
@@ -133,7 +134,7 @@ export async function provisionCampYearsForImport(
     recordIntent: recordIntent(orgId),
     fence,
   });
-  for (const [year, reason] of refused)
+  for (const [year, { reason }] of refused)
     warnings.push(`Camp year ${year} was not opened: ${reason}. Its rows are not imported into any table.`);
   const note = importedYearsNote((await loadIntents(orgId)).keys());
   if (note) warnings.push(note);
@@ -147,13 +148,13 @@ export async function provisionCampYearsForImport(
  */
 export async function resolveCampYearsForImport(orgId: string): Promise<RunYearStates> {
   const intents = await loadIntents(orgId);
-  const refused = new Map<number, string>();
+  const refused = new Map<number, YearRefusal>();
   for (const year of [...intents.keys()].sort((a, b) => a - b)) {
-    const reason = refusalOf(await campYearEvent(dbAdmin, orgId, year));
-    if (reason) refused.set(year, reason);
+    const refusal = refusalOf(await campYearEvent(dbAdmin, orgId, year));
+    if (refusal) refused.set(year, refusal);
   }
   const warnings = [...refused].map(
-    ([year, reason]) => `Camp year ${year} cannot take rows: ${reason}. Its rows are not imported into any table.`,
+    ([year, { reason }]) => `Camp year ${year} cannot take rows: ${reason}. Its rows are not imported into any table.`,
   );
   const note = importedYearsNote(intents.keys());
   if (note) warnings.push(note);
@@ -161,11 +162,10 @@ export async function resolveCampYearsForImport(orgId: string): Promise<RunYearS
 }
 
 /** Why a provisioned year's rows cannot be written, or null when its event takes them. */
-function refusalOf(resolution: Awaited<ReturnType<typeof campYearEvent>>): string | null {
-  if (resolution.status === "missing") return "its camp-year mapping is missing";
-  if (resolution.status === "blocked") return `its camp year has no usable event (${resolution.reason})`;
-  if (resolution.event.status === "archived") return archivedReason(resolution.event.name);
-  return null;
+/** An imported year must have its camp-year mapping: a missing one is refused, and fixable. */
+function refusalOf(resolution: Awaited<ReturnType<typeof campYearEvent>>): YearRefusal | null {
+  if (resolution.status === "missing") return { reason: "its camp-year mapping is missing", closed: false };
+  return refusalOfResolution(resolution);
 }
 
 export async function writeImportedCampYearRows(
@@ -174,7 +174,7 @@ export async function writeImportedCampYearRows(
   mapKey: string,
   readSource: (table: string) => Promise<SourceRow[]>,
   fence?: (tx: Tx) => Promise<void>,
-): Promise<{ insertedIds: string[]; refused: number; warnings: string[] }> {
+): Promise<{ insertedIds: string[]; refused: number; closed: number; warnings: string[] }> {
   const warnings: string[] = [];
   const sourceYears = sourceCampYears(await readSource("camp_years"), warnings);
   const recorded = await dbAdmin.transaction((tx) => loadLookup(tx, orgId, CAMP_YEAR_INTENT_KEY));
@@ -185,8 +185,10 @@ export async function writeImportedCampYearRows(
       intents: parseIntents(recorded),
       recordIntent: recordIntent(orgId),
       fence,
-      recordRows: (tx: Tx, entries) =>
-        recordMappings(
+      recordRows: async (tx: Tx, entries) => {
+        // The first participations under a custom key bind it, as every other writer does (#2512).
+        if (entries.length > 0) await bindKey(tx, orgId, mapKey, "member_camp_years");
+        await recordMappings(
           tx,
           orgId,
           entries.map((entry) => ({
@@ -194,12 +196,14 @@ export async function writeImportedCampYearRows(
             sourceUuid: entry.sourceUuid,
             targetId: entry.participationId,
           })),
-        ),
+        );
+      },
     },
   );
   return {
     insertedIds: result.participationIds,
     refused: result.refused,
+    closed: result.closed,
     warnings: [...warnings, ...result.warnings],
   };
 }

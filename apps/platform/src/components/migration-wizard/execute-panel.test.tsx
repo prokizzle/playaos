@@ -162,6 +162,40 @@ describe("ExecutePanel", () => {
     expect(runSpy).toHaveBeenCalledWith({ sessionHandle: "h", plan: PLAN, only: ["payments"] });
   });
 
+  // A producer whose fan-outs were held is not done: "Re-run incomplete" must include it (Copilot 4554531181).
+  it("shows an incomplete table's unfinished rows apart from its warnings and re-runs it", async () => {
+    const unfinished = "2 fee_assignments row(s) of profiles for 2072 were not imported: held.";
+    const warning = "1 profile(s) already existed.";
+    renderPanel({
+      withState: true,
+      events: [
+        { type: "run_started", tables: [{ targetTable: "profiles", sourceTable: "members" }] },
+        {
+          type: "table_done",
+          result: {
+            targetTable: "profiles",
+            sourceTable: "members",
+            read: 3,
+            inserted: 3,
+            skipped: 0,
+            status: "incomplete",
+            warnings: [warning],
+            unfinished: [unfinished],
+          },
+        },
+        { type: "run_done", result: { tables: [] } },
+      ],
+    });
+
+    const row = await screen.findByTestId("execute-row-profiles");
+    expect(row).toHaveTextContent("Incomplete");
+    expect(screen.getByTestId("execute-unfinished-profiles")).toHaveTextContent(unfinished);
+    expect(screen.getByTestId("execute-warning-profiles")).toHaveTextContent(warning);
+    expect(screen.getByTestId("execute-summary")).toHaveTextContent("1 of 1 tables did not import");
+    fireEvent.click(screen.getByRole("button", { name: "Re-run incomplete (1)" }));
+    expect(runSpy).toHaveBeenCalledWith({ sessionHandle: "h", plan: PLAN, only: ["profiles"] });
+  });
+
   it("shows a run-level warning that no table result carries", async () => {
     const held = "Camp year 2072 stays planning: camp year 2072 is already active.";
     renderPanel({
@@ -193,6 +227,65 @@ describe("ExecutePanel", () => {
       ],
     });
     expect(await screen.findByTestId("execute-conflicts-profiles")).toHaveTextContent("2 already existed");
+  });
+
+  // Copilot 4555108571: rows the importer withheld are "not attempted", never "already existed".
+  it("words withheld rows as not attempted, with the reason, apart from conflicts", async () => {
+    renderPanel({
+      withState: true,
+      events: [
+        { type: "run_started", tables: [{ targetTable: "bike_rentals", sourceTable: "bike_rentals" }] },
+        {
+          type: "table_done",
+          result: {
+            targetTable: "bike_rentals",
+            sourceTable: "bike_rentals",
+            read: 4,
+            inserted: 1,
+            skipped: 3,
+            conflicts: 0,
+            notAttempted: { event_undated: 1, held_year: 2 },
+            status: "incomplete",
+          },
+        },
+        { type: "run_done", result: { tables: [] } },
+      ],
+    });
+
+    expect(await screen.findByTestId("execute-not-attempted-bike_rentals")).toHaveTextContent(
+      "3 not attempted: 1 event undated, 2 held year",
+    );
+    expect(screen.queryByTestId("execute-conflicts-bike_rentals")).toBeNull();
+  });
+
+  // 22 (#2512): a table whose fan-out failed after its own rows were written still shows what it wrote.
+  it("shows the counts of an errored table that wrote rows, with the reason codes", async () => {
+    renderPanel({
+      withState: true,
+      events: [
+        { type: "run_started", tables: [{ targetTable: "member_tags", sourceTable: "member_tags" }] },
+        {
+          type: "table_done",
+          result: {
+            targetTable: "member_tags",
+            sourceTable: "member_tags",
+            read: 3,
+            inserted: 2,
+            skipped: 1,
+            conflicts: 0,
+            notAttempted: { filtered_by_plan: 1 },
+            status: "error",
+            error: "fee_assignments fan-out failed after 2 member_tags row(s) were written: boom",
+            writtenBeforeError: true,
+          },
+        },
+        { type: "run_done", result: { tables: [] } },
+      ],
+    });
+
+    expect(await screen.findByTestId("execute-not-attempted-member_tags")).toHaveTextContent(
+      "1 not attempted: 1 filtered by plan",
+    );
   });
 
   it("shows the runner's warnings about source data a finished table did not import", async () => {

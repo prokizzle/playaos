@@ -30,6 +30,23 @@ function planWith(table: Partial<TableMapping> & Pick<TableMapping, "targetTable
 }
 
 describe("validateMappingPlan — rules", () => {
+  it("blocks a table written under another table's default id-map key (#2512, A1)", () => {
+    const plan = planWith({
+      sourceTable: "bike_types",
+      targetTable: "bike_types",
+      idMapKey: "scholarships:discount_codes",
+      idStrategy: { kind: "source_column", column: "c" },
+      columns: [{ kind: "copy", sourceColumn: "name", targetColumn: "name" }],
+    });
+
+    const { errors } = validateMappingPlan(plan, [src("bike_types", ["name", "c"])]);
+
+    expect(errors).toContainEqual({
+      table: "bike_types",
+      message: expect.stringContaining('"scholarships:discount_codes" belongs to discount_codes'),
+    });
+  });
+
   it("blocks a givebutter_widgets plan that maps event_id (playa-0i3qp.11.96)", () => {
     const plan = planWith({
       targetTable: "givebutter_widgets",
@@ -78,6 +95,39 @@ describe("validateMappingPlan — rules", () => {
       table: "givebutter_widgets",
       message: "Givebutter widgets cannot be written by a fan-out",
     });
+  });
+
+  // Copilot overview on #2512: a fan-out has no FK remap, so it may set no reference it cannot check.
+  it("blocks a fan-out that sets a foreign key it cannot remap or check", () => {
+    const plan = planWith({
+      targetTable: "profiles",
+      fanouts: [
+        {
+          sourceColumn: "code",
+          targetTable: "scholarships",
+          whenNull: "skip",
+          parentUserIdColumn: "user_id",
+          yearColumn: "year",
+          yearFrom: "year_joined_or_created_at",
+          columns: [
+            { kind: "org_id", targetColumn: "org_id" },
+            { kind: "copy", sourceColumn: "code", targetColumn: "discount_code_id" },
+          ],
+        },
+      ],
+    });
+
+    const { errors } = validateMappingPlan(plan, [src("src", ["code"])]);
+
+    expect(errors).toContainEqual({
+      table: "scholarships",
+      column: "discount_code_id",
+      message:
+        "discount_code_id references another table, which a fan-out cannot remap; import it as its own table (fan-out)",
+    });
+    const fanoutColumns = errors.filter((e) => e.table === "scholarships").map((e) => e.column);
+    expect(fanoutColumns).not.toContain("user_id");
+    expect(fanoutColumns).not.toContain("org_id");
   });
 
   it("blocks a fan-out that maps the event of a table whose event the importer owns", () => {

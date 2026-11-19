@@ -45,7 +45,12 @@ describe("global packing import", () => {
     const f = fixture();
     const result = await runMigration(f.plan, "org", f.ports);
     expect(result.tables).toHaveLength(2);
-    expect(result.tables.every((t) => t.status === "done")).toBe(true);
+    // The placement whose item has no durable mapping is left for a re-run (22, #2512).
+    expect(result.tables.map((t) => t.status)).toEqual(["done", "incomplete"]);
+    expect(result.tables[1]).toMatchObject({
+      notAttempted: { item_unmapped: 1 },
+      incompleteReasons: ["item_unmapped"],
+    });
     expect(f.writes[0]?.rows[0]).toMatchObject({ name: "Empty too", type: "other", supabase_user_id: "account" });
     expect(f.writes[0]?.rows[0]).not.toHaveProperty("org_id");
     expect(f.writes[0]?.rows[0]).not.toHaveProperty("year");
@@ -90,6 +95,6 @@ describe("global packing import", () => {
     expect(f.maps.has("pack_bins")).toBe(false);
     f.ports.writeMappedRows = write;
     const result = await runMigration(f.plan, "org", f.ports);
-    expect(result.tables.every((table) => table.status === "done")).toBe(true);
+    expect(result.tables.map((table) => table.status)).toEqual(["done", "incomplete"]);
   });
 });

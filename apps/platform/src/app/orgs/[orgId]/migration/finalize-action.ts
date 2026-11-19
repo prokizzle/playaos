@@ -88,7 +88,13 @@ async function access(orgId: string, sessionHandle: string): Promise<Access> {
     ok: true,
     userId: user.id,
     source: {
-      ports: { readSource: memoized(verifiedRead), loadLookup: memoized(ports.loadLookup) },
+      ports: {
+        readSource: memoized(verifiedRead),
+        loadLookup: memoized(ports.loadLookup),
+        // Read per call: whether a parent's event is archived is current state, never cached.
+        loadParentEvents: ports.loadParentEvents,
+        loadArchivedEvents: ports.loadArchivedEvents,
+      },
       origin,
       sourceTables,
     },

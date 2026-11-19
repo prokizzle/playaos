@@ -196,6 +196,8 @@ const DUES_PAYMENTS: TableMapping = {
   targetTable: "dues_payments",
   enabled: true,
   idStrategy: { kind: "auto" },
+  // The source has no fee_tier_id (apps/wafflecamp/src/types/database.ts), so a dues line's tier is
+  // left unset; another source with one must remap it through fee_tiers (#2512, owned references).
   columns: [ORG_ID_STAMP],
   fkRemaps: [
     {

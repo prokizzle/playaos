@@ -13,16 +13,47 @@ import { campYearsWaitingYears, fanoutKey, fanoutYear } from "./migration-camp-y
 import { applyColumns } from "./migration-columns";
 import { consumedSourceColumns } from "./migration-consumed-columns";
 import type { IdMapWrite } from "./migration-id-map-write";
+import { assertKeyBindings, resolveMemberKey } from "./migration-key-bindings";
+import { assertKeyOwnership } from "./migration-key-ownership";
 import type { FanoutMapping, MappingPlan, TableMapping, TargetTableName } from "./migration-mapping-types";
+import {
+  assertCanonicalColumns,
+  assertOwnedReferences,
+  autoCopyTargets,
+  keysWriting,
+} from "./migration-owned-references";
+import {
+  applyInheritedEvent,
+  applyYearEventParticipation,
+  archivedChildren,
+  dependsOnParticipation,
+  type Entry,
+  effectiveEvents,
+  inheritedParentNoun,
+  inheritsEvent,
+  type LoadArchivedEvents,
+  type LoadParentEvents,
+  type LoadParticipations,
+  memberYearKey,
+  neededMembers,
+  neededParticipations,
+  participationKey,
+} from "./migration-participation";
 import { assertResolvableRequirements } from "./migration-requirements";
 import { RunPrerequisiteError } from "./migration-run-errors";
-import { targetColumnMeta } from "./migration-target-schema";
-import { generateUuid, isWafwPayerRequest, requirePayerRequestYear, resolveMemberFk } from "./migration-transforms";
+import { canonicalRowFor, ownedReferenceColumns } from "./migration-target-schema";
+import {
+  generateUuid,
+  isWafwPayerRequest,
+  requirePayerRequestYear,
+  resolveMemberFk,
+  UnresolvedReferenceError,
+} from "./migration-transforms";
 import {
   ANNUAL_ONLY_TABLES,
   archivedWriteWarnings,
   assertNoEventMapping,
-  attributeDuesTierEvents,
+  attributeTierEvents,
   attributeYearEvents,
   changedYearWarnings,
   isYearEventTable,
@@ -34,9 +65,14 @@ import {
   type RowYearCheck,
   rowGuardEvents,
   rowYearChecks,
+  undatedEventLines,
+  windowEventOf,
+  withoutEventOrYear,
   withYearEvent,
   type YearAttribution,
+  type YearRefusal,
 } from "./migration-year-event";
+import { WAFW_DEFAULT_PLAN } from "./wafw-default-mapping";
 
 export type SourceRow = Record<string, unknown>;
 export type TargetRow = Record<string, unknown>;
@@ -140,8 +176,14 @@ export interface RunnerPorts {
    * Year-keyed tables take it as their `event_id` (playa-0i3qp.11.96, playa-0i3qp.11.5.13).
    */
   resolveYearEvent?: ResolveYearEvent;
-  /** The event of each fee tier in the org, for dues lines that name one (`attributeDuesTierEvents`). */
+  /** The event of each fee tier in the org, for tiered rows that name one (`attributeTierEvents`). */
   loadFeeTierEvents?: LoadFeeTierEvents;
+  /** Event participations among the given events and target profiles (`migration-participation`). */
+  loadParticipations?: LoadParticipations;
+  /** The event of each parent row a group C child names (`applyInheritedEvent`). */
+  loadParentEvents?: LoadParentEvents;
+  /** Of the given events, the archived ones (`applyInheritedEvent`): no participation can arrive there. */
+  loadArchivedEvents?: LoadArchivedEvents;
   /**
    * Insert rows of a table whose event the importer owns, in one transaction that first takes the org
    * lock and then rechecks every row's events FOR SHARE, holding both to commit: `guards[i]` names
@@ -149,7 +191,11 @@ export interface RunnerPorts {
    * `event_id`. Rows with an event archived since it was resolved are not written; those event ids
    * come back in `archivedEventIds`. Under the year-ownership lock it also re-resolves `years[i]`,
    * row i's year and the event attribution read for it, and writes no row of a year whose event
-   * changed since (`changedYears`), so a year mapped mid-run never gets annual rows.
+   * changed since (`changedYears`), so a year mapped mid-run never gets annual rows. A group C child
+   * stores no event of its own: the writer locks its parent and reads the parent's event in that
+   * transaction, checks that event instead, and returns it per row in `rowEvents`. A row that needs
+   * its event's operational window (`windowEventOf`) is not written while that event has no dates or
+   * timezone; those event ids come back in `undatedEventIds`, and the rest of the table is written.
    */
   writeYearEventRows?: (
     table: TargetTableName,
@@ -157,7 +203,37 @@ export interface RunnerPorts {
     idMap: IdMapWrite,
     guards?: readonly (readonly (string | null)[])[],
     years?: readonly (RowYearCheck | null)[],
-  ) => Promise<{ insertedIds: string[]; archivedEventIds: string[]; changedYears: number[] }>;
+    /** Per row, the event a missing participation took off it (`Entry.annualFrom`), else null. */
+    annualFrom?: readonly (string | null)[],
+    /**
+     * The id-map keys that import each parent `table` references (`keysWriting` of the run's plan),
+     * which `runMigration` passes on every call. A check that a parent row is one this import wrote
+     * reads only these keys; without them it finds none (fail closed).
+     */
+    parentKeys?: ParentKeys,
+  ) => Promise<{
+    insertedIds: string[];
+    archivedEventIds: string[];
+    changedYears: number[];
+    rowEvents?: readonly (string | null)[];
+    /** With `rowEvents`: every event each group C row was checked against (`inheritedEvents`). */
+    inheritedChecks?: readonly (readonly string[])[];
+    /**
+     * Events found without dates or a timezone among those a row needs a window on
+     * (`windowEventOf`); those rows are not written.
+     */
+    undatedEventIds?: string[];
+    /**
+     * Per row, the parent or member it names that is not in the org under the writer's locks (e.g.
+     * "shift", "member"), else null; those rows are not written (`parent_missing`).
+     */
+    missingParents?: readonly (string | null)[];
+    /**
+     * Per row with an `annualFrom` event: true when its member's participation in that event exists
+     * under the writer's locks; those rows are not written (`participation_arrived`).
+     */
+    participationArrived?: readonly boolean[];
+  }>;
   /**
    * Open every source camp year before any year-keyed table imports (playa-0i3qp.11.5.13): planning
    * row, draft event and camp-year mapping, recorded as an import intent in the transaction that
@@ -188,7 +264,13 @@ export interface RunnerPorts {
   writeCampYearRows?(
     rows: { sourceUuid: string; row: TargetRow }[],
     mapKey: string,
-  ): Promise<{ insertedIds: string[]; refused: number; warnings: string[] }>;
+  ): Promise<{
+    insertedIds: string[];
+    refused: number;
+    /** Of `refused`, the rows of a closed year (finalized in PlayaOS, or its event archived): never written by a re-run. */
+    closed: number;
+    warnings: string[];
+  }>;
   /** Merge only the contractTemplate object into the existing target org settings. */
   mergeContractTemplate?(template: Record<string, unknown>): Promise<void>;
   /** All source rows for a table (the adapter paginates). */
@@ -216,14 +298,155 @@ export interface TableResult {
   sourceTable: string;
   read: number;
   inserted: number;
-  /** Already-imported (idempotent re-run) or dropped by a `skip_row` FK policy. */
+  /**
+   * Rows not sent to the database: already imported (an idempotent re-run), dropped by a `skip_row` FK
+   * policy, refused by a check, or left for a re-run (`notAttempted`). With `conflicts`,
+   * `read = inserted + conflicts + skipped`.
+   */
   skipped: number;
-  /** `done` when the table finished; `error` when it threw (counts are zeroed). */
-  status: "done" | "error";
+  /** Rows sent to the database that a PK conflict left out: the target row already existed. */
+  conflicts?: number;
+  /**
+   * Every row of `skipped`, by reason code, so no row is skipped without one: already imported, excluded
+   * by the plan's filter or a source transform, a refused year, an unresolved key or tier, a missing
+   * participation, held for camp years, no event and no year, an undated or archived event, a camp year
+   * whose event changed. The panel words them as "not attempted", apart from conflicts.
+   */
+  notAttempted?: Partial<Record<NotAttemptedReason, number>>;
+  /**
+   * On an `error` result: the table's own rows were committed before the error (a fan-out failed
+   * after them), so its counts are real and a re-run finds them already imported.
+   */
+  writtenBeforeError?: boolean;
+  /**
+   * `done` when the table and its fan-outs wrote every row they could; `incomplete` when rows were
+   * left unwritten and unmapped for a re-run to write (`unfinished` says which); `error` when it threw
+   * (counts are zeroed, unless `writtenBeforeError`). "Re-run incomplete" re-runs every table that is
+   * not `done`.
+   */
+  status: "done" | "incomplete" | "error";
   /** Sample failure message when {@link TableResult.status} is `error`. */
   error?: string;
-  /** Source data a `done` table deliberately did not import (e.g. unmapped provider selections). */
+  /** Source data a finished table deliberately did not import (e.g. unmapped provider selections). */
   warnings?: string[];
+  /** Why an `incomplete` table left rows for a re-run: one line per held group. */
+  unfinished?: string[];
+  /** The codes of {@link TableResult.unfinished}, deduplicated and sorted, for the run ledger. */
+  incompleteReasons?: IncompleteReason[];
+}
+
+/**
+ * Why a table left rows for a re-run: a year camp years held for pending applications, camp years
+ * failed this run, camp years never ran (the run stopped first), a deferred fan-out's write threw, or
+ * a row's event needs dates first (`windowEventOf`).
+ */
+export type IncompleteReason =
+  | RetryableReason
+  | "camp_years_not_run"
+  | "fanout_failed"
+  | "fanout_parent_missing"
+  | "year_underivable";
+
+/** Why a row was not attempted (`TableResult.notAttempted`). */
+export type NotAttemptedReason =
+  | "held_year"
+  | "camp_years_failed"
+  | "no_annual_year"
+  | "event_undated"
+  | "event_archived"
+  | "year_changed"
+  | "fk_unresolved"
+  | "fee_tier_missing"
+  | "parent_missing"
+  | "already_imported"
+  | "member_unprovisioned"
+  | "filtered_by_plan"
+  | "no_participation"
+  | "year_refused"
+  | "year_closed"
+  | "source_excluded"
+  | "owner_unmapped"
+  | "item_unmapped"
+  | "camp_year_refused"
+  | "participation_arrived"
+  | "unclassified";
+
+/**
+ * Whether a row left unwritten for a reason can still be written (22, #2512 review). `retryable`: the
+ * operator can fix it in the source or by re-running, so the row is left unmapped and its table is
+ * `incomplete`. `final`: by design it is never written, so its table can be `done` (a warning at most).
+ * No code mixes the two: each cause is split by whether it can change.
+ *
+ * This is also finalize's "not pending" set (`migration-year-pending.ts`), each final code for its
+ * own reason: `already_imported` rows are in the id map; `filtered_by_plan` and `source_excluded`
+ * rows are left out by the same {@link importableSourceRows}; `year_closed` rows belong to a year
+ * finalize never evaluates (verified, or no import intent: PlayaOS finalizes or archives an imported
+ * year only after finalize verified it), or are group C children under an archived event, which
+ * finalize recomputes and lists as excluded (`inheritedEvents`, `archivedRows`). For a group C child
+ * that code comes first: a missing parent, member or signer under an archived event is `year_closed`,
+ * not `parent_missing` or `no_participation`, since nothing can be written into a read-only event.
+ * Every retryable code is a row finalize counts as pending.
+ * - `year_refused` / `camp_year_refused`: a missing, blocked or unresolved camp-year mapping, an
+ *   invalid row or a rejected write. `year_closed`: the year is finalized in PlayaOS or its event,
+ *   or an event a group C row inherits from or is checked against (a signature's document,
+ *   application or participation), is archived.
+ * - `event_archived`: the row's own event (its fee tier's) is archived while its year is open, so
+ *   the operator re-points the row; the year's own event archived is `year_closed`.
+ * - `parent_missing`: a row's parent or member is not in the org at write time. A re-run alone does
+ *   not bring it back (a mapped parent's source row is skipped as `already_imported`), but finalize
+ *   counts the unmapped child as pending, so it is the operator's to fix (restore the parent, or
+ *   correct the mapping), then re-run: retryable, as `fk_unresolved` is.
+ * - `participation_arrived`: a money row (fee assignment, scholarship) prepared annual because its
+ *   member had no participation in its event, whose participation the writer then found under its
+ *   locks. Written annual and mapped it would keep no event for good, so it is withheld unmapped and
+ *   a re-run writes it with its event (22 F1).
+ */
+export const NOT_ATTEMPTED_DISPOSITION = {
+  held_year: "retryable",
+  camp_years_failed: "retryable",
+  no_annual_year: "retryable",
+  event_undated: "retryable",
+  year_changed: "retryable",
+  fk_unresolved: "retryable",
+  fee_tier_missing: "retryable",
+  parent_missing: "retryable",
+  member_unprovisioned: "retryable",
+  no_participation: "retryable",
+  owner_unmapped: "retryable",
+  item_unmapped: "retryable",
+  unclassified: "retryable",
+  event_archived: "retryable",
+  year_refused: "retryable",
+  camp_year_refused: "retryable",
+  participation_arrived: "retryable",
+  year_closed: "final",
+  already_imported: "final",
+  filtered_by_plan: "final",
+  source_excluded: "final",
+} as const satisfies Record<NotAttemptedReason, "retryable" | "final">;
+
+/** The codes whose rows are never written (`final` in {@link NOT_ATTEMPTED_DISPOSITION}). */
+export type FinalReason = {
+  [R in NotAttemptedReason]: (typeof NOT_ATTEMPTED_DISPOSITION)[R] extends "final" ? R : never;
+}[NotAttemptedReason];
+
+type RetryableReason = {
+  [R in NotAttemptedReason]: (typeof NOT_ATTEMPTED_DISPOSITION)[R] extends "retryable" ? R : never;
+}[NotAttemptedReason];
+
+const isRetryable = (reason: NotAttemptedReason): reason is RetryableReason =>
+  NOT_ATTEMPTED_DISPOSITION[reason] === "retryable";
+
+type NotAttempted = Map<NotAttemptedReason, number>;
+
+function countNotAttempted(counts: NotAttempted, reason: NotAttemptedReason, rows: number): void {
+  if (rows > 0) counts.set(reason, (counts.get(reason) ?? 0) + rows);
+}
+
+/** One held group: its reason code, and the line the operator reads. */
+interface Unfinished {
+  reason: IncompleteReason;
+  line: string;
 }
 
 export interface RunResult {
@@ -304,7 +527,7 @@ const EMPTY_LOOKUP: ReadonlyMap<string, string> = new Map();
  */
 async function loadFkRemapLookups(
   mapping: TableMapping,
-  ports: RunnerPorts,
+  ports: Pick<RunnerPorts, "loadLookup">,
 ): Promise<Map<string, ReadonlyMap<string, string>>> {
   const lookups = new Map<string, ReadonlyMap<string, string>>();
   for (const fk of mapping.fkRemaps) {
@@ -384,7 +607,7 @@ function buildMainColumns(
 export function builtMainYear(mapping: TableMapping, source: SourceRow): number | null {
   const autoCopy: AutoCopyContext = {
     consumed: consumedSourceColumns(mapping),
-    target: targetColumnMeta(mapping.targetTable).autoCopyable,
+    target: autoCopyTargets(mapping),
   };
   return storedYear(buildMainColumns(mapping, source, "", autoCopy).year);
 }
@@ -396,6 +619,52 @@ export function builtMainYear(mapping: TableMapping, source: SourceRow): number 
 export function builtFanoutYear(f: FanoutMapping, source: SourceRow): number | null {
   const row = buildFanoutRow(f, source, "", "");
   return row === null ? null : storedYear(row[f.yearColumn]);
+}
+
+/** The lookups a table's FK remaps resolve through, as the runner reads them. */
+export interface RowLookups {
+  /** Source member id → profile id, from the profiles source's id map. */
+  member: ReadonlyMap<string, string>;
+  /** Each `table_id` remap's id map, by map key ({@link loadFkRemapLookups}). */
+  tables: ReadonlyMap<string, ReadonlyMap<string, string>>;
+}
+
+/**
+ * Load {@link RowLookups} for `mapping` from the id maps, its members through `memberMapKey` (the
+ * member key of the plan that ran it: `memberKeyFor`, or a requirement's `memberMapKey`). The
+ * runner seeds its member lookup from the same id map and adds the members it writes this run, which
+ * the id map holds once they are written. With no key, no member resolves, as in a run whose plan
+ * maps no profiles.
+ */
+export async function loadRowLookups(
+  memberMapKey: string | undefined,
+  mapping: TableMapping,
+  ports: Pick<RunnerPorts, "loadLookup">,
+): Promise<RowLookups> {
+  const needsMembers = mapping.fkRemaps.some((fk) => fk.resolveVia !== "table_id");
+  const member = needsMembers && memberMapKey ? await ports.loadLookup(memberMapKey) : EMPTY_LOOKUP;
+  return { member, tables: await loadFkRemapLookups(mapping, ports) };
+}
+
+/**
+ * The main row the runner builds for `source` before its event checks: the same columns, FK remaps
+ * and lookups (playa-0i3qp.11.5.13). Null when the runner builds none: the plan does not select the
+ * row, a `skip_row` FK does not resolve (`fk_unresolved`), or a `fail` FK does not resolve (the
+ * table errors). Finalize reads a group C child's parent references from this row, so it resolves
+ * them exactly as a re-run would. It writes nothing.
+ */
+export function builtMainRow(mapping: TableMapping, source: SourceRow, lookups: RowLookups): TargetRow | null {
+  const autoCopy: AutoCopyContext = {
+    consumed: consumedSourceColumns(mapping),
+    target: autoCopyTargets(mapping),
+  };
+  try {
+    const outcome = transformMain(mapping, source, "", lookups.member, lookups.tables, "", false, autoCopy);
+    return outcome.kind === "row" ? outcome.row : null;
+  } catch (error) {
+    if (error instanceof UnresolvedReferenceError) return null;
+    throw error;
+  }
 }
 
 /** Transform one source row into a main target row, or skip it (FK `skip_row`). */
@@ -428,12 +697,13 @@ function transformMain(
 }
 
 /** Rows the plan meant to import but could not, by year, then by table and reason. */
-type DroppedRows = Map<number, Map<string, { table: string; reason: string; ids: string[] }>>;
+/** Rows dropped for a cause, by the year they would hold; `null` for a row with no year to name. */
+type DroppedRows = Map<number | null, Map<string, { table: string; reason: string; ids: string[] }>>;
 
 /** How many dropped source ids a warning names before it summarizes the rest. */
 const DROPPED_IDS_NAMED = 10;
 
-function noteDropped(dropped: DroppedRows, year: number, table: string, reason: string, sourceId: string): void {
+function noteDropped(dropped: DroppedRows, year: number | null, table: string, reason: string, sourceId: string): void {
   const byCause = dropped.get(year) ?? new Map<string, { table: string; reason: string; ids: string[] }>();
   const key = `${table}:${reason}`;
   const entry = byCause.get(key) ?? { table, reason, ids: [] };
@@ -444,15 +714,19 @@ function noteDropped(dropped: DroppedRows, year: number, table: string, reason: 
 /**
  * One warning per year, table and reason for the rows that hold a year planning, naming the source
  * ids, so the wizard says which rows to fix (or remove from the source) before the year completes.
+ * Rows with no year come last, so no dropped row goes unnamed.
  */
 function droppedRowWarnings(dropped: DroppedRows): string[] {
   return [...dropped]
-    .sort(([a], [b]) => a - b)
+    .sort(([a], [b]) => (a ?? Number.POSITIVE_INFINITY) - (b ?? Number.POSITIVE_INFINITY))
     .flatMap(([year, byCause]) =>
       [...byCause.values()].map(({ table, reason, ids }) => {
         const named = ids.slice(0, DROPPED_IDS_NAMED).join(", ");
         const rest = ids.length > DROPPED_IDS_NAMED ? ` and ${ids.length - DROPPED_IDS_NAMED} more` : "";
-        return `${ids.length} ${table} row(s) for ${year} were not imported because ${reason} (source ${named}${rest}). Import them, or remove them from the source, before the year is finalized.`;
+        const source = `(source ${named}${rest})`;
+        return year === null
+          ? `${ids.length} ${table} row(s) with no year were not imported because ${reason} ${source}. Import them, or remove them from the source.`
+          : `${ids.length} ${table} row(s) for ${year} were not imported because ${reason} ${source}. Import them, or remove them from the source, before the year is finalized.`;
       }),
     );
 }
@@ -733,16 +1007,19 @@ async function runPersonalPackingTable(mapping: TableMapping, ports: RunnerPorts
   const entries: { sourceUuid: string; targetId: string }[] = [];
   const keys = new Set<string>();
   let skipped = 0;
+  const notAttempted: NotAttempted = new Map();
   for (const s of source) {
     const sid = str(s.id);
     if (!sid) throw new Error("Personal packing source row requires an id");
     if (prior.has(sid)) {
       skipped++;
+      countNotAttempted(notAttempted, "already_imported", 1);
       continue;
     }
     const owner = auth.get(str(s.user_id));
     if (!owner) {
       skipped++;
+      countNotAttempted(notAttempted, "owner_unmapped", 1);
       warnings.push(`Skipped ${sid}: missing durable auth identity`);
       continue;
     }
@@ -769,6 +1046,7 @@ async function runPersonalPackingTable(mapping: TableMapping, ports: RunnerPorts
       const itemId = itemIds.get(custom ? sid : str(s.item_id));
       if (!itemId) {
         skipped++;
+        countNotAttempted(notAttempted, "item_unmapped", 1);
         warnings.push(`Skipped ${sid}: no durable canonical item mapping`);
         continue;
       }
@@ -798,15 +1076,7 @@ async function runPersonalPackingTable(mapping: TableMapping, ports: RunnerPorts
   }
   const ids = rows.length ? await ports.writeMappedRows(mapping.targetTable, rows, expectedKey, entries) : [];
   if (ids.length !== rows.length) throw new Error("Canonical packing conflicts require reconciliation");
-  return {
-    targetTable: mapping.targetTable,
-    sourceTable: mapping.sourceTable,
-    read: source.length,
-    inserted: ids.length,
-    skipped,
-    status: "done",
-    warnings,
-  };
+  return packingResult(mapping, { read: source.length, inserted: ids.length, skipped }, notAttempted, warnings);
 }
 
 async function runPackingTable(mapping: TableMapping, ports: RunnerPorts): Promise<TableResult> {
@@ -844,11 +1114,13 @@ async function runPackingTable(mapping: TableMapping, ports: RunnerPorts): Promi
   const entries: { sourceUuid: string; targetId: string }[] = [];
   const placementKeys = new Set<string>();
   let skipped = 0;
+  const notAttempted: NotAttempted = new Map();
   for (const s of source) {
     const sid = str(s.id);
     if (!sid) throw new Error("Packing source row requires an id");
     if (prior.has(sid)) {
       skipped++;
+      countNotAttempted(notAttempted, "already_imported", 1);
       continue;
     }
     const bin = containersTarget ? s : binById.get(str(s.bin_id));
@@ -856,6 +1128,7 @@ async function runPackingTable(mapping: TableMapping, ports: RunnerPorts): Promi
     const containerId = containersTarget ? undefined : containerIds.get(str(s.bin_id));
     if (!owner || (!containersTarget && !containerId)) {
       skipped++;
+      countNotAttempted(notAttempted, "owner_unmapped", 1);
       warnings.push(`Skipped ${sid}: missing durable auth identity or imported bin`);
       continue;
     }
@@ -882,6 +1155,7 @@ async function runPackingTable(mapping: TableMapping, ports: RunnerPorts): Promi
           : "";
       if (!slug) {
         skipped++;
+        countNotAttempted(notAttempted, "item_unmapped", 1);
         warnings.push(`Skipped ${sid}: item has no canonical slug`);
         continue;
       }
@@ -907,15 +1181,7 @@ async function runPackingTable(mapping: TableMapping, ports: RunnerPorts): Promi
     : [];
   if (ids.length !== rows.length)
     throw new Error("Global packing conflicts require reconciliation; no source row may silently disappear");
-  return {
-    targetTable: mapping.targetTable,
-    sourceTable: mapping.sourceTable,
-    read: source.length,
-    inserted: ids.length,
-    skipped,
-    status: "done",
-    warnings,
-  };
+  return packingResult(mapping, { read: source.length, inserted: ids.length, skipped }, notAttempted, warnings);
 }
 
 /** What the run's provision step learned about the source camp years (playa-0i3qp.11.5.13). */
@@ -926,18 +1192,62 @@ export interface CampYearContext {
   failure: string | null;
   /**
    * Years whose camp-year rows wait for applications this run, with why (`campYearsWaitingYears`).
-   * Read by the `member_camp_years` table only; empty for every other table.
+   * Empty until camp years run. The `member_camp_years` table holds those years' rows. Every later
+   * participation-dependent row of them is held (`holdRows`).
    */
   campYearsWaiting: ReadonlyMap<number, string>;
+  /**
+   * The events of the `campYearsWaiting` years, each with its year and why it waits: a
+   * participation-dependent row whose effective event (`effectiveEvents`) is one of them is held.
+   */
+  participationsWaiting: ReadonlyMap<string, WaitingEvent>;
+  /**
+   * Set when this run's camp years failed: every later participation-dependent row is held, with or
+   * without an event (`holdRows`).
+   */
+  participationsFailure: string | null;
+  /**
+   * Participations whose camp-year row this run's camp years left unwritten for a retryable reason
+   * (an invalid row, a database refusal), by participation key (`participationKey`), each with its
+   * year and why. A participation-dependent row needing one of them is held (`holdRows`) before any
+   * annual fallback: written annual and mapped, it would keep no event after the camp-year row is
+   * repaired.
+   */
+  membersWaiting: ReadonlyMap<string, WaitingEvent>;
+  /**
+   * The same participations by member and year (`memberYearKey`), for a row with a year and no event:
+   * the year's event may not exist yet, and the participation it needs is still the camp-year row's.
+   */
+  memberYearsWaiting: ReadonlyMap<string, WaitingEvent>;
 }
+
+/** An event whose participations camp years still have to write this run. */
+export interface WaitingEvent {
+  year: number;
+  reason: string;
+}
+
+/** What `holdRows` reads: the events still waiting for participations, and whether camp years failed. */
+type ParticipationHold = Pick<
+  CampYearContext,
+  "campYearsWaiting" | "participationsWaiting" | "participationsFailure" | "membersWaiting" | "memberYearsWaiting"
+>;
 
 /** What the run's first step returns (`provisionCampYears` / `resolveCampYears`). */
 export interface ProvisionedCampYears {
-  refused: Map<number, string>;
+  refused: Map<number, YearRefusal>;
   warnings: string[];
 }
 
-const NO_PROVISIONED_YEARS: CampYearContext = { refusedYears: new Map(), failure: null, campYearsWaiting: new Map() };
+const NO_PROVISIONED_YEARS: CampYearContext = {
+  refusedYears: new Map(),
+  failure: null,
+  campYearsWaiting: new Map(),
+  participationsWaiting: new Map(),
+  participationsFailure: null,
+  membersWaiting: new Map(),
+  memberYearsWaiting: new Map(),
+};
 
 /**
  * The year attribution for a table whose event the importer owns, or null for any other table.
@@ -953,8 +1263,8 @@ async function attributeTableYears(
 ): Promise<YearAttribution | null> {
   const table = mapping.targetTable;
   const annualOnly = ANNUAL_ONLY_TABLES.has(table);
-  if (!isYearEventTable(table) && !annualOnly) return null;
   assertNoEventMapping(mapping);
+  if (!isYearEventTable(table) && !annualOnly) return null;
   if (years.failure) throw new Error(`${table} was not imported: ${years.failure}`);
   // Attributed on the year the plan writes, and resolved for annual-only tables too, so a refused year
   // keeps their rows out even when the run opened no camp years.
@@ -964,10 +1274,229 @@ async function attributeTableYears(
   });
 }
 
+/** Who is preparing rows, for the `unfinished` line a held group gets (`holdRows`). */
+interface HoldLabel {
+  /** The held rows, e.g. "fee_assignments row(s) of profiles". */
+  rows: string;
+  /** The table a re-run writes them through. */
+  rerun: TableMapping;
+}
+
+/**
+ * Decide each row's event past its year, in the order the write sees it: a tiered row takes its
+ * tier's (`attributeTierEvents`) and a group C child its parent's (`effectiveEvents`); a row whose
+ * participations are still to come on that event is held (`holdRows`); a member-keyed row whose member
+ * has no participation in it is refused or kept annual, and a group C child is cleared for its trigger
+ * (`migration-participation`). Main rows and both fan-out paths come through here, so one event
+ * decides both the hold and the participation check. Rows come back minus the held and refused ones.
+ */
+async function prepareEventRows(
+  table: TargetTableName,
+  entries: Entry[],
+  ports: RunnerPorts,
+  attribution: YearAttribution | null,
+  hold: ParticipationHold,
+  label: HoldLabel,
+  warnings: string[],
+): Promise<{ kept: Entry[]; unfinished: Unfinished[]; notAttempted: NotAttempted }> {
+  const { kept: tiered } = await attributeTierEvents(table, entries, ports.loadFeeTierEvents, warnings);
+  const { events: allEvents, parentEvents } = await effectiveEvents(table, tiered, ports.loadParentEvents);
+  // A group C child under an archived event is final before the hold decides it (F7): held, it would
+  // be coded retryable though no re-run can write it, while finalize excludes it.
+  const closedChildren: string[] = [];
+  const archived = await archivedChildren(
+    table,
+    tiered,
+    ports.loadParentEvents,
+    ports.loadArchivedEvents,
+    warnings,
+    parentEvents,
+  );
+  for (const [i, entry] of tiered.entries()) if (archived[i]) closedChildren.push(entry.sourceUuid);
+  const closedFirst = closedChildren.length;
+  const open = tiered.filter((_entry, i) => !archived[i]);
+  const events = allEvents.filter((_event, i) => !archived[i]);
+  // The year each row was attributed by, for a row with no event (`holdRows`); a child has none.
+  const years = open.map((entry) => attribution?.yearBySource.get(entry.sourceUuid) ?? null);
+  const held = holdRows(table, open, events, years, hold, label);
+  const notAttempted: NotAttempted = new Map();
+  countNotAttempted(notAttempted, "fee_tier_missing", entries.length - tiered.length);
+  const heldReason = hold.participationsFailure !== null ? "camp_years_failed" : "held_year";
+  countNotAttempted(notAttempted, heldReason, open.length - held.kept.length);
+  const eventName = (eventId: string) => attribution?.events.get(eventId)?.name ?? "their event";
+  const noAnnualYear: string[] = [];
+  const participating = await applyYearEventParticipation(
+    table,
+    held.kept,
+    ports.loadParticipations,
+    eventName,
+    warnings,
+    noAnnualYear,
+  );
+  const children = await applyInheritedEvent(
+    table,
+    participating,
+    ports.loadParentEvents,
+    ports.loadParticipations,
+    warnings,
+    parentEvents,
+    { load: ports.loadArchivedEvents, closed: closedChildren },
+  );
+  // Refused for a missing participation: by the year event's rule (less the no-year rows named in
+  // `noAnnualYear`), or as a child whose member does not take part in its parent's event. A child
+  // under an archived parent event is final instead: no participation can arrive there.
+  const refusedByParticipation = held.kept.length - participating.length - rowsIn(noAnnualYear);
+  const refusedChildren = participating.length - children.length - (closedChildren.length - closedFirst);
+  countNotAttempted(notAttempted, "no_participation", refusedByParticipation + refusedChildren);
+  countNotAttempted(notAttempted, "year_closed", closedChildren.length);
+  // Last, on each row's final event: never submit a row its table's event-or-year CHECK refuses.
+  const unfinished = [
+    ...held.unfinished,
+    ...noAnnualYear.map((line): Unfinished => ({ reason: "no_annual_year", line })),
+  ];
+  const { kept, line } = withoutEventOrYear(table, children);
+  if (line) unfinished.push({ reason: "no_annual_year", line });
+  countNotAttempted(notAttempted, "no_annual_year", children.length - kept.length + rowsIn(noAnnualYear));
+  return { kept, unfinished, notAttempted };
+}
+
+/** The rows the `noAnnualYear` lines name, from each line's leading count. */
+function rowsIn(lines: readonly string[]): number {
+  return lines.reduce((sum, line) => sum + (Number.parseInt(line, 10) || 0), 0);
+}
+
+/**
+ * Write rows of a table whose event the importer owns through the event-checked writer. With a year
+ * attribution each row is also checked against its year's event (`rowGuardEvents`); a group C child
+ * has none, and its trigger copies the parent's event.
+ */
+async function writeEventRows(
+  table: TargetTableName,
+  entries: readonly Entry[],
+  idMap: IdMapWrite,
+  ports: RunnerPorts,
+  attribution: YearAttribution | null,
+  warnings: string[],
+): Promise<{ insertedIds: string[]; writtenRows: number; unfinished: Unfinished[]; notAttempted: NotAttempted }> {
+  if (entries.length === 0) return { insertedIds: [], writtenRows: 0, unfinished: [], notAttempted: new Map() };
+  if (!ports.writeYearEventRows) throw new Error(`${table} migration requires the event-checked writer`);
+  const rows = entries.map((entry) => entry.row);
+  const sourceIds = entries.map((entry) => entry.sourceUuid);
+  const guards = attribution
+    ? rowGuardEvents(
+        attribution,
+        rows,
+        sourceIds,
+        entries.map((entry) => entry.guards),
+      )
+    : rows.map((row) => [typeof row.event_id === "string" ? row.event_id : null]);
+  // Each row's year is re-read under the year-ownership lock; a group C child has no year to check.
+  const checks = attribution ? rowYearChecks(attribution, sourceIds) : undefined;
+  const annualFrom = entries.map((entry) => entry.annualFrom ?? null);
+  const written = await ports.writeYearEventRows(
+    table,
+    rows,
+    idMap,
+    guards,
+    checks,
+    annualFrom.some((id) => id !== null) ? annualFrom : undefined,
+  );
+  const arrived = written.participationArrived ?? [];
+  const arrivedCount = arrived.filter(Boolean).length;
+  if (arrivedCount > 0)
+    warnings.push(
+      `${arrivedCount} ${table} row(s) were not imported: their member's participation in their event was created while the import ran. Nothing was recorded for them; re-run ${table} to import them with their event.`,
+    );
+  if (checks) warnings.push(...changedYearWarnings(table, checks, written.changedYears));
+  if (attribution) warnings.push(...archivedWriteWarnings(attribution, guards, written.archivedEventIds));
+  const archived = new Set(written.archivedEventIds);
+  const changed = new Set(written.changedYears);
+  // Rows left for an undated event: a prerequisite, so the table stays `incomplete`, never rolled back.
+  const undated = new Set(written.undatedEventIds ?? []);
+  const windowEvents = rows.map((row) => windowEventOf(table, canonicalRowFor(table, row)));
+  const eventName = (eventId: string) => attribution?.events.get(eventId)?.name ?? `event ${eventId}`;
+  const unfinished: Unfinished[] = undatedEventLines(table, windowEvents, [...undated], eventName).map((line) => ({
+    reason: "event_undated",
+    line,
+  }));
+  // A group C child is checked against the events the writer read under lock (`inheritedEvents`).
+  const inherited = written.rowEvents !== undefined;
+  const checked: readonly (readonly (string | null)[])[] = inherited
+    ? (written.inheritedChecks ?? (written.rowEvents ?? []).map((eventId) => [eventId]))
+    : guards;
+  const underArchived = (i: number) => (checked[i] ?? []).some((id) => id !== null && archived.has(id));
+  if (inherited) warnings.push(...inheritedArchivedWarnings(table, checked, archived));
+  // A child under an archived event is coded year_closed, so its missing parent or member is not
+  // reported as something a re-run could fix.
+  const missing = (written.missingParents ?? []).map((noun, i) => (inherited && underArchived(i) ? null : noun));
+  warnings.push(...missingParentWarnings(table, missing));
+  // Each row the writer withheld, under the first reason that applies (the writer's own filter order).
+  const notAttempted: NotAttempted = new Map();
+  // The year's own event (`guardBySource`) or an inherited parent's event archived closes the row's
+  // year; only another event of its own (a fee tier's) archived is fixable.
+  const closesYear = (i: number, eventId: string): boolean => {
+    if (written.rowEvents) return true;
+    const sourceId = sourceIds[i];
+    return sourceId !== undefined && attribution?.guardBySource.get(sourceId) === eventId;
+  };
+  const withheldBy = (ids: readonly (string | null)[], i: number): NotAttemptedReason | null => {
+    // A group C child under an archived event is final before anything else: nothing can be written
+    // into a read-only event, so a missing parent, member or signer mismatch is no reason to re-run.
+    if (inherited && underArchived(i)) return "year_closed";
+    // The writer's first filter: the row's parent or member is not in the org.
+    if (missing[i]) return "parent_missing";
+    const year = checks?.[i]?.year;
+    if (year !== undefined && changed.has(year)) return "year_changed";
+    const windowEvent = windowEvents[i];
+    if (windowEvent && undated.has(windowEvent)) return "event_undated";
+    const archivedIds = ids.filter((id): id is string => id !== null && archived.has(id));
+    if (archivedIds.length > 0) return archivedIds.some((id) => closesYear(i, id)) ? "year_closed" : "event_archived";
+    return arrived[i] ? "participation_arrived" : null;
+  };
+  let writtenRows = 0;
+  checked.forEach((ids, i) => {
+    const reason = withheldBy(ids, i);
+    if (reason) countNotAttempted(notAttempted, reason, 1);
+    else writtenRows++;
+  });
+  return { insertedIds: written.insertedIds, writtenRows, unfinished, notAttempted };
+}
+
+/** One warning per missing parent kind, for the rows the writer left out (`parent_missing`). */
+function missingParentWarnings(table: TargetTableName, missing: readonly (string | null)[]): string[] {
+  const counts = new Map<string, number>();
+  for (const parent of missing) if (parent) counts.set(parent, (counts.get(parent) ?? 0) + 1);
+  return [...counts].map(([parent, count]) =>
+    parent === PENDING_DELETION_MEMBER
+      ? `${count} ${table} row(s) were not imported: their member's account deletion is pending. Re-run ${table} once the deletion is resolved.`
+      : `${count} ${table} row(s) were not imported: their ${parent} is not in this organization. Restore the ${parent} or correct its mapping, then re-run ${table}.`,
+  );
+}
+
+/**
+ * The `missingParents` entry for a row whose member has a pending account deletion: the
+ * `guard_deleting_account` trigger refuses the insert, which would roll back the whole table.
+ */
+export const PENDING_DELETION_MEMBER = "member pending deletion";
+
+/** One warning for the group C children not written because their parent's event is archived. */
+function inheritedArchivedWarnings(
+  table: TargetTableName,
+  checked: readonly (readonly (string | null)[])[],
+  archived: ReadonlySet<string>,
+): string[] {
+  const refused = checked.filter((ids) => ids.some((id) => id !== null && archived.has(id))).length;
+  if (refused === 0) return [];
+  return [
+    `${refused} ${table} row(s) were not imported: the event of their ${inheritedParentNoun(table)} is archived and read-only.`,
+  ];
+}
+
 /**
  * A fan-out onto a table whose event the importer owns is attributed like a main row, on the year it
- * writes (its `yearColumn`), and written through the event-checked writer. Returns the rows sent to
- * the writer, minus the refused ones, and the ids it inserted.
+ * writes (its `yearColumn`), then by tier and participation, and written through the event-checked
+ * writer. A child table, whose parent a fan-out cannot name, is refused. Returns the rows sent to the
+ * writer, minus the refused ones, and the ids it inserted.
  */
 async function writeFanoutEventRows(
   f: FanoutMapping,
@@ -975,10 +1504,13 @@ async function writeFanoutEventRows(
   idMap: IdMapWrite,
   ports: RunnerPorts,
   years: CampYearContext,
+  hold: ParticipationHold,
+  label: HoldLabel,
   warnings: string[],
-): Promise<{ rows: TargetRow[]; insertedIds: string[] }> {
+): Promise<{ rows: TargetRow[]; insertedIds: string[]; unfinished: Unfinished[] }> {
+  if (inheritsEvent(f.targetTable)) throw new Error(`${f.targetTable} cannot be written by a fan-out`);
   assertNoEventMapping({ targetTable: f.targetTable, columns: f.columns, fkRemaps: [] });
-  if (rows.length === 0) return { rows, insertedIds: [] };
+  if (rows.length === 0) return { rows, insertedIds: [], unfinished: [] };
   if (years.failure) throw new Error(`${f.targetTable} was not imported: ${years.failure}`);
   const attribution = await attributeYearEvents(
     f.targetTable,
@@ -991,24 +1523,31 @@ async function writeFanoutEventRows(
       annualOnly: ANNUAL_ONLY_TABLES.has(f.targetTable),
     },
   );
-  let entries = attribution.rows.map((row) => ({
-    sourceUuid: str(row.id),
-    row: withYearEvent(row, str(row.id), attribution),
-  }));
-  if (f.targetTable === "dues_payments") {
-    const tiers = await attributeDuesTierEvents(entries, ports.loadFeeTierEvents, warnings);
-    entries = tiers.kept;
-  }
-  const kept = entries.map((entry) => entry.row);
-  if (kept.length === 0) return { rows: kept, insertedIds: [] };
-  if (!ports.writeYearEventRows) throw new Error(`${f.targetTable} migration requires the event-checked writer`);
-  const sourceIds = entries.map((entry) => entry.sourceUuid);
-  const guards = rowGuardEvents(attribution, kept, sourceIds);
-  const checks = rowYearChecks(attribution, sourceIds);
-  const written = await ports.writeYearEventRows(f.targetTable, kept, idMap, guards, checks);
-  warnings.push(...changedYearWarnings(f.targetTable, checks, written.changedYears));
-  warnings.push(...archivedWriteWarnings(attribution, guards, written.archivedEventIds));
-  return { rows: kept, insertedIds: written.insertedIds };
+  const prepared = await prepareEventRows(
+    f.targetTable,
+    attribution.rows.map((row) => ({ sourceUuid: str(row.id), row: withYearEvent(row, str(row.id), attribution) })),
+    ports,
+    attribution,
+    hold,
+    label,
+    warnings,
+  );
+  const entries = prepared.kept;
+  const written = await writeEventRows(f.targetTable, entries, idMap, ports, attribution, warnings);
+  // A fan-out row left for a retryable reason (a changed year, a missing tier) leaves its producer
+  // `incomplete`, as a main row would: the producer's re-run regenerates it.
+  const notAttempted: NotAttempted = new Map(prepared.notAttempted);
+  // A fan-out row its year refused: retryable while the year is open (a blocked camp-year mapping),
+  // final once it is closed, as for a main row.
+  countNotAttempted(notAttempted, "year_refused", attribution.refusedRows.open);
+  countNotAttempted(notAttempted, "year_closed", attribution.refusedRows.closed);
+  for (const [reason, count] of written.notAttempted) countNotAttempted(notAttempted, reason, count);
+  const unfinished = [...prepared.unfinished, ...written.unfinished];
+  return {
+    rows: entries.map((entry) => entry.row),
+    insertedIds: written.insertedIds,
+    unfinished: [...unfinished, ...retryableLeft(label.rows, label.rerun.targetTable, notAttempted, unfinished)],
+  };
 }
 
 async function runTable(
@@ -1019,6 +1558,7 @@ async function runTable(
   isMemberSource: boolean,
   emit: (event: ProgressEvent) => void,
   years: CampYearContext = NO_PROVISIONED_YEARS,
+  fanouts: FanoutGate = RUN_FANOUTS_NOW,
 ): Promise<TableResult> {
   // Auth provisioning + the supabase_user_id stamp are only correct when a member's profile id IS a
   // target auth user id — i.e. profiles uses `source_column` (source auth id already valid in the
@@ -1030,6 +1570,8 @@ async function runTable(
 
   if (isGlobalPackingTarget(mapping.targetTable)) return runPackingTable(mapping, ports);
   let sourceRows = await ports.readSource(mapping.sourceTable);
+  // Every row read is counted: the transforms and year attribution below only ever narrow the set.
+  const read = sourceRows.length;
   const warnings: string[] = [];
   if (mapping.rowTransform === "wafw_base_dues_provider") {
     sourceRows = await prepareBaseDuesProvider(mapping, sourceRows, ports, warnings);
@@ -1045,8 +1587,27 @@ async function runTable(
   }
   // Keyed on the target, not an opt-in transform: no plan may write event-less rows for a year that
   // has an event, where no event reader would find them.
-  const yearEvents = await attributeTableYears(mapping, sourceRows, ports, years, warnings);
-  if (yearEvents) sourceRows = yearEvents.rows;
+  const transformed = sourceRows.length;
+  const alreadyImported = await ports.loadLookup(mapping.idMapKey ?? mapping.sourceTable);
+  // A row already imported, or another mapping's row, is final whatever its year: it keeps that code
+  // (`already_imported`, `filtered_by_plan`) and is never refused for its year, which would leave the
+  // table incomplete forever. It stays in `sourceRows`, so its fan-outs are still regenerated.
+  const isSettled = (s: SourceRow) => alreadyImported.has(str(s.id)) || !mappingSelectsRow(mapping, s);
+  const yearEvents = await attributeTableYears(
+    mapping,
+    sourceRows.filter((s) => !isSettled(s)),
+    ports,
+    years,
+    warnings,
+  );
+  if (yearEvents) {
+    const attributed = new Set(yearEvents.rows);
+    sourceRows = sourceRows.filter((s) => isSettled(s) || attributed.has(s));
+  }
+  const notAttempted: NotAttempted = new Map();
+  countNotAttempted(notAttempted, "source_excluded", read - transformed);
+  countNotAttempted(notAttempted, "year_refused", yearEvents?.refusedRows.open ?? 0);
+  countNotAttempted(notAttempted, "year_closed", yearEvents?.refusedRows.closed ?? 0);
   // Rows dropped for an unresolved FK, by the year they hold: the wizard names them.
   const dropped: DroppedRows = new Map();
   if (mapping.rowTransform === "wafw_contract_template") {
@@ -1099,20 +1660,24 @@ async function runTable(
       };
     });
   }
-  const alreadyImported = await ports.loadLookup(mapping.idMapKey ?? mapping.sourceTable);
 
   // Deterministic target id per source row — computed once and reused for the lookup pre-seed, the
-  // row build, and the recorded mapping.
+  // row build, and the recorded mapping. It holds real ids only: a row with none this run is absent,
+  // never "", so a reader falls back to the durable id map (Copilot, #2512).
   const targetIdBySource = new Map<string, string>();
+  const setTargetId = (sid: string, id: string | undefined) => {
+    if (id) targetIdBySource.set(sid, id);
+  };
   if (!isMemberSource) {
-    for (const s of sourceRows) targetIdBySource.set(str(s.id), resolveTargetId(mapping, s));
+    for (const s of sourceRows) setTargetId(str(s.id), resolveTargetId(mapping, s));
   } else if (mapping.idStrategy.kind === "auth_provisioned") {
     // Fresh-target cutover: provision/link a target auth user for every member and key the profile on
     // the RESOLVED auth id, so profiles.id = supabase_user_id = a real target auth user and every
-    // child `*_user_id` remaps to it. A member with no email or an unprovisionable one resolves to ""
-    // and is skipped (its children skip too, never merge).
+    // child `*_user_id` remaps to it. A member with no email or an unprovisionable one has no id and
+    // is skipped (its children skip too, never merge). An already-imported member is not provisioned
+    // again: its id is the one the id map recorded.
     const members = await provisionMembersForAuth(sourceRows, alreadyImported, ports, emit, mapping.idStrategy.column);
-    for (const s of sourceRows) targetIdBySource.set(str(s.id), members.get(str(s.id)) ?? "");
+    for (const s of sourceRows) setTargetId(str(s.id), members.get(str(s.id)));
   } else {
     // Legacy same-project path: a member's source `auth_user_id` is already a valid target auth id; only
     // members with no auth id (orphans) get one provisioned.
@@ -1122,47 +1687,53 @@ async function runTable(
     // provisioned link (pass 2) can't steal it regardless of source row order. Within a pass, first
     // wins. A dropped member resolves to "" and is skipped, so its children drop too (never merge).
     const claimedMemberIds = new Set<string>();
+    const explicit = new Set<string>();
     for (const s of sourceRows) {
       const baseId = resolveTargetId(mapping, s);
       if (!baseId) continue;
-      const tid = claimedMemberIds.has(baseId) ? "" : baseId;
-      if (tid) claimedMemberIds.add(tid);
-      targetIdBySource.set(str(s.id), tid);
+      explicit.add(str(s.id));
+      if (claimedMemberIds.has(baseId)) continue;
+      claimedMemberIds.add(baseId);
+      setTargetId(str(s.id), baseId);
     }
     for (const s of sourceRows) {
       const sid = str(s.id);
-      if (targetIdBySource.has(sid)) continue; // an explicit-`auth_user_id` member, handled in pass 1
-      const prov = provisioned.get(sid) ?? "";
-      const tid = prov && !claimedMemberIds.has(prov) ? prov : "";
-      if (tid) claimedMemberIds.add(tid);
-      targetIdBySource.set(sid, tid);
+      if (explicit.has(sid)) continue; // an explicit-`auth_user_id` member, handled in pass 1
+      const prov = provisioned.get(sid);
+      if (!prov || claimedMemberIds.has(prov)) continue;
+      claimedMemberIds.add(prov);
+      setTargetId(sid, prov);
     }
   }
 
   // Publish this run's member ids so a self-referential FK (referred_by) resolves in any order.
   // Members with no resolved id (unprovisionable orphans) are not seeded — they aren't imported.
-  if (isMemberSource) for (const [sid, tid] of targetIdBySource) if (tid) memberLookup.set(sid, tid);
+  if (isMemberSource) for (const [sid, tid] of targetIdBySource) memberLookup.set(sid, tid);
 
   // ── Main rows ──
   const autoCopy: AutoCopyContext = {
     consumed: consumedSourceColumns(mapping),
-    target: targetColumnMeta(mapping.targetTable).autoCopyable,
+    target: autoCopyTargets(mapping),
   };
   const fkRemapLookups = await loadFkRemapLookups(mapping, ports);
   const rows: TargetRow[] = [];
   const mappings: { sourceUuid: string; targetId: string }[] = [];
-  let skipped = 0;
+  let skipped = read - sourceRows.length;
+  const planFiltered = new Set<string>();
   for (const s of sourceRows) {
     const sid = str(s.id);
     if (alreadyImported.has(sid)) {
       skipped++;
+      countNotAttempted(notAttempted, "already_imported", 1);
       continue;
     }
-    const targetId = targetIdBySource.get(sid) ?? resolveTargetId(mapping, s);
+    // A member's id comes only from this run's resolution; never from its source column.
+    const targetId = isMemberSource ? targetIdBySource.get(sid) : resolveTargetId(mapping, s);
     // An orphan member with no auth user (missing/duplicate email) has no id to write — skip it, and
     // its children skip too because its memberLookup entry was never seeded.
-    if (isMemberSource && !targetId) {
+    if (targetId === undefined) {
       skipped++;
+      countNotAttempted(notAttempted, "member_unprovisioned", 1);
       continue;
     }
     const outcome = transformMain(mapping, s, orgId, memberLookup, fkRemapLookups, targetId, isMemberSource, autoCopy);
@@ -1170,11 +1741,11 @@ async function runTable(
       skipped++;
       // A row dropped for an unresolved FK is named by year: the year it was attributed to, else the
       // year it would have been stored under (camp-year rows, before the writer).
+      countNotAttempted(notAttempted, outcome.dropped ? "fk_unresolved" : "filtered_by_plan", 1);
+      if (!outcome.dropped) planFiltered.add(sid);
       if (outcome.dropped) {
         const year = yearEvents ? yearEvents.yearBySource.get(sid) : outcome.dropped.year;
-        if (year !== null && year !== undefined) {
-          noteDropped(dropped, year, mapping.targetTable, `${outcome.dropped.column} did not resolve`, sid);
-        }
+        noteDropped(dropped, year ?? null, mapping.targetTable, `${outcome.dropped.column} did not resolve`, sid);
       }
       continue;
     }
@@ -1183,17 +1754,36 @@ async function runTable(
     rows.push(row);
     mappings.push({ sourceUuid: sid, targetId: recordedTargetId(mapping, row, targetId) });
   }
-  if (mapping.targetTable === "dues_payments") {
-    const { kept } = await attributeDuesTierEvents(
-      rows.map((row, i) => ({ sourceUuid: mappings[i]?.sourceUuid ?? "", row })),
-      ports.loadFeeTierEvents,
-      warnings,
-    );
+  const unfinished: Unfinished[] = [];
+  // The kept entries as prepared, so the write sees what a check cleared from a row (`Entry.guards`).
+  let keptEntries: readonly Entry[] = [];
+  const keepEntries = (kept: readonly Entry[]) => {
+    keptEntries = kept;
     skipped += rows.length - kept.length;
     const keptIds = new Set(kept.map((entry) => entry.sourceUuid));
     const keptMappings = mappings.filter((entry) => keptIds.has(entry.sourceUuid));
     rows.splice(0, rows.length, ...kept.map((entry) => entry.row));
     mappings.splice(0, mappings.length, ...keptMappings);
+  };
+  if (yearEvents || inheritsEvent(mapping.targetTable)) {
+    const prepared = await prepareEventRows(
+      mapping.targetTable,
+      entriesOf(rows, mappings),
+      ports,
+      yearEvents,
+      years,
+      { rows: `${mapping.targetTable} row(s)`, rerun: mapping },
+      warnings,
+    );
+    unfinished.push(...prepared.unfinished);
+    for (const [reason, count] of prepared.notAttempted) countNotAttempted(notAttempted, reason, count);
+    keepEntries(prepared.kept);
+  } else {
+    // A table the event writer does not see still has its event-or-year CHECK.
+    const checked = withoutEventOrYear(mapping.targetTable, entriesOf(rows, mappings));
+    if (checked.line) unfinished.push({ reason: "no_annual_year", line: checked.line });
+    countNotAttempted(notAttempted, "no_annual_year", rows.length - checked.kept.length);
+    keepEntries(checked.kept);
   }
   let insertedIds: string[];
   let writtenRows = rows.length;
@@ -1202,41 +1792,33 @@ async function runTable(
   if (mapping.targetTable === "member_camp_years") {
     if (!ports.writeCampYearRows) throw new Error("Camp year migration requires the event participation writer");
     if ((mapping.fanouts ?? []).length > 0) throw new Error("Camp year rows cannot carry fan-outs");
-    const ready = withoutWaitingYears(
-      rows.map((row, i) => ({ sourceUuid: mappings[i]?.sourceUuid ?? "", row })),
-      years.campYearsWaiting,
-      warnings,
-    );
+    const ready = withoutWaitingYears(entriesOf(rows, mappings), years.campYearsWaiting, unfinished);
     const written = await ports.writeCampYearRows(ready.entries, mapping.idMapKey ?? mapping.sourceTable);
     warnings.push(...droppedRowWarnings(dropped));
     warnings.push(...written.warnings);
-    return {
-      targetTable: mapping.targetTable,
-      sourceTable: mapping.sourceTable,
-      read: sourceRows.length,
+    countNotAttempted(notAttempted, "held_year", ready.held);
+    if (fanouts.onCampYearsUnwritten && written.refused > written.closed)
+      fanouts.onCampYearsUnwritten(await unwrittenCampYears(ready.entries, mapping, ports, years.refusedYears));
+    countNotAttempted(notAttempted, "camp_year_refused", written.refused - written.closed);
+    countNotAttempted(notAttempted, "year_closed", written.closed);
+    return tableResult(mapping, {
+      read,
       inserted: written.insertedIds.length,
       skipped: skipped + ready.held + written.refused,
-      status: "done",
-      ...(warnings.length > 0 ? { warnings } : {}),
-    };
+      conflicts: ready.entries.length - written.refused - written.insertedIds.length,
+      notAttempted,
+      warnings,
+      unfinished,
+    });
   }
-  if (yearEvents && rows.length > 0) {
-    if (!ports.writeYearEventRows)
-      throw new Error(`${mapping.targetTable} migration requires the event-checked writer`);
-    const sourceIds = mappings.map((entry) => entry.sourceUuid);
-    const guards = rowGuardEvents(yearEvents, rows, sourceIds);
-    const checks = rowYearChecks(yearEvents, sourceIds);
-    const written = await ports.writeYearEventRows(mapping.targetTable, rows, idMap, guards, checks);
+  if ((yearEvents || inheritsEvent(mapping.targetTable)) && rows.length > 0) {
+    const written = await writeEventRows(mapping.targetTable, keptEntries, idMap, ports, yearEvents, warnings);
     insertedIds = written.insertedIds;
-    warnings.push(...changedYearWarnings(mapping.targetTable, checks, written.changedYears));
-    warnings.push(...archivedWriteWarnings(yearEvents, guards, written.archivedEventIds));
-    const archived = new Set(written.archivedEventIds);
-    const changed = new Set(written.changedYears);
-    writtenRows = guards.filter((ids, i) => {
-      const year = checks[i]?.year;
-      if (year !== undefined && changed.has(year)) return false;
-      return !ids.some((id) => id !== null && archived.has(id));
-    }).length;
+    writtenRows = written.writtenRows;
+    unfinished.push(...written.unfinished);
+    // Withheld by the writer: not attempted, never a conflict.
+    skipped += rows.length - writtenRows;
+    for (const [reason, count] of written.notAttempted) countNotAttempted(notAttempted, reason, count);
   } else insertedIds = rows.length === 0 ? [] : await ports.writeRows(mapping.targetTable, rows, idMap);
   const inserted = insertedIds.length;
   const insertedSet = new Set(insertedIds);
@@ -1259,65 +1841,378 @@ async function runTable(
     for (const m of mappings) if (!insertedSet.has(m.targetId)) memberLookup.delete(m.sourceUuid);
   }
 
-  // ── Fan-outs ──
-  // Generated for *every* source row (not just newly-inserted main rows) with their own idempotency
-  // keyed by the parent member, so a fan-out whose write failed after the main row imported is
-  // regenerated on a re-run instead of being lost.
+  // ── Fan-outs ── (`runFanout`). One that needs this run's participations waits for them; either way
+  // the same hold (`holdRows`) decides which of its rows are written.
+  // A fan-out row references only a parent row that exists: one this run inserted, or one an earlier
+  // run imported (the id map). Never the id this run computed for a row it did not insert (dropped by
+  // an FK, withheld, or conflict-ignored onto a row it did not create).
+  const parentIds = new Map(alreadyImported);
+  for (const m of mappings) if (insertedSet.has(m.targetId)) parentIds.set(m.sourceUuid, m.targetId);
+  const fanoutContext: FanoutContext = {
+    mapping,
+    sourceRows,
+    parentIds,
+    planFiltered,
+    orgId,
+    ports,
+    years,
+  };
   for (const f of mapping.fanouts ?? []) {
-    if (isGlobalPackingTarget(f.targetTable)) throw new Error("Global packing cannot be written by a tenant fan-out");
-    if (f.targetTable === "givebutter_widgets") throw new Error("Givebutter widgets cannot be written by a fan-out");
-    const existing = await ports.loadLookup(fanoutKey(f));
-    const fRows: TargetRow[] = [];
-    const fanoutParent = new Map<string, string>();
-    for (const s of sourceRows) {
-      const sid = str(s.id);
-      if (s[f.sourceColumn] == null || existing.has(sid)) continue;
-      const parentId = targetIdBySource.get(sid) ?? memberLookup.get(sid);
-      if (!parentId) {
-        // Its parent did not import, so the fan-out row cannot: it is named under the year it would carry.
-        const year = fanoutYear(s);
-        if (year !== null) {
-          noteDropped(dropped, year, f.targetTable, `its ${mapping.targetTable} parent did not import`, sid);
-        }
-        continue;
-      }
-      const row = buildFanoutRow(f, s, parentId, orgId);
-      if (row === null) continue;
-      fRows.push(row);
-      fanoutParent.set(str(row.id), sid);
+    if (fanouts.defer(f)) {
+      fanouts.pending.push({ mapping, fanout: f, run: (hold) => runFanout(f, fanoutContext, hold) });
+      continue;
     }
-    // Same rule as the main rows: the writer records, in the row transaction, only the fan-out rows it
-    // actually inserted, so a conflict-dropped fan-out is re-attempted (and re-dropped) on a re-run
-    // rather than wrongly recorded as done.
-    const fIdMap: IdMapWrite = {
-      mapKey: fanoutKey(f),
-      entries: fRows.map((row) => ({ sourceUuid: fanoutParent.get(str(row.id)) ?? "", targetId: str(row.id) })),
-    };
-    if (ownsEventColumn(f.targetTable)) {
-      await writeFanoutEventRows(f, fRows, fIdMap, ports, years, warnings);
-    } else if (fRows.length > 0) await ports.writeRows(f.targetTable, fRows, fIdMap);
+    let result: FanoutResult;
+    try {
+      result = await runFanout(f, fanoutContext, years);
+    } catch (err) {
+      // The main rows are already committed and mapped: the result keeps their counts, so an audit row
+      // never shows 0 inserted when rows were inserted, and is an error for the fan-out.
+      warnings.push(...droppedRowWarnings(dropped));
+      const error = `${f.targetTable} fan-out failed after ${inserted} ${mapping.targetTable} row(s) were written: ${err instanceof Error ? err.message : "Unknown error"}`;
+      return {
+        ...tableResult(mapping, counts(warnings, [])),
+        status: "error",
+        error,
+        writtenBeforeError: true,
+      };
+    }
+    warnings.push(...result.warnings);
+    unfinished.push(...result.unfinished);
   }
 
   warnings.push(...droppedRowWarnings(dropped));
-  return {
+  return tableResult(mapping, counts(warnings, unfinished));
+
+  function counts(lines: string[], left: Unfinished[]) {
+    return {
+      read,
+      inserted,
+      skipped,
+      conflicts: writtenRows - inserted,
+      notAttempted,
+      warnings: lines,
+      unfinished: left,
+    };
+  }
+}
+
+/** Each row with the source id its mapping records; the two arrays are built in step. */
+function entriesOf(rows: readonly TargetRow[], mappings: readonly { sourceUuid: string }[]): Entry[] {
+  return rows.map((row, i) => {
+    const mapped = mappings[i];
+    if (!mapped || rows.length !== mappings.length)
+      throw new Error("Import rows and their id mappings are out of step");
+    return { sourceUuid: mapped.sourceUuid, row };
+  });
+}
+
+/** A finished table's result: `incomplete` when it left rows for a re-run, else `done`. */
+function tableResult(
+  mapping: TableMapping,
+  counts: {
+    read: number;
+    inserted: number;
+    skipped: number;
+    conflicts: number;
+    notAttempted: NotAttempted;
+    warnings: string[];
+    unfinished: Unfinished[];
+  },
+): TableResult {
+  const { warnings, unfinished, notAttempted: coded, ...rest } = counts;
+  // Every skipped row carries a code. A remainder means a skip path the runner does not name yet:
+  // reported as `unclassified`, never left without one (the tests assert there is none).
+  const notAttempted = new Map(coded);
+  const named = [...coded.values()].reduce((sum, n) => sum + n, 0);
+  countNotAttempted(notAttempted, "unclassified", rest.skipped - named);
+  const done: TableResult = {
     targetTable: mapping.targetTable,
     sourceTable: mapping.sourceTable,
-    read: sourceRows.length,
-    inserted,
-    skipped,
+    ...rest,
     status: "done",
+    ...(notAttempted.size > 0 ? { notAttempted: Object.fromEntries(notAttempted) } : {}),
     ...(warnings.length > 0 ? { warnings } : {}),
+  };
+  const rows = `${mapping.targetTable} row(s)`;
+  return withUnfinished(done, [...unfinished, ...retryableLeft(rows, mapping.targetTable, notAttempted, unfinished)]);
+}
+
+/**
+ * One `unfinished` line for each retryable code no line names yet, so a row the operator can still
+ * write never leaves its table `done` (`NOT_ATTEMPTED_DISPOSITION`). The warnings name the rows.
+ */
+function retryableLeft(
+  rows: string,
+  rerun: TargetTableName,
+  notAttempted: NotAttempted,
+  unfinished: readonly Unfinished[],
+): Unfinished[] {
+  const named = new Set<string>(unfinished.map((u) => u.reason));
+  return [...notAttempted]
+    .filter((entry): entry is [RetryableReason, number] => isRetryable(entry[0]) && !named.has(entry[0]))
+    .map(([reason, count]) => ({
+      reason,
+      line: `${count} ${rows} were not imported (${reason.replaceAll("_", " ")}). Nothing was recorded for them; fix the cause the warnings name, then re-run ${rerun}.`,
+    }));
+}
+
+/** A packing table's result: `incomplete` when a retryable code left rows unwritten. */
+function packingResult(
+  mapping: TableMapping,
+  counts: { read: number; inserted: number; skipped: number },
+  notAttempted: NotAttempted,
+  warnings: string[],
+): TableResult {
+  const result: TableResult = {
+    targetTable: mapping.targetTable,
+    sourceTable: mapping.sourceTable,
+    ...counts,
+    ...(notAttempted.size > 0 ? { notAttempted: Object.fromEntries(notAttempted) } : {}),
+    status: "done",
+    warnings,
+  };
+  return withUnfinished(result, retryableLeft(`${mapping.targetTable} row(s)`, mapping.targetTable, notAttempted, []));
+}
+
+/** `result` with `unfinished` added: `incomplete` once it has any, its reason codes merged. */
+function withUnfinished(result: TableResult, unfinished: readonly Unfinished[]): TableResult {
+  if (unfinished.length === 0) return result;
+  const reasons = new Set([...(result.incompleteReasons ?? []), ...unfinished.map((u) => u.reason)]);
+  return {
+    ...result,
+    status: "incomplete",
+    unfinished: [...(result.unfinished ?? []), ...unfinished.map((u) => u.line)],
+    incompleteReasons: [...reasons].sort(),
+  };
+}
+
+interface FanoutContext {
+  mapping: TableMapping;
+  sourceRows: SourceRow[];
+  /** Each parent row that exists, by source id: inserted this run or recorded in the id map. */
+  parentIds: ReadonlyMap<string, string>;
+  /** Source rows the plan's own filter excluded (`filtered_by_plan`): their fan-out rows are not either. */
+  planFiltered: ReadonlySet<string>;
+  orgId: string;
+  ports: RunnerPorts;
+  years: CampYearContext;
+}
+
+/** A fan-out held until this run's participations import (`dependsOnParticipation`). */
+interface PendingFanout {
+  mapping: TableMapping;
+  fanout: FanoutMapping;
+  /** Write it once camp years have run, holding back the rows `hold` covers (`holdRows`). */
+  run: (hold: ParticipationHold) => Promise<FanoutResult>;
+}
+
+interface FanoutResult {
+  warnings: string[];
+  /**
+   * Rows left for a re-run: held (`holdRows`), with no parent this run imported, or with no year to
+   * derive. Their producer is `incomplete`, and a re-run of it regenerates them.
+   */
+  unfinished: Unfinished[];
+}
+
+/** Which fan-outs wait, and where they wait. The default runs every fan-out with its table. */
+interface FanoutGate {
+  defer: (f: FanoutMapping) => boolean;
+  pending: PendingFanout[];
+  /** Told the camp-year rows the camp-years table left unwritten, so later tables can hold on them. */
+  onCampYearsUnwritten?: (rows: readonly UnwrittenCampYear[]) => void;
+}
+
+/** A camp-year row left unwritten for a retryable reason: its member and year. */
+interface UnwrittenCampYear {
+  profileId: string;
+  year: number;
+}
+
+const RUN_FANOUTS_NOW: FanoutGate = { defer: () => false, pending: [] };
+
+/**
+ * Write one fan-out of a table. Generated for *every* source row (not just newly-inserted main rows)
+ * with its own idempotency keyed by the parent member, so a fan-out whose write failed after the main
+ * row imported is regenerated on a re-run instead of being lost.
+ */
+async function runFanout(
+  f: FanoutMapping,
+  { mapping, sourceRows, parentIds, planFiltered, orgId, ports, years }: FanoutContext,
+  hold: ParticipationHold,
+): Promise<FanoutResult> {
+  const warnings: string[] = [];
+  const dropped: DroppedRows = new Map();
+  const underivable: string[] = [];
+  if (isGlobalPackingTarget(f.targetTable)) throw new Error("Global packing cannot be written by a tenant fan-out");
+  if (f.targetTable === "givebutter_widgets") throw new Error("Givebutter widgets cannot be written by a fan-out");
+  const existing = await ports.loadLookup(fanoutKey(f));
+  const fRows: TargetRow[] = [];
+  const fEntries: { sourceUuid: string; targetId: string }[] = [];
+  for (const s of sourceRows) {
+    const sid = str(s.id);
+    // A parent the plan's own filter excluded is never written, so neither is its fan-out row.
+    if (s[f.sourceColumn] == null || existing.has(sid) || planFiltered.has(sid)) continue;
+    const parentId = parentIds.get(sid);
+    if (!parentId) {
+      // Its parent did not import, so the fan-out row cannot: it is named under the year it would carry.
+      noteDropped(dropped, fanoutYear(s), f.targetTable, `its ${mapping.targetTable} parent did not import`, sid);
+      continue;
+    }
+    const row = buildFanoutRow(f, s, parentId, orgId);
+    if (row === null) {
+      underivable.push(sid);
+      continue;
+    }
+    fRows.push(row);
+    fEntries.push({ sourceUuid: sid, targetId: str(row.id) });
+  }
+  // Same rule as the main rows: the writer records, in the row transaction, only the fan-out rows it
+  // actually inserted, so a conflict-dropped fan-out is re-attempted (and re-dropped) on a re-run
+  // rather than wrongly recorded as done.
+  const fIdMap: IdMapWrite = {
+    mapKey: fanoutKey(f),
+    entries: fEntries,
+  };
+  // A held row is not inserted, so the writer records no mapping for it and a re-run writes it.
+  const label: HoldLabel = { rows: `${f.targetTable} row(s) of ${mapping.targetTable}`, rerun: mapping };
+  const left = unwrittenFanoutRows(f, mapping, dropped, underivable);
+  if (ownsEventColumn(f.targetTable)) {
+    const written = await writeFanoutEventRows(f, fRows, fIdMap, ports, years, hold, label, warnings);
+    return { warnings, unfinished: [...left, ...written.unfinished] };
+  }
+  // Every participation-dependent table is one whose event the importer owns.
+  if (dependsOnParticipation(f.targetTable)) throw new Error(`${f.targetTable} must be written by the event writer`);
+  const checked = withoutEventOrYear(
+    f.targetTable,
+    fRows.map((row) => ({ row })),
+  );
+  const ready = checked.kept.map((entry) => entry.row);
+  if (ready.length > 0) await ports.writeRows(f.targetTable, ready, fIdMap);
+  return {
+    warnings,
+    unfinished: [...left, ...(checked.line ? [{ reason: "no_annual_year" as const, line: checked.line }] : [])],
   };
 }
 
 /**
+ * The fan-out rows a run could not build, as `unfinished` lines: rows whose parent did not import
+ * (`fanout_parent_missing`, one line per year from `droppedRowWarnings`), and rows with no year to
+ * derive (`year_underivable`). Both are written by a re-run of the producer once the source is fixed.
+ */
+function unwrittenFanoutRows(
+  f: FanoutMapping,
+  mapping: TableMapping,
+  dropped: DroppedRows,
+  underivable: readonly string[],
+): Unfinished[] {
+  const parentless = droppedRowWarnings(dropped).map(
+    (line): Unfinished => ({ reason: "fanout_parent_missing", line: `${line} Then re-run ${mapping.targetTable}.` }),
+  );
+  if (underivable.length === 0) return parentless;
+  const named = underivable.slice(0, DROPPED_IDS_NAMED).join(", ");
+  const rest = underivable.length > DROPPED_IDS_NAMED ? ` and ${underivable.length - DROPPED_IDS_NAMED} more` : "";
+  return [
+    ...parentless,
+    {
+      reason: "year_underivable",
+      line: `${underivable.length} ${f.targetTable} row(s) of ${mapping.targetTable} were not imported: no year could be derived (${f.yearFrom}) (source ${named}${rest}). Nothing was recorded for them; give the source rows a year, then re-run ${mapping.targetTable}.`,
+    },
+  ];
+}
+
+/**
+ * The one rule for main rows, deferred fan-outs and fan-outs run with their table: a row a missing
+ * participation refuses or makes annual (`dependsOnParticipation`) is not written while the
+ * participations it needs are still to come. `events[i]` is row i's event as the write uses it
+ * (`effectiveEvents`): its tier's, its parent's, else its own. `years[i]` is the year it was
+ * attributed by, or null.
+ *
+ * - This run's camp years failed: every such row is held, with or without an event. A row can look
+ *   event-less only because the step that would have given its year an event or its participations
+ *   did not run, so its apparent event proves nothing.
+ * - Its effective event is one camp years held (`participationsWaiting`): held.
+ * - It has no event and its year is one camp years held (`campYearsWaiting`): held, as camp years
+ *   have not finished that year.
+ * - Otherwise camp years finished its year, in this run or an earlier one, and the row's event is
+ *   final: an event-less row there is annual, needs no participation, and is written.
+ *
+ * A held row is left unwritten and unmapped, so a re-run writes it, and each held group is one
+ * `unfinished` line.
+ */
+function holdRows(
+  table: TargetTableName,
+  entries: readonly Entry[],
+  events: readonly (string | null)[],
+  years: readonly (number | null)[],
+  hold: ParticipationHold,
+  { rows, rerun }: HoldLabel,
+): { kept: Entry[]; unfinished: Unfinished[] } {
+  if (!dependsOnParticipation(table) || entries.length === 0) return { kept: [...entries], unfinished: [] };
+  if (hold.participationsFailure !== null)
+    return {
+      kept: [],
+      unfinished: [
+        {
+          reason: "camp_years_failed",
+          line: `${entries.length} ${rows} were not imported: they need this run's camp year participations, which did not import (${hold.participationsFailure}). Nothing was recorded for them; re-run ${rerun.targetTable} after camp years.`,
+        },
+      ],
+    };
+  const kept: Entry[] = [];
+  const heldByYear = new Map<number, { count: number; reason: string }>();
+  const heldByMember = new Map<number, number>();
+  entries.forEach((entry, i) => {
+    const waiting = heldScope(events[i] ?? null, years[i] ?? null, hold);
+    if (waiting) {
+      const group = heldByYear.get(waiting.year);
+      heldByYear.set(waiting.year, { count: (group?.count ?? 0) + 1, reason: waiting.reason });
+      return;
+    }
+    const member = waitingMember(table, entry.row, events[i] ?? null, years[i] ?? null, hold);
+    if (member) {
+      heldByMember.set(member.year, (heldByMember.get(member.year) ?? 0) + 1);
+      return;
+    }
+    kept.push(entry);
+  });
+  const unfinished = [...heldByYear]
+    .sort(([a], [b]) => a - b)
+    .map(
+      ([year, { count, reason }]): Unfinished => ({
+        reason: "held_year",
+        line: `${count} ${rows} for ${year} were not imported: their camp year ${year} participations are still to come, because ${reason}. Nothing was recorded for them; re-run ${rerun.targetTable} after camp years import ${year}.`,
+      }),
+    );
+  for (const [year, count] of [...heldByMember].sort(([a], [b]) => a - b))
+    unfinished.push({
+      reason: "held_year",
+      line: `${count} ${rows} for ${year} were not imported: their member's camp year ${year} row did not import, so the participation they need is still to come. Nothing was recorded for them; fix that row, then re-run member_camp_years and ${rerun.targetTable}.`,
+    });
+  return { kept, unfinished };
+}
+
+/**
+ * The held camp year a row waits for, when camp years did not fail: its event's year when camp
+ * years held that event, else, for a row with no event, its own year when camp years held it.
+ * Undefined once camp years have finished the row's year (this run or earlier).
+ */
+function heldScope(eventId: string | null, year: number | null, hold: ParticipationHold): WaitingEvent | undefined {
+  if (eventId !== null) return hold.participationsWaiting.get(eventId);
+  if (year === null) return undefined;
+  const reason = hold.campYearsWaiting.get(year);
+  return reason === undefined ? undefined : { year, reason };
+}
+
+/**
  * Camp-year rows minus those of a year still waiting for applications (`campYearsWaitingYears`),
- * with one warning per held year. A held row stays unmapped, so a later run writes it.
+ * with one `unfinished` line per held year. A held row stays unmapped, so a later run writes it.
  */
 function withoutWaitingYears(
   entries: { sourceUuid: string; row: TargetRow }[],
   waiting: ReadonlyMap<number, string>,
-  warnings: string[],
+  unfinished: Unfinished[],
 ): { entries: { sourceUuid: string; row: TargetRow }[]; held: number } {
   if (waiting.size === 0) return { entries, held: 0 };
   const heldByYear = new Map<number, number>();
@@ -1328,28 +2223,46 @@ function withoutWaitingYears(
     return false;
   });
   for (const [year, count] of [...heldByYear].sort(([a], [b]) => a - b))
-    warnings.push(`${count} camp year row(s) for ${year} were not imported: ${waiting.get(year)}.`);
+    unfinished.push({
+      reason: "held_year",
+      line: `${count} camp year row(s) for ${year} were not imported: ${waiting.get(year)}.`,
+    });
   return { entries: kept, held: entries.length - kept.length };
+}
+
+/** Per parent table, the id-map keys that import its rows (`keysWriting`). */
+export type ParentKeys = Readonly<Partial<Record<TargetTableName, readonly string[]>>>;
+
+/** The keys importing each parent `table` references, under `plan` (#2512, A1). */
+export function parentKeysOf(table: TargetTableName, plan: MappingPlan): ParentKeys {
+  const parents = [...new Set(ownedReferenceColumns(table).values())];
+  return Object.fromEntries(parents.map((parent) => [parent, [...keysWriting(parent, plan)].sort()]));
+}
+
+/** `ports` whose event-checked writer is handed the run plan's {@link parentKeysOf} for every table. */
+function withParentKeys(plan: MappingPlan, ports: RunnerPorts): RunnerPorts {
+  const write = ports.writeYearEventRows;
+  if (!write) return ports;
+  return {
+    ...ports,
+    writeYearEventRows: (table, rows, idMap, guards, years, annualFrom) =>
+      write(table, rows, idMap, guards, years, annualFrom, parentKeysOf(table, plan)),
+  };
 }
 
 export async function runMigration(
   plan: MappingPlan,
   orgId: string,
-  ports: RunnerPorts,
+  givenPorts: RunnerPorts,
   options: RunMigrationOptions = {},
 ): Promise<RunResult> {
+  const ports = withParentKeys(plan, givenPorts);
   const { onProgress, only, signal, outOfTime } = options;
   const emit = (event: ProgressEvent): void => onProgress?.(event);
 
-  const memberSource = plan.tables.find((t) => t.targetTable === "profiles")?.sourceTable;
   const ordered = plan.tables
     .filter((t) => t.enabled && (!only || only.has(t.targetTable)))
     .sort((a, b) => TARGET_ORDER.indexOf(a.targetTable) - TARGET_ORDER.indexOf(b.targetTable));
-
-  // Seed the member→profile lookup from the id-map first, so children resolve member FKs even when
-  // the profiles table itself is disabled this run (members were imported on an earlier run).
-  const memberLookup = new Map<string, string>();
-  if (memberSource) for (const [k, v] of await ports.loadLookup(memberSource)) memberLookup.set(k, v);
 
   emit({
     type: "run_started",
@@ -1359,7 +2272,18 @@ export async function runMigration(
   // The run's first steps, before any write: a plan finalize could not read a year for, and a run
   // from another project, which would write into the same org-wide id maps.
   assertResolvableRequirements(plan);
+  assertCanonicalColumns(plan);
+  assertKeyOwnership(plan);
+  assertOwnedReferences(plan);
+  // Across runs too: a key an earlier import bound to one table may not name another's rows (#2512).
+  await assertKeyBindings(plan, ports.loadLookup);
+  // The member map: the profiles mapping's own key, and only while it names profiles (#2512).
+  const memberKey = await resolveMemberKey(plan, ports.loadLookup);
   await ports.checkImportOrigin?.();
+  // Seed the member→profile lookup from the id-map first, so children resolve member FKs even when
+  // the profiles table itself is disabled this run (members were imported on an earlier run).
+  const memberLookup = new Map<string, string>();
+  if (memberKey) for (const [k, v] of await ports.loadLookup(memberKey)) memberLookup.set(k, v);
   const runWarnings: string[] = [];
   const years = await provisionCampYears(plan, ports, signal?.aborted === true, runWarnings);
   // A prerequisite, even when the years could not open: the plan's non-year tables still import, and
@@ -1367,6 +2291,28 @@ export async function runMigration(
   if (!signal?.aborted) await recordProvenance(plan, ports);
   const tables: TableResult[] = [];
   let remaining: TargetTableName[] = [];
+  // Profiles import before camp years, which write the participations. A fan-out that a missing
+  // participation refuses or makes annual waits until they have imported (`dependsOnParticipation`).
+  const campYearsAt = ordered.findIndex((t) => t.targetTable === "member_camp_years");
+  const pendingFanouts: PendingFanout[] = [];
+  // What the later tables hold back for want of this run's participations (`holdRows`).
+  let hold: ParticipationHold = {
+    campYearsWaiting: new Map(),
+    participationsWaiting: new Map(),
+    participationsFailure: null,
+    membersWaiting: new Map(),
+    memberYearsWaiting: new Map(),
+  };
+  // Camp years outside this run (`only`, disabled, or a WAFW plan without them): the participations
+  // still to come are read from the source and the id map, once before the run and again once the
+  // member source has resolved this run's members, whose participation-dependent fan-outs wait for that.
+  const campYearSource = campYearsAt === -1 ? campYearMapping(plan) : undefined;
+  // The plan's one profiles mapping (`memberKeyFor` refused a second) is the member source.
+  const memberSourceAt = ordered.findIndex((t) => t.targetTable === "profiles");
+  const readHold = async () => {
+    if (campYearSource) hold = await durableHold(hold, campYearSource, ports, memberLookup, years.refusedYears);
+  };
+  if (!signal?.aborted) await readHold();
   for (const [index, mapping] of ordered.entries()) {
     // The client disconnected — stop before doing more source reads / writes. Already-written rows
     // are mapped in the id-map, so a re-run resumes idempotently from where this left off.
@@ -1382,12 +2328,26 @@ export async function runMigration(
     try {
       // Only the profiles mapping itself is the member source; another mapping that reads the same source
       // table (the calendar feed tokens) is an ordinary child table resolving through the member map.
-      const isMemberSource = mapping.sourceTable === memberSource && mapping.targetTable === "profiles";
-      const tableYears =
-        mapping.targetTable === "member_camp_years"
-          ? { ...years, campYearsWaiting: await campYearsWaitingYears(plan, tables, ports) }
-          : years;
-      const result = await runTable(mapping, orgId, ports, memberLookup, isMemberSource, emit, tableYears);
+      const isMemberSource = index === memberSourceAt;
+      if (mapping.targetTable === "member_camp_years") {
+        const campYearsWaiting = await campYearsWaitingYears(plan, tables, ports, years.refusedYears);
+        hold = { ...hold, campYearsWaiting, participationsWaiting: await waitingEvents(campYearsWaiting, ports) };
+      }
+      // Camp years hold their waiting years; every later table holds its participation-dependent rows
+      // of them, or all of them once camp years failed.
+      const tableYears: CampYearContext = { ...years, ...hold };
+      let unwritten: readonly UnwrittenCampYear[] = [];
+      const gate: FanoutGate = {
+        defer: (f) =>
+          (index < campYearsAt || (campYearSource !== undefined && index === memberSourceAt)) &&
+          dependsOnParticipation(f.targetTable),
+        pending: pendingFanouts,
+        onCampYearsUnwritten: (rows) => {
+          unwritten = rows;
+        },
+      };
+      const result = await runTable(mapping, orgId, ports, memberLookup, isMemberSource, emit, tableYears, gate);
+      if (unwritten.length > 0) hold = { ...hold, ...(await waitingMembers(unwritten, ports)) };
       tables.push(result);
       emit({ type: "table_done", result });
     } catch (err) {
@@ -1406,8 +2366,18 @@ export async function runMigration(
       };
       tables.push(result);
       emit({ type: "table_error", targetTable: mapping.targetTable, sourceTable: mapping.sourceTable, error });
+      if (mapping.targetTable === "member_camp_years")
+        hold = { ...hold, participationsFailure: `camp years failed: ${error}` };
+    }
+    if (index === campYearsAt) await runPendingFanouts(pendingFanouts.splice(0), tables, hold, emit);
+    if (campYearSource && index === memberSourceAt) {
+      await readHold();
+      await runPendingFanouts(pendingFanouts.splice(0), tables, hold, emit);
     }
   }
+  // Camp years never ran (the run stopped first): the held fan-outs stay unwritten and unmapped.
+  for (const pending of pendingFanouts.splice(0))
+    markUnfinished(tables, pending.mapping, [{ reason: "camp_years_not_run", line: heldFanoutWarning(pending) }], emit);
 
   const result: RunResult = {
     tables,
@@ -1416,6 +2386,227 @@ export async function runMigration(
   };
   emit({ type: "run_done", result });
   return result;
+}
+
+/**
+ * The event of each year camp years held, with the year and why: the hold reads a row's effective
+ * event, not its stored year (`holdRows`). A held year with no live event has no participations to
+ * wait for; its rows are annual or refused by attribution.
+ */
+async function waitingEvents(
+  waiting: ReadonlyMap<number, string>,
+  ports: RunnerPorts,
+): Promise<Map<string, WaitingEvent>> {
+  const events = new Map<string, WaitingEvent>();
+  if (waiting.size === 0) return events;
+  if (!ports.resolveYearEvent) throw new Error("Camp years require the camp year event lookup");
+  for (const [year, reason] of waiting) {
+    const resolution = await ports.resolveYearEvent(year);
+    if (resolution.status === "mapped") events.set(resolution.event.id, { year, reason });
+  }
+  return events;
+}
+
+/**
+ * The camp-year rows sent to the writer that it did not record, outside a closed year: refused for a
+ * reason a fix and a re-run clear (an invalid row, a database refusal). Each row it wrote or met
+ * already imported is in the id map once it returns.
+ */
+async function unwrittenCampYears(
+  entries: readonly { sourceUuid: string; row: TargetRow }[],
+  mapping: TableMapping,
+  ports: RunnerPorts,
+  refusedYears: RefusedYears,
+): Promise<UnwrittenCampYear[]> {
+  const mapped = await ports.loadLookup(mapping.idMapKey ?? mapping.sourceTable);
+  return entries.flatMap(({ sourceUuid, row }) => {
+    const year = storedYear(row.year);
+    if (mapped.has(sourceUuid) || typeof row.user_id !== "string" || year === null) return [];
+    return refusedYears.get(year)?.closed ? [] : [{ profileId: row.user_id, year }];
+  });
+}
+
+/**
+ * The mapping the camp-year rows import by: the plan's, else, for a WAFW source, the default one, as
+ * finalize's pending check reads them (`migration-year-pending.ts`). A custom source has no camp years.
+ */
+function campYearMapping(plan: MappingPlan): TableMapping | undefined {
+  const planned = plan.tables.find((t) => t.targetTable === "member_camp_years");
+  if (planned || plan.sourceProfile !== "wafw") return planned;
+  return WAFW_DEFAULT_PLAN.tables.find((t) => t.targetTable === "member_camp_years");
+}
+
+/**
+ * The hold when camp years are not in this run: the participations of the source camp-year rows with
+ * no id-map entry outside a closed year, the rows finalize counts as pending. A source that cannot
+ * be read fails closed: every participation-dependent row is held, never written annual.
+ */
+async function durableHold(
+  hold: ParticipationHold,
+  mapping: TableMapping,
+  ports: RunnerPorts,
+  memberLookup: ReadonlyMap<string, string>,
+  refusedYears: RefusedYears,
+): Promise<ParticipationHold> {
+  try {
+    const rows = await unimportedCampYears(mapping, ports, memberLookup, refusedYears);
+    return { ...hold, ...(await waitingMembers(rows, ports, "has not imported")) };
+  } catch (err) {
+    const error = err instanceof Error ? err.message : "Unknown error";
+    return { ...hold, participationsFailure: `the camp year rows could not be read: ${error}` };
+  }
+}
+
+/**
+ * The source camp-year rows with no id-map entry, outside a closed year, each built as the runner
+ * would write it, so its member and year are the ones the import stores. A row whose member does not
+ * resolve has no profile, so no row needs its participation.
+ */
+async function unimportedCampYears(
+  mapping: TableMapping,
+  ports: RunnerPorts,
+  memberLookup: ReadonlyMap<string, string>,
+  refusedYears: RefusedYears,
+): Promise<UnwrittenCampYear[]> {
+  const source = importableSourceRows(mapping, await ports.readSource(mapping.sourceTable));
+  const mapped = await ports.loadLookup(mapping.idMapKey ?? mapping.sourceTable);
+  const fkRemapLookups = await loadFkRemapLookups(mapping, ports);
+  const autoCopy: AutoCopyContext = {
+    consumed: consumedSourceColumns(mapping),
+    target: autoCopyTargets(mapping),
+  };
+  return source.flatMap((s) => {
+    if (mapped.has(str(s.id))) return [];
+    const built = transformMain(mapping, s, "", memberLookup, fkRemapLookups, "", false, autoCopy);
+    if (built.kind !== "row") return [];
+    const year = storedYear(built.row.year);
+    if (typeof built.row.user_id !== "string" || year === null) return [];
+    return refusedYears.get(year)?.closed ? [] : [{ profileId: built.row.user_id, year }];
+  });
+}
+
+/**
+ * The participation a row needs that this run's camp years left unwritten: by its event, or, for a
+ * row with a year and no event, by member and year.
+ */
+function waitingMember(
+  table: TargetTableName,
+  row: TargetRow,
+  eventId: string | null,
+  year: number | null,
+  hold: ParticipationHold,
+): WaitingEvent | undefined {
+  const found =
+    eventId !== null
+      ? neededParticipations(table, row, eventId).map((key) => hold.membersWaiting.get(key))
+      : year !== null
+        ? neededMembers(table, row).map((id) => hold.memberYearsWaiting.get(memberYearKey(id, year)))
+        : [];
+  return found.find((waiting) => waiting !== undefined);
+}
+
+/**
+ * The participations of `rows`: under each year's camp-year event (`participationKey`), and by member
+ * and year (`memberYearKey`) whether or not the year has an event.
+ */
+async function waitingMembers(
+  rows: readonly UnwrittenCampYear[],
+  ports: RunnerPorts,
+  status = "did not import",
+): Promise<Pick<ParticipationHold, "membersWaiting" | "memberYearsWaiting">> {
+  const membersWaiting = new Map<string, WaitingEvent>();
+  const memberYearsWaiting = new Map<string, WaitingEvent>();
+  if (rows.length === 0) return { membersWaiting, memberYearsWaiting };
+  if (!ports.resolveYearEvent) throw new Error("Camp years require the camp year event lookup");
+  const events = new Map<number, string | null>();
+  for (const { profileId, year } of rows) {
+    if (!events.has(year)) {
+      const resolution = await ports.resolveYearEvent(year);
+      events.set(year, resolution.status === "mapped" ? resolution.event.id : null);
+    }
+    const waiting = { year, reason: `the member's camp year ${year} row ${status}` };
+    memberYearsWaiting.set(memberYearKey(profileId, year), waiting);
+    const eventId = events.get(year);
+    if (eventId) membersWaiting.set(participationKey(eventId.toLowerCase(), profileId.toLowerCase()), waiting);
+  }
+  return { membersWaiting, memberYearsWaiting };
+}
+
+function heldFanoutWarning({ mapping, fanout }: PendingFanout): string {
+  return `The ${fanout.targetTable} rows of ${mapping.targetTable} were not imported: they need this run's camp year participations, which did not import. Nothing was recorded for them; re-run ${mapping.targetTable} after camp years.`;
+}
+
+/** Add informational `warnings` to the result of `mapping`'s table, and re-announce it. */
+function appendWarnings(
+  tables: TableResult[],
+  mapping: TableMapping,
+  warnings: readonly string[],
+  emit: (event: ProgressEvent) => void,
+): void {
+  if (warnings.length === 0) return;
+  updateResult(tables, mapping, emit, (current) => ({
+    ...current,
+    warnings: [...(current.warnings ?? []), ...warnings],
+  }));
+}
+
+/** Mark `mapping`'s table `incomplete` for rows its deferred fan-outs left unwritten, and re-announce it. */
+function markUnfinished(
+  tables: TableResult[],
+  mapping: TableMapping,
+  unfinished: readonly Unfinished[],
+  emit: (event: ProgressEvent) => void,
+): void {
+  if (unfinished.length === 0) return;
+  updateResult(tables, mapping, emit, (current) => withUnfinished(current, unfinished));
+}
+
+/** Replace a finished table's result; an errored table keeps its error. */
+function updateResult(
+  tables: TableResult[],
+  mapping: TableMapping,
+  emit: (event: ProgressEvent) => void,
+  change: (current: TableResult) => TableResult,
+): void {
+  const i = tables.findIndex((t) => t.targetTable === mapping.targetTable && t.sourceTable === mapping.sourceTable);
+  const current = tables[i];
+  if (!current || current.status === "error") return;
+  const result = change(current);
+  tables.splice(i, 1, result);
+  emit({ type: "table_done", result });
+}
+
+/**
+ * Write the fan-outs held for camp years, now that they have run, through the same hold as every
+ * other row (`holdRows`): with camp years failed it writes none of them, else it skips the rows of a
+ * year camp years held. A held row, or a fan-out whose write threw, leaves its producer `incomplete`.
+ */
+async function runPendingFanouts(
+  pending: readonly PendingFanout[],
+  tables: TableResult[],
+  hold: ParticipationHold,
+  emit: (event: ProgressEvent) => void,
+): Promise<void> {
+  for (const held of pending) {
+    try {
+      const { warnings, unfinished } = await held.run(hold);
+      appendWarnings(tables, held.mapping, warnings, emit);
+      markUnfinished(tables, held.mapping, unfinished, emit);
+    } catch (err) {
+      const error = err instanceof Error ? err.message : "Unknown error";
+      markUnfinished(
+        tables,
+        held.mapping,
+        [
+          {
+            reason: "fanout_failed",
+            line: `The ${held.fanout.targetTable} rows of ${held.mapping.targetTable} were not imported: ${error}. Nothing was recorded for them; re-run ${held.mapping.targetTable}.`,
+          },
+        ],
+        emit,
+      );
+    }
+  }
 }
 
 /**
@@ -1454,10 +2645,10 @@ async function provisionCampYears(
   try {
     const provisioned = await step.call(ports);
     warnings.push(...provisioned.warnings);
-    return { refusedYears: provisioned.refused, failure: null, campYearsWaiting: new Map() };
+    return { ...NO_PROVISIONED_YEARS, refusedYears: provisioned.refused };
   } catch (err) {
     const failure = `the camp years could not be opened (${err instanceof Error ? err.message : "unknown error"})`;
     warnings.push(`Camp years were not opened: ${failure}. Year-keyed tables were not imported; re-run them.`);
-    return { refusedYears: new Map(), failure, campYearsWaiting: new Map() };
+    return { ...NO_PROVISIONED_YEARS, failure };
   }
 }

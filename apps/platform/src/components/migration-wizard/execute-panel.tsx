@@ -20,10 +20,23 @@ const STATUS_BADGE: Record<ExecuteTable["status"], { label: string; className: s
   pending: { label: "Pending", className: "badge-ghost" },
   running: { label: "Running", className: "badge-info" },
   done: { label: "Done", className: "badge-success" },
+  incomplete: { label: "Incomplete", className: "badge-warning" },
   error: { label: "Error", className: "badge-error" },
 };
 
 const num = (n: number): string => n.toLocaleString();
+
+/**
+ * The rows the importer did not attempt, with their reasons: "3 not attempted: 2 held year, 1 event
+ * undated". Null when there are none. Kept apart from conflicts, which were attempted and refused.
+ */
+export function notAttemptedLine(counts: ExecuteTable["notAttempted"]): string | null {
+  const parts = Object.entries(counts ?? {}).filter(([, n]) => (n ?? 0) > 0);
+  if (parts.length === 0) return null;
+  const total = parts.reduce((sum, [, n]) => sum + (n ?? 0), 0);
+  const reasons = parts.map(([reason, n]) => `${num(n ?? 0)} ${reason.replaceAll("_", " ")}`);
+  return `${num(total)} not attempted: ${reasons.join(", ")}`;
+}
 
 /**
  * The execute step (PLA-838 / 207c): runs the migration via the SSE route and renders live per-table
@@ -50,7 +63,12 @@ export function ExecutePanel({ executeUrl, recordOrigin }: ExecutePanelProps) {
   };
 
   const tables = execute?.tables ?? [];
-  // "Not done" = failed OR never finished (pending/running after an aborted run). Both need a re-run,
+  // A finished table, complete or not, has counts and warnings to show.
+  // An error row that wrote rows before failing shows its counts too (it has a read count).
+  const finished = (t: ExecuteTable): boolean =>
+    t.status === "done" || t.status === "incomplete" || (t.status === "error" && t.read > 0);
+  // "Not done" = failed, incomplete (rows left for a re-run), or never finished (pending/running after an
+  // aborted run). All need a re-run,
   // and their presence means the run did not fully succeed — so we can't show the success message.
   const notDone = tables.filter((t) => t.status !== "done");
   const done = execute?.status === "done";
@@ -91,13 +109,15 @@ export function ExecutePanel({ executeUrl, recordOrigin }: ExecutePanelProps) {
             <tbody>
               {tables.map((t) => {
                 // Rows we tried to insert but the DB skipped on a PK conflict (target already existed
-                // and isn't ours) — surfaced so a partial import isn't mistaken for a clean one.
-                const conflicts = Math.max(0, t.read - t.skipped - t.inserted);
+                // and isn't ours) — surfaced so a partial import isn't mistaken for a clean one. An older
+                // result without `conflicts` falls back to the remainder.
+                const conflicts = t.conflicts ?? Math.max(0, t.read - t.skipped - t.inserted);
+                const notAttempted = notAttemptedLine(t.notAttempted);
                 return (
                   <tr key={`${t.sourceTable}->${t.targetTable}`} data-testid={`execute-row-${t.targetTable}`}>
                     <td className="font-mono text-xs">
                       {t.sourceTable} → {t.targetTable}
-                      {t.status === "done" && conflicts > 0 ? (
+                      {finished(t) && conflicts > 0 ? (
                         <span
                           className="mt-1 block text-warning text-xs"
                           data-testid={`execute-conflicts-${t.targetTable}`}
@@ -105,7 +125,24 @@ export function ExecutePanel({ executeUrl, recordOrigin }: ExecutePanelProps) {
                           {num(conflicts)} already existed (not overwritten)
                         </span>
                       ) : null}
-                      {t.status === "done"
+                      {finished(t) && notAttempted ? (
+                        <span
+                          className="mt-1 block text-warning text-xs"
+                          data-testid={`execute-not-attempted-${t.targetTable}`}
+                        >
+                          {notAttempted}
+                        </span>
+                      ) : null}
+                      {t.unfinished?.map((line) => (
+                        <span
+                          key={line}
+                          className="mt-1 block text-warning text-xs"
+                          data-testid={`execute-unfinished-${t.targetTable}`}
+                        >
+                          {line}
+                        </span>
+                      ))}
+                      {finished(t)
                         ? t.warnings?.map((warning) => (
                             <span
                               key={warning}
@@ -125,9 +162,9 @@ export function ExecutePanel({ executeUrl, recordOrigin }: ExecutePanelProps) {
                         <span className="mt-1 block text-error text-xs">{t.error}</span>
                       ) : null}
                     </td>
-                    <td className="text-right tabular-nums">{t.status === "done" ? num(t.read) : "—"}</td>
-                    <td className="text-right tabular-nums">{t.status === "done" ? num(t.inserted) : "—"}</td>
-                    <td className="text-right tabular-nums">{t.status === "done" ? num(t.skipped) : "—"}</td>
+                    <td className="text-right tabular-nums">{finished(t) ? num(t.read) : "—"}</td>
+                    <td className="text-right tabular-nums">{finished(t) ? num(t.inserted) : "—"}</td>
+                    <td className="text-right tabular-nums">{finished(t) ? num(t.skipped) : "—"}</td>
                   </tr>
                 );
               })}
