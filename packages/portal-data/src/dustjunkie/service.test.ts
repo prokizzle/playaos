@@ -673,7 +673,7 @@ describe("listInterestedNotReserved", () => {
     await expect(
       listInterestedNotReserved("org-1", { kind: "event", eventId: "event-1", year: 2027 }),
     ).resolves.toEqual({ year: 2027, eventId: "event-1", items: [unreserved] });
-    expect(mocks.listBikeInterestForEvent).toHaveBeenCalledWith("org-1", "event-1", 2027);
+    expect(mocks.listBikeInterestForEvent).toHaveBeenCalledWith("org-1", "event-1");
     expect(mocks.listBikeInterestForYear).not.toHaveBeenCalled();
     expect(mocks.getCampReservations).toHaveBeenCalledWith(CONFIG);
   });

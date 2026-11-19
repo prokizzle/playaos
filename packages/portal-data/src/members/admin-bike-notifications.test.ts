@@ -152,7 +152,7 @@ describe("bike interest nudge, event scope (playa-0i3qp.11.4.21)", () => {
     expect(await nudgeBikeInterest("org", EVENT)).toEqual({ sent: 1, failed: 0 });
     expect(mocks.send).toHaveBeenCalledTimes(1);
     expect(mocks.send.mock.calls[0][0].memberId).toBe("member");
-    expect(mocks.interest).toHaveBeenCalledWith("org", "event-burn", 2026);
+    expect(mocks.interest).toHaveBeenCalledWith("org", "event-burn");
     expect(mocks.camp).not.toHaveBeenCalled();
     // The link carries the event so the answer page reads and saves that event's answer.
     expect(mocks.send.mock.calls[0][0].react.props.href).toBe(

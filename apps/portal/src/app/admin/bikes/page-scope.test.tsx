@@ -220,7 +220,7 @@ describe("admin bikes page scope", () => {
 
     render(await AdminBikesPage());
 
-    expect(h.mockInterestForEvent).toHaveBeenCalledWith("org-1", "event-a", 2026);
+    expect(h.mockInterestForEvent).toHaveBeenCalledWith("org-1", "event-a");
     expect(h.mockInterestForYear).not.toHaveBeenCalled();
     const card = screen.getByRole("region", { name: "Interested, no reservation yet (Main Burn)" });
     expect(card.textContent).toContain("Name m-2");

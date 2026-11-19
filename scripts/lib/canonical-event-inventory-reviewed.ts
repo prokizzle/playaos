@@ -416,6 +416,14 @@ export const REVIEWED_EXCEPTION_ENTRIES: readonly ReviewedException[] = [
       "getLogisticsSummary is the annual reader: its only caller (v1 logistics summary) reads getEventLogisticsSummary when the scope is an event, and the event-keyed tables use annualRows. Lines 105, 119 and 133 count member_camp_years (no event_id) for the year. listUnsureDateMembers (line 213) requires the year; the v1 unsure-dates route resolves the scope first and reads the event's participants for an event.",
     "packages/db/src/queries/shelters.ts":
       "Line 74 (assignmentInYearedScope) and line 218 (listShelters) take the event's shelters by eventId; the year read is the annual arm, paired with isNull(shelters.eventId) on the same predicate.",
+    "packages/portal-data/src/participation/member-bike-interest.ts":
+      "readMemberBikeInterest reads an event's camp_participation_details by eventId; the member_camp_years year read (readAnnualBikeInterest) runs only when the scope has no event (playa-0i3qp.25).",
+    "packages/portal-data/src/participation/member-bike-interest.test.ts":
+      "asserts the event read joins details only, and the annual read is member_camp_years by year.",
+    "packages/portal-data/src/dustjunkie/interest.ts":
+      "listBikeInterestForEvent reads the event's own rows by eventId; listBikeInterestForYear is the annual path and reads member_camp_years by year (playa-0i3qp.25).",
+    "packages/portal-data/src/dustjunkie/interest.test.ts":
+      "asserts the event list never joins member_camp_years, and the annual list reads by year.",
     "packages/portal-data/src/queries/bike-interest-admin.ts":
       "listAdminBikeInterest is the annual reader: the v1 route resolves the scope (the configured year when no param is sent) and reads listAdminBikeInterestForEvent for an event. Line 82 reads member_camp_years (no event_id) for that annual year.",
     "packages/portal-data/src/meetings/notifications.ts":
@@ -474,18 +482,10 @@ export const REVIEWED_EXCEPTION_ENTRIES: readonly ReviewedException[] = [
       "shelters, shifts and menu items take the year's event-less rows through eventOrSoleMappedYearRows, so only the year's sole mapping exports them.",
     "packages/portal-data/src/sheetdb/unified-export-event.test.ts":
       "asserts the export's legacy year rows are guarded by the sole-mapping check (lcy_other).",
-    "packages/portal-data/src/participation/member-bike-interest.ts":
-      "the event read falls back to the member's member_camp_years bike answer only when soleMappedEventSql holds for the event and year.",
-    "packages/portal-data/src/participation/member-bike-interest.test.ts":
-      "asserts the annual bike-answer fallback is joined only through the sole-mapping check.",
-    "packages/portal-data/src/queries/bike-interest-admin-event.ts":
-      "the admin event bike-interest list falls back to the year's member_camp_years answers only when soleMappedEventSql holds.",
-    "packages/portal-data/src/dustjunkie/interest.ts":
-      "listBikeInterestForEvent falls back to member_camp_years only for the year's sole mapping; listBikeInterestForYear is the annual path.",
-    "packages/portal-data/src/dustjunkie/interest.test.ts":
-      "asserts the event list joins the annual answers only through the sole-mapping check, and the annual list reads by year.",
   }),
   ...under("reusable-document", {
+    "packages/portal-data/src/queries/bike-interest-admin-event.ts":
+      "listAdminBikeInterestForEvent reads participants, details and shelters by eventId; the only year read is the required-document lookup, the event's documents plus the year's event-less ones, with signatures counted per event. It no longer reads member_camp_years (playa-0i3qp.25).",
     "packages/db/src/queries/event-scope-rows.ts":
       "line 16: eventOrSharedYearRows is the shared document predicate, the event's documents plus the year's event-less ones; each caller signs per event. event_id NULL also covers rows pending classification (migration 20261029214053).",
     "packages/db/src/queries/documents.ts":

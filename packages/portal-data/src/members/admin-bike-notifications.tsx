@@ -146,7 +146,7 @@ async function annualSources(orgId: string, year: number): Promise<Omit<NudgeSou
 /**
  * Event: the event's member-visible participations that answered attendance (not `not_attending`)
  * and have a transport mode on their camp details, with no bike answer for the event. The answer
- * comes from `listBikeInterestForEvent`, the admin list's rule (main-event fallback included).
+ * comes from `listBikeInterestForEvent`, the admin list's rule (the event's own details).
  * Shelters are the event's; documents are the event's plus the year's event-less ones, signed for
  * this event or by a legacy unattributed signature.
  */
@@ -181,7 +181,7 @@ async function eventSources(orgId: string, eventId: string, year: number): Promi
           eq(profiles.onboardingPasswordDone, true),
         ),
       ),
-    listBikeInterestForEvent(orgId, eventId, year),
+    listBikeInterestForEvent(orgId, eventId),
     dbAdmin
       .select({ userId: shelterAssignments.userId })
       .from(shelterAssignments)

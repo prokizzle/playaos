@@ -492,8 +492,7 @@ describe("GET /bike-rentals/interested-not-reserved", () => {
   });
 
   it("reads an eventId-only event at its mapped camp year, not its start year (#2476)", async () => {
-    // Mapped to 2026, starting 2027: the main-event fallback joins member_camp_years and the mapping
-    // on this year, so the start year would drop every 2026 annual answer.
+    // Mapped to 2026, starting 2027: the response's `year` is the camp year, not the start year.
     resolveEventScopeMock.mockResolvedValue({ status: "event", event });
     getEventCampYearMock.mockResolvedValueOnce(2026);
     const res = await bikeRentalsRouter.request(`${PATH}?eventId=${EVENT_ID}`, { headers: ORG_KEY_ONLY });

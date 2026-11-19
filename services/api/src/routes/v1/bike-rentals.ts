@@ -408,8 +408,7 @@ async function resolveBikeInterestScope(
   const scope = await resolveYearedEventScope(orgId, query);
   if (scope.kind === "annual") return scope;
   // scope.year is the event's camp year, not its start year (eventScopeYear, playa-0i3qp.11.107): the
-  // main-event fallback joins member_camp_years and legacy_camp_year_details on it, so an event
-  // mapped to 2026 that starts in 2027 reads 2026.
+  // response reports it as `year`, so an event mapped to 2026 that starts in 2027 reports 2026.
   return { kind: "event", eventId: scope.event.id, year: scope.year };
 }
 

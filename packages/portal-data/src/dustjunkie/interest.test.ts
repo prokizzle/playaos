@@ -100,7 +100,7 @@ describe("listBikeInterestForYear", () => {
 
 describe("listBikeInterestForEvent (ADR-132)", () => {
   it("scopes both joins to the org, and the details join to the event", async () => {
-    await listBikeInterestForEvent("org-1", "event-1", 2027);
+    await listBikeInterestForEvent("org-1", "event-1");
     const profilesOn = render(mocks.joinOn[0]);
     expect(profilesOn.sql).toContain('"profiles"."id" = "event_participations"."profile_id"');
     expect(profilesOn.params).toEqual(["org-1"]);
@@ -110,7 +110,7 @@ describe("listBikeInterestForEvent (ADR-132)", () => {
   });
 
   it("scopes the WHERE to the org and event and drops declined, cancelled and not-attending rows", async () => {
-    await listBikeInterestForEvent("org-1", "event-1", 2027);
+    await listBikeInterestForEvent("org-1", "event-1");
     const where = render(mocks.where[0]);
     expect(where.sql).toContain('"event_participations"."org_id" = $1');
     expect(where.sql).toContain('"event_participations"."event_id" = $2');
@@ -129,23 +129,18 @@ describe("listBikeInterestForEvent (ADR-132)", () => {
     ]);
   });
 
-  it("maps rows to the BikeInterestRow shape, keeping a participant with no answer anywhere", async () => {
+  it("maps rows to the BikeInterestRow shape, keeping a participant with no answer", async () => {
     mocks.rows = [
       {
         userId: "p1",
         wantsBikeRental: null,
         bikeTypePreference: null,
-        detailsUpdatedAt: null,
-        yearWantsBikeRental: null,
-        yearBikeTypePreference: null,
-        yearUpdatedAt: null,
-        mainEventId: null,
         arrivalDate: "2027-08-29",
         name: "Grace Hopper",
         email: null,
       },
     ];
-    await expect(listBikeInterestForEvent("org-1", "event-1", 2027)).resolves.toEqual([
+    await expect(listBikeInterestForEvent("org-1", "event-1")).resolves.toEqual([
       {
         userId: "p1",
         wantsBikeRental: null,
@@ -156,88 +151,41 @@ describe("listBikeInterestForEvent (ADR-132)", () => {
     ]);
   });
 
-  describe("member_camp_years fallback (interim, playa-0i3qp.24)", () => {
-    const OLD = "2027-05-01T00:00:00+00:00";
-    const NEW = "2027-06-01T00:00:00+00:00";
-    const base = {
-      userId: "p1",
-      arrivalDate: "2027-08-29",
-      name: "Ada",
-      email: null,
-      mainEventId: "event-1",
-      yearWantsBikeRental: true,
-      yearBikeTypePreference: "ebike",
-    };
-    const answer = async (row: Record<string, unknown>) => {
-      mocks.rows = [{ ...base, ...row }];
-      const [result] = await listBikeInterestForEvent("org-1", "event-1", 2027);
-      return { wantsBikeRental: result?.wantsBikeRental, bikeTypePreference: result?.bikeTypePreference };
-    };
-
-    it("identifies the main event by its legacy camp-year row, scoped to the org", async () => {
-      await listBikeInterestForEvent("org-1", "event-1", 2027);
-      const mainOn = render(mocks.joinOn[2]);
-      expect(mainOn.sql).toContain('"legacy_camp_year_details"."org_id" = $1');
-      expect(mainOn.sql).toContain('"legacy_camp_year_details"."event_id" = $2');
-      expect(mainOn.sql).toContain('"legacy_camp_year_details"."source_year" = $3');
-      expect(mainOn.params).toEqual(["org-1", "event-1", 2027, "org-1", "event-1", 2027]);
+  describe("event tables only (playa-0i3qp.25)", () => {
+    it("joins profiles and the event's details", async () => {
+      await listBikeInterestForEvent("org-1", "event-1");
+      const joins = mocks.joinOn.map((fragment) => render(fragment).sql);
+      expect(joins.some((sql) => sql.includes('"profiles"."id"'))).toBe(true);
+      expect(joins.some((sql) => sql.includes('"camp_participation_details"'))).toBe(true);
     });
 
-    it("falls back only when the event is the year's sole camp-year mapping (playa-0i3qp.11.101)", async () => {
-      await listBikeInterestForEvent("org-1", "event-1", 2027);
-      expect(render(mocks.joinOn[2]).sql).toContain("lcy_other.event_id <> lcy.event_id");
+    it("never reads member_camp_years or the legacy camp-year mapping", async () => {
+      await listBikeInterestForEvent("org-1", "event-1");
+      const sql = [...mocks.joinOn, ...mocks.where].map((fragment) => render(fragment).sql).join(" ");
+      expect(sql).not.toContain("member_camp_years");
+      expect(sql).not.toContain("legacy_camp_year_details");
     });
 
-    it("joins the member's row for the scope year, scoped to the org", async () => {
-      await listBikeInterestForEvent("org-1", "event-1", 2027);
-      const yearOn = render(mocks.joinOn[3]);
-      expect(yearOn.sql).toContain('"member_camp_years"."user_id" = "event_participations"."profile_id"');
-      expect(yearOn.sql).toContain('"member_camp_years"."org_id" = $1');
-      expect(yearOn.sql).toContain('"member_camp_years"."year" = $2');
-      expect(yearOn.params).toEqual(["org-1", 2027]);
+    it("returns the details answer as stored", async () => {
+      mocks.rows = [
+        {
+          userId: "p1",
+          wantsBikeRental: false,
+          bikeTypePreference: null,
+          arrivalDate: "2027-08-29",
+          name: "Ada",
+          email: null,
+        },
+      ];
+      const [result] = await listBikeInterestForEvent("org-1", "event-1");
+      expect(result).toMatchObject({ wantsBikeRental: false, bikeTypePreference: null });
     });
 
     it("excludes another org's rows by binding only the caller's orgId", async () => {
-      await listBikeInterestForEvent("org-b", "event-1", 2027);
+      await listBikeInterestForEvent("org-b", "event-1");
       expect(render(mocks.joinOn[0]).params).toEqual(["org-b"]);
-      expect(render(mocks.joinOn[2]).params).toEqual(["org-b", "event-1", 2027, "org-b", "event-1", 2027]);
-      expect(render(mocks.joinOn[3]).params).toEqual(["org-b", 2027]);
-    });
-
-    it("uses the year row when the event details have no answer", async () => {
-      await expect(
-        answer({ wantsBikeRental: null, bikeTypePreference: null, detailsUpdatedAt: null }),
-      ).resolves.toEqual({ wantsBikeRental: true, bikeTypePreference: "ebike" });
-    });
-
-    it("uses the year row when it is newer than the details row", async () => {
-      await expect(
-        answer({ wantsBikeRental: false, bikeTypePreference: null, detailsUpdatedAt: OLD, yearUpdatedAt: NEW }),
-      ).resolves.toEqual({ wantsBikeRental: true, bikeTypePreference: "ebike" });
-    });
-
-    it("keeps the details answer when it is newer than the year row", async () => {
-      await expect(
-        answer({ wantsBikeRental: false, bikeTypePreference: null, detailsUpdatedAt: NEW, yearUpdatedAt: OLD }),
-      ).resolves.toEqual({ wantsBikeRental: false, bikeTypePreference: null });
-    });
-
-    it("keeps the details answer on a timestamp tie", async () => {
-      await expect(
-        answer({ wantsBikeRental: false, bikeTypePreference: null, detailsUpdatedAt: NEW, yearUpdatedAt: NEW }),
-      ).resolves.toEqual({ wantsBikeRental: false, bikeTypePreference: null });
-    });
-
-    it("gives a secondary event in the same year no fallback", async () => {
-      await expect(
-        answer({
-          mainEventId: null,
-          wantsBikeRental: null,
-          bikeTypePreference: null,
-          detailsUpdatedAt: null,
-          yearUpdatedAt: NEW,
-        }),
-      ).resolves.toEqual({ wantsBikeRental: null, bikeTypePreference: null });
+      expect(render(mocks.joinOn[1]).params).toEqual(["event-1", "org-b"]);
+      expect(render(mocks.where[0]).params.slice(0, 2)).toEqual(["org-b", "event-1"]);
     });
   });
 });

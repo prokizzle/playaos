@@ -11,12 +11,10 @@
  *
  * Declined and cancelled participations are dropped, as is an explicit `not_attending`.
  *
- * Interim read fallback (playa-0i3qp.24), as in `listBikeInterestForEvent`: for the year's main
- * event, the member's `member_camp_years` answer is used when the details row has none or is older.
- * Other events in the same year read details only, so annual interest never leaks into them.
+ * Bike interest comes from the event's details only, as in `listBikeInterestForEvent`:
+ * `member_camp_years` is never read here (playa-0i3qp.25).
  */
 
-import { soleMappedEventSql } from "@playa-os/db";
 import { dbAdmin } from "@playa-os/db/client";
 import {
   applications,
@@ -24,8 +22,6 @@ import {
   documentSignatures,
   documents,
   eventParticipations,
-  legacyCampYearDetails,
-  memberCampYears,
   profiles,
   shelterAssignments,
   shelters,
@@ -33,7 +29,6 @@ import {
 import { MEMBER_VISIBLE_PARTICIPATION_STATUSES } from "@playa-os/db/schema/event-participation";
 import { and, eq, inArray, isNotNull, isNull, ne, or, sql } from "drizzle-orm";
 
-import { prefersYearAnswer } from "../dustjunkie/interest";
 import { type AdminBikeInterestRow, hasDocumentContent, withReadiness } from "./bike-interest-admin";
 
 const profileColumns = {
@@ -49,17 +44,12 @@ const profileColumns = {
   onboardingPasswordDone: profiles.onboardingPasswordDone,
 };
 
-function listParticipants(orgId: string, eventId: string, year: number) {
+function listParticipants(orgId: string, eventId: string) {
   return dbAdmin
     .select({
       userId: eventParticipations.profileId,
       wantsBikeRental: campParticipationDetails.wantsBikeRental,
       bikeTypePreference: campParticipationDetails.bikeTypePreference,
-      detailsUpdatedAt: campParticipationDetails.updatedAt,
-      yearWantsBikeRental: memberCampYears.wantsBikeRental,
-      yearBikeTypePreference: memberCampYears.bikeTypePreference,
-      yearUpdatedAt: memberCampYears.updatedAt,
-      mainEventId: legacyCampYearDetails.eventId,
       arrivalDate: eventParticipations.arrivalDate,
       attendanceResponse: eventParticipations.attendanceResponse,
       transportMode: campParticipationDetails.transportMode,
@@ -76,24 +66,6 @@ function listParticipants(orgId: string, eventId: string, year: number) {
         eq(campParticipationDetails.orgId, orgId),
       ),
     )
-    .leftJoin(
-      legacyCampYearDetails,
-      and(
-        eq(legacyCampYearDetails.orgId, orgId),
-        eq(legacyCampYearDetails.eventId, eventId),
-        eq(legacyCampYearDetails.sourceYear, year),
-        // Only the year's sole camp-year mapping falls back; two mapped events both read details.
-        soleMappedEventSql(orgId, eventId, year),
-      ),
-    )
-    .leftJoin(
-      memberCampYears,
-      and(
-        eq(memberCampYears.userId, eventParticipations.profileId),
-        eq(memberCampYears.orgId, orgId),
-        eq(memberCampYears.year, year),
-      ),
-    )
     .where(
       and(
         eq(eventParticipations.orgId, orgId),
@@ -104,14 +76,14 @@ function listParticipants(orgId: string, eventId: string, year: number) {
     );
 }
 
-/** `year` labels the event: it picks the year's shared documents and the main-event fallback row. */
+/** `year` labels the event: it picks the year's shared documents. */
 export async function listAdminBikeInterestForEvent(
   orgId: string,
   eventId: string,
   year: number,
 ): Promise<AdminBikeInterestRow[]> {
   const [participants, confirmed, requiredDocs] = await Promise.all([
-    listParticipants(orgId, eventId, year),
+    listParticipants(orgId, eventId),
     dbAdmin
       .select({ userId: shelterAssignments.userId })
       .from(shelterAssignments)
@@ -161,19 +133,5 @@ export async function listAdminBikeInterestForEvent(
               inArray(documentSignatures.documentId, requiredIds),
             ),
           );
-  const rows = participants.map((row) => {
-    // Take both answers from one source so a preference never pairs with the other row's yes/no.
-    const fromYear = row.mainEventId !== null && prefersYearAnswer(row);
-    return {
-      userId: row.userId,
-      wantsBikeRental: fromYear ? row.yearWantsBikeRental : row.wantsBikeRental,
-      bikeTypePreference: fromYear ? row.yearBikeTypePreference : row.bikeTypePreference,
-      arrivalDate: row.arrivalDate,
-      attendanceResponse: row.attendanceResponse,
-      transportMode: row.transportMode,
-      shelterWizardDone: row.shelterWizardDone,
-      profiles: row.profiles,
-    };
-  });
-  return withReadiness(rows, { confirmed, requiredIds, signatures });
+  return withReadiness(participants, { confirmed, requiredIds, signatures });
 }

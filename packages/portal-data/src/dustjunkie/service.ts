@@ -441,7 +441,7 @@ export async function listInterestedNotReserved(
   const config = await requireDustjunkieConfig(orgId);
   const [interestRows, reservations] = await Promise.all([
     scope.kind === "event"
-      ? listBikeInterestForEvent(orgId, scope.eventId, scope.year)
+      ? listBikeInterestForEvent(orgId, scope.eventId)
       : listBikeInterestForYear(orgId, scope.year),
     getCampReservations(config),
   ]);
