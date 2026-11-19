@@ -11,6 +11,14 @@ updates:
       day: monday
     open-pull-requests-limit: 15
     groups:
+      # First match wins, so this must stay above the production/development groups. next is a
+      # production dependency of the apps and a devDependency of the peer-only packages
+      # (packages/ui, portal-*, auth). Bumping them in one PR keeps a single next in the lockfile
+      # (scripts/ci/single-next-version.test.mjs); split PRs broke next/image mocks (#2537).
+      next:
+        patterns:
+          - "next"
+          - "@next/*"
       npm-production-minor-patch:
         dependency-type: production
         update-types:

@@ -295,6 +295,7 @@
     }
   },
   "devDependencies": {
+    "next": "16.4.6",
     "@types/html-to-text": "^9.0.4",
     "@types/mailparser": "^3.9.0",
     "@types/node": "^26.6.2",
