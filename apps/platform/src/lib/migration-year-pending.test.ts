@@ -20,10 +20,23 @@ const plan = (tables: TableMapping[]): MappingPlan => ({
   tables,
 });
 
-function ports(sources: Record<string, SourceRow[]>, maps: Record<string, string[]>) {
+/** The target state pending reads for group C children: each parent's event, and the archived events. */
+interface TargetState {
+  parentEvents: Record<string, string | null>;
+  archived: Set<string>;
+}
+
+function ports(
+  sources: Record<string, SourceRow[]>,
+  maps: Record<string, string[]>,
+  target: TargetState = { parentEvents: {}, archived: new Set() },
+) {
   const reads: string[] = [];
   return {
     reads,
+    loadParentEvents: async (_table: string, ids: readonly string[]) =>
+      new Map(ids.filter((id) => id in target.parentEvents).map((id) => [id, target.parentEvents[id] ?? null])),
+    loadArchivedEvents: async (ids: readonly string[]) => new Set(ids.filter((id) => target.archived.has(id))),
     readSource: async (t: string) => {
       reads.push(t);
       return sources[t] ?? [];
@@ -543,6 +556,64 @@ describe("importedYearPending", () => {
     expect(result.pending).toEqual([expect.objectContaining({ scope: "org", count: 1, reason: "unresolvable_year" })]);
   });
 
+  // playa-0i3qp.11.141 (pre-existing on main, fixed in #2512): an outcome "in another year" must not
+  // hide a row another mapping of its key places in no year. Such a row blocks every year.
+  describe("a row one mapping places in no year and another in a year", () => {
+    const plain = table({ sourceTable: "fee_assignments", targetTable: "fee_assignments" });
+    const seasonal = table({
+      sourceTable: "fee_assignments",
+      targetTable: "fee_assignments",
+      columns: [{ kind: "rename", sourceColumn: "season", targetColumn: "year" }],
+    });
+    const constant2025 = table({
+      sourceTable: "fee_assignments",
+      targetTable: "fee_assignments",
+      columns: [{ kind: "constant", targetColumn: "year", value: "2025" }],
+    });
+    const twice = table({
+      sourceTable: "fee_assignments",
+      targetTable: "fee_assignments",
+      columns: [
+        { kind: "copy", sourceColumn: "season", targetColumn: "year" },
+        { kind: "constant", targetColumn: "year", value: "2025" },
+      ],
+    });
+    // No `year` column: the plain mapping writes none, the seasonal and constant ones write 2025.
+    const p = () => ports({ fee_assignments: [{ id: "f1", season: 2025 }] }, {});
+    const sourceTables = new Set(["fee_assignments"]);
+
+    it("blocks another year when the plan places it in no year and a recorded variant in 2025", async () => {
+      const other = await pendingOf(2024, p(), plan([plain]), { requirements: [seasonal] });
+      expect(other).toMatchObject({ yearCount: 0, orgCount: 1, total: 1 });
+      expect(other.pending).toEqual([expect.objectContaining({ scope: "org", sampleIds: ["f1"] })]);
+      await expect(pendingOf(2025, p(), plan([plain]), { requirements: [seasonal] })).resolves.toMatchObject({
+        yearCount: 1,
+        total: 1,
+      });
+    });
+
+    it("blocks another year when the plan places it in 2025 and a recorded variant in no year", async () => {
+      const other = await pendingOf(2024, p(), plan([seasonal]), { requirements: [plain] });
+      expect(other).toMatchObject({ yearCount: 0, orgCount: 1, total: 1 });
+    });
+
+    it("blocks another year when the plan's mapping is unresolvable and a recorded variant places it", async () => {
+      const other = await pendingOf(2024, p(), plan([twice]), { sourceTables, requirements: [seasonal] });
+      expect(other.pending).toEqual([
+        expect.objectContaining({ scope: "org", count: 1, reason: "unresolvable_year", sampleIds: ["f1"] }),
+      ]);
+    });
+
+    it("counts nowhere else when every mapping places it in another year", async () => {
+      const other = await pendingOf(2024, p(), plan([seasonal]), { requirements: [constant2025] });
+      expect(other).toMatchObject({ yearCount: 0, orgCount: 0, total: 0, pending: [] });
+      await expect(pendingOf(2025, p(), plan([seasonal]), { requirements: [constant2025] })).resolves.toMatchObject({
+        yearCount: 1,
+        orgCount: 0,
+      });
+    });
+  });
+
   describe("a year-less table the operator attributes (pending payer requests)", () => {
     const payerRequests = table({
       sourceTable: "shelter_assignments",
@@ -745,6 +816,182 @@ describe("importedYearPending", () => {
       const p = ports({ shifts: [{ id: "s1", year: 2024 }] }, {});
       const result = await pendingOf(2024, p, plan([shifts]), { requirements: [shifts] });
       expect(result.total).toBe(1);
+    });
+  });
+  describe("a group C child under an archived parent event (22, #2512)", () => {
+    const shifts = table({ sourceTable: "shifts", targetTable: "shifts" });
+    const signups = table({
+      sourceTable: "shift_signups",
+      targetTable: "shift_signups",
+      fkRemaps: [
+        {
+          sourceColumn: "shift_id",
+          targetColumn: "shift_id",
+          resolveVia: "table_id",
+          mapKey: "shifts",
+          onUnresolved: "skip_row",
+        },
+      ],
+    });
+    const sources = {
+      shifts: [
+        { id: "live", year: 2024 },
+        { id: "old", year: 2024 },
+        { id: "unmapped", year: 2024 },
+      ],
+      shift_signups: [
+        { id: "u1", shift_id: "live" },
+        { id: "u2", shift_id: "old" },
+        { id: "u3", shift_id: "old" },
+        { id: "u4", shift_id: "unmapped" },
+      ],
+    };
+    const maps = { shifts: ["live", "old"] };
+    const target = (archived: string[]): TargetState => ({
+      parentEvents: { "target-live": "event-live", "target-old": "event-old" },
+      archived: new Set(archived),
+    });
+
+    it("excludes the children of an archived parent event from pending and lists them", async () => {
+      const result = await pendingOf(2024, ports(sources, maps, target(["event-old"])), plan([shifts, signups]));
+      // u1's event is live; u4's parent is not imported, so its event cannot be read: both stay pending.
+      expect(result.pending).toEqual([
+        { sourceTable: "shifts", targetTable: "shifts", via: "main", scope: "year", count: 1, sampleIds: ["unmapped"] },
+        {
+          sourceTable: "shift_signups",
+          targetTable: "shift_signups",
+          via: "main",
+          scope: "year",
+          count: 2,
+          sampleIds: ["u1", "u4"],
+        },
+      ]);
+      expect(result.excluded).toEqual([
+        {
+          sourceTable: "shift_signups",
+          targetTable: "shift_signups",
+          parent: "shift",
+          reason: "parent_event_archived",
+          count: 2,
+          sampleIds: ["u2", "u3"],
+        },
+      ]);
+      expect(result.total).toBe(3);
+    });
+
+    it("recomputes from the current target state: a live event leaves the rows pending", async () => {
+      const result = await pendingOf(2024, ports(sources, maps, target([])), plan([shifts, signups]));
+      expect(result.excluded).toEqual([]);
+      expect(result.total).toBe(5);
+    });
+
+    it("keeps a parent outside the org, or one with no event, pending", async () => {
+      const state = { parentEvents: { "target-live": null }, archived: new Set(["event-old"]) };
+      const result = await pendingOf(2024, ports(sources, maps, state), plan([shifts, signups]));
+      expect(result.excluded).toEqual([]);
+    });
+
+    it("does not exclude a row another mapping of its key still counts", async () => {
+      // A recorded variant reads the shift from another column, which names a live shift.
+      const variant = table({
+        ...signups,
+        fkRemaps: [{ ...signups.fkRemaps[0], sourceColumn: "other_shift_id" } as (typeof signups.fkRemaps)[number]],
+      });
+      const rows = { ...sources, shift_signups: [{ id: "u2", shift_id: "old", other_shift_id: "live" }] };
+      const result = await pendingOf(2024, ports(rows, maps, target(["event-old"])), plan([shifts, signups]), {
+        requirements: [variant],
+      });
+      expect(result.excluded).toEqual([]);
+      expect(result.pending.find((t) => t.targetTable === "shift_signups")?.sampleIds).toEqual(["u2"]);
+    });
+
+    // playa-0i3qp.11.141: one variant places the row in no year (its shift has none) and another in
+    // 2025. The archived child stays pending org-wide; it neither drops out nor is listed as excluded.
+    it("keeps an archived child pending when another mapping counts it org-wide", async () => {
+      const via = (column: string) =>
+        table({
+          ...signups,
+          fkRemaps: [{ ...signups.fkRemaps[0], sourceColumn: column } as (typeof signups.fkRemaps)[number]],
+        });
+      const rows = {
+        shifts: [...sources.shifts, { id: "undated" }, { id: "later", year: 2025 }],
+        shift_signups: [{ id: "u2", shift_id: "old", undated_shift_id: "undated", later_shift_id: "later" }],
+      };
+      const result = await pendingOf(2024, ports(rows, maps, target(["event-old"])), plan([shifts, signups]), {
+        requirements: [via("undated_shift_id"), via("later_shift_id")],
+      });
+      expect(result.excluded).toEqual([]);
+      expect(result.pending.find((t) => t.targetTable === "shift_signups")).toMatchObject({
+        scope: "org",
+        sampleIds: ["u2"],
+      });
+    });
+
+    it("fails closed without the parent event lookups", async () => {
+      const { loadParentEvents: _p, loadArchivedEvents: _a, ...bare } = ports(sources, maps, target(["event-old"]));
+      await expect(pendingOf(2024, bare, plan([shifts, signups]))).rejects.toThrow("parent event lookups");
+    });
+  });
+
+  // 22 (#2512): a signature's event is its document's, else its application's, else its
+  // participation's (`inheritedEvents`). The WAFW plan maps only document_id, so this is a custom plan.
+  describe("a signature whose application or participation event is archived", () => {
+    const ref = (column: string, mapKey: string) => ({
+      sourceColumn: column,
+      targetColumn: column,
+      resolveVia: "table_id" as const,
+      mapKey,
+      onUnresolved: "set_null" as const,
+    });
+    const signatures = table({
+      sourceTable: "document_signatures",
+      targetTable: "document_signatures",
+      fkRemaps: [
+        ref("document_id", "documents"),
+        ref("application_id", "applications"),
+        ref("participation_id", "event_participations"),
+      ],
+    });
+    const sources = {
+      document_signatures: [
+        { id: "g1", document_id: "d1", application_id: "a-old" },
+        { id: "g2", document_id: "d1", participation_id: "p-old" },
+        { id: "g3", document_id: "d1", application_id: "a-live" },
+        { id: "g4", document_id: "d1", application_id: "a-unmapped" },
+        // Its document is not imported, but its application's event is archived: final either way.
+        { id: "g5", document_id: "d-unmapped", application_id: "a-old" },
+      ],
+    };
+    const maps = { documents: ["d1"], applications: ["a-old", "a-live"], event_participations: ["p-old"] };
+    const target = (archived: string[]): TargetState => ({
+      parentEvents: {
+        "target-d1": null,
+        "target-a-old": "event-old",
+        "target-a-live": "event-live",
+        "target-p-old": "event-old",
+      },
+      archived: new Set(archived),
+    });
+
+    it("excludes them from pending and lists them under the signature's sources", async () => {
+      const result = await pendingOf(2024, ports(sources, maps, target(["event-old"])), plan([signatures]));
+      expect(result.excluded).toEqual([
+        {
+          sourceTable: "document_signatures",
+          targetTable: "document_signatures",
+          parent: "document, application or participation",
+          reason: "parent_event_archived",
+          count: 3,
+          sampleIds: ["g1", "g2", "g5"],
+        },
+      ]);
+      expect(result.pending.flatMap((t) => t.sampleIds)).toEqual(["g3", "g4"]);
+    });
+
+    it("counts them pending again once the event is live", async () => {
+      const result = await pendingOf(2024, ports(sources, maps, target([])), plan([signatures]));
+      expect(result.excluded).toEqual([]);
+      expect(result.pending.flatMap((t) => t.sampleIds)).toEqual(["g1", "g2", "g3", "g4", "g5"]);
     });
   });
 });

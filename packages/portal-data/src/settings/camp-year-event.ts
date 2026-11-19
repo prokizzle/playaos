@@ -1,6 +1,8 @@
 import type { Tx } from "@playa-os/db";
 import { sql } from "drizzle-orm";
 
+import { YEAR_EVENT_ARCHIVED } from "./camp-year-event-sync";
+
 type Executor = Pick<Tx, "execute">;
 
 /**
@@ -10,7 +12,8 @@ type Executor = Pick<Tx, "execute">;
  * - `mapped`: the year's `event_migration_mappings` camp_years row points at an event. Its status is
  *   returned so the caller can refuse an archived one.
  * - `blocked`: the year has a mapping row that is unresolved or excluded; `reason` is its blocker.
- *   Rows of the year are never attached to a guessed event.
+ *   Rows of the year are never attached to a guessed event. `archived` marks the blocker an archived
+ *   event leaves (`camp_year_event_archived`): the year is closed, and no fix or re-run opens it.
  * - `missing`: the year has no mapping, so its rows stay annual. An event that only happens to be
  *   dated in the year does not count: start dates are not a mapping.
  *
@@ -18,7 +21,7 @@ type Executor = Pick<Tx, "execute">;
  */
 export type CampYearEventResolution =
   | { status: "mapped"; event: { id: string; name: string; status: string } }
-  | { status: "blocked"; reason: string }
+  | { status: "blocked"; reason: string; archived?: true }
   | { status: "missing" };
 
 export async function campYearEvent(tx: Executor, orgId: string, year: number): Promise<CampYearEventResolution> {
@@ -40,5 +43,7 @@ export async function campYearEvent(tx: Executor, orgId: string, year: number): 
   if (row.status === "mapped" && row.event_id && row.event_name && row.event_status) {
     return { status: "mapped", event: { id: row.event_id, name: row.event_name, status: row.event_status } };
   }
+  if (row.blocking_reason === YEAR_EVENT_ARCHIVED)
+    return { status: "blocked", reason: YEAR_EVENT_ARCHIVED, archived: true };
   return { status: "blocked", reason: row.blocking_reason ?? "camp_year_event_mapping_unresolved" };
 }

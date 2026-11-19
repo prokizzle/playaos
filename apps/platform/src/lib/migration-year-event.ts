@@ -27,7 +27,9 @@ import type { CampYearEventResolution } from "@playa-os/portal-data/settings/cam
 import { applyColumns } from "./migration-columns";
 import { consumedSourceColumns } from "./migration-consumed-columns";
 import type { TableMapping, TargetTableName } from "./migration-mapping-types";
+import { inheritsEvent } from "./migration-participation";
 import type { SourceRow, TargetRow } from "./migration-runner";
+import { canonicalRowFor } from "./migration-target-schema";
 
 /** Tables whose rows take their camp year's event, with the name a warning uses for them. */
 export const YEAR_EVENT_TABLES: Readonly<Partial<Record<TargetTableName, string>>> = {
@@ -38,12 +40,19 @@ export const YEAR_EVENT_TABLES: Readonly<Partial<Record<TargetTableName, string>
   shifts: "Shifts",
   sap_allocations: "SAP allocations",
   sap_day_allocations: "SAP day allocations",
+  // Group B, member-keyed: the member's participation decides the row (`migration-participation`).
+  bike_rentals: "Bike rentals",
+  fee_assignments: "Fee assignments",
+  sap_assignments: "SAP assignments",
+  scholarships: "Scholarships",
+  shelter_payer_requests: "Shelter payer requests",
+  shelters: "Shelters",
 };
 
 /**
  * Tables the importer writes annual by rule (approved plan, playa-0i3qp.11.5.13): meetings and
  * documents may be organization-wide or reusable across events, a broadcast is a record of a send,
- * and a dues line follows its fee tier (see `attributeDuesTierEvents`).
+ * and a dues line follows its fee tier (see `attributeTierEvents`).
  */
 export const ANNUAL_ONLY_TABLES: ReadonlySet<TargetTableName> = new Set([
   "documents",
@@ -56,14 +65,26 @@ export function isYearEventTable(table: TargetTableName): boolean {
   return YEAR_EVENT_TABLES[table] !== undefined;
 }
 
+/** The importer decides the table's `event_id`: from the year, by rule, or by the parent's trigger. */
 export function ownsEventColumn(table: TargetTableName): boolean {
-  return isYearEventTable(table) || ANNUAL_ONLY_TABLES.has(table);
+  return isYearEventTable(table) || ANNUAL_ONLY_TABLES.has(table) || inheritsEvent(table);
 }
 
 export type ResolveYearEvent = (year: number) => Promise<CampYearEventResolution>;
 
+/**
+ * Why a year's rows are not imported, and whether that can change. `closed`: the year is finalized in
+ * PlayaOS or its event is archived, and PlayaOS archives or finalizes an imported year only after
+ * finalize verified it, so finalize never asks for these rows and no re-run writes them. Any other
+ * refusal (a missing or blocked camp-year mapping) is fixed by the org, and finalize counts its rows.
+ */
+export interface YearRefusal {
+  reason: string;
+  closed: boolean;
+}
+
 /** Why each refused year's rows are not imported, for every table this run. */
-export type RefusedYears = ReadonlyMap<number, string>;
+export type RefusedYears = ReadonlyMap<number, YearRefusal>;
 
 // The source years the importer looks up in the camp-year mapping (`campYearEvent`); a year outside
 // it stays on the row as imported and the target CHECK and readers treat it as any other annual year.
@@ -145,14 +166,24 @@ export function archivedReason(eventName: string): string {
 }
 
 /** What to do with one year's rows. */
-type YearDecision = { kind: "event"; eventId: string } | { kind: "annual" } | { kind: "refuse"; reason: string };
+type YearDecision = { kind: "event"; eventId: string } | { kind: "annual" } | ({ kind: "refuse" } & YearRefusal);
 
 function decide(resolution: CampYearEventResolution): YearDecision {
   if (resolution.status === "missing") return { kind: "annual" };
+  // An archived event's blocker closes the year, as an archived mapped event does: no re-run opens it.
+  if (resolution.status === "blocked" && resolution.archived)
+    return { kind: "refuse", reason: "its camp year's event is archived and read-only", closed: true };
   if (resolution.status === "blocked")
-    return { kind: "refuse", reason: `its camp year has no usable event (${resolution.reason})` };
-  if (resolution.event.status === "archived") return { kind: "refuse", reason: archivedReason(resolution.event.name) };
+    return { kind: "refuse", reason: `its camp year has no usable event (${resolution.reason})`, closed: false };
+  if (resolution.event.status === "archived")
+    return { kind: "refuse", reason: archivedReason(resolution.event.name), closed: true };
   return { kind: "event", eventId: resolution.event.id };
+}
+
+/** Why `resolution`'s year cannot take rows, or null when it can (`missing` imports annual). */
+export function refusalOfResolution(resolution: CampYearEventResolution): YearRefusal | null {
+  const decision = decide(resolution);
+  return decision.kind === "refuse" ? { reason: decision.reason, closed: decision.closed } : null;
 }
 
 /** The rows to import and the event each one belongs to. */
@@ -174,6 +205,8 @@ export interface YearAttribution {
    * attribution is named under this year, whatever event it was written to.
    */
   yearBySource: Map<string, number | null>;
+  /** Rows of refused years dropped, split by whether their year is closed ({@link YearRefusal}). */
+  refusedRows: { closed: number; open: number };
 }
 
 /**
@@ -198,7 +231,7 @@ export async function attributeYearEvents(
   for (const year of years) {
     const refused = refusedYears.get(year);
     if (refused) {
-      decisions.set(year, { kind: "refuse", reason: refused });
+      decisions.set(year, { kind: "refuse", ...refused });
       continue;
     }
     const resolution = await resolveYearEvent(year);
@@ -227,27 +260,34 @@ export async function attributeYearEvents(
     eventBySource.set(String(row.id), options.annualOnly ? null : guard);
   }
   const refusedRowYears = [...refusedCounts.keys()].sort((a, b) => a - b);
+  const refusedRows = { closed: 0, open: 0 };
   for (const year of refusedRowYears) {
     const decision = decisions.get(year);
     const count = refusedCounts.get(year) ?? 0;
-    if (decision?.kind === "refuse") warnings.push(yearRefusalWarning(table, year, count, decision.reason));
+    if (decision?.kind !== "refuse") continue;
+    warnings.push(yearRefusalWarning(table, year, count, decision.reason));
+    if (decision.closed) refusedRows.closed += count;
+    else refusedRows.open += count;
   }
-  return { table, rows: kept, eventBySource, guardBySource, events, yearBySource };
+  return { table, rows: kept, eventBySource, guardBySource, events, yearBySource, refusedRows };
 }
 
 /**
- * The events the write rechecks for each row, in row order: the row's own event and its year guard
- * (`guardBySource`), which differ for an annual-only row or a dues line on its tier's event.
+ * The events the write rechecks for each row, in row order: the row's own event, its year guard
+ * (`guardBySource`), which differ for an annual-only row or a dues line on its tier's event, and any
+ * event a check cleared from the row (`extra`, e.g. the tier's event of a row kept annual).
  */
 export function rowGuardEvents(
   attribution: YearAttribution,
   rows: readonly TargetRow[],
   sourceIds: readonly string[],
+  extra: readonly (readonly string[] | undefined)[] = [],
 ): (string | null)[][] {
   return rows.map((row, i) => {
     const own = typeof row.event_id === "string" ? row.event_id : null;
-    const guard = attribution.guardBySource.get(sourceIds[i] ?? "") ?? null;
-    return [...new Set([own, guard])];
+    const sourceId = sourceIds[i];
+    const guard = sourceId === undefined ? null : (attribution.guardBySource.get(sourceId) ?? null);
+    return [...new Set([own, guard, ...(extra[i] ?? [])])];
   });
 }
 
@@ -319,11 +359,11 @@ export function archivedWriteWarnings(
     const event = attribution.events.get(eventId);
     const count = firstArchived.filter((id) => id === eventId).length;
     if (count === 0) continue;
-    // A dues line takes its tier's event (`attributeDuesTierEvents`), not a year's, so no year names it.
+    // A tiered row takes its tier's event (`attributeTierEvents`), not a year's, so no year names it.
     if (event) warnings.push(yearRefusalWarning(attribution.table, event.year, count, archivedReason(event.name)));
     else
       warnings.push(
-        `${labelOf(attribution.table)} were not imported (${count} row(s)): their event is archived and read-only.`,
+        `${labelOf(attribution.table)} were not imported (${count} row(s)): their fee tier belongs to an archived event, which is read-only. Correct the tier in the source, then re-run ${attribution.table}.`,
       );
   }
   return warnings;
@@ -373,37 +413,39 @@ export function assertNoEventMapping(mapping: Pick<TableMapping, "targetTable" |
 /** The event of each fee tier found in the org, by tier id; a tier not in the org is absent. */
 export type LoadFeeTierEvents = (tierIds: readonly string[]) => Promise<ReadonlyMap<string, string | null>>;
 
-/**
- * `row` with a `feeTierId` key moved onto `fee_tier_id` (the alias wins, as in `toDrizzleRow`), and a
- * string tier id lowercased. Postgres reads a uuid in any case but returns it lowercase, so the tier
- * lookup's keys are lowercase; an uppercase source id would otherwise miss them and refuse its line.
- */
-function withSnakeFeeTier(row: TargetRow): TargetRow {
-  const { feeTierId, ...rest } = row;
-  const tierId = Object.hasOwn(row, "feeTierId") ? feeTierId : row.fee_tier_id;
-  if (!Object.hasOwn(row, "feeTierId") && typeof tierId !== "string") return row;
-  return { ...rest, fee_tier_id: typeof tierId === "string" ? tierId.toLowerCase() : tierId };
+/** Tables whose tiered rows follow their fee tier's event, with the noun a refusal names them by. */
+const TIERED_TABLES: Readonly<Partial<Record<TargetTableName, string>>> = {
+  dues_payments: "dues line(s)",
+  fee_assignments: "fee assignment(s)",
+};
+
+export function isTieredTable(table: TargetTableName): boolean {
+  return TIERED_TABLES[table] !== undefined;
 }
 
 /**
- * A dues line that names a fee tier takes its tier's event, as the finance backfill does
- * (`dues_payments_org_event_fee_tier_fkey` pairs them), and a line whose tier is not in the org is
- * refused. The WAFW plan maps no tier, so its lines stay annual; this guards a plan that does.
- * Rows come back in order, minus the refused ones, each of which gets a warning.
+ * A dues line or fee assignment that names a fee tier takes its tier's event, as the finance backfill
+ * does (`*_org_event_fee_tier_fkey` pairs them), and a row whose tier is not in the org is refused. A
+ * row with no tier keeps the event it was given. The WAFW plan maps no tier, so its rows are
+ * unchanged; this guards a plan that does. Rows come back in order, minus the refused ones, each of
+ * which gets a warning.
  */
-export async function attributeDuesTierEvents(
+export async function attributeTierEvents(
+  table: TargetTableName,
   entries: readonly { sourceUuid: string; row: TargetRow }[],
   loadFeeTierEvents: LoadFeeTierEvents | undefined,
   warnings: string[],
 ): Promise<{ kept: { sourceUuid: string; row: TargetRow }[] }> {
-  // `toDrizzleRow` lets a property-form `feeTierId` win over `fee_tier_id`, so a plan may target the
-  // alias. Fold it into `fee_tier_id` first, so the tier checked here is the tier inserted.
-  const lines = entries.map((entry) => ({ ...entry, row: withSnakeFeeTier(entry.row) }));
+  const noun = TIERED_TABLES[table];
+  if (!noun) return { kept: [...entries] };
+  // Read through the writer's row (`canonicalRowFor`), so the tier checked here is the tier inserted:
+  // a property-form `feeTierId` wins over `fee_tier_id`, and an uppercase id matches the lookup.
+  const lines = entries.map((entry) => ({ ...entry, row: canonicalRowFor(table, entry.row) }));
   const tierIds = [
     ...new Set(lines.map(({ row }) => row.fee_tier_id).filter((id): id is string => typeof id === "string")),
   ];
   if (tierIds.length === 0) return { kept: [...lines] };
-  if (!loadFeeTierEvents) throw new Error("Dues lines with a fee tier require the fee tier event lookup");
+  if (!loadFeeTierEvents) throw new Error(`${labelOf(table)} with a fee tier require the fee tier event lookup`);
   const tierEvents = await loadFeeTierEvents(tierIds);
   const kept: { sourceUuid: string; row: TargetRow }[] = [];
   const refusedSourceIds: string[] = [];
@@ -420,8 +462,91 @@ export async function attributeDuesTierEvents(
     kept.push({ ...entry, row: withEventColumn(entry.row, tierEvents.get(tierId) ?? null) });
   }
   if (refusedSourceIds.length > 0)
-    warnings.push(
-      `${refusedSourceIds.length} dues line(s) were not imported: their fee tier is not in this organization.`,
-    );
+    warnings.push(`${refusedSourceIds.length} ${noun} were not imported: their fee tier is not in this organization.`);
   return { kept };
+}
+
+/**
+ * The bike rental statuses `guard_bike_rental_event_window` checks; a row with no status takes the
+ * column default, `pending_waiver`, which it also checks.
+ */
+const WINDOWED_RENTAL_STATUSES: ReadonlySet<string> = new Set([
+  "pending_waiver",
+  "pending_payment",
+  "reserved",
+  "checked_out",
+]);
+
+/**
+ * The event whose operational window (dates and a timezone) a row needs before it can be inserted,
+ * or null. An active bike rental assigned a bike must have one: without it the guard raises
+ * `bike_rentals_event_window_required`, which would roll back the whole table's insert. Camp-year
+ * provisioning mints undated draft events, so the writer checks this first and leaves such rows
+ * for a re-run once the event is dated. `row` is in the writer's shape (`canonicalRowFor`).
+ */
+export function windowEventOf(table: TargetTableName, row: TargetRow): string | null {
+  if (table !== "bike_rentals") return null;
+  const eventId = typeof row.event_id === "string" && row.event_id !== "" ? row.event_id : null;
+  const hasBike = typeof row.bike_id === "string" && row.bike_id !== "";
+  const status = row.status == null ? "pending_waiver" : String(row.status);
+  return eventId && hasBike && WINDOWED_RENTAL_STATUSES.has(status) ? eventId : null;
+}
+
+/** One `unfinished` line per event the writer found without dates, with the rows it left. */
+export function undatedEventLines(
+  table: TargetTableName,
+  windowEvents: readonly (string | null)[],
+  undated: readonly string[],
+  eventName: (eventId: string) => string,
+): string[] {
+  return undated.flatMap((eventId) => {
+    const count = windowEvents.filter((id) => id === eventId).length;
+    if (count === 0) return [];
+    const name = eventName(eventId);
+    return [
+      `${count} ${table} row(s) with an assigned bike were not imported: ${name} has no dates or timezone, which a bike assignment needs. Set dates for ${name}, then re-run ${table}.`,
+    ];
+  });
+}
+
+/**
+ * Importer target tables with an "event or legacy year" CHECK (`*_event_or_legacy_year_check`,
+ * `*_legacy_year_required`: `event_id IS NOT NULL OR year IS NOT NULL`). NOT VALID or not, it is
+ * checked on every insert, so one row with neither would roll back its table's whole insert.
+ * dues_payments is not one: 20261102140000 dropped its CHECK, so a dues line with neither is valid.
+ * A test keeps this set equal to the schema's CHECKs.
+ */
+export const EVENT_OR_YEAR_TABLES: ReadonlySet<TargetTableName> = new Set([
+  "bike_rentals",
+  "discounts_applied",
+  "fee_assignments",
+  "fee_tiers",
+  "givebutter_widgets",
+  "sap_allocations",
+  "sap_assignments",
+  "sap_day_allocations",
+  "scholarships",
+  "shelter_payer_requests",
+  "shelters",
+]);
+
+/**
+ * Split rows the table's event-or-year CHECK would refuse (no event and no year, read as the writer
+ * writes them) from the rest. The refused ones are not submitted; `line` says why, for `unfinished`.
+ */
+export function withoutEventOrYear<E extends { row: TargetRow }>(
+  table: TargetTableName,
+  entries: readonly E[],
+): { kept: E[]; line: string | null } {
+  if (!EVENT_OR_YEAR_TABLES.has(table)) return { kept: [...entries], line: null };
+  const kept = entries.filter(({ row }) => {
+    const written = canonicalRowFor(table, row);
+    return written.event_id != null || written.year != null;
+  });
+  const refused = entries.length - kept.length;
+  if (refused === 0) return { kept, line: null };
+  return {
+    kept,
+    line: `${refused} ${table} row(s) were not imported: they have neither an event nor a year, and ${table} requires one. Give their source rows a year, or their camp year an event, then re-run ${table}.`,
+  };
 }

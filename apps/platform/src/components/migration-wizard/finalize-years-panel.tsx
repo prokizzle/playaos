@@ -10,7 +10,7 @@ import type {
   ImportedYearRow,
   ListImportedYearsResult,
 } from "@/app/orgs/[orgId]/migration/finalize-action";
-import type { PendingTable } from "@/lib/migration-year-pending";
+import type { ExcludedTable, ImportedYearPending, PendingTable } from "@/lib/migration-year-pending";
 
 import { useRunActivity } from "./run-activity";
 
@@ -51,15 +51,52 @@ export function refusalMessage(year: number, detail: ImportedYearCompletionRefus
   }
 }
 
+/** The consequence for one table's final rows, stated plainly (22, #2512). */
+/**
+ * Takes only the fields it prints: the run history passes a table name parsed from a stored summary,
+ * which is display text, not a checked `TargetTableName`.
+ */
+export function excludedLine(t: Pick<ExcludedTable, "count" | "parent"> & { targetTable: string }): string {
+  return `${t.count} ${t.targetTable} row(s) were not imported because the event of their ${t.parent} is archived; they will not be imported.`;
+}
+
+/**
+ * Rows a partial requirement from an earlier version of the importer still holds
+ * (`legacy_record`): a re-run does not clear them, so they are named apart (playa-0i3qp.11.139).
+ */
+export function legacyHeldLine(t: PendingTable): string {
+  return `${t.count} ${t.targetTable} row(s) are held by an import record from an earlier version of the importer; re-running the import does not clear them yet.`;
+}
+
+/** The pending sentence: ordinary rows to re-run, then each legacy-held table on its own. */
+function pendingSentence(year: number, pending: ImportedYearPending): string {
+  const legacy = pending.pending.filter((t) => t.reason === "legacy_record");
+  const held = (scope: PendingTable["scope"]) =>
+    legacy.filter((t) => t.scope === scope).reduce((n, t) => n + t.count, 0);
+  const ownCount = pending.yearCount - held("year");
+  const orgCount = pending.orgCount - held("org");
+  const ordinary =
+    ownCount + orgCount > 0
+      ? [
+          `Camp year ${year} still has ${ownCount} source rows of its own and ${orgCount} org-wide source rows to import. Re-run those tables, then finalize.`,
+        ]
+      : [`Camp year ${year} cannot be finalized yet.`];
+  return [...ordinary, ...legacy.map(legacyHeldLine)].join(" ");
+}
+
+/** The excluded lines after a sentence, or the sentence alone when nothing was excluded. */
+const withExcluded = (sentence: string, excluded: readonly ExcludedTable[]) =>
+  [sentence, ...excluded.map(excludedLine)].join(" ");
+
 /** What the operator reads after a finalize attempt. */
 export function finalizeMessage(result: FinalizeYearResult): string {
   switch (result.outcome) {
     case "verified":
-      return `Camp year ${result.year} is verified and finalized to its source status.`;
+      return withExcluded(`Camp year ${result.year} is verified and finalized to its source status.`, result.excluded);
     case "already_verified":
       return `Camp year ${result.year} was already verified. Nothing changed.`;
     case "pending":
-      return `Camp year ${result.year} still has ${result.pending.yearCount} source rows of its own and ${result.pending.orgCount} org-wide source rows to import. Re-run those tables, then finalize.`;
+      return withExcluded(pendingSentence(result.year, result.pending), result.pending.excluded);
     case "source_status_changed":
       // The import records a year's status once, when it creates the year, so a re-run cannot change it.
       return `Camp year ${result.year} is ${result.source} in the source but was imported as ${result.recorded}. Nothing changed. A re-import keeps the recorded status, so the source status or the import record has to be reconciled before this year can be finalized.`;
@@ -238,7 +275,29 @@ function YearRow({
       {!row.verified && pending ? (
         <PendingList title="Org-wide, blocks every year" tables={pending.pending.filter((t) => t.scope === "org")} />
       ) : null}
+      {!row.verified && pending ? <ExcludedList tables={pending.excluded} /> : null}
     </>
+  );
+}
+
+/** Rows left out as final, not counted as pending: each with its consequence and sample source ids. */
+function ExcludedList({ tables }: { tables: readonly ExcludedTable[] }) {
+  if (tables.length === 0) return null;
+  return (
+    <tr>
+      <td colSpan={6}>
+        <p className="font-semibold text-warning text-xs">Not imported, not counted as pending</p>
+        <ul className="text-base-content/70 text-xs">
+          {tables.map((t) => (
+            <li key={`${t.sourceTable}:${t.targetTable}`}>
+              {excludedLine(t)}
+              <span className="font-mono text-base-content/50"> {t.sampleIds.join(", ")}</span>
+              {t.count > t.sampleIds.length ? "…" : null}
+            </li>
+          ))}
+        </ul>
+      </td>
+    </tr>
   );
 }
 
@@ -258,7 +317,9 @@ function PendingList({ title, tables }: { title: string; tables: readonly Pendin
                 ? " (no camp year recorded for this table: import it with one)"
                 : t.reason === "unresolvable_year"
                   ? " (a recorded mapping writes year twice, so its rows have no single year)"
-                  : null}
+                  : t.reason === "legacy_record"
+                    ? " (held by an import record from an earlier version of the importer; re-running the import does not clear them yet)"
+                    : null}
               <span className="font-mono text-base-content/50"> {t.sampleIds.join(", ")}</span>
               {t.count > t.sampleIds.length ? "…" : null}
             </li>

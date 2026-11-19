@@ -5,8 +5,8 @@
  * member's application decision. Written before applications land, it would become
  * `legacy_unknown`, be mapped, and never be revisited by a later applications retry. So a year's
  * camp-year rows are written only when every table that writes applications finished `done` in this
- * run, or every source row it would write for that year is already in the id map
- * ({@link campYearsWaitingYears}).
+ * run, or nothing retryable is left for that year: every source row it would write for the year is in
+ * the id map or one it never imports ({@link campYearsWaitingYears}).
  *
  * Nothing about this is persisted: the answer is recomputed from the source rows and
  * `migration_id_map` on every run. The importer never completes, publishes or archives a year, so
@@ -14,9 +14,9 @@
  */
 
 import type { FanoutMapping, MappingPlan, TableMapping } from "./migration-mapping-types";
-import type { RunnerPorts, SourceRow, TableResult } from "./migration-runner";
+import { importableSourceRows, type RunnerPorts, type SourceRow, type TableResult } from "./migration-runner";
 import { deriveFanoutYear } from "./migration-transforms";
-import { mappedYearOf } from "./migration-year-event";
+import { mappedYearOf, type RefusedYears } from "./migration-year-event";
 
 export const APPLICATIONS_PENDING_REASON =
   "applications have not finished importing for the year, and a participation's status comes from the member's application. Re-run applications, then camp years";
@@ -45,13 +45,20 @@ export function applicationProducers(plan: MappingPlan): TableMapping[] {
 
 /**
  * The years whose camp-year rows must wait, each with why. A producer that finished `done` in this
- * run releases every year. Any other producer (failed, cancelled, disabled, or left out by `only`)
- * holds each year for which one of its source rows has no id-map entry yet.
+ * run left nothing retryable, so it releases every year. Any other (incomplete, errored, cancelled,
+ * disabled, or left out by `only`) holds each year with a source row it would import and has not
+ * mapped: a row it left for a re-run (an unresolved FK, a held year) holds its year until that re-run
+ * writes it, because a camp-year row written first would create its participation as
+ * `legacy_unknown` and the re-run never revisits it. Only the rows it never imports release a year:
+ * those the plan filters out or a row transform drops ({@link importableSourceRows}), the same rows
+ * finalize does not count as pending. A closed year (`refusedYears`, `closed`) never waits: its rows
+ * are final (`year_closed`), so nothing is left to hold for it.
  */
 export async function campYearsWaitingYears(
   plan: MappingPlan,
   results: readonly TableResult[],
   ports: RunnerPorts,
+  refusedYears: RefusedYears,
 ): Promise<Map<number, string>> {
   const waiting = new Map<number, string>();
   for (const producer of applicationProducers(plan)) {
@@ -59,14 +66,16 @@ export async function campYearsWaitingYears(
       (t) => t.targetTable === producer.targetTable && t.sourceTable === producer.sourceTable,
     );
     if (thisRun?.status === "done") continue;
-    for (const year of await unmappedApplicationYears(producer, ports)) waiting.set(year, APPLICATIONS_PENDING_REASON);
+    for (const year of await unmappedApplicationYears(producer, ports)) {
+      if (!refusedYears.get(year)?.closed) waiting.set(year, APPLICATIONS_PENDING_REASON);
+    }
   }
   return waiting;
 }
 
-/** The years with a source row `producer` would write applications for and has not mapped. */
+/** The years with a source row `producer` imports applications for and has not mapped. */
 async function unmappedApplicationYears(producer: TableMapping, ports: RunnerPorts): Promise<Set<number>> {
-  const rows = await ports.readSource(producer.sourceTable);
+  const rows = importableSourceRows(producer, await ports.readSource(producer.sourceTable));
   const years = new Set<number>();
   if (producer.targetTable === "applications") {
     const mapped = await ports.loadLookup(producer.idMapKey ?? producer.sourceTable);

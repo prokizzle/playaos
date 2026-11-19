@@ -164,6 +164,24 @@ describe("applyExecuteEvent", () => {
     expect(state?.tables.find((t) => t.targetTable === "profiles")).toMatchObject({ status: "done", inserted: 5 });
   });
 
+  it("table_done keeps an incomplete table's reason codes and lines", () => {
+    let state = started();
+    state = applyExecuteEvent(state, {
+      type: "table_done",
+      result: {
+        ...doneResult("profiles", "members", 2),
+        status: "incomplete",
+        unfinished: ["1 row held"],
+        incompleteReasons: ["held_year"],
+      },
+    });
+    expect(state?.tables.find((t) => t.targetTable === "profiles")).toMatchObject({
+      status: "incomplete",
+      unfinished: ["1 row held"],
+      incompleteReasons: ["held_year"],
+    });
+  });
+
   it("table_error records the sample message", () => {
     let state = started();
     state = applyExecuteEvent(state, {

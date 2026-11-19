@@ -44,7 +44,10 @@ killed mid-run by the platform's function timeout (300 s for the execute route) 
    `summary.outcome` names what happened, refusals included: `verified`, `already_verified`,
    `not_imported`, `source_unrecorded`, `source_project_mismatch`, `requirements_unrecorded`,
    `source_missing`,
-   `source_status_changed`, or `pending` with the count and its org-wide part. `holder` is
+   `source_status_changed`, or `pending` with the count and its org-wide part. A `verified` or
+   `pending` summary also stores the rows left out as final (`excluded`, `excludedTables` as
+   `table:reason:count:parentTable`, `excludedSample` as source ids), which the run history
+   renders with the finalize panel's sentence. `holder` is
    the acting platform user. No separate audit table.
 3. **The operator finalizes one year at a time under Org > Import.** Under the lease, the finalize
    re-reads the year's intent and the current source. It refuses unless the connected source is the
@@ -76,6 +79,45 @@ killed mid-run by the platform's function timeout (300 s for the execute route) 
    The rows a row transform deliberately does not import are never pending
    (`PENDING_EXCLUSIONS`): provider selections other than base dues, profiles without a usable
    calendar feed token, and duplicate refund ids. Each is reported as a run warning instead.
+   A group C child whose parent is imported and whose parent's event is archived now is final
+   (`year_closed`) and not pending either. The year may still be open, because an event that no camp
+   year targets can be archived at any time. Pending recomputes this from the current target state
+   on every call, with the runner's own rule (`inheritedEvents` and `archivedRows` in
+   `migration-participation.ts`), and never from a stored flag. A signature's events are its
+   document's, its application's and its participation's; any one archived makes the signature final.
+   Pending reads each reference from the row the runner's own builder builds (`builtMainRow`, with the
+   lookups `loadRowLookups` reads), so a copied, constant or twice-remapped reference resolves as a
+   re-run resolves it. A row the runner drops before its event check (an unresolved `skip_row` or
+   `fail` FK, such as a member not yet imported) stays pending. A group C child's recorded requirement
+   keeps its whole mapping for this (`reduceMapping`), with its id strategy (auto-copy skips its
+   column) and the member id map the recording run resolved members through (`memberMapKey`).
+   Finalize runs with the default plan, whose member source can differ from the run's, so it reads
+   the member map from the record, never from its own plan. A recorded requirement is evaluated
+   with what it recorded only: a record with no member map (its plan mapped no profiles) resolves
+   no member, as that run did. The finalize plan's member source completes only the finalize
+   plan's own mappings. Completeness is explicit: `reduceMapping` writes `format`
+   (`REQUIREMENT_FORMAT`) on a group C record only when it holds the whole mapping, and a group C
+   record without that exact value is `partial`, whatever fields it has. A partial record cannot
+   rebuild the run's row, so it never makes a row final. #2492's records (`idStrategy: auto` and
+   only table-id parents, written for every table) are partial. Pending counts a row while any
+   requirement of its key does, so a group C child such a record counts stays pending under an
+   archived parent until a re-run records its mapping whole. Bump the format when
+   the builder reads something a record does not hold.
+   Known limit: a re-run does not clear such a row yet. The complete record it writes proves the
+   row final, but the partial record still counts it, and no record is ever removed. Finalize names
+   these rows apart (`legacy_record`, `legacyHeld`): "N <table> row(s) are held by an import record
+   from an earlier version of the importer; re-running the import does not clear them yet." The exact
+   path out is playa-0i3qp.11.139: a re-run whose table finished (done, or incomplete for row-level
+   reasons only) writes a fenced supersession record naming the partial record it replaces, matched
+   on target table, source table, id-map key and fan-outs, and pending then drops the partial
+   record's count only for rows the complete record also places. The org's bound source project
+   (`ORG_SOURCE_KEY`) is the origin identity for that match, since a recorded requirement carries none. The runner's prepare and the writer under lock use the same rule,
+   and for a group C row an archived event decides before a missing parent, member or signer,
+   and before the hold of an earlier table's unfinished rows (`archivedChildren` before `holdRows`).
+   Every other child stays pending (fail closed): its parent is not imported or not in the org, the
+   parent has no event, or the event is live. Such rows are listed as `excluded` beside the pending
+   tables. Finalize's message and the panel state the consequence for each table: "N <table> row(s)
+   were not imported because the event of their <parent> is archived; they will not be imported."
    The tables checked are the default plan's enabled tables plus every requirement any import
    recorded (decision 4), so a custom mapping or fan-out a later run disables still has to be
    complete. A table the source schema does not expose is skipped; a failed schema read refuses.
@@ -98,8 +140,12 @@ killed mid-run by the platform's function timeout (300 s for the execute route) 
    `source_no_primary_key`, naming the table.
    Two of those mappings can resolve the same source row under one id-map key (the default and a
    recorded variant). The row is one pending identity, keyed by id-map key, target and source id:
-   it counts in the year when any mapping places it there, not at all when one places it in another
-   year, and otherwise once org-wide.
+   it counts in the year when any mapping places it there, otherwise once org-wide when any places
+   it in no year, and not at all only when every mapping places it in another year. A mapping that
+   resolves no year for the row therefore blocks every year, whatever another mapping says: an
+   outcome can add a block, never remove one. Before playa-0i3qp.11.141 an "another year" outcome
+   beat "no year", so a row the default plan places in no year and a recorded variant in year X
+   counted in no year other than X, and such a year could finalize while the row was unimported.
    Otherwise it completes the year to its source status (`completeImportedCampYear`), from planning,
    or from active when an admin activated the year and the source year is finalized. An
    activated year whose source is still planning is verified without a status change, since a
@@ -142,8 +188,8 @@ killed mid-run by the platform's function timeout (300 s for the execute route) 
    - `migration:year_attribution` `<id-map key>:<year>`, for each attributed year-less table. A
      table attributed to several years across runs counts its unmapped rows in each of them.
    - `migration:requirement`: each table the run's plan enabled, with its fan-outs, reduced to what
-     the pending check reads (year columns, `table_id` parents, fan-out targets) and stored as stable
-     JSON → the org id (`migration-requirements.ts`). Never removed, so a later run that disables the
+     the pending check reads (year columns, `table_id` parents, fan-out targets; for a group C child
+     its whole mapping, id strategy and `memberMapKey`) and stored as stable JSON → the org id (`migration-requirements.ts`). Never removed, so a later run that disables the
      table leaves it. A requirement that does not parse refuses finalize rather than being skipped.
    - `migration:requirements_recorded` `<year>`, once a run recorded its requirements while the
      year existed. A year without it was imported before requirements were recorded, and finalize
@@ -178,6 +224,115 @@ killed mid-run by the platform's function timeout (300 s for the execute route) 
    operator which prerequisite to fix. Any other lifecycle conflict returns as `lifecycle_conflict`
    with its message, and a run cleared mid-finalize returns `lease_lost`; none reaches the operator
    as a generic retry.
+
+9. **A reference to an imported parent comes through that parent's import** (#2512, Copilot
+   overview on ce7fc1c53). A column whose foreign key names another importer target
+   (`ownedReferenceColumns`, read from the Drizzle schema) holds the parent's target id, and the
+   writer checks only that the id exists in the org. A wrong id that exists passes. A scholarship set
+   to an unrelated discount code links `(org, event, code)` in `discount_code_events`, which makes that
+   code eligible for the event's payments. So the plan may write such a column only with a `table_id`
+   remap through a key that writes the parent (`keysWriting`: a mapping of this plan or the default
+   plan that targets it, or a fan-out onto it), or the member map for `profiles`. A copy, rename,
+   split, constant, generated value, value map or fan-out column onto it is refused, and a same-name
+   source column never auto-copies into it. The runner refuses such a plan with
+   `RunPrerequisiteError("reference_unowned")` before anything is written (`assertOwnedReferences`),
+   and the wizard's validator reports the same issues from the same function. As defence in depth,
+   the scholarship writer also withholds a row whose code no id map of the org names as a target
+   (`parent_missing`, "imported discount code"), so it is never linked. A row transform may fill such
+   a column by auto-copy only when `TRANSFORM_OWNED_WRITES` declares it, resolved through the parent's
+   id map; the one entry is base dues onto `givebutter_tier_mappings.fee_tier_id`. Finalize fails
+   closed on a mapping or recorded requirement that copies or sets such a column
+   (`unownedColumnWrites` in `underArchivedParent`): it never proves a row final, so the row stays
+   pending, even under a complete record written before this rule.
+
+   Every rule keyed on a column name compares the DB name the writer inserts (`canonicalColumnFor`,
+   the writer's own `canonicalTargetRow` naming), not the plan's spelling (Copilot r4562590121). The
+   writer keeps a property-form alias (`feeTierId`) over the DB name, so an alias would both pass a
+   rule keyed on `fee_tier_id` and override a value the importer sets under the DB name: a remap's
+   target id, the event, a profile's `supabase_user_id`, a fan-out's parent. So a plan may not name a
+   target column by its alias at all: the runner refuses it with
+   `RunPrerequisiteError("column_aliased")` before anything is written (`assertCanonicalColumns`),
+   and the validator already rejects any name that is not a DB column. The default plan uses DB
+   names only.
+
+   Finalize reads a recorded requirement without the plan its remap keys name, so a remap through a
+   key that imports some other table, or any key with entries, could resolve a row to a real parent
+   (Copilot r4562590050). The run therefore records, on each remap onto such a column, the parent it
+   proved the key imports (`owns`, from `remapOwner`, the runner's own `keysWriting` rule), and the
+   requirement format is 2. Finalize treats a row as final only when every such remap carries that
+   evidence for the column's parent (`unprovenRemaps`); a format 1 record carries none, so it is
+   partial and its rows stay pending (`legacy_record`).
+
+   "A key that writes the parent" proves nothing if one key can also hold rows of another table: a
+   plan could import bike types under the discount codes' key (`scholarships:discount_codes`), with
+   an id strategy that keeps a source column naming a manual code, and a scholarship remapped through
+   that key would name that code and link it to the event's payments (#2512, A1). So one id-map key
+   names rows of one target table only (`migration-key-ownership.ts`). The runner, before anything is
+   written, and the validator refuse with `RunPrerequisiteError("key_conflict")`:
+   - two enabled mappings or fan-outs that write one key for different tables;
+   - a key the default plan writes, used for a table other than the default plan's table for it.
+     This applies whether this plan maps that table, disables it or omits it: a disabled or omitted
+     default mapping's key still belongs to its table, because an earlier import may have filled it;
+   - a key with an importer prefix (`migration:`, `camp_years:`, `authuser:`).
+
+   A disabled plan mapping writes nothing, so it claims no key: `keysWriting` counts only enabled
+   plan mappings, plus the default plan's keys for their own tables. The writer's
+   "imported parent" check is key-bound too: a referenced row passes only as a target under a key in
+   `keysWriting(parent)` (`parentKeysOf`), not under any key of the org. Codes imported before this
+   rule sit under the default key `scholarships:discount_codes`, which is in that set, so they still
+   pass. Other owned parents need no write-time check beyond this binding: every remap onto them
+   resolves through a key that names only that table.
+
+   Binding a key within one plan does not bind it across runs (Copilot overview on 5a9b11937). One
+   run could write bike types under a custom key K, keeping a source column that names a manual code,
+   and a later run could claim K for discount codes. A scholarship remapped through K would then name
+   that code. So the first write under a key records which table it names. It is an id-map row of
+   its own: `source_table` `migration:key_table`, `source_uuid` the key, `target_id` a fixed uuid for
+   the table (`tableBindingId`, an FNV-1a hash formatted as a version 8 uuid). Every writer that
+   records rows under a plan's key writes it in the same fenced transaction (`bindKey`: the row
+   writer, the packing writer, the participation writer). So an empty write binds nothing, and a run
+   that lost its lease binds nothing. The row is never removed. The id map's unique key allows one
+   binding per key, so a concurrent run that binds first wins, and the other is refused with
+   `key_conflict` inside its transaction. A key's table comes from its binding row. Without one, it
+   comes from the default plan's table for the key, or from the fan-out's own table for `fanout:<table>`;
+   such a key binds on its next write. Otherwise the table is unknown. Before anything is written, the
+   runner refuses with `key_conflict` (`assertKeyBindings`) a plan that uses:
+   - a key bound to another table;
+   - a key bound to a table this release does not know;
+   - a key with no known table that already holds id-map rows. Such rows were written before
+     bindings existed, and nothing records their table.
+
+   The writer's imported-parent check and finalize read the same binding. A referenced row passes
+   only under a key bound to its table. A recorded remap's `owns` must match the binding of its key,
+   or finalize does not treat the row as final.
+
+   The member map follows the same rule (Copilot on 1c9f410b0). Children resolve a
+   `member_id_to_profile_id` remap through one key. Before this change, the runner read the key named
+   by the profiles mapping's source table. The mapping wrote under its `idMapKey`, and a disabled or
+   second profiles mapping could also pick the key. So another producer could fill that key with ids
+   of its choosing, such as real profile ids, and children took them as members. Now:
+   - the member key is the id-map key of the plan's one profiles mapping, enabled or not
+     (`memberKeyOf`). A plan with two profiles mappings is refused with `key_conflict`, and its
+     member remaps are reported as unowned;
+   - the key must name profiles (`memberKeyFor`, before any write). An enabled mapping's key may be
+     unbound, because it binds on its first write. A disabled mapping's key must already be bound to
+     profiles, by a binding row or as a default key. Otherwise a plan that resolves members is refused,
+     and a plan that resolves none reads no key;
+   - a plan that maps no profiles reads the default key `profiles` while it names profiles. Otherwise
+     no member resolves, and its children are `fk_unresolved`;
+   - the run records the key as `memberMapKey`. Finalize treats a row as final only while that key is
+     still bound to profiles.
+
+   The reserved auth-user map (`authuser:members`) is read and written by that literal key only, so it
+   has no such gap. Requirements recorded before this change keep their recorded `memberMapKey`. For
+   the default plan the member key is still `profiles`, so the default plan records the same
+   requirements as before.
+
+   Known limit: three prod keys (wafflecamp, read 2026-11-13) have no known table and stay unusable:
+   `profile_edit_logs` (79 rows), `account_merge_logs` (17) and `application_messages` (1). An
+   importer path that predates the current code wrote them, and their table is unknown. None is a
+   target table or a default key, and nothing resolves through them. The other 50 prod keys are 49
+   default keys plus the reserved `authuser:members`, so the default plan is unaffected.
 
 ## Consequences
 

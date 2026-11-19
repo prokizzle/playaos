@@ -11,19 +11,34 @@ import { describe, expect, it } from "vitest";
 import { fanoutKey } from "./migration-camp-year-steps";
 import type { IdMapWrite } from "./migration-id-map-write";
 import type { ColumnMapping, FanoutMapping, MappingPlan, TableMapping } from "./migration-mapping-types";
+import { remapOwnedPlan, withIdentityParents } from "./migration-owned-fixtures.test-helpers";
 import { mapKeyOf } from "./migration-provenance";
 import { mappingOfRequirement, requirementOf } from "./migration-requirements";
 import {
   builtFanoutYear,
   builtMainYear,
   type RunnerPorts,
-  runMigration,
+  runMigration as runUnwrapped,
   type SourceRow,
   type TargetRow,
 } from "./migration-runner";
+import { EVENT_OR_YEAR_TABLES, isYearEventTable } from "./migration-year-event";
 import { candidateYearsResolver, importedYearPending } from "./migration-year-pending";
 
+/** {@link runUnwrapped} with the plan's owned copies remapped and identity parents (#2512). */
+const runMigration: typeof runUnwrapped = (p, orgId, ports, options) => {
+  const remapped = remapOwnedPlan(p);
+  return runUnwrapped(remapped, orgId, withIdentityParents(remapped, ports), options);
+};
+
 type Kind = ColumnMapping["kind"] | "fanout" | "table_id";
+
+/**
+ * Year mappings a camp year's event cannot be attributed through (`mappedYearOf`). On a table whose
+ * rows take their year's event, such as fee_assignments (playa-0i3qp.11.5.13 group B), the importer
+ * refuses the table, so no row waits on a year it might not write.
+ */
+const UNATTRIBUTABLE_YEAR_KINDS: ReadonlySet<string> = new Set<Kind>(["split", "value_map"]);
 
 interface Fixture {
   label: string;
@@ -175,6 +190,10 @@ function fakePorts(sources: Record<string, SourceRow[]>) {
       changedYears: [],
     }),
     loadLookup: async (key) => recorded[key] ?? new Map(),
+    // No tier carries an event and nobody participates: the fixtures resolve no year event anyway.
+    loadFeeTierEvents: async (tierIds) => new Map(tierIds.map((id) => [id, null])),
+    loadParticipations: async () => new Set(),
+    loadParentEvents: async () => new Map(),
     provisionAuthUsers: async () => new Map(),
   };
   /** The row written for `sourceId` under `mapKey`, or undefined when none was. */
@@ -204,14 +223,20 @@ describe("the pending check waits on the year the import writes", () => {
 
     // Before the write: every row's candidate years, for its main row and each fan-out.
     const candidatesOf = candidateYearsResolver(tables, async (table) => sources[table] ?? []);
-    const expectations: { mapKey: string; sourceId: string; yearColumn: string; candidates: ReadonlySet<number> }[] =
-      [];
+    const expectations: {
+      mapKey: string;
+      targetTable: TableMapping["targetTable"];
+      sourceId: string;
+      yearColumn: string;
+      candidates: ReadonlySet<number>;
+    }[] = [];
     for (const mapping of tables) {
       const candidates = await candidatesOf(mapping);
       for (const row of sources[mapping.sourceTable] ?? []) {
         const sourceId = String(row.id);
         expectations.push({
           mapKey: mapKeyOf(mapping),
+          targetTable: mapping.targetTable,
           sourceId,
           yearColumn: "year",
           candidates: candidates.main(row),
@@ -219,6 +244,7 @@ describe("the pending check waits on the year the import writes", () => {
         for (const fanout of mapping.fanouts ?? [])
           expectations.push({
             mapKey: fanoutKey(fanout),
+            targetTable: fanout.targetTable,
             sourceId,
             yearColumn: fanout.yearColumn,
             candidates: candidates.fanout(fanout)(row),
@@ -238,21 +264,42 @@ describe("the pending check waits on the year the import writes", () => {
       }
     }
 
-    await runMigration(plan, "org-a", ports);
+    const result = await runMigration(plan, "org-a", ports);
 
-    for (const { mapKey, sourceId, yearColumn, candidates } of expectations) {
+    if (UNATTRIBUTABLE_YEAR_KINDS.has(kind) && isYearEventTable("fee_assignments")) {
+      expect(result.tables.find((t) => t.targetTable === "fee_assignments")).toMatchObject({
+        status: "error",
+        error: expect.stringContaining("cannot attribute to its camp year's event"),
+      });
+      for (const { mapKey, sourceId } of expectations.filter((e) => e.sourceId === FEE_ROW.id))
+        expect(writtenFor(mapKey, sourceId), "a refused table writes nothing").toBeUndefined();
+      return;
+    }
+
+    let refused = 0;
+    for (const { mapKey, targetTable, sourceId, yearColumn, candidates } of expectations) {
       const row = writtenFor(mapKey, sourceId);
+      // Copilot 4555108452: a row with no year (and so no event) is never sent to a table whose CHECK
+      // requires one; it is left not attempted, and cannot be pending.
+      if (candidates.size === 0 && EVENT_OR_YEAR_TABLES.has(targetTable)) {
+        expect(row, `${mapKey} ${sourceId} was not sent`).toBeUndefined();
+        const table = result.tables.find((t) => t.targetTable === targetTable);
+        expect(table?.notAttempted?.no_annual_year, `${targetTable} not attempted`).toBeGreaterThan(0);
+        refused++;
+        continue;
+      }
       expect(row, `${mapKey} ${sourceId} was written`).toBeDefined();
       const year = storedYear(row?.[yearColumn]);
       if (year !== null) expect([...candidates], `${mapKey} ${sourceId}`).toContain(year);
     }
 
-    // After the write: nothing is pending in any candidate year, nor in an unrelated one.
+    // After the write: nothing is pending in any candidate year, nor in an unrelated one. A refused row
+    // has no year, so it is pending in every year until the operator fixes its source.
     const years = new Set([2099, ...expectations.flatMap((e) => [...e.candidates])]);
     const context = { sourceTables: new Set(Object.keys(sources)), attributions: new Map(), requirements: [] };
     for (const year of years) {
       const pending = await importedYearPending(year, ports, context, plan);
-      expect(pending.total, `pending in ${year}`).toBe(0);
+      expect(pending.total, `pending in ${year}`).toBe(refused);
     }
   });
 

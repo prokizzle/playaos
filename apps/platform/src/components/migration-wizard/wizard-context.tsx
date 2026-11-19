@@ -4,7 +4,7 @@ import { createContext, type Dispatch, type ReactNode, useCallback, useContext, 
 
 import type { MappingPlan, TargetTableName } from "@/lib/migration-mapping-types";
 import type { ValidationResult } from "@/lib/migration-mapping-validator";
-import type { ProgressEvent } from "@/lib/migration-runner";
+import type { IncompleteReason, NotAttemptedReason, ProgressEvent } from "@/lib/migration-runner";
 import type { ConnectionInfo, SourceTableSchema } from "@/lib/migration-types";
 
 import { STEP_COUNT } from "./steps";
@@ -13,14 +13,23 @@ import { STEP_COUNT } from "./steps";
 export interface ExecuteTable {
   targetTable: TargetTableName;
   sourceTable: string;
-  status: "pending" | "running" | "done" | "error";
+  /** `incomplete`: the table finished but left rows for a re-run (`unfinished` says which). */
+  status: "pending" | "running" | "done" | "incomplete" | "error";
   read: number;
   inserted: number;
   skipped: number;
+  /** Rows sent to the database that already existed there (PK conflict); counted apart from `skipped`. */
+  conflicts?: number;
+  /** The rows of `skipped` the importer did not attempt, by reason (held, no event or year, undated event…). */
+  notAttempted?: Partial<Record<NotAttemptedReason, number>>;
   /** Sample failure message when {@link ExecuteTable.status} is `error`. */
   error?: string;
-  /** Source data a `done` table deliberately did not import (from the runner's table result). */
+  /** Source data a finished table deliberately did not import (from the runner's table result). */
   warnings?: string[];
+  /** Why an `incomplete` table left rows for a re-run (from the runner's table result). */
+  unfinished?: string[];
+  /** The reason codes of {@link ExecuteTable.unfinished}, as the runner's table result gives them. */
+  incompleteReasons?: IncompleteReason[];
 }
 
 /** Live state of the execute step, accumulated from the runner's streamed progress events. */
@@ -136,11 +145,17 @@ export function applyExecuteEvent(prev: ExecuteState | null, event: ProgressEven
       return updateTable(prev, event.result.targetTable, event.result.sourceTable, () => ({
         targetTable: event.result.targetTable,
         sourceTable: event.result.sourceTable,
-        status: "done",
+        // An error result arrives here only when the table's own rows were written first.
+        status: event.result.status,
+        ...(event.result.error ? { error: event.result.error } : {}),
         read: event.result.read,
         inserted: event.result.inserted,
         skipped: event.result.skipped,
+        ...(event.result.conflicts !== undefined ? { conflicts: event.result.conflicts } : {}),
+        ...(event.result.notAttempted ? { notAttempted: event.result.notAttempted } : {}),
         ...(event.result.warnings ? { warnings: event.result.warnings } : {}),
+        ...(event.result.unfinished ? { unfinished: event.result.unfinished } : {}),
+        ...(event.result.incompleteReasons?.length ? { incompleteReasons: event.result.incompleteReasons } : {}),
       }));
     case "table_error":
       return updateTable(prev, event.targetTable, event.sourceTable, (t) => ({

@@ -7,7 +7,14 @@ import { describe, expect, it } from "vitest";
 
 import type { IdMapWrite } from "./migration-id-map-write";
 import type { MappingPlan, TableMapping } from "./migration-mapping-types";
-import { type RunnerPorts, runMigration, type SourceRow, type TargetRow } from "./migration-runner";
+import { remapOwnedPlan, withIdentityParents } from "./migration-owned-fixtures.test-helpers";
+import { type RunnerPorts, runMigration as runUnwrapped, type SourceRow, type TargetRow } from "./migration-runner";
+
+/** {@link runUnwrapped} with the plan's owned copies remapped and identity parents (#2512). */
+const runMigration: typeof runUnwrapped = (p, orgId, ports, options) => {
+  const remapped = remapOwnedPlan(p);
+  return runUnwrapped(remapped, orgId, withIdentityParents(remapped, ports), options);
+};
 
 const table = (name: string, extra: TableMapping["columns"] = []): TableMapping => ({
   sourceTable: name,
@@ -136,6 +143,27 @@ describe("runMigration year-keyed tables", () => {
     });
   });
 
+  /**
+   * dues_payments with its tier resolved through the fee_tiers id map, as `assertOwnedReferences`
+   * requires (#2512), and ports whose map holds each listed source tier id as that same target id.
+   */
+  const tierRemapped: TableMapping = {
+    ...table("dues_payments"),
+    fkRemaps: [
+      {
+        sourceColumn: "fee_tier_id",
+        targetColumn: "fee_tier_id",
+        resolveVia: "table_id",
+        mapKey: "fee_tiers",
+        onUnresolved: "set_null",
+      },
+    ],
+  };
+  const withTierMap = (ports: RunnerPorts, tierIds: string[]): RunnerPorts => ({
+    ...ports,
+    loadLookup: async (key) => (key === "fee_tiers" ? new Map(tierIds.map((id) => [id, id])) : ports.loadLookup(key)),
+  });
+
   it("gives a dues line its fee tier's event, refuses one whose tier is not in the org, and keeps a tierless line annual", async () => {
     const { ports, written } = fakePorts(
       {
@@ -147,11 +175,7 @@ describe("runMigration year-keyed tables", () => {
       },
       new Map([["tier-a", "event-of-tier-a"]]),
     );
-    const result = await runMigration(
-      plan([table("dues_payments", [{ kind: "copy", sourceColumn: "fee_tier_id", targetColumn: "fee_tier_id" }])]),
-      "org-1",
-      ports,
-    );
+    const result = await runMigration(plan([tierRemapped]), "org-1", withTierMap(ports, ["tier-a", "tier-gone"]));
 
     expect(written.dues_payments?.map((r) => [r.fee_tier_id, r.event_id])).toEqual([
       ["tier-a", "event-of-tier-a"],
@@ -171,11 +195,8 @@ describe("runMigration year-keyed tables", () => {
       { dues_payments: [{ id: "p1", year: 2072, fee_tier_id: tierId.toUpperCase() }] },
       new Map([[tierId, "event-of-tier"]]),
     );
-    const result = await runMigration(
-      plan([table("dues_payments", [{ kind: "copy", sourceColumn: "fee_tier_id", targetColumn: "fee_tier_id" }])]),
-      "org-1",
-      ports,
-    );
+    // The id map hands the writer the uppercase spelling, as a source-spelled target id would reach it.
+    const result = await runMigration(plan([tierRemapped]), "org-1", withTierMap(ports, [tierId.toUpperCase()]));
 
     expect(written.dues_payments?.map((r) => [r.fee_tier_id, r.event_id])).toEqual([[tierId, "event-of-tier"]]);
     expect(resultOf(result, "dues_payments")).toMatchObject({ inserted: 1, skipped: 0 });
@@ -218,6 +239,32 @@ describe("runMigration year-keyed tables", () => {
     expect(resultOf(result, "dues_payments")).toMatchObject({ inserted: 1, skipped: 0 });
   });
 
+  // 22 (#2512): an archived event is final only when it closes the row's year; a fee tier's own event
+  // archived while the year is open is fixed by re-pointing the row, and finalize counts it pending.
+  it.each([
+    ["its fee tier's event", "event-of-tier-a", "event_archived", "incomplete"],
+    ["its year's event", "event-2072", "year_closed", "done"],
+  ] as const)("codes a dues line whose %s the writer found archived", async (_label, archived, code, status) => {
+    const { ports, written } = fakePorts(
+      { dues_payments: [{ id: "p1", year: 2072, fee_tier_id: "tier-a" }] },
+      new Map([["tier-a", "event-of-tier-a"]]),
+      [archived],
+    );
+    const result = await runMigration(
+      plan([table("dues_payments", [{ kind: "copy", sourceColumn: "fee_tier_id", targetColumn: "fee_tier_id" }])]),
+      "org-1",
+      ports,
+    );
+
+    expect(written.dues_payments ?? []).toEqual([]);
+    expect(resultOf(result, "dues_payments")).toMatchObject({
+      inserted: 0,
+      skipped: 1,
+      notAttempted: { [code]: 1 },
+      status,
+    });
+  });
+
   it("refuses an annual-only table's unresolved or archived year without a camp-year mapping in the plan", async () => {
     // Before: with no member_camp_years table no year was refused, so these rows imported annual.
     const { ports, written } = fakePorts({
@@ -234,6 +281,15 @@ describe("runMigration year-keyed tables", () => {
       "meetings for 2073 were not imported (1 row(s)): its camp year has no usable event (its mapping names no event).",
       "meetings for 2074 were not imported (1 row(s)): its event Burn 2074 is archived and read-only.",
     ]);
+    // Refused rows still count as read, each under a code (22, #2512).
+    expect(resultOf(result, "meetings")).toMatchObject({
+      read: 3,
+      inserted: 1,
+      skipped: 2,
+      // The unresolved mapping can be fixed; the archived event closes its year.
+      notAttempted: { year_refused: 1, year_closed: 1 },
+      status: "incomplete",
+    });
   });
 
   it.each<[string, TableMapping["columns"][number]]>([
@@ -282,7 +338,7 @@ describe("runMigration year-keyed tables", () => {
 
     expect(written.dues_payments ?? []).toEqual([]);
     expect(resultOf(result, "dues_payments")?.warnings).toEqual([
-      "dues_payments were not imported (1 row(s)): their event is archived and read-only.",
+      "dues_payments were not imported (1 row(s)): their fee tier belongs to an archived event, which is read-only. Correct the tier in the source, then re-run dues_payments.",
     ]);
   });
 
@@ -305,11 +361,11 @@ describe("runMigration year-keyed tables", () => {
     );
     expect(written.dues_payments).toHaveLength(1);
     expect(resultOf(result, "dues_payments")?.warnings).toEqual([
-      "dues_payments were not imported (1 row(s)): their event is archived and read-only.",
+      "dues_payments were not imported (1 row(s)): their fee tier belongs to an archived event, which is read-only. Correct the tier in the source, then re-run dues_payments.",
     ]);
   });
 
-  it("drops a fan-out dues line whose tier is missing and still finishes its parent (thread 4544397679)", async () => {
+  it("drops a fan-out dues line whose tier is missing and leaves its parent for a re-run (thread 4544397679)", async () => {
     const { ports, written } = fakePorts({
       profiles: [{ id: "src-1", auth_user_id: "m1", email: "a@x", fee_tier_id: "tier-gone", year_joined: 2072 }],
     });
@@ -335,9 +391,13 @@ describe("runMigration year-keyed tables", () => {
         },
       ],
     };
-    const result = await runMigration(plan([profiles]), "org-1", ports);
-    expect(written.dues_payments ?? []).toEqual([]);
-    expect(resultOf(result, "profiles")).toMatchObject({ status: "done" });
+    // Since the owned-reference rule (#2512), a fan-out cannot remap, so one that copies a raw fee tier
+    // id is refused at preflight, before anything is written. The fan-out fee_tier_missing branch is
+    // unreachable through a plan until fan-outs can remap a reference (playa-0i3qp.11.146).
+    await expect(runUnwrapped(plan([profiles]), "org-1", ports)).rejects.toMatchObject({
+      reason: "reference_unowned",
+    });
+    expect(written).toEqual({});
   });
 
   describe("names the rows skipped for an unresolved foreign key (thread 4545096148)", () => {
@@ -358,9 +418,12 @@ describe("runMigration year-keyed tables", () => {
       });
       const result = await runMigration(plan([withMemberFk(table("dues_payments"))]), "org-1", ports);
       expect(written.dues_payments ?? []).toEqual([]);
+      // An unresolved member is fixable in the source: the rows are left for a re-run (22, #2512).
       expect(resultOf(result, "dues_payments")).toMatchObject({
-        status: "done",
+        status: "incomplete",
         skipped: 2,
+        notAttempted: { fk_unresolved: 2 },
+        incompleteReasons: ["fk_unresolved"],
       });
       expect(resultOf(result, "dues_payments")?.warnings).toEqual([
         "1 dues_payments row(s) for 2071 were not imported because member_id did not resolve (source p2). Import them, or remove them from the source, before the year is finalized.",
@@ -368,16 +431,27 @@ describe("runMigration year-keyed tables", () => {
       ]);
     });
 
+    // 22 (#2512): dues_payments has no event-or-year CHECK (dropped in 20261102140000).
+    it("writes a dues line with neither an event nor a year", async () => {
+      const { ports, written } = fakePorts({ dues_payments: [{ id: "p1", year: null }] });
+      const result = await runMigration(plan([table("dues_payments")]), "org-1", ports);
+      expect(written.dues_payments).toHaveLength(1);
+      expect(resultOf(result, "dues_payments")).toMatchObject({ status: "done", inserted: 1, skipped: 0 });
+    });
+
     it("names a camp-year row dropped before the participation writer", async () => {
       const { ports } = fakePorts({ member_camp_years: [{ id: "y1", year: 2072, member_id: "m-gone" }] });
       let sent = -1;
       ports.writeCampYearRows = async (rows) => {
         sent = rows.length;
-        return { insertedIds: [], refused: 0, warnings: [] };
+        return { insertedIds: [], refused: 0, closed: 0, warnings: [] };
       };
       const result = await runMigration(plan([withMemberFk(table("member_camp_years"))]), "org-1", ports);
       expect(sent).toBe(0);
-      expect(resultOf(result, "member_camp_years")).toMatchObject({ status: "done" });
+      expect(resultOf(result, "member_camp_years")).toMatchObject({
+        status: "incomplete",
+        incompleteReasons: ["fk_unresolved"],
+      });
       expect(resultOf(result, "member_camp_years")?.warnings?.[0]).toContain(
         "1 member_camp_years row(s) for 2072 were not imported because member_id did not resolve (source y1)",
       );
@@ -417,33 +491,37 @@ describe("runMigration year-keyed tables", () => {
       const result = await runMigration(plan([profiles]), "org-1", ports);
       expect(written.profiles ?? []).toEqual([]);
       expect(written.dues_payments ?? []).toEqual([]);
-      expect(resultOf(result, "profiles")).toMatchObject({ status: "done" });
-      expect(resultOf(result, "profiles")?.warnings).toContain(
-        "1 dues_payments row(s) for 2072 were not imported because its profiles parent did not import (source src-1). Import them, or remove them from the source, before the year is finalized.",
+      // The fan-out row is left for a re-run of its producer, as the parent is (22, #2512).
+      expect(resultOf(result, "profiles")).toMatchObject({
+        status: "incomplete",
+        incompleteReasons: ["fanout_parent_missing", "member_unprovisioned"],
+      });
+      expect(resultOf(result, "profiles")?.unfinished).toContain(
+        "1 dues_payments row(s) for 2072 were not imported because its profiles parent did not import (source src-1). Import them, or remove them from the source, before the year is finalized. Then re-run profiles.",
       );
     });
   });
 
-  it("checks the tier a plan names through the feeTierId alias, as Drizzle inserts it (thread 4545096230)", async () => {
+  // Thread 4545096230 checked the tier a feeTierId alias names. That plan copies a raw tier id past
+  // the owned-reference rule under an alias, so it is now refused before anything is written
+  // (#2512, Copilot r4562590121). This file's fixture remaps a snake-case owned copy through the
+  // parent's import (`remapOwned`), so only the alias reaches the runner as written.
+  it("refuses a raw tier copy onto the feeTierId alias before anything is written (thread 4545096230)", async () => {
+    const column = "feeTierId";
+    const reason = "column_aliased";
     const { ports, written } = fakePorts(
-      {
-        dues_payments: [
-          { id: "p1", year: 2072, tier: "tier-a" },
-          { id: "p2", year: 2072, tier: "tier-gone" },
-        ],
-      },
+      { dues_payments: [{ id: "p1", year: 2072, tier: "tier-a" }] },
       new Map([["tier-a", "event-of-tier-a"]]),
     );
-    const result = await runMigration(
-      plan([table("dues_payments", [{ kind: "copy", sourceColumn: "tier", targetColumn: "feeTierId" }])]),
-      "org-1",
-      ports,
-    );
-    // The alias is folded onto fee_tier_id: the known tier's line takes its event, the unknown one is refused.
-    expect(written.dues_payments?.map((r) => [r.fee_tier_id, r.event_id, "feeTierId" in r])).toEqual([
-      ["tier-a", "event-of-tier-a", false],
-    ]);
-    expect(resultOf(result, "dues_payments")).toMatchObject({ skipped: 1 });
+
+    await expect(
+      runMigration(
+        plan([table("dues_payments", [{ kind: "copy", sourceColumn: "tier", targetColumn: column }])]),
+        "org-1",
+        ports,
+      ),
+    ).rejects.toMatchObject({ reason });
+    expect(written.dues_payments ?? []).toEqual([]);
   });
 
   it("rechecks an annual-only row's year event at write time though it stores event_id NULL", async () => {

@@ -63,7 +63,9 @@ import {
   shiftTypes,
 } from "@playa-os/db/schema";
 import { getTableColumns } from "drizzle-orm";
+import { getTableConfig, type PgTable } from "drizzle-orm/pg-core";
 
+import { canonicalColumnName, canonicalTargetRow } from "./migration-column-remap";
 import type { TargetTableName } from "./migration-mapping-types";
 
 /** Drizzle table objects keyed by the plan's snake_case target-table names. */
@@ -125,12 +127,97 @@ export const TARGET_TABLE_OBJECTS = {
   discounts_applied: discountsApplied,
 } as const satisfies Record<TargetTableName, unknown>;
 
+/**
+ * A plan row of `target` in the shape the writer inserts (`canonicalTargetRow`): DB column names, the
+ * property-form alias winning, uuids lowercased. The importer's pre-checks read ids from it.
+ */
+export function canonicalRowFor(target: TargetTableName, row: Record<string, unknown>): Record<string, unknown> {
+  const table: PgTable = TARGET_TABLE_OBJECTS[target];
+  return canonicalTargetRow(table, row);
+}
+
+/**
+ * The DB name a plan's spelling of a `target` column writes (`canonicalColumnName`). Every rule keyed on
+ * a column name compares this name, so a property-form alias (`feeTierId`) cannot pass a rule its DB
+ * name (`fee_tier_id`) is refused by (#2512, Copilot r4562590121).
+ */
+export function canonicalColumnFor(target: TargetTableName, column: string): string {
+  return canonicalColumnName(TARGET_TABLE_OBJECTS[target], column);
+}
+
+/**
+ * The columns of `target` whose foreign key points at `profiles.id`, from the live Drizzle schema. An
+ * insert takes FOR KEY SHARE on each profile they name, so a writer that also locks an event locks
+ * these profiles first (context/knowledge/patterns/event-row-lock-order.md).
+ */
+export function profileReferenceColumns(target: TargetTableName): string[] {
+  return referenceColumns(target, profiles);
+}
+
+/**
+ * The columns of `target` whose foreign key points at `payments.id`. An insert takes FOR KEY SHARE on
+ * each payment they name; a refund holds its payment FOR UPDATE before it reaches an event, so the
+ * importer takes these before the profiles and the events (event-row-lock-order.md).
+ */
+export function paymentReferenceColumns(target: TargetTableName): string[] {
+  return referenceColumns(target, payments);
+}
+
+/** Every column of `target` that carries a foreign key, from the live Drizzle schema. */
+export function foreignKeyColumns(target: TargetTableName): string[] {
+  const columns = new Set<string>();
+  for (const fk of getTableConfig(TARGET_TABLE_OBJECTS[target]).foreignKeys)
+    for (const local of fk.reference().columns) columns.add(local.name);
+  return [...columns].sort();
+}
+
+/** Each importer target's plan name, by its Drizzle table object. */
+const TARGET_NAME_OF = new Map<PgTable, TargetTableName>(
+  Object.entries(TARGET_TABLE_OBJECTS).map(([name, table]) => [table as PgTable, name as TargetTableName]),
+);
+
+/**
+ * The columns of `target` whose foreign key names a row of another importer target, with that parent
+ * table, from the live Drizzle schema (playa-0i3qp.11.5.13, #2512). Such a value must come through
+ * the parent's own import (`migration-owned-references.ts`): an id that merely exists in the org may
+ * be the wrong row. A composite key's `org_id` part is not a reference; only the part naming `id` is.
+ */
+export function ownedReferenceColumns(target: TargetTableName): ReadonlyMap<string, TargetTableName> {
+  const owned = new Map<string, TargetTableName>();
+  for (const fk of getTableConfig(TARGET_TABLE_OBJECTS[target]).foreignKeys) {
+    const ref = fk.reference();
+    const parent = TARGET_NAME_OF.get(ref.foreignTable);
+    if (!parent) continue;
+    ref.foreignColumns.forEach((foreign, i) => {
+      const local = ref.columns[i];
+      if (foreign.name === "id" && local) owned.set(local.name, parent);
+    });
+  }
+  return owned;
+}
+
+function referenceColumns(target: TargetTableName, foreignTable: PgTable): string[] {
+  const columns = new Set<string>();
+  for (const fk of getTableConfig(TARGET_TABLE_OBJECTS[target]).foreignKeys) {
+    const ref = fk.reference();
+    if (ref.foreignTable !== foreignTable) continue;
+    ref.foreignColumns.forEach((foreign, i) => {
+      const local = ref.columns[i];
+      if (foreign.name === "id" && local) columns.add(local.name);
+    });
+  }
+  return [...columns].sort();
+}
+
 export interface TargetColumnMeta {
   all: Set<string>;
   /** NOT NULL, no default, not generated (the PK `id` is handled via idStrategy). */
   required: Set<string>;
   generated: Set<string>;
-  /** `all` minus the GENERATED columns — the columns a same-name source column may auto-copy into. */
+  /**
+   * `all` minus the GENERATED columns. A mapping's auto-copy targets also leave out the references to
+   * an imported parent: `autoCopyTargets` in `migration-owned-references.ts`.
+   */
   autoCopyable: Set<string>;
 }
 

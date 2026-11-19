@@ -24,7 +24,8 @@ import { ValidationError } from "@playa-os/portal-infra/errors";
 import { and, desc, eq, isNull, or, sql } from "drizzle-orm";
 
 import { campYearEvent } from "../settings/camp-year-event";
-import { type ImportedCampYear, type ImportedYearRefusal, openImportedCampYear } from "../settings/camp-year-lifecycle";
+import { YEAR_EVENT_ARCHIVED } from "../settings/camp-year-event-sync";
+import { type ImportedCampYear, type ImportedYearOpen, openImportedCampYear } from "../settings/camp-year-lifecycle";
 import { releaseEventShiftSeats } from "../shifts/release-event-seats";
 import {
   ANNUAL_CAMP_DETAILS_FIELDS,
@@ -67,15 +68,37 @@ export interface ImportCampYearsResult {
   participationIds: string[];
   /** Rows not written: their year was refused or the row itself was invalid. */
   refused: number;
+  /**
+   * Of `refused`, the rows of a closed year: finalized in PlayaOS or its event archived, so no re-run
+   * writes them. Every other refusal (a missing or unresolved mapping, an invalid row, a rejected
+   * write) can be fixed.
+   */
+  closed: number;
   warnings: string[];
 }
+
+/** Why a camp year cannot take rows, and whether that can change (`closed`: never). */
+export interface CampYearRefusal {
+  reason: string;
+  closed: boolean;
+}
+
+/** An archived event's blocker (`camp_year_event_archived`): its year is read-only, so closed. */
+const isArchivedOpen = (opened: ImportedYearOpen): boolean => opened.event?.blocker === YEAR_EVENT_ARCHIVED;
+
+/**
+ * A closed year: finalized in PlayaOS, or its event archived. Every other refusal is fixed by the org
+ * or the source.
+ */
+const isClosedRefusal = (opened: ImportedYearOpen): boolean =>
+  opened.refusal === "year_finalized" || isArchivedOpen(opened);
 
 export async function importMemberCampYears(
   orgId: string,
   input: { rows: readonly ImportedMemberYearRow[]; sourceYears: readonly ImportedCampYear[] },
   store: ImportedCampYearStore,
 ): Promise<ImportCampYearsResult> {
-  const result: ImportCampYearsResult = { participationIds: [], refused: 0, warnings: [] };
+  const result: ImportCampYearsResult = { participationIds: [], refused: 0, closed: 0, warnings: [] };
   const sourceByYear = new Map(input.sourceYears.map((source) => [source.year, source]));
   const rowsByYear = groupByYear(input.rows);
   const years = [...rowsByYear.keys()].sort((a, b) => a - b);
@@ -92,14 +115,15 @@ export async function importMemberCampYears(
  * provisioned re-opens to the status it recorded; one the org already has keeps its own, so a rerun
  * changes nothing. `importMemberCampYears` opens the same years again later, which is a no-op.
  *
- * Returns each refused year with why, in ascending order; nothing is written for them.
+ * Returns each refused year with why and whether it is closed, in ascending order; nothing is
+ * written for them.
  */
 export async function provisionImportedCampYears(
   orgId: string,
   sourceYears: readonly ImportedCampYear[],
   store: Pick<ImportedCampYearStore, "intents" | "recordIntent" | "fence">,
-): Promise<Map<number, string>> {
-  const refused = new Map<number, string>();
+): Promise<Map<number, CampYearRefusal>> {
+  const refused = new Map<number, CampYearRefusal>();
   for (const source of [...sourceYears].sort((a, b) => a.year - b.year)) {
     const intent = store.intents.get(source.year);
     const target: ImportedCampYear = intent ? { ...source, status: intent.status } : source;
@@ -107,11 +131,12 @@ export async function provisionImportedCampYears(
       onCreated: (tx, eventId) => store.recordIntent(tx, source.year, { status: target.status }, eventId),
       fence: store.fence,
     });
-    const reason =
-      opened.refusal || !opened.eventId
-        ? refusalMessage(source.year, opened.refusal)
-        : await unresolvedMapping(orgId, source.year, opened.eventId);
-    if (reason) refused.set(source.year, reason);
+    if (opened.refusal || !opened.eventId) {
+      refused.set(source.year, { reason: refusalMessage(source.year, opened), closed: isClosedRefusal(opened) });
+      continue;
+    }
+    const unresolved = await unresolvedMapping(orgId, source.year, opened.eventId);
+    if (unresolved) refused.set(source.year, unresolved);
   }
   return refused;
 }
@@ -122,11 +147,18 @@ export async function provisionImportedCampYears(
  * table resolves its event through that mapping (`campYearEvent`). Its rows are refused and left
  * unmapped, so a run after the mapping is fixed writes them.
  */
-async function unresolvedMapping(orgId: string, year: number, eventId: string): Promise<string | null> {
+async function unresolvedMapping(orgId: string, year: number, eventId: string): Promise<CampYearRefusal | null> {
   const resolution = await campYearEvent(dbAdmin, orgId, year);
+  // A mapped event archived after the open is read-only too: the shared year-event decision treats
+  // it as closed (`migration-year-event.ts`), so its rows count as closed, not written.
+  if (resolution.status === "mapped" && resolution.event.status === "archived")
+    return { reason: `${year}'s event is archived and read-only`, closed: true };
   if (resolution.status === "mapped" && resolution.event.id === eventId) return null;
-  if (resolution.status === "blocked") return `${year}'s camp-year mapping is unresolved (${resolution.reason})`;
-  return `${year}'s camp-year mapping does not name its event`;
+  if (resolution.status === "blocked" && resolution.archived)
+    return { reason: `${year}'s event is archived and read-only`, closed: true };
+  if (resolution.status === "blocked")
+    return { reason: `${year}'s camp-year mapping is unresolved (${resolution.reason})`, closed: false };
+  return { reason: `${year}'s camp-year mapping does not name its event`, closed: false };
 }
 
 async function importYear(
@@ -149,12 +181,12 @@ async function importYear(
     fence: store.fence,
   });
   if (opened.refusal || !opened.eventId) {
-    if (rows.length > 0) refuse(result, rows.length, refusalMessage(year, opened.refusal));
+    if (rows.length > 0) refuse(result, rows.length, refusalMessage(year, opened), isClosedRefusal(opened));
     return;
   }
   const unresolved = await unresolvedMapping(orgId, year, opened.eventId);
   if (unresolved) {
-    if (rows.length > 0) refuse(result, rows.length, unresolved);
+    if (rows.length > 0) refuse(result, rows.length, unresolved.reason, unresolved.closed);
     return;
   }
   const ordered = [...rows].sort((a, b) => a.profileId.localeCompare(b.profileId));
@@ -294,12 +326,14 @@ function groupByYear(rows: readonly ImportedMemberYearRow[]): Map<number, Import
   return byYear;
 }
 
-function refusalMessage(year: number, refusal: ImportedYearRefusal | null): string {
-  if (refusal === "year_finalized") return `${year} is finalized in PlayaOS, so its event is read-only`;
+function refusalMessage(year: number, opened: ImportedYearOpen): string {
+  if (opened.refusal === "year_finalized") return `${year} is finalized in PlayaOS, so its event is read-only`;
+  if (isArchivedOpen(opened)) return `${year}'s event is archived and read-only`;
   return `${year} has no single event to write to`;
 }
 
-function refuse(result: ImportCampYearsResult, count: number, reason: string) {
+function refuse(result: ImportCampYearsResult, count: number, reason: string, closed = false) {
   result.refused += count;
+  if (closed) result.closed += count;
   result.warnings.push(`${count} camp year row(s) not imported: ${reason}.`);
 }

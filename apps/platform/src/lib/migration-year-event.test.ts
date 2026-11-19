@@ -1,10 +1,13 @@
 import type { CampYearEventResolution } from "@playa-os/portal-data/settings/camp-year-event";
+import { getTableConfig } from "drizzle-orm/pg-core";
 import { describe, expect, it, vi } from "vitest";
 
 import type { IdMapWrite } from "./migration-id-map-write";
 import type { MappingPlan } from "./migration-mapping-types";
+import { YEAR_EVENT_MEMBER_RULES } from "./migration-participation";
 import { type RunnerPorts, runMigration, type SourceRow, type TargetRow } from "./migration-runner";
-import { changedYears } from "./migration-year-event";
+import { TARGET_TABLE_OBJECTS } from "./migration-target-schema";
+import { changedYears, EVENT_OR_YEAR_TABLES, windowEventOf, withoutEventOrYear } from "./migration-year-event";
 import { WAFW_DEFAULT_PLAN } from "./wafw-default-mapping";
 
 /**
@@ -251,7 +254,9 @@ describe("givebutter_widgets import attributes the camp year's event (playa-0i3q
     const result = await runMigration({ ...PLAN, tables: [fanned] }, ORG, ports);
 
     expect(result.tables[0]?.status).toBe("error");
-    expect(result.tables[0]?.error).toBe("Givebutter widgets cannot be written by a fan-out");
+    // The widget itself was written before the fan-out failed: its counts stay (22, #2512).
+    expect(result.tables[0]?.error).toContain("Givebutter widgets cannot be written by a fan-out");
+    expect(result.tables[0]).toMatchObject({ read: 1, writtenBeforeError: true });
     expect(writeRows).not.toHaveBeenCalled();
   });
 
@@ -259,8 +264,6 @@ describe("givebutter_widgets import attributes the camp year's event (playa-0i3q
     ["copies", { kind: "copy", sourceColumn: "event_id", targetColumn: "event_id" }],
     ["drops", { kind: "drop", sourceColumn: "event_id" }],
     ["sets", { kind: "constant", targetColumn: "event_id", value: "event-elsewhere" }],
-    ["copies into the eventId alias of", { kind: "copy", sourceColumn: "tier_key", targetColumn: "eventId" }],
-    ["sets the eventId alias of", { kind: "constant", targetColumn: "eventId", value: "event-elsewhere" }],
     ["reads the eventId alias of", { kind: "drop", sourceColumn: "eventId" }],
   ] as const)("refuses a plan that %s event_id", async (_label, column) => {
     const { ports, target } = fakeTarget([widget("w1", 2026)], () => matched());
@@ -272,6 +275,20 @@ describe("givebutter_widgets import attributes the camp year's event (playa-0i3q
     expect(result.tables[0]?.error).toBe(
       "givebutter_widgets.event_id is set by the importer from the camp year; remove its mapping",
     );
+    expect(target).toEqual([]);
+  });
+
+  // A write under the alias is refused before the run, as any alias is (#2512, Copilot r4562590121).
+  it.each([
+    ["copies into", { kind: "copy", sourceColumn: "tier_key", targetColumn: "eventId" }],
+    ["sets", { kind: "constant", targetColumn: "eventId", value: "event-elsewhere" }],
+  ] as const)("refuses a plan that %s the eventId alias of event_id before anything is written", async (_l, column) => {
+    const { ports, target } = fakeTarget([widget("w1", 2026)], () => matched());
+    const mapped = { ...widgetMapping, columns: [...widgetMapping.columns, column] };
+
+    await expect(runMigration({ ...PLAN, tables: [mapped] }, ORG, ports)).rejects.toMatchObject({
+      reason: "column_aliased",
+    });
     expect(target).toEqual([]);
   });
 
@@ -315,5 +332,76 @@ describe("changedYears (playa-0i3qp.11.5.13)", () => {
 
   it("names a year whose mapping now points at another event", async () => {
     await expect(changedYears([{ year: 2071, eventId: "event-old" }], resolve)).resolves.toEqual([2071]);
+  });
+});
+
+describe("withoutEventOrYear (Copilot 4555108452)", () => {
+  it("keeps rows with an event or a year and names the rows with neither", () => {
+    const rows = [
+      { row: { id: "a", event_id: "e1", year: null } },
+      { row: { id: "b", year: 2072 } },
+      { row: { id: "c" } },
+    ];
+
+    const { kept, line } = withoutEventOrYear("fee_assignments", rows);
+
+    expect(kept.map((entry) => entry.row.id)).toEqual(["a", "b"]);
+    expect(line).toBe(
+      "1 fee_assignments row(s) were not imported: they have neither an event nor a year, and fee_assignments requires one. Give their source rows a year, or their camp year an event, then re-run fee_assignments.",
+    );
+  });
+
+  it("passes every row of a table without the check", () => {
+    const { kept, line } = withoutEventOrYear("profiles", [{ row: { id: "c" } }]);
+
+    expect(kept).toHaveLength(1);
+    expect(line).toBeNull();
+  });
+
+  // 22 (#2512): 20261102140000 dropped dues_payments_event_or_legacy_year_check, so a dues line with
+  // neither an event nor a year is valid and must be written.
+  it("keeps a dues line with neither an event nor a year", () => {
+    const { kept, line } = withoutEventOrYear("dues_payments", [{ row: { id: "d" } }]);
+
+    expect(kept).toHaveLength(1);
+    expect(line).toBeNull();
+  });
+
+  // The guard's table list is the schema's CHECKs, never a hand list that drifts from the migrations.
+  it("guards exactly the importer targets whose schema has an event-or-year CHECK", () => {
+    const checked = Object.entries(TARGET_TABLE_OBJECTS)
+      .filter(([, table]) =>
+        getTableConfig(table).checks.some((c) => /_(event_or_legacy_year_check|legacy_year_required)$/.test(c.name)),
+      )
+      .map(([name]) => name)
+      .sort();
+
+    expect([...EVENT_OR_YEAR_TABLES].sort()).toEqual(checked);
+    expect(checked).not.toContain("dues_payments");
+  });
+
+  // The participation rule drops an annual row with no year only because the CHECK would refuse it.
+  it("drops annual rows with no year only on tables with the CHECK", () => {
+    const annual = Object.entries(YEAR_EVENT_MEMBER_RULES)
+      .filter(([, rule]) => rule?.missing === "annual")
+      .map(([name]) => name);
+
+    for (const name of annual) expect(EVENT_OR_YEAR_TABLES.has(name as never), name).toBe(true);
+  });
+});
+
+describe("windowEventOf (Copilot 4554828623)", () => {
+  const rental = (row: TargetRow) => windowEventOf("bike_rentals", row);
+
+  it("names the event of an active rental with a bike, the status default included", () => {
+    expect(rental({ event_id: "e1", bike_id: "b1", status: "checked_out" })).toBe("e1");
+    expect(rental({ event_id: "e1", bike_id: "b1" })).toBe("e1");
+  });
+
+  it("needs no window for a rental with no bike, no event, or a finished status, or another table", () => {
+    expect(rental({ event_id: "e1", status: "reserved" })).toBeNull();
+    expect(rental({ event_id: null, bike_id: "b1" })).toBeNull();
+    expect(rental({ event_id: "e1", bike_id: "b1", status: "returned" })).toBeNull();
+    expect(windowEventOf("shelters", { event_id: "e1", bike_id: "b1" })).toBeNull();
   });
 });

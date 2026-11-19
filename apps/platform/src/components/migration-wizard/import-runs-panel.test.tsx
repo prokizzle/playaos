@@ -58,6 +58,10 @@ describe("runOutcome", () => {
     [{ status: "failed", summary: { error: "lease_lost" } }, "Error: lease_lost"],
     [{ summary: { tables: 4, inserted: 120, errors: 1 } }, "120 inserted, 1 table errors"],
     [
+      { summary: { tables: 4, inserted: 120, errors: 1, partialErrors: 1, partialTables: "member_tags" } },
+      "120 inserted, 1 table errors (member_tags wrote rows before failing)",
+    ],
+    [
       { summary: { action: "record_origin", origin: "https://a.supabase.co", outcome: "origin_recorded" } },
       "Record source project: origin recorded",
     ],
@@ -103,6 +107,64 @@ describe("runOutcome", () => {
       "source status changed: imported as archived, active in the source",
     ],
     [{ status: "running", summary: null }, "In progress"],
+    // #2512 review: an import that left rows for a re-run never reads as a clean success.
+    [
+      {
+        status: "done",
+        summary: {
+          tables: 4,
+          inserted: 120,
+          errors: 0,
+          incomplete: 2,
+          incompleteTables: "profiles:camp_years_not_run,fee_assignments:camp_years_failed+held_year",
+        },
+      },
+      "Done, 2 tables incomplete: profiles (camp years not run), fee_assignments (camp years failed, held year). 120 inserted, 0 table errors",
+    ],
+    [
+      {
+        status: "done",
+        summary: {
+          outcome: "budget_exhausted",
+          remaining: 1,
+          incomplete: 1,
+          incompleteTables: "profiles:camp_years_not_run",
+        },
+      },
+      "Done, 1 table incomplete: profiles (camp years not run). Time limit: 1 table(s) left",
+    ],
+    // An older row has no incomplete fields and renders as before.
+    [{ status: "done", summary: { tables: 4, inserted: 120, errors: 0 } }, "120 inserted, 0 table errors"],
+    // Copilot r4558809483: a finalize that left rows out as final says which, as the finalize panel does.
+    [
+      {
+        kind: "finalize",
+        year: 2026,
+        summary: {
+          outcome: "verified",
+          excluded: 3,
+          excludedTables: "shift_signups:parent_event_archived:3:shift",
+          excludedSample: "shift_signups:s1,s2,s3",
+        },
+      },
+      "verified 3 shift_signups row(s) were not imported because the event of their shift is archived; they will not be imported.",
+    ],
+    // A finalize summary written before the exclusion fields renders as before.
+    [{ kind: "finalize", year: 2026, summary: { outcome: "verified" } }, "verified"],
+    // A malformed entry is skipped; the well-formed one still renders.
+    [
+      {
+        kind: "finalize",
+        year: 2026,
+        summary: {
+          outcome: "verified",
+          excluded: 2,
+          excludedTables:
+            "garbage;meeting_rsvps:parent_event_archived:x:meeting;shifts:other:1:events;meeting_rsvps:parent_event_archived:2:meeting",
+        },
+      },
+      "verified 2 meeting_rsvps row(s) were not imported because the event of their meeting is archived; they will not be imported.",
+    ],
   ])("summarizes %j", (overrides, text) => {
     expect(runOutcome(runRow(overrides))).toBe(text);
   });
