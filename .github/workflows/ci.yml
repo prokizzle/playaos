@@ -7,8 +7,12 @@ on:
   # selection is skipped there and every suite runs, with the full coverage gate.
   merge_group:
     types: [checks_requested]
-  push:
-    branches: [main]
+  # GitHub-hosted minutes are capped at 3,000/month (ADR-134). Pull requests run only CI gate and
+  # Lint here; the heavy suites run on the developer's machine through `pnpm verify:local`, which
+  # posts the required `Local verify` status. main gets the full suite once a night, not per merge.
+  schedule:
+    - cron: "0 9 * * *"
+  workflow_dispatch:
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -34,7 +38,7 @@ jobs:
     permissions:
       contents: read
       pull-requests: read
-    runs-on: self-hosted
+    runs-on: ubuntu-latest
     timeout-minutes: 2
     outputs:
       core: ${{ steps.docs_only.outputs.core != 'false' }}
@@ -95,7 +99,7 @@ jobs:
   lint:
     name: Lint
     needs: ci_gate
-    runs-on: self-hosted
+    runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
       DOCS_ONLY: ${{ needs.ci_gate.outputs.docs_only }}
@@ -123,9 +127,7 @@ jobs:
         uses: actions/setup-node@v7
         with:
           node-version: ${{ env.NODE_VERSION }}
-          # No `cache: pnpm`: on the ephemeral self-hosted pods, restoring the ~1.3 GB gzip
-          # pnpm store from the Actions cache took ~190 s per job, longer than a cold
-          # registry install.
+          cache: pnpm
 
       - name: Install dependencies
         if: env.DOCS_ONLY != 'true'
@@ -138,49 +140,26 @@ jobs:
       # J4 mitigation (PLA-490 threat model): the `_unsafe_skip_audience_check`
       # opt-in must only appear in the verifier definition + the /userinfo route.
       # Anywhere else is a bug that defeats the per-org audience binding.
-      # Every job in this repo must run on the self-hosted fleet. GitHub-hosted minutes are a
-      # paid, near-exhausted resource here, and a single `runs-on: ubuntu-latest` slipped into a
-      # frequently-triggered workflow (linear-release fires on every push to main, ~100/month)
-      # burns them quietly — nothing fails, the bill just grows.
-      - name: Guard runs-on is self-hosted
+      # Every job runs on GitHub-hosted runners: the self-hosted fleet (the self-hosted runner host) is gone, and a
+      # `runs-on: self-hosted` job would queue forever with nothing to pick it up. A required check
+      # stuck that way blocks every merge without failing. Minutes are capped (ADR-134), so new
+      # jobs belong in `pnpm verify:local` unless they are cheap or must run on GitHub.
+      - name: Guard runs-on is GitHub-hosted
         if: env.DOCS_ONLY != 'true' && env.CORE == 'true'
         run: |
           set -euo pipefail
           # POSIX character classes, not `\s`: `\s` is a GNU/PCRE extension rather than POSIX
           # ERE, and both git-grep's regex engine and the runner image's grep vary. A guard
           # whose whole job is to fail loudly must not depend on that.
-          #
-          # publish-*.yml are EXEMPT and must stay GitHub-hosted: npm trusted publishing (OIDC)
-          # does not support self-hosted runners — "Trusted publishing currently supports only
-          # cloud-hosted runners" (https://docs.npmjs.com/trusted-publishers). Moving them makes
-          # every publish fail with ENEEDAUTH. They are low volume and mostly exit early on an
-          # unchanged version. The manual-only mobile Detox workflow also needs macOS/Xcode;
-          # its trigger and runner are guarded below. Everything else must be self-hosted.
-          HOSTED=$(git grep -nE '^[[:space:]]*runs-on:' -- '.github/workflows/*.yml' \
-              ':!.github/workflows/publish-*.yml' \
-              ':!.github/workflows/mobile-detox-ios.yml' \
-              | grep -viE 'runs-on:[[:space:]]*self-hosted' \
-              || true)
-          if [ -n "$HOSTED" ]; then
-            echo "::error::Unexpected GitHub-hosted runners outside publishing and manual iOS smoke:"
-            echo "$HOSTED"
-            exit 1
-          fi
-
-          # The inverse. Exempting publish-*.yml is not enough: without this, flipping one to
-          # self-hosted would pass CI and then fail at release time with ENEEDAUTH, which is
-          # exactly the regression that made this check necessary.
-          SELF_HOSTED_PUBLISH=$(git grep -nE '^[[:space:]]*runs-on:' -- '.github/workflows/publish-*.yml' \
-              | grep -iE 'runs-on:[[:space:]]*self-hosted' \
-              || true)
-          if [ -n "$SELF_HOSTED_PUBLISH" ]; then
-            echo "::error::publish-*.yml must stay GitHub-hosted — npm trusted publishing (OIDC) does not support self-hosted runners (https://docs.npmjs.com/trusted-publishers). These would fail with ENEEDAUTH:"
-            echo "$SELF_HOSTED_PUBLISH"
+          SELF_HOSTED=$(git grep -nE '^[[:space:]]*runs-on:.*self-hosted' -- '.github/workflows/*.yml' || true)
+          if [ -n "$SELF_HOSTED" ]; then
+            echo "::error::No self-hosted runners exist for this repo; these jobs would queue forever:"
+            echo "$SELF_HOSTED"
             exit 1
           fi
 
           node --test scripts/ci/camp-boundaries.test.mjs
-          echo "Runners OK: publishing and manual iOS smoke hosted, everything else self-hosted."
+          echo "Runners OK: every job is GitHub-hosted."
 
       - name: Guard _unsafe_skip_audience_check usage
         if: env.DOCS_ONLY != 'true' && env.CORE == 'true'
@@ -261,7 +240,10 @@ jobs:
   typecheck:
     name: Type Check
     needs: ci_gate
-    runs-on: self-hosted
+    # Skipped (reported as passing) on pull requests: `pnpm verify:local` runs this suite on the
+    # developer's machine and posts the required `Local verify` status (ADR-134).
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
       DOCS_ONLY: ${{ needs.ci_gate.outputs.docs_only }}
@@ -289,9 +271,7 @@ jobs:
         uses: actions/setup-node@v7
         with:
           node-version: ${{ env.NODE_VERSION }}
-          # No `cache: pnpm`: on the ephemeral self-hosted pods, restoring the ~1.3 GB gzip
-          # pnpm store from the Actions cache took ~190 s per job, longer than a cold
-          # registry install.
+          cache: pnpm
 
       - name: Install dependencies
         if: env.DOCS_ONLY != 'true'
@@ -356,7 +336,10 @@ jobs:
   test:
     name: Unit Tests
     needs: ci_gate
-    runs-on: self-hosted
+    # Skipped (reported as passing) on pull requests: `pnpm verify:local` runs this suite on the
+    # developer's machine and posts the required `Local verify` status (ADR-134).
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
     # Workspace setup (Node setup alone can take 3+ min), coverage (~20 min) and the
     # three camp suites (~6 min) now total ~31 min, so 30 cancelled passing runs.
     # Keep a bounded margin so passing tests report success.
@@ -393,9 +376,7 @@ jobs:
         uses: actions/setup-node@v7
         with:
           node-version: ${{ env.NODE_VERSION }}
-          # No `cache: pnpm`: on the ephemeral self-hosted pods, restoring the ~1.3 GB gzip
-          # pnpm store from the Actions cache took ~190 s per job, longer than a cold
-          # registry install.
+          cache: pnpm
 
       - name: Install dependencies
         if: env.DOCS_ONLY != 'true'
@@ -484,7 +465,11 @@ jobs:
   build:
     name: Build
     needs: ci_gate
-    runs-on: self-hosted
+    # Skipped (reported as passing) on pull requests and on the nightly run: `pnpm verify:local`
+    # builds every affected app, and Vercel builds again on deploy. The 2-core hosted runner is too
+    # small for the parallel Next builds to be worth the minutes. Run it by hand with workflow_dispatch.
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'merge_group'
+    runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
       DOCS_ONLY: ${{ needs.ci_gate.outputs.docs_only }}
@@ -512,9 +497,7 @@ jobs:
         uses: actions/setup-node@v7
         with:
           node-version: ${{ env.NODE_VERSION }}
-          # No `cache: pnpm`: on the ephemeral self-hosted pods, restoring the ~1.3 GB gzip
-          # pnpm store from the Actions cache took ~190 s per job, longer than a cold
-          # registry install.
+          cache: pnpm
 
       - name: Install dependencies
         if: env.DOCS_ONLY != 'true'

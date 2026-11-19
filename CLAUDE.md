@@ -74,7 +74,7 @@ Full agent instructions: **[.cursor/rules/socraticode.mdc](./.cursor/rules/socra
 
 **Fix everything, not just what changed.** When lint, type checks, or tests fail — even in files unrelated to the current PR — fix them. No "not my problem" attitude. The codebase should always be in a fully passing state.
 
-**Build affected Next.js apps locally before opening a PR.** `pnpm test` + `tsc` + `biome` aren't enough — they don't catch RSC boundary errors, missing `"use client"` directives, or client-bundle bloat. Vercel uses Turbopack which is stricter than the dev-server compiler, and `playa-os-portal`/`-platform`/`-api` Vercel previews are disabled (cost). CI Build *does* now run platform, portal, auth-app, playa-os apex, api and ai builds on every PR (via `.github/workflows/ci.yml`, fixed in #186), so the PR-check safety net works again — but it costs ~3 minutes of CI time per push. Catch failures locally first to spare the round trip:
+**Build affected Next.js apps locally before opening a PR.** `pnpm test` + `tsc` + `biome` aren't enough — they don't catch RSC boundary errors, missing `"use client"` directives, or client-bundle bloat. Vercel uses Turbopack which is stricter than the dev-server compiler, and `playa-os-portal`/`-platform`/`-api` Vercel previews are disabled (cost). CI no longer builds on PRs (ADR-134): `pnpm verify:local` builds platform, portal, auth-app, the apex, api and ai on your machine, and its `Local verify` status is a required check. For a quick single-app check while iterating:
 
 | Touched | Run |
 |---|---|
@@ -111,8 +111,8 @@ Workspace packages must be built before consumer typechecks resolve their types 
 | Build | `pnpm run build` |
 | Lint | `npx biome check` (not `pnpm lint`); `npx biome check --write` to fix |
 | Unit tests | `pnpm test`, `pnpm test -- <pattern>`, `pnpm test:watch` |
-| E2E | `pnpm test:e2e`; `workers: 1` for auth flows. **Not a PR gate** — `.github/workflows/e2e.yml` is nightly (`schedule`) + `workflow_dispatch` only (PLA-1046). Failures show in that workflow's Actions runs; they do not block merges. |
-| Runtime RLS | `pnpm test:rls` — starts local Supabase, applies migrations, evaluates real policies. Needs Docker; **not in CI** (kept on the pre-push hook for Actions-minute cost — self-hosted now has Docker, but RLS still is not a PR gate). `--keep` leaves the stack up for faster reruns. |
+| E2E | `pnpm test:e2e`; `workers: 1` for auth flows. **Not a PR gate** — `.github/workflows/e2e.yml` is `workflow_dispatch` only (PLA-1046; no nightly since ADR-134, a run costs up to 90 hosted minutes). Failures show in that workflow's Actions runs; they do not block merges. |
+| Runtime RLS | `pnpm test:rls` — starts local Supabase, applies migrations, evaluates real policies. Needs Docker; **not in CI** (kept on the pre-push hook for Actions-minute cost). `--keep` leaves the stack up for faster reruns. |
 | DB schema | `pnpm db:pull` after migrations; apply post-pull fixes (see below) |
 | UI kit dist | `pnpm --filter @playaos/ui --filter @playaos/ui-default --filter @playaos/ui-kit build` after editing kit source so tsc sees new types |
 | Workspace deps | After adding `@playaos/*` to root `package.json`: `pnpm install` + add to `transpilePackages` in `next.config.mjs` |
@@ -149,16 +149,25 @@ For agent workflows, pair `--output json` with a Python one-liner to extract the
 
 - **No Co-Authored-By lines** in commit messages. Do not add Claude attribution to commits.
 - **Before pushing**, use `sequential-thinking` MCP to verify ALL of these pass: `npx biome check src/` (0 errors), `pnpm run build` (TypeScript + Next.js), `pnpm test --run --pool=forks --maxWorkers=2` (all tests). Fix any failures before pushing. No whack-a-mole — fix all issues across the entire codebase at once, not one file at a time.
-- **Runtime RLS tests are enforced by a pre-push hook, not CI.** `.husky/pre-push` runs `pnpm test:rls` when the commits being pushed touch `supabase/migrations/`, `packages/db/`, `supabase/config.toml`, `scripts/test-rls.sh`, or the email retry executor (`packages/portal-data/src/email/{retry-executor,circuit-breaker}*`). For a new branch or a rebased/force push it diffs the whole branch against its merge-base with `origin/main`, not just old-head..new-head. **Not a trigger:** the other `packages/portal-data` integration suites that `scripts/test-rls.sh` runs — a push that changes only those (or the SQL they exercise) skips the hook, so run `pnpm test:rls` by hand. They are the only tests that *evaluate* an RLS policy rather than inspecting its definition — the static audit reads `supabase/rls-snapshot.json` (generated from the database, ADR-082) and so knows the real policy set, but it still cannot tell a working policy from one keyed on a JWT claim browser sessions never send, which is how three deny-all policies shipped (PLA-977/978, ADR-061). `pnpm test:rls` also fails when that snapshot has drifted from the migrations — regenerate with `pnpm rls:snapshot`. They stay off PR CI for Actions-minute cost (a GitHub-hosted trial measured ~4,810 minutes/month against a 3,000-minute allowance); self-hosted runners now have Docker, but RLS is still not a merge gate.
+- **Runtime RLS tests are enforced by a pre-push hook, not CI.** `.husky/pre-push` runs `pnpm test:rls` when the commits being pushed touch `supabase/migrations/`, `packages/db/`, `supabase/config.toml`, `scripts/test-rls.sh`, or the email retry executor (`packages/portal-data/src/email/{retry-executor,circuit-breaker}*`). For a new branch or a rebased/force push it diffs the whole branch against its merge-base with `origin/main`, not just old-head..new-head. **Not a trigger:** the other `packages/portal-data` integration suites that `scripts/test-rls.sh` runs — a push that changes only those (or the SQL they exercise) skips the hook, so run `pnpm test:rls` by hand. They are the only tests that *evaluate* an RLS policy rather than inspecting its definition — the static audit reads `supabase/rls-snapshot.json` (generated from the database, ADR-082) and so knows the real policy set, but it still cannot tell a working policy from one keyed on a JWT claim browser sessions never send, which is how three deny-all policies shipped (PLA-977/978, ADR-061). `pnpm test:rls` also fails when that snapshot has drifted from the migrations — regenerate with `pnpm rls:snapshot`. They stay off PR CI for Actions-minute cost (a GitHub-hosted trial measured ~4,810 minutes/month against a 3,000-minute allowance).
  - Escape hatch when Docker is down or you're pushing a WIP branch: `SKIP_RLS_TESTS=1 git push`. Use it knowingly — nothing downstream re-checks these.
  - The hook fails loudly rather than skipping when Docker is unavailable. A guard that quietly no-ops reads as coverage and is worse than none.
-- **Playwright e2e is nightly, not a PR gate (PLA-1046).** `.github/workflows/e2e.yml` runs on `schedule` (06:00 UTC) and `workflow_dispatch`. Specs under `e2e/` look like coverage but do not block merges — `ci.yml` does. Read failures in that workflow's Actions history (artifacts: `playwright-report` / `test-results`). Do not assume a green PR means Playwright ran.
+- **Playwright e2e is manual, not a PR gate (PLA-1046, ADR-134).** `.github/workflows/e2e.yml` runs only on `workflow_dispatch`; run `pnpm test:e2e` locally. Specs under `e2e/` look like coverage but do not block merges — `ci.yml` does. Read failures in that workflow's Actions history (artifacts: `playwright-report` / `test-results`). Do not assume a green PR means Playwright ran.
 
 ## Pull Requests
 
 **Never open a PR as a draft.** The review bots (Copilot, Seer) do not run on drafts, so drafting only delays the first review round — open every PR ready for review (`gh pr create` without `--draft`; if something did get opened as a draft, `gh pr ready <num>` immediately).
 
-Use `git push` + `gh pr create` for all PRs. Once CI is green and review threads are resolved, arm GitHub auto-merge:
+**CI runs on GitHub-hosted runners with a 3,000-minute monthly cap (ADR-134).** There are no self-hosted runners any more; a `runs-on: self-hosted` job queues forever, and Lint fails on one. On a PR, GitHub runs only `CI gate` and `Lint`. `Type Check`, `Unit Tests` and `Build` are skipped there and report success. The heavy suites run on your machine:
+
+```bash
+git push                # CI gate + Lint run on GitHub
+pnpm verify:local       # typecheck, affected tests, app builds; posts the required `Local verify` status
+```
+
+`verify:local` needs a clean tree and a pushed HEAD, and it attests to that exact commit, so re-run it after every push. `LOCAL_VERIFY_FULL=1` runs the whole unit suite. Never run two at once on one machine. `main` gets the full suite with coverage nightly (09:00 UTC), not on every merge. Do not add CI jobs that run on every PR; put new checks in `scripts/ci/local-verify.sh`.
+
+Use `git push` + `gh pr create` for all PRs. Once `Local verify` is green and review threads are resolved, arm GitHub auto-merge:
 
 ```bash
 gh pr merge <num> --auto --squash

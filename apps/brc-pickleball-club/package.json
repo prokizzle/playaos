@@ -30,7 +30,7 @@
     "@vercel/analytics": "^2.0.1",
     "jose": "^6.2.12",
     "lucide-react": "^1.45.0",
-    "next": "16.4.3",
+    "next": "16.4.5",
     "posthog-js": "^1.430.3",
     "posthog-node": "^5.52.1",
     "react": "19.3.0",
