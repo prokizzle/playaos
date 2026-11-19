@@ -158,6 +158,96 @@ describe("SupabaseAuthForm passcode flow", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("Too many requests");
     expect(screen.queryByLabelText("Sign-in code")).not.toBeInTheDocument();
   });
+
+  describe("with captcha required (PLAYAOS-AUTH-F)", () => {
+    let previousSiteKey: string | undefined;
+
+    beforeEach(() => {
+      previousSiteKey = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY;
+      process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY = "test-site-key";
+    });
+    afterEach(() => {
+      if (previousSiteKey === undefined) {
+        delete process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY;
+      } else {
+        process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY = previousSiteKey;
+      }
+    });
+
+    it("forwards the captcha token with the code request", async () => {
+      signInWithOtp.mockResolvedValue({ error: null });
+      gotoPasscode();
+      fireEvent.click(screen.getByRole("button", { name: "Solve captcha" }));
+      fireEvent.click(screen.getByRole("button", { name: "Email me a code" }));
+
+      await waitFor(() =>
+        expect(signInWithOtp).toHaveBeenCalledWith({
+          email: "member@camp.org",
+          options: { shouldCreateUser: false, captchaToken: "test-captcha-token" },
+        }),
+      );
+      expect(await screen.findByLabelText("Sign-in code")).toBeInTheDocument();
+    });
+
+    it("blocks the code request until the captcha is solved", async () => {
+      gotoPasscode();
+
+      expect(screen.getByRole("button", { name: "Email me a code" })).toBeDisabled();
+      const form = screen.getByLabelText("Email").closest("form");
+      if (!form) throw new Error("passcode form not found");
+      fireEvent.submit(form);
+
+      // The guard in requestPasscode ran and refused: its error shows and no request went out.
+      expect(await screen.findByRole("alert")).toHaveTextContent("Please complete the captcha and try again.");
+      expect(signInWithOtp).not.toHaveBeenCalled();
+    });
+
+    it("needs a fresh token to resend: the first one is single-use", async () => {
+      signInWithOtp.mockResolvedValue({ error: null });
+      gotoPasscode();
+      fireEvent.click(screen.getByRole("button", { name: "Solve captcha" }));
+      fireEvent.click(screen.getByRole("button", { name: "Email me a code" }));
+      await screen.findByLabelText("Sign-in code");
+
+      expect(screen.getByRole("button", { name: "Resend code" })).toBeDisabled();
+      fireEvent.click(screen.getByRole("button", { name: "Solve captcha" }));
+      fireEvent.click(screen.getByRole("button", { name: "Resend code" }));
+
+      await waitFor(() => expect(signInWithOtp).toHaveBeenCalledTimes(2));
+      expect(signInWithOtp).toHaveBeenLastCalledWith({
+        email: "member@camp.org",
+        options: { shouldCreateUser: false, captchaToken: "test-captcha-token" },
+      });
+    });
+
+    it("reports a thrown code request, ends submitting and clears the used token", async () => {
+      signInWithOtp.mockRejectedValue(new Error("network down"));
+      gotoPasscode();
+      fireEvent.click(screen.getByRole("button", { name: "Solve captcha" }));
+      fireEvent.click(screen.getByRole("button", { name: "Email me a code" }));
+
+      expect(await screen.findByRole("alert")).toHaveTextContent("We couldn't send a sign-in code.");
+      expect(captureException).toHaveBeenCalledWith(expect.any(Error), {
+        tags: { area: "auth", flow: "passcode-request" },
+      });
+      // Submitting ended (no spinner) and the single-use token is gone, so a retry needs a new one.
+      const submit = screen.getByRole("button", { name: "Email me a code" });
+      expect(submit.querySelector(".loading")).toBeNull();
+      expect(submit).toBeDisabled();
+      fireEvent.click(screen.getByRole("button", { name: "Solve captcha" }));
+      expect(submit).toBeEnabled();
+    });
+
+    it("clears the used token when the request fails, so a retry needs a new one", async () => {
+      signInWithOtp.mockResolvedValue({ error: { code: "captcha_failed", message: "Captcha verification failed" } });
+      gotoPasscode();
+      fireEvent.click(screen.getByRole("button", { name: "Solve captcha" }));
+      fireEvent.click(screen.getByRole("button", { name: "Email me a code" }));
+
+      expect(await screen.findByRole("alert")).toHaveTextContent("Captcha verification failed");
+      expect(screen.getByRole("button", { name: "Email me a code" })).toBeDisabled();
+    });
+  });
 });
 
 describe("SupabaseAuthForm OAuth verifier diagnostic", () => {
