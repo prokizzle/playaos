@@ -1,0 +1,1 @@
+- **CI moved to GitHub-hosted runners (ADR-134).** The self-hosted fleet is gone and hosted minutes are capped at 3,000/month. PRs run only `CI gate` and `Lint` on GitHub; `pnpm verify:local` runs typecheck, tests and builds locally and posts the required `Local verify` status. `main` runs the full suite nightly; E2E is manual-only.

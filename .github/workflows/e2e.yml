@@ -1,19 +1,16 @@
 name: E2E Tests
 
-# Nightly only (plus manual dispatch). This is NOT a pull_request gate — unit/type/lint/build
-# in ci.yml are what block merges. See CLAUDE.md ("E2E") and the header on playwright.config.ts.
-# Failures surface in the Actions tab for this workflow (and any watchers subscribed to it).
+# Manual dispatch only. This is NOT a pull_request gate. A run takes up to 90 GitHub-hosted minutes
+# and the allowance is 3,000/month (ADR-134), so it no longer runs nightly. Run `pnpm test:e2e`
+# locally, or dispatch this workflow before a release. See CLAUDE.md ("E2E").
 on:
   workflow_dispatch:
-  schedule:
-    # 06:00 UTC daily. Cheap enough to run the full suite; expensive enough to keep off every PR.
-    - cron: "0 6 * * *"
 
 jobs:
   e2e:
-    # Build + start five apps + full suite. Self-hosted; no GitHub-hosted minute cost.
+    # Build + start five apps + full suite. GitHub-hosted: each run spends up to 90 minutes.
     timeout-minutes: 90
-    runs-on: self-hosted
+    runs-on: ubuntu-latest
 
     steps:
       - name: Checkout
@@ -34,12 +31,12 @@ jobs:
           cache: "pnpm"
 
       - name: Install dependencies
-        run: pnpm install
+        run: pnpm install --frozen-lockfile
 
-      # Browser binaries only. OS shared libs (libatk, etc.) ship on the self-hosted
-      # runner image — do not use `--with-deps` (needs broken setuid sudo on this fleet).
+      # GitHub-hosted Ubuntu lacks Chromium's shared libraries (libatk etc.); `--with-deps`
+      # installs them with the runner's passwordless sudo.
       - name: Install Playwright browsers
-        run: pnpm exec playwright install chromium
+        run: pnpm exec playwright install --with-deps chromium
 
       - name: Setup Supabase CLI
         uses: supabase/setup-cli@v3
@@ -54,9 +51,6 @@ jobs:
         run: |
           # Remove .branches to avoid "project ref not found" error
           rm -rf supabase/.branches
-          # Prior nightly/dispatch runs can leave a half-alive stack; stop first so
-          # `db reset` does not fail with "error running container: exit 1".
-          supabase stop --no-backup || true
           supabase start
           supabase db reset --local
 

@@ -145,7 +145,30 @@ test("pull requests run only affected tests without coverage; main runs the full
   const workflow = parse(readFileSync(resolve(root, ".github/workflows/ci.yml"), "utf8"));
   const checkout = workflow.jobs.test.steps.find((step) => step.name === "Checkout");
   assert.ok(checkout.with?.["fetch-depth"] >= 2, "HEAD^1 must be present for --changed");
-  assert.deepEqual(workflow.on.push?.branches, ["main"]);
+  // main's full suite runs nightly, not on every merge (ADR-134).
+  assert.ok(!Object.hasOwn(workflow.on, "push"), "a per-merge full run would exhaust the hosted minutes");
+  assert.ok(workflow.on.schedule?.length > 0, "main must still get a scheduled full run");
+});
+
+test("pull requests spend hosted minutes only on CI gate and Lint (ADR-134)", () => {
+  const workflow = parse(readFileSync(resolve(root, ".github/workflows/ci.yml"), "utf8"));
+  for (const job of ["ci_gate", "lint"]) assert.equal(workflow.jobs[job].if, undefined, job);
+  // A skipped job reports success to branch protection, so the required names stay valid while
+  // `pnpm verify:local` does the work and posts the `Local verify` status.
+  for (const job of ["typecheck", "test", "build"]) {
+    assert.match(String(workflow.jobs[job].if), /github\.event_name/, `${job} must not run on pull_request`);
+    assert.doesNotMatch(String(workflow.jobs[job].if), /== 'pull_request'/, job);
+  }
+  assert.equal(workflow.jobs.build.if.includes("schedule"), false, "nightly skips the app builds");
+});
+
+test("every workflow runs on GitHub-hosted runners", () => {
+  for (const name of readdirSync(resolve(root, ".github/workflows")).filter((f) => f.endsWith(".yml"))) {
+    const workflow = parse(readFileSync(resolve(root, ".github/workflows", name), "utf8"));
+    for (const [id, job] of Object.entries(workflow.jobs)) {
+      assert.doesNotMatch(String(job["runs-on"]), /self-hosted/, `${name} ${id}`);
+    }
+  }
 });
 
 test("camp-only PRs run the source scanners without a core build or the affected-test run (playa-0i3qp.11.135)", () => {
