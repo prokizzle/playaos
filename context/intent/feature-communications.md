@@ -57,6 +57,7 @@ finds out in the desert, so knowing what actually arrived is as important as sen
 - [ ] Important dates are visible to members in the portal
 - [x] Per-camp weekly member reminders (seven types) run on the ADR-089 Node path with per-type toggles default off and a weekly send ledger (PLA-1214; job unarmed until scheduled)
 - [x] Reminders go to each open published event's participants separately; the weekly ledger is per event, so two events in the same week each send once and a retry sends nothing new; profile-wide photo reminders send once per member per week across events (playa-0i3qp.11.4.4)
+- [x] Reminder recipients that readiness covers are projected from the event readiness set (`fetchEventMemberReadiness`), not a separate outstanding query: onboarding (any item), payment (`dues`/`rv_fees`), documents (`waiver`), logistics (`arrival`/`departure`/`transport`). Everything else a reminder sends is a named exempt nudge with a reason in `EXEMPT_REMINDER_TYPES` (`payment_balance`, `documents_other_required`, `logistics_bike_rental`, `logistics_cook_clean`, both photo types, `attendance_nudge`), and the job reports sends per nudge. The same emails send as before; the job stays unarmed (PLA-1227)
 - [x] Per-camp scheduled kitchen prep briefings run on the ADR-089 Node path with opt-in + recipient settings (default off) and a daily send ledger claimed before the AI call (PLA-1215; job unarmed until scheduled)
 - [x] Each published event whose dates cover its own local day gets its own kitchen briefing from that event's menu and headcount; the daily ledger is per event (playa-0i3qp.11.4.4)
 - [x] Resend contact setup and sync take an event or year scope: an event's participants sync under that event's own segments and properties (suffixed with the event slug's letters and digits and the event id's first 8 hex digits, so two events never share a segment or property; the suffix is stored at setup and reused by sync, so a later slug rename keeps the setup keys), a year without events syncs as before but only for the configured camp year, and an ambiguous year is 409 `EVENT_REQUIRED`. Each scope's segment ids merge into the integration metadata without overwriting another scope's; a sync cursor is bound to its scope (playa-0i3qp.11.4.13)
@@ -111,6 +112,7 @@ See [decision 044](../decisions/044-waffles-cutover-open-decisions.md).
 - [Decision: Scheduled Jobs That Need Node Run on services/api](../decisions/031-node-scheduled-jobs-via-api.md)
 
 ## Status
+- **Updated**: 2026-11-19 (reminder recipients bound to readiness; exempt nudges named, PLA-1227)
 - **Updated**: 2026-11-09 (Resend contact setup and sync scoped to events, playa-0i3qp.11.4.13)
 - **Updated**: 2026-11-09 (admin push audience and logistics notices scoped to events, playa-0i3qp.11.4.10)
 - **Updated**: 2026-11-03 (reminders and kitchen briefing scoped to events, playa-0i3qp.11.4.4)

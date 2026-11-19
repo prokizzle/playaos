@@ -2415,6 +2415,8 @@ packages/portal-data/src/email/preview-config.tsx	packages/portal-data	source-ca
 packages/portal-data/src/email/preview-metadata.ts	packages/portal-data	source-candidate	not-annual	-	no legacy-context word, year predicate, clock year or active-year/camp-years import
 packages/portal-data/src/email/receiving/handler.test.ts	packages/portal-data	tests	not-annual	-	no legacy-context word, year predicate, clock year or active-year/camp-years import
 packages/portal-data/src/email/receiving/handler.ts	packages/portal-data	source-candidate	not-annual	-	no legacy-context word, year predicate, clock year or active-year/camp-years import
+packages/portal-data/src/email/reminder-readiness-binding.test.ts	packages/portal-data	tests	not-annual	-	no legacy-context word, year predicate, clock year or active-year/camp-years import
+packages/portal-data/src/email/reminder-readiness-binding.ts	packages/portal-data	source-candidate	not-annual	-	no legacy-context word, year predicate, clock year or active-year/camp-years import
 packages/portal-data/src/email/resend-contact-rows.ts	packages/portal-data	source-candidate	reviewed-exception	ADR-132	ADR-132 annual-scope branch: event-keyed on the event path; the year read runs only when the scope has no event. loadSyncRows calls loadEventRows (participations, event dues view) when scope.event is set; loadAnnualRows (member_camp_years, annual view) runs only without an event.
 packages/portal-data/src/email/resend-contacts.test.ts	packages/portal-data	tests	not-annual	-	no legacy-context word, year predicate, clock year or active-year/camp-years import
 packages/portal-data/src/email/resend-contacts.ts	packages/portal-data	source-candidate	not-annual	-	no legacy-context word, year predicate, clock year or active-year/camp-years import
@@ -2867,6 +2869,7 @@ packages/portal-infra/src/csv/parse.ts	packages/portal-infra	source-candidate	ow
 packages/portal-infra/src/db/errors.test.ts	packages/portal-infra	tests	owned:playa-0i3qp.11.4	playa-0i3qp.11.4	shared infra, cache and realtime become event-aware
 packages/portal-infra/src/errors/errors.ts	packages/portal-infra	source-candidate	owned:playa-0i3qp.11.4	playa-0i3qp.11.4	shared infra, cache and realtime become event-aware
 packages/portal-infra/src/errors/handler.test.ts	packages/portal-infra	tests	owned:playa-0i3qp.11.4	playa-0i3qp.11.4	shared infra, cache and realtime become event-aware
+packages/portal-infra/src/errors/logger.test.ts	packages/portal-infra	tests	owned:playa-0i3qp.11.4	playa-0i3qp.11.4	shared infra, cache and realtime become event-aware
 packages/portal-infra/src/integrations/givebutter/client.test.ts	packages/portal-infra	tests	owned:playa-0i3qp.11.4	playa-0i3qp.11.4	shared infra, cache and realtime become event-aware
 packages/portal-infra/src/integrations/givebutter/client.ts	packages/portal-infra	source-candidate	owned:playa-0i3qp.11.4	playa-0i3qp.11.4	shared infra, cache and realtime become event-aware
 packages/portal-infra/src/realtime/index.ts	packages/portal-infra	source-candidate	owned:playa-0i3qp.11.4	playa-0i3qp.11.4	shared infra, cache and realtime become event-aware

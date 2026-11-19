@@ -24,7 +24,7 @@ import { logError } from "@playa-os/portal-infra/errors/logger";
 import { orgOrigin } from "@playa-os/shared";
 import { and, eq, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
 
-import { fetchEventMemberReadiness, SHELTER_SETUP_LABEL } from "../gates/bulk";
+import { fetchEventMemberReadiness, type MemberReadiness, SHELTER_SETUP_LABEL } from "../gates/bulk";
 import { isEventCampLogisticsEnabled, loadEventCapabilityContext } from "../members/event-requirement-status";
 import { getEnabledReminderTypes, type ReminderType } from "../settings/reminder-settings";
 import { sendEmail } from "./client";
@@ -35,6 +35,7 @@ import {
   listPublishedEventWindows,
   withEventContext,
 } from "./event-windows";
+import { type ReadinessBoundReminderType, readinessBoundMembers } from "./reminder-readiness-binding";
 import { DocumentReminderEmail } from "./templates/document-reminder";
 import { GenericReminderEmail } from "./templates/generic-reminder";
 import { OnboardingReminderEmail } from "./templates/onboarding-reminder";
@@ -48,6 +49,8 @@ export interface EventReminderStats {
   skipped: number;
   typeErrors: number;
   deadlineHit: boolean;
+  /** Sends per nudge: a readiness-bound reminder type, or a named exempt nudge (PLA-1227). */
+  nudges: Record<string, number>;
 }
 
 export interface MemberRemindersStats {
@@ -63,6 +66,8 @@ export interface MemberRemindersStats {
   typeErrors: number;
   truncated: boolean;
   deadlineHit: boolean;
+  /** Sends per nudge across every event (see EventReminderStats.nudges). */
+  nudges: Record<string, number>;
 }
 
 export interface MemberRemindersRunOptions {
@@ -164,9 +169,35 @@ interface SenderContext {
   isoWeek: string;
   now: Date;
   deadlineAt?: number;
+  /** The event's readiness set, loaded once per event run and shared by every reminder type. */
+  readiness: () => Promise<MemberReadiness[]>;
 }
 
-type TypeSender = (ctx: SenderContext) => Promise<{ sent: number; claimed: number; skipped: number }>;
+interface SenderResult {
+  sent: number;
+  claimed: number;
+  skipped: number;
+  nudges: Record<string, number>;
+}
+
+type TypeSender = (ctx: SenderContext) => Promise<SenderResult>;
+
+/** Count one send under its nudge name. */
+function countNudge(nudges: Record<string, number>, nudge: string): void {
+  nudges[nudge] = (nudges[nudge] ?? 0) + 1;
+}
+
+function addNudges(total: Record<string, number>, part: Record<string, number>): void {
+  for (const [nudge, count] of Object.entries(part)) total[nudge] = (total[nudge] ?? 0) + count;
+}
+
+/** Ids of the readiness members a bound reminder type chases (PLA-1227). */
+async function boundProfileIds(
+  type: ReadinessBoundReminderType,
+  readiness: SenderContext["readiness"],
+): Promise<Set<string>> {
+  return new Set(readinessBoundMembers(type, await readiness()).map((m) => m.id));
+}
 
 const memberVisibleParticipation = (orgId: string, eventId: string) => [
   eq(eventParticipations.orgId, orgId),
@@ -214,8 +245,10 @@ async function sendAfterClaim(
   }
 }
 
-const sendPayment: TypeSender = async ({ orgId, eventId, eventName, slug, isoWeek, deadlineAt }) => {
+const sendPayment: TypeSender = async ({ orgId, eventId, eventName, slug, isoWeek, deadlineAt, readiness }) => {
   const baseUrl = orgOrigin(slug);
+  // Dues still incomplete in readiness are the bound chase; any other balance is payment_balance.
+  const bound = await boundProfileIds("payment", readiness);
   const paymentUrl = withEventContext(`${baseUrl}/member/pay-dues`, eventId);
   const rows = await dbAdmin
     .select({
@@ -238,6 +271,7 @@ const sendPayment: TypeSender = async ({ orgId, eventId, eventName, slug, isoWee
     );
 
   let sent = 0;
+  const nudges: Record<string, number> = {};
   let claimed = 0;
   let skipped = 0;
 
@@ -292,13 +326,14 @@ const sendPayment: TypeSender = async ({ orgId, eventId, eventName, slug, isoWee
 
     if (outcome === "sent") {
       sent++;
+      countNudge(nudges, bound.has(row.userId) ? "payment" : "payment_balance");
     } else {
       skipped++;
       if (outcome === "aborted") claimed--;
     }
   }
 
-  return { sent, claimed, skipped };
+  return { sent, claimed, skipped, nudges };
 };
 
 /**
@@ -315,12 +350,12 @@ export function eventActionUrl(baseUrl: string, actionUrl: string, eventId: stri
 /** Any member page renders the event-requirements gate; the dashboard is the landing page. */
 const EVENT_REQUIREMENTS_PATH = "/member/dashboard";
 
-const sendOnboarding: TypeSender = async ({ orgId, eventId, eventName, slug, isoWeek, deadlineAt }) => {
+const sendOnboarding: TypeSender = async ({ orgId, eventId, eventName, slug, isoWeek, deadlineAt, readiness }) => {
   const baseUrl = orgOrigin(slug);
   // Event participants only; explicit not_attending is excluded inside the readiness query.
-  const members = await fetchEventMemberReadiness(orgId, eventId);
-  const incomplete = members.filter((m) => m.readinessPercent < 100);
+  const incomplete = readinessBoundMembers("onboarding", await readiness());
   let sent = 0;
+  const nudges: Record<string, number> = {};
   let claimed = 0;
   let skipped = 0;
 
@@ -411,16 +446,27 @@ const sendOnboarding: TypeSender = async ({ orgId, eventId, eventName, slug, iso
 
     if (outcome === "sent") {
       sent++;
+      countNudge(nudges, "onboarding");
     } else {
       skipped++;
       if (outcome === "aborted") claimed--;
     }
   }
 
-  return { sent, claimed, skipped };
+  return { sent, claimed, skipped, nudges };
 };
 
-const sendDocuments: TypeSender = async ({ orgId, eventId, eventName, timezone, slug, isoWeek, now, deadlineAt }) => {
+const sendDocuments: TypeSender = async ({
+  orgId,
+  eventId,
+  eventName,
+  timezone,
+  slug,
+  isoWeek,
+  now,
+  deadlineAt,
+  readiness,
+}) => {
   const baseUrl = orgOrigin(slug);
   // Deadlines are local calendar dates, so pace them on the event's own day, not the UTC day.
   const todayStr = eventLocalDate({ timezone }, now);
@@ -445,7 +491,9 @@ const sendDocuments: TypeSender = async ({ orgId, eventId, eventName, timezone, 
     return daysUntil <= 7;
   });
 
-  if (!actionable.length) return { sent: 0, claimed: 0, skipped: 0 };
+  if (!actionable.length) return { sent: 0, claimed: 0, skipped: 0, nudges: {} };
+  // The waiver still unsigned in readiness is the bound chase; other due documents are exempt.
+  const bound = await boundProfileIds("documents", readiness);
 
   const activeProfiles = await dbAdmin
     .select({
@@ -480,6 +528,7 @@ const sendDocuments: TypeSender = async ({ orgId, eventId, eventName, timezone, 
   const signed = new Set(signatures.map((s) => `${s.userId}:${s.documentId}`));
 
   let sent = 0;
+  const nudges: Record<string, number> = {};
   let claimed = 0;
   let skipped = 0;
 
@@ -563,21 +612,32 @@ const sendDocuments: TypeSender = async ({ orgId, eventId, eventName, timezone, 
 
     if (outcome === "sent") {
       sent++;
+      countNudge(nudges, bound.has(profile.id) ? "documents" : "documents_other_required");
     } else {
       skipped++;
       if (outcome === "aborted") claimed--;
     }
   }
 
-  return { sent, claimed, skipped };
+  return { sent, claimed, skipped, nudges };
 };
 
-const sendLogisticsUndecided: TypeSender = async ({ orgId, eventId, eventName, slug, isoWeek, deadlineAt }) => {
+const sendLogisticsUndecided: TypeSender = async ({
+  orgId,
+  eventId,
+  eventName,
+  slug,
+  isoWeek,
+  deadlineAt,
+  readiness,
+}) => {
   // Camp logistics questions exist only where the event's effective capabilities enable them.
   if (!isEventCampLogisticsEnabled(await loadEventCapabilityContext(orgId, eventId))) {
-    return { sent: 0, claimed: 0, skipped: 0 };
+    return { sent: 0, claimed: 0, skipped: 0, nudges: {} };
   }
   const baseUrl = orgOrigin(slug);
+  // Arrival, departure and transport are readiness items; bike and cook/clean are exempt nudges.
+  const bound = await boundProfileIds("logistics_undecided", readiness);
   // Camp logistics live in the optional one-to-one camp_participation_details row; a missing
   // row means every camp field is still undecided.
   const rows = await dbAdmin
@@ -610,6 +670,7 @@ const sendLogisticsUndecided: TypeSender = async ({ orgId, eventId, eventName, s
     );
 
   let sent = 0;
+  const nudges: Record<string, number> = {};
   let claimed = 0;
   let skipped = 0;
 
@@ -672,13 +733,21 @@ const sendLogisticsUndecided: TypeSender = async ({ orgId, eventId, eventName, s
 
     if (outcome === "sent") {
       sent++;
+      countNudge(
+        nudges,
+        bound.has(row.userId)
+          ? "logistics_undecided"
+          : row.wantsBikeRental === null
+            ? "logistics_bike_rental"
+            : "logistics_cook_clean",
+      );
     } else {
       skipped++;
       if (outcome === "aborted") claimed--;
     }
   }
 
-  return { sent, claimed, skipped };
+  return { sent, claimed, skipped, nudges };
 };
 
 const sendPhotoAvatar: TypeSender = async ({ orgId, eventId, slug, isoWeek, deadlineAt }) => {
@@ -710,6 +779,7 @@ const sendPhotoAvatar: TypeSender = async ({ orgId, eventId, slug, isoWeek, dead
     );
 
   let sent = 0;
+  const nudges: Record<string, number> = {};
   let claimed = 0;
   let skipped = 0;
 
@@ -760,13 +830,14 @@ const sendPhotoAvatar: TypeSender = async ({ orgId, eventId, slug, isoWeek, dead
 
     if (outcome === "sent") {
       sent++;
+      countNudge(nudges, "photo_avatar");
     } else {
       skipped++;
       if (outcome === "aborted") claimed--;
     }
   }
 
-  return { sent, claimed, skipped };
+  return { sent, claimed, skipped, nudges };
 };
 
 const sendPhotoFullsize: TypeSender = async ({ orgId, eventId, slug, isoWeek, deadlineAt }) => {
@@ -798,6 +869,7 @@ const sendPhotoFullsize: TypeSender = async ({ orgId, eventId, slug, isoWeek, de
     );
 
   let sent = 0;
+  const nudges: Record<string, number> = {};
   let claimed = 0;
   let skipped = 0;
 
@@ -848,13 +920,14 @@ const sendPhotoFullsize: TypeSender = async ({ orgId, eventId, slug, isoWeek, de
 
     if (outcome === "sent") {
       sent++;
+      countNudge(nudges, "photo_fullsize");
     } else {
       skipped++;
       if (outcome === "aborted") claimed--;
     }
   }
 
-  return { sent, claimed, skipped };
+  return { sent, claimed, skipped, nudges };
 };
 
 const sendAttendanceNudge: TypeSender = async ({ orgId, eventId, eventName, slug, isoWeek, deadlineAt }) => {
@@ -877,6 +950,7 @@ const sendAttendanceNudge: TypeSender = async ({ orgId, eventId, eventName, slug
     );
 
   let sent = 0;
+  const nudges: Record<string, number> = {};
   let claimed = 0;
   let skipped = 0;
 
@@ -927,13 +1001,14 @@ const sendAttendanceNudge: TypeSender = async ({ orgId, eventId, eventName, slug
 
     if (outcome === "sent") {
       sent++;
+      countNudge(nudges, "attendance_nudge");
     } else {
       skipped++;
       if (outcome === "aborted") claimed--;
     }
   }
 
-  return { sent, claimed, skipped };
+  return { sent, claimed, skipped, nudges };
 };
 
 const TYPE_SENDERS: Record<ReminderType, TypeSender> = {
@@ -962,9 +1037,17 @@ export async function runEventMemberReminders(
     skipped: 0,
     typeErrors: 0,
     deadlineHit: false,
+    nudges: {},
   };
 
   if (enabled.size === 0) return stats;
+
+  // One readiness load per event: every bound reminder type projects the same set (PLA-1227).
+  let readinessLoad: Promise<MemberReadiness[]> | undefined;
+  const readiness = () => {
+    readinessLoad ??= fetchEventMemberReadiness(orgId, eventId);
+    return readinessLoad;
+  };
 
   for (const type of enabled) {
     if (pastDeadline(opts.deadlineAt)) {
@@ -981,14 +1064,22 @@ export async function runEventMemberReminders(
         isoWeek,
         now,
         deadlineAt: opts.deadlineAt,
+        readiness,
       });
       stats.sent += result.sent;
+      addNudges(stats.nudges, result.nudges);
       stats.claimed += result.claimed;
       stats.skipped += result.skipped;
       if (pastDeadline(opts.deadlineAt)) stats.deadlineHit = true;
     } catch (error) {
       stats.typeErrors++;
-      logError(error, { action: "runEventMemberReminders.type", extra: { orgId, eventId, type } });
+      // Fail closed: a readiness-load failure skips every bound type for this event, so it must reach
+      // Sentry with the event and reminder type as tags, not only the typeErrors count (PLA-1227).
+      logError(error, {
+        action: "runEventMemberReminders.type",
+        tags: { job: "member-reminders", orgId, eventId, reminderType: type },
+        extra: { orgId, eventId, type },
+      });
     }
   }
 
@@ -1012,6 +1103,7 @@ export async function runMemberReminders(opts: MemberRemindersRunOptions = {}): 
     typeErrors: 0,
     truncated: false,
     deadlineHit: false,
+    nudges: {},
   };
 
   const openEvents = await listOpenReminderEvents(opts.now ?? new Date());
@@ -1031,6 +1123,7 @@ export async function runMemberReminders(opts: MemberRemindersRunOptions = {}): 
       stats.claimed += eventStats.claimed;
       stats.skipped += eventStats.skipped;
       stats.typeErrors += eventStats.typeErrors;
+      addNudges(stats.nudges, eventStats.nudges);
       if (eventStats.deadlineHit) {
         stats.deadlineHit = true;
         stats.truncated = true;
