@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 import type { IdMapWrite } from "./migration-id-map-write";
+import { isReservedKey, KEY_TABLE_KEY, tableBindingId } from "./migration-key-bindings";
 import type { MappingPlan, TableMapping } from "./migration-mapping-types";
 import {
   importableSourceRows,
@@ -37,10 +38,9 @@ const PROFILES: TableMapping = {
       parentUserIdColumn: "user_id",
       yearColumn: "year",
       yearFrom: "year_joined_or_created_at",
-      columns: [
-        { kind: "org_id", targetColumn: "org_id" },
-        { kind: "copy", sourceColumn: "fee_tier_id", targetColumn: "fee_tier_id" },
-      ],
+      // No fee_tier_id copy: a fan-out cannot remap, and a raw tier id is refused (#2512). The fan-out
+      // still runs for each member with a tier, which is what these tests exercise.
+      columns: [{ kind: "org_id", targetColumn: "org_id" }],
     },
   ],
 };
@@ -99,6 +99,12 @@ function plan(tables: TableMapping[]): MappingPlan {
 const provisionAll = (members: OrphanMember[]): Map<string, string> =>
   new Map(members.map((m) => [m.sourceMemberId, `prov-${m.sourceMemberId}`]));
 
+/** A prior run's profiles, under the members key it bound to profiles as it wrote them (#2512). */
+const priorMembers = (): Record<string, Map<string, string>> => ({
+  members: new Map([["m1", "u1"]]),
+  [KEY_TABLE_KEY]: new Map([["members", tableBindingId("profiles")]]),
+});
+
 function fakePorts(
   sources: Record<string, SourceRow[]>,
   seeded: Record<string, Map<string, string>> = {},
@@ -116,8 +122,15 @@ function fakePorts(
     // A feed token row is keyed on its profile.
     const ids = rows.map((r) => String(r.id ?? r.profile_id)).filter((id) => !conflicts.has(id));
     const m = recorded[idMap.mapKey] ?? new Map();
-    for (const e of idMap.entries) if (ids.includes(e.targetId)) m.set(e.sourceUuid, e.targetId);
+    const kept = idMap.entries.filter((e) => ids.includes(e.targetId));
+    for (const e of kept) m.set(e.sourceUuid, e.targetId);
     if (m.size > 0) recorded[idMap.mapKey] = m;
+    // The real writers bind a key to its table with its first rows (#2512); the first binding stays.
+    if (kept.length > 0 && !isReservedKey(idMap.mapKey)) {
+      const bindings = recorded[KEY_TABLE_KEY] ?? new Map();
+      if (!bindings.has(idMap.mapKey)) bindings.set(idMap.mapKey, tableBindingId(t));
+      recorded[KEY_TABLE_KEY] = bindings;
+    }
     return ids;
   };
   const ports: RunnerPorts = {
@@ -125,6 +138,10 @@ function fakePorts(
     writeRows: async (t, rows, idMap) => insert(t, rows, idMap),
     // Year-keyed tables go through the event-checked writer; no year maps to an event here.
     resolveYearEvent: async () => ({ status: "missing" }),
+    // Every tier and parent is annual here, so no row carries an event to check a participation for.
+    loadFeeTierEvents: async (ids) => new Map(ids.map((id) => [id, null])),
+    loadParentEvents: async (_table, ids) => new Map(ids.map((id) => [id, null])),
+    loadParticipations: async () => new Set(),
     writeYearEventRows: async (t, rows, idMap) => ({
       insertedIds: insert(t, rows, idMap),
       archivedEventIds: [],
@@ -137,7 +154,7 @@ function fakePorts(
       const m = recorded[mapKey] ?? new Map();
       for (const r of rows) m.set(r.sourceUuid, String(r.row.id));
       if (rows.length > 0) recorded[mapKey] = m;
-      return { insertedIds: rows.map((r) => String(r.row.id)), refused: 0, warnings: [] };
+      return { insertedIds: rows.map((r) => String(r.row.id)), refused: 0, closed: 0, warnings: [] };
     },
     loadLookup: async (t) => recorded[t] ?? new Map(),
     provisionAuthUsers: async (members) => {
@@ -174,7 +191,7 @@ describe("runMigration", () => {
     expect(profile).toMatchObject({ id: "u1", org_id: "org-1", email: "a@x.co", referred_by_user_id: null });
 
     const feeRow = writes.find((w) => w.table === "fee_assignments")?.rows[0];
-    expect(feeRow).toMatchObject({ user_id: "u1", org_id: "org-1", fee_tier_id: "ft1", year: 2024 });
+    expect(feeRow).toMatchObject({ user_id: "u1", org_id: "org-1", year: 2024 });
 
     const camp = writes.find((w) => w.table === "member_camp_years")?.rows[0];
     expect(camp).toMatchObject({ user_id: "u1", org_id: "org-1", year: 2024 });
@@ -184,6 +201,27 @@ describe("runMigration", () => {
       inserted: 1,
       skipped: 0,
     });
+  });
+
+  // #2512: a fan-out cannot remap, so a raw source tier id copied onto fee_assignments is refused
+  // before the run, never written as a tier the import did not create.
+  it("refuses a fan-out that copies a raw fee tier id before anything is written", async () => {
+    const tierCopy: TableMapping = {
+      ...PROFILES,
+      fanouts: PROFILES.fanouts?.map((fanout) => ({
+        ...fanout,
+        columns: [...fanout.columns, { kind: "copy", sourceColumn: "fee_tier_id", targetColumn: "fee_tier_id" }],
+      })),
+    };
+    const { ports, writes } = fakePorts({
+      members: [{ id: "m1", auth_user_id: "u1", email: "a@x.co", fee_tier_id: "ft1", year_joined: 2024 }],
+    });
+
+    await expect(runMigration(plan([tierCopy]), "org-1", ports)).rejects.toMatchObject({
+      reason: "reference_unowned",
+      message: expect.stringContaining("fee_assignments.fee_tier_id"),
+    });
+    expect(writes).toEqual([]);
   });
 
   it("keeps every tenant row stamped with the route org even if the plan maps org_id from source data", async () => {
@@ -235,7 +273,7 @@ describe("runMigration", () => {
   it("skips a source row already imported (idempotent re-run)", async () => {
     const { ports, writes } = fakePorts(
       { members: [{ id: "m1", auth_user_id: "u1", email: "a@x.co" }] },
-      { members: new Map([["m1", "u1"]]) },
+      priorMembers(),
     );
 
     const result = await runMigration(plan([PROFILES]), "org-1", ports);
@@ -270,7 +308,7 @@ describe("runMigration", () => {
     // (its fan-out map is empty).
     const { ports, writes } = fakePorts(
       { members: [{ id: "m1", auth_user_id: "u1", email: "a@x.co", fee_tier_id: "ft1", year_joined: 2024 }] },
-      { members: new Map([["m1", "u1"]]) },
+      priorMembers(),
     );
 
     await runMigration(plan([PROFILES]), "org-1", ports);
@@ -279,7 +317,7 @@ describe("runMigration", () => {
     expect(writes.find((w) => w.table === "profiles")).toBeUndefined();
     // …but the missing fee_assignments fan-out is regenerated for the existing member.
     const fee = writes.find((w) => w.table === "fee_assignments")?.rows[0];
-    expect(fee).toMatchObject({ user_id: "u1", fee_tier_id: "ft1", year: 2024 });
+    expect(fee).toMatchObject({ user_id: "u1", year: 2024 });
   });
 
   it("emits ordered progress events with per-table results", async () => {
@@ -352,7 +390,7 @@ describe("runMigration", () => {
     const { ports, writes } = fakePorts(
       { member_camp_years: [{ id: "y1", member_id: "m1", year: 2024 }] },
       // Members already imported on a prior run, so the child FK resolves without re-running profiles.
-      { members: new Map([["m1", "u1"]]) },
+      priorMembers(),
     );
 
     const result = await runMigration(plan([PROFILES, MEMBER_CAMP_YEARS]), "org-1", ports, {
@@ -419,7 +457,11 @@ describe("runMigration", () => {
       onProgress: (e) => events.push(e),
     });
 
-    expect(result.tables).toEqual([expect.objectContaining({ targetTable: "profiles", status: "done", inserted: 1 })]);
+    // Its fee assignment fan-out waited for camp years, which never started, so profiles is left for
+    // "Re-run incomplete" too.
+    expect(result.tables).toEqual([
+      expect.objectContaining({ targetTable: "profiles", status: "incomplete", inserted: 1 }),
+    ]);
     expect(writes.map((w) => w.table)).toEqual(["profiles"]);
     expect(result.remaining).toEqual(["member_camp_years"]);
     expect(result.warnings).toContain(
@@ -727,7 +769,7 @@ describe("runMigration", () => {
       ],
     };
     const { ports, writes } = fakePorts(
-      { dues_payments: [{ id: "d1", payment_id: "pay1" }] },
+      { dues_payments: [{ id: "d1", payment_id: "pay1", year: 2025 }] },
       { payments: new Map([["pay1", "tgt-pay1"]]) },
     );
 
@@ -761,7 +803,8 @@ describe("runMigration", () => {
     expect(result.tables.find((t) => t.targetTable === "dues_payments")).toMatchObject({ inserted: 0, skipped: 1 });
   });
 
-  it("errors the table when a table_id remap omits mapKey (fail fast, no silent skip)", async () => {
+  // #2512: payment_id names a payments row, so a remap with no key is refused before the run.
+  it("refuses a table_id remap that omits mapKey before anything is written (fail fast, no silent skip)", async () => {
     const BAD: TableMapping = {
       sourceTable: "dues_payments",
       targetTable: "dues_payments",
@@ -772,11 +815,80 @@ describe("runMigration", () => {
         { sourceColumn: "payment_id", targetColumn: "payment_id", resolveVia: "table_id", onUnresolved: "skip_row" },
       ],
     };
-    const { ports } = fakePorts({ dues_payments: [{ id: "d1", payment_id: "p1" }] });
+    const { ports, writes } = fakePorts({ dues_payments: [{ id: "d1", payment_id: "p1" }] });
 
-    const result = await runMigration(plan([BAD]), "org-1", ports);
+    await expect(runMigration(plan([BAD]), "org-1", ports)).rejects.toMatchObject({ reason: "reference_unowned" });
+    expect(writes).toEqual([]);
+  });
 
-    expect(result.tables.find((t) => t.targetTable === "dues_payments")).toMatchObject({ status: "error" });
+  // #2512 (Copilot r4562590121): the writer keeps a property-form alias over the DB name, so an alias
+  // would pass a rule keyed on the DB name and override the value the importer sets under it.
+  describe("a target column named by its alias", () => {
+    const TIER = "00000000-0000-4000-8000-0000000000f1";
+    const assignments = (extra: Partial<TableMapping>): TableMapping => ({
+      sourceTable: "fee_assignments",
+      targetTable: "fee_assignments",
+      enabled: true,
+      idStrategy: { kind: "auto" },
+      columns: [{ kind: "org_id", targetColumn: "org_id" }],
+      fkRemaps: [],
+      ...extra,
+    });
+    const tierRemap = {
+      sourceColumn: "fee_tier_id",
+      targetColumn: "fee_tier_id",
+      resolveVia: "table_id",
+      mapKey: "fee_tiers",
+      onUnresolved: "set_null",
+    } as const;
+
+    it.each([
+      [
+        "a feeTierId constant",
+        assignments({ columns: [{ kind: "constant", targetColumn: "feeTierId", value: TIER }] }),
+      ],
+      [
+        "a feeTierId copy",
+        assignments({ columns: [{ kind: "copy", sourceColumn: "fee_tier_id", targetColumn: "feeTierId" }] }),
+      ],
+      [
+        "the alias beside an owned snake-case remap",
+        assignments({
+          columns: [{ kind: "constant", targetColumn: "feeTierId", value: TIER }],
+          fkRemaps: [tierRemap],
+        }),
+      ],
+      [
+        "an alias in a fan-out",
+        {
+          ...assignments({}),
+          sourceTable: "members",
+          targetTable: "member_camp_years",
+          fanouts: [
+            {
+              sourceColumn: "fee_tier_id",
+              targetTable: "fee_assignments",
+              whenNull: "skip",
+              parentUserIdColumn: "user_id",
+              yearColumn: "year",
+              yearFrom: "year_joined_or_created_at",
+              columns: [{ kind: "constant", targetColumn: "userId", value: TIER }],
+            },
+          ],
+        } satisfies TableMapping,
+      ],
+    ])("refuses %s before anything is written", async (_name, mapping) => {
+      const { ports, writes } = fakePorts({ fee_assignments: [{ id: "a1", fee_tier_id: "t1" }] });
+
+      await expect(runMigration(plan([mapping]), "org-1", ports)).rejects.toMatchObject({ reason: "column_aliased" });
+      expect(writes).toEqual([]);
+    });
+
+    it("still runs the owned snake-case remap alone", async () => {
+      const { ports } = fakePorts({ fee_assignments: [] });
+
+      await expect(runMigration(plan([assignments({ fkRemaps: [tierRemap] })]), "org-1", ports)).resolves.toBeDefined();
+    });
   });
 
   it("maps source values onto the target's allowed set and falls back for unknowns (value_map)", async () => {
@@ -1026,8 +1138,11 @@ describe("base dues provider selection", () => {
     };
     const { ports, writes } = fakePorts(sources, feeTierMap);
     ports.validateBaseDuesTier = async () => undefined;
-    const result = await runMigration(plan([mapping]), "org-a", ports);
-    expect(result.tables[0]).toMatchObject({ status: "error", error: expect.stringMatching(/fee_tier_id/) });
+    // #2512: refused before the run, as every write onto a reference to an imported parent but a remap.
+    await expect(runMigration(plan([mapping]), "org-a", ports)).rejects.toMatchObject({
+      reason: "reference_unowned",
+      message: expect.stringContaining("givebutter_tier_mappings.fee_tier_id"),
+    });
     expect(writes).toEqual([]);
   });
 });
@@ -1204,6 +1319,8 @@ it("imports refund events with text provider ids, remapped links, and one row pe
   // An unresolvable payment keeps the refund unlinked rather than dropping it.
   expect(rows[1]).toMatchObject({ givebutter_refund_id: "7002", payment_id: null });
   expect(result.tables[0]?.warnings?.[0]).toMatch(/1 duplicate source refund/);
+  // The duplicate is read and skipped under a code, not dropped from the count (22, #2512).
+  expect(result.tables[0]).toMatchObject({ read: 3, inserted: 2, skipped: 1, notAttempted: { source_excluded: 1 } });
   expect(recorded.refund_events?.has("r1")).toBe(true);
 });
 
@@ -1399,17 +1516,33 @@ describe("member_camp_years goes through the participation import (playa-0i3qp.1
     expect(result.tables.find((t) => t.targetTable === "member_camp_years")).toMatchObject({ inserted: 0, skipped: 1 });
   });
 
-  it("counts refused rows as skipped and reports the import's warnings", async () => {
+  // 22 (#2512): a refusal that can be fixed leaves the table for a re-run; only a closed year is final.
+  it("counts a fixable refusal as skipped and leaves the table for a re-run", async () => {
     const { ports } = fakePorts(sources);
-    ports.writeCampYearRows = async () => ({ insertedIds: [], refused: 1, warnings: ["2024 refused"] });
+    ports.writeCampYearRows = async () => ({ insertedIds: [], refused: 1, closed: 0, warnings: ["2024 refused"] });
+
+    const result = await runMigration(plan([PROFILES, MEMBER_CAMP_YEARS]), "org-1", ports);
+
+    expect(result.tables.find((t) => t.targetTable === "member_camp_years")).toMatchObject({
+      status: "incomplete",
+      inserted: 0,
+      skipped: 1,
+      notAttempted: { camp_year_refused: 1 },
+      incompleteReasons: ["camp_year_refused"],
+      warnings: ["2024 refused"],
+    });
+  });
+
+  it("counts a closed year's refused rows as final", async () => {
+    const { ports } = fakePorts(sources);
+    ports.writeCampYearRows = async () => ({ insertedIds: [], refused: 1, closed: 1, warnings: ["2024 refused"] });
 
     const result = await runMigration(plan([PROFILES, MEMBER_CAMP_YEARS]), "org-1", ports);
 
     expect(result.tables.find((t) => t.targetTable === "member_camp_years")).toMatchObject({
       status: "done",
-      inserted: 0,
       skipped: 1,
-      warnings: ["2024 refused"],
+      notAttempted: { year_closed: 1 },
     });
   });
 
@@ -1505,5 +1638,118 @@ describe("a run killed after a table's write commits (playa-0i3qp.11.115)", () =
 
     expect(firstRun).toHaveLength(1);
     expect(rerun).toHaveLength(0);
+  });
+});
+
+// #2512 cross-run key ownership: the preflight reads what earlier imports bound before any write.
+describe("key bindings preflight", () => {
+  const codes = (key: string): TableMapping => ({
+    sourceTable: "discount_codes",
+    targetTable: "discount_codes",
+    enabled: true,
+    idStrategy: { kind: "auto" },
+    idMapKey: key,
+    columns: [{ kind: "copy", sourceColumn: "code", targetColumn: "code" }],
+    fkRemaps: [],
+  });
+  const source = { discount_codes: [{ id: "c1", code: "CAMP" }] };
+
+  it("refuses a key an earlier run bound to another table, before anything is written", async () => {
+    const { ports, writes } = fakePorts(source, {
+      [KEY_TABLE_KEY]: new Map([["K", tableBindingId("bike_types")]]),
+    });
+
+    await expect(runMigration(plan([codes("K")]), "org-1", ports)).rejects.toMatchObject({ reason: "key_conflict" });
+    expect(writes).toEqual([]);
+  });
+
+  it("refuses an unbound non-default key that already holds rows", async () => {
+    const { ports, writes } = fakePorts(source, { K: new Map([["src-1", "tgt-1"]]) });
+
+    await expect(runMigration(plan([codes("K")]), "org-1", ports)).rejects.toMatchObject({ reason: "key_conflict" });
+    expect(writes).toEqual([]);
+  });
+
+  it("runs a fresh key and a key bound to the table that writes it", async () => {
+    const fresh = fakePorts(source);
+    const bound = fakePorts(source, { [KEY_TABLE_KEY]: new Map([["K", tableBindingId("discount_codes")]]) });
+
+    await expect(runMigration(plan([codes("K")]), "org-1", fresh.ports)).resolves.toBeDefined();
+    await expect(runMigration(plan([codes("K")]), "org-1", bound.ports)).resolves.toBeDefined();
+  });
+});
+
+describe("the member map key (#2512)", () => {
+  // An earlier run wrote bike types under the key "members", keeping each id from a source column
+  // that named a real profile, so "members" holds chosen profile ids and is bound to bike_types.
+  const CHOSEN = "real-profile-of-someone-else";
+  const poisoned = (): Record<string, Map<string, string>> => ({
+    members: new Map([["m1", CHOSEN]]),
+    [KEY_TABLE_KEY]: new Map([["members", tableBindingId("bike_types")]]),
+  });
+  const campYearSource = { member_camp_years: [{ id: "cy1", member_id: "m1", year: 2024 }] };
+  const userIds = (writes: { table: string; rows: TargetRow[] }[]) =>
+    writes.flatMap((w) => w.rows.map((r) => r.user_id)).filter((id) => id !== undefined);
+
+  it("resolves members through the profiles mapping's own key, not the key its source table names", async () => {
+    const { ports, writes } = fakePorts({ ...campYearSource, members: [] }, poisoned());
+
+    const result = await runMigration(plan([{ ...PROFILES, idMapKey: "P" }, MEMBER_CAMP_YEARS]), "org-1", ports);
+
+    expect(userIds(writes)).not.toContain(CHOSEN);
+    expect(result.tables.find((t) => t.targetTable === "member_camp_years")).toMatchObject({
+      inserted: 0,
+      notAttempted: { fk_unresolved: 1 },
+    });
+  });
+
+  it("refuses a disabled profiles mapping whose key names another table's rows, before anything is written", async () => {
+    const { ports, writes } = fakePorts(campYearSource, poisoned());
+
+    await expect(
+      runMigration(plan([{ ...PROFILES, enabled: false }, MEMBER_CAMP_YEARS]), "org-1", ports),
+    ).rejects.toMatchObject({ reason: "key_conflict" });
+    expect(writes).toEqual([]);
+  });
+
+  it("refuses two profiles mappings, the first disabled, before anything is written", async () => {
+    const { ports, writes } = fakePorts({ ...campYearSource, people: [] }, poisoned());
+    const people: TableMapping = { ...PROFILES, sourceTable: "people", fanouts: [] };
+
+    await expect(
+      runMigration(plan([{ ...PROFILES, enabled: false }, people, MEMBER_CAMP_YEARS]), "org-1", ports),
+    ).rejects.toMatchObject({ reason: "key_conflict" });
+    expect(writes).toEqual([]);
+  });
+
+  it("resolves through a disabled profiles mapping's key an earlier import bound to profiles", async () => {
+    const { ports, writes } = fakePorts(campYearSource, priorMembers());
+
+    await runMigration(plan([{ ...PROFILES, enabled: false }, MEMBER_CAMP_YEARS]), "org-1", ports);
+
+    expect(userIds(writes)).toEqual(["u1"]);
+  });
+
+  describe("a plan that maps no profiles", () => {
+    it("resolves members through the default profiles key, which names profiles", async () => {
+      const { ports, writes } = fakePorts(campYearSource, { profiles: new Map([["m1", "u-default"]]) });
+
+      await runMigration(plan([MEMBER_CAMP_YEARS]), "org-1", ports);
+
+      expect(userIds(writes)).toEqual(["u-default"]);
+    });
+
+    it("resolves nothing after a custom-keyed import: no member is guessed from another key", async () => {
+      // The earlier import wrote its profiles under "members", bound to profiles; "profiles" is empty.
+      const { ports, writes } = fakePorts(campYearSource, priorMembers());
+
+      const result = await runMigration(plan([MEMBER_CAMP_YEARS]), "org-1", ports);
+
+      expect(writes).toEqual([]);
+      expect(result.tables.find((t) => t.targetTable === "member_camp_years")).toMatchObject({
+        inserted: 0,
+        notAttempted: { fk_unresolved: 1 },
+      });
+    });
   });
 });

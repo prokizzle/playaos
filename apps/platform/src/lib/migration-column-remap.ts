@@ -39,3 +39,56 @@ export function toDrizzleRow(table: PgTable, row: Row): Row {
   }
   return out;
 }
+
+interface CanonicalColumn {
+  prop: string;
+  dbName: string;
+  isUuid: boolean;
+}
+
+const canonicalColumnsCache = new WeakMap<PgTable, CanonicalColumn[]>();
+
+function canonicalColumns(table: PgTable): CanonicalColumn[] {
+  let columns = canonicalColumnsCache.get(table);
+  if (!columns) {
+    columns = Object.entries(getTableColumns(table)).map(([prop, col]) => ({
+      prop,
+      dbName: col.name,
+      isUuid: col.columnType === "PgUUID",
+    }));
+    canonicalColumnsCache.set(table, columns);
+  }
+  return columns;
+}
+
+/**
+ * The DB name of `column` on `table` as the writer reads it (`canonicalTargetRow`): a property-form
+ * key (`feeTierId`) names its DB column (`fee_tier_id`); a DB name or an unknown key is itself.
+ */
+export function canonicalColumnName(table: PgTable, column: string): string {
+  return canonicalColumns(table).find((c) => c.prop === column)?.dbName ?? column;
+}
+
+/**
+ * The row the writer inserts, keyed by DB column name: for each column the property-form key wins
+ * over the DB-name key (the precedence of {@link toDrizzleRow}), and a string in a uuid column is
+ * lowercased. Postgres reads a uuid in any case and returns it lowercase, so an id looked up before
+ * the insert must be compared lowercase too. Unknown keys pass through.
+ *
+ * Every pre-check that reads a row's member, parent or code id reads it from this row, and the writer
+ * inserts this row, so a check always sees the id that is written.
+ */
+export function canonicalTargetRow(table: PgTable, row: Row): Row {
+  const out: Row = {};
+  const known = new Set<string>();
+  for (const { prop, dbName, isUuid } of canonicalColumns(table)) {
+    known.add(prop);
+    known.add(dbName);
+    const key = Object.hasOwn(row, prop) ? prop : Object.hasOwn(row, dbName) ? dbName : null;
+    if (key === null) continue;
+    const value = row[key];
+    out[dbName] = isUuid && typeof value === "string" ? value.toLowerCase() : value;
+  }
+  for (const [key, value] of Object.entries(row)) if (!known.has(key)) out[key] = value;
+  return out;
+}

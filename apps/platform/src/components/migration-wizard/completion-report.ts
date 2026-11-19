@@ -1,25 +1,63 @@
-import type { ExecuteState } from "./wizard-context";
+import type { IncompleteReason } from "@/lib/migration-runner";
 
-/** Structured completion report generated after a successful migration. */
+import type { ExecuteState, ExecuteTable } from "./wizard-context";
+
+/** A table's terminal status in the report: `incomplete` left rows for a re-run. */
+export type ReportTableStatus = "done" | "incomplete" | "error";
+
+/** Structured completion report generated once the execute step has finished. */
 export interface CompletionReport {
   orgName: string;
   generatedAt: string;
   tables: {
     targetTable: string;
     sourceTable: string;
-    status: "done" | "error";
+    status: ReportTableStatus;
     read: number;
     inserted: number;
     skipped: number;
     error?: string;
+    /** Why an incomplete table left rows for a re-run: reason codes, and one line per group. */
+    incompleteReasons?: IncompleteReason[];
+    unfinished?: string[];
   }[];
   totals: {
     tables: number;
     done: number;
+    incomplete: number;
     error: number;
     read: number;
     inserted: number;
     skipped: number;
+  };
+}
+
+/** The line for a table the run never finished (an aborted or stopped run), which a re-run picks up. */
+export const NOT_FINISHED_LINE = "The table did not finish in this run. Re-run it to import its rows.";
+
+/**
+ * A table's real terminal status. A table still pending or running when the run ended has work left,
+ * so it is `incomplete`, never `done`.
+ */
+function reportStatus(status: ExecuteTable["status"]): ReportTableStatus {
+  if (status === "done" || status === "error") return status;
+  return "incomplete";
+}
+
+function reportTable(t: ExecuteTable): CompletionReport["tables"][number] {
+  const status = reportStatus(t.status);
+  const notFinished = t.status === "pending" || t.status === "running";
+  const unfinished = notFinished ? [...(t.unfinished ?? []), NOT_FINISHED_LINE] : t.unfinished;
+  return {
+    targetTable: t.targetTable,
+    sourceTable: t.sourceTable,
+    status,
+    read: t.read,
+    inserted: t.inserted,
+    skipped: t.skipped,
+    ...(t.error ? { error: t.error } : {}),
+    ...(t.incompleteReasons?.length ? { incompleteReasons: t.incompleteReasons } : {}),
+    ...(unfinished?.length ? { unfinished } : {}),
   };
 }
 
@@ -30,20 +68,13 @@ export interface CompletionReport {
 export function generateCompletionReport(execute: ExecuteState | null, orgName: string): CompletionReport | null {
   if (execute?.status !== "done" || execute.tables.length === 0) return null;
 
-  const tables = execute.tables.map((t) => ({
-    targetTable: t.targetTable,
-    sourceTable: t.sourceTable,
-    status: t.status === "error" ? ("error" as const) : ("done" as const),
-    read: t.read,
-    inserted: t.inserted,
-    skipped: t.skipped,
-    error: t.error,
-  }));
-
+  const tables = execute.tables.map(reportTable);
+  const count = (status: ReportTableStatus) => tables.filter((t) => t.status === status).length;
   const totals = {
     tables: tables.length,
-    done: tables.filter((t) => t.status === "done").length,
-    error: tables.filter((t) => t.status === "error").length,
+    done: count("done"),
+    incomplete: count("incomplete"),
+    error: count("error"),
     read: tables.reduce((sum, t) => sum + t.read, 0),
     inserted: tables.reduce((sum, t) => sum + t.inserted, 0),
     skipped: tables.reduce((sum, t) => sum + t.skipped, 0),

@@ -6,7 +6,7 @@ import path from "node:path";
 
 export default defineConfig({
   // Workspace imports resolve to src, never a stale dist (playa-0i3qp.11.51): scripts/test-rls.sh
-  // runs the platform importer integration test through this config.
+  // runs the importer writer suite (src/lib/migration-execute.integration.test.ts) through this config.
   plugins: [react(), resolveWorkspaceSrc(path.resolve(__dirname, "../.."))],
   test: {
     environment: "jsdom",

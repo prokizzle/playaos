@@ -103,12 +103,30 @@ describe("importMemberCampYears row failures", () => {
     expect(result).toEqual({
       participationIds: [],
       refused: 2,
+      // An unresolved mapping is fixed by the org: not a closed year.
+      closed: 0,
       warnings: [
         `2 camp year row(s) not imported: ${YEAR}'s camp-year mapping is unresolved (its event has no dates).`,
       ],
     });
     expect(mocks.writeParticipation).not.toHaveBeenCalled();
     expect(ids.recordRows).not.toHaveBeenCalled();
+  });
+
+  // 22 (#2512): only a finalized year is closed; the runner codes its rows final and finalize never asks.
+  it("counts a finalized year's refused rows as closed", async () => {
+    mocks.openImportedCampYear.mockResolvedValue({
+      year: YEAR,
+      created: false,
+      eventId: null,
+      refusal: "year_finalized",
+    });
+    const ids = store();
+
+    const result = await importMemberCampYears("org-1", { rows: [row("a"), row("b")], sourceYears: [SOURCE] }, ids);
+
+    expect(result).toMatchObject({ participationIds: [], refused: 2, closed: 2 });
+    expect(mocks.writeParticipation).not.toHaveBeenCalled();
   });
 
   it("refuses a negative container count before writing, and the rest of the chunk lands", async () => {
@@ -120,6 +138,7 @@ describe("importMemberCampYears row failures", () => {
     );
     expect(result.participationIds).toEqual(["p-profile-a", "p-profile-b"]);
     expect(result.refused).toBe(1);
+    expect(result.closed).toBe(0);
     expect(result.warnings).toEqual([
       `1 camp year row(s) not imported: ${YEAR} row neg: container_item_count -2 must be zero or more.`,
     ]);

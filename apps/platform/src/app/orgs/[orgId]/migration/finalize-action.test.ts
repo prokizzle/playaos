@@ -75,7 +75,7 @@ describe("listImportedYears", () => {
 
   it("lists each year with its source check, against the tables the source exposes", async () => {
     vi.mocked(loadIntents).mockResolvedValue(new Map([[2025, { status: "finalized" }]]));
-    const pending = { year: 2025, pending: [], yearCount: 0, orgCount: 0, total: 0, vanished: [] };
+    const pending = { year: 2025, pending: [], yearCount: 0, orgCount: 0, total: 0, vanished: [], excluded: [] };
     vi.mocked(importedYearPending).mockResolvedValue(pending);
 
     await expect(listImportedYears("org-1", { sessionHandle: "h" })).resolves.toEqual({
@@ -139,7 +139,7 @@ describe("listImportedYears", () => {
     vi.mocked(importedYearPending).mockImplementation(async (year, ports) => {
       await ports.loadLookup("shifts");
       await ports.readSource("shifts");
-      return { year, pending: [], yearCount: 0, orgCount: 0, total: 0, vanished: [] };
+      return { year, pending: [], yearCount: 0, orgCount: 0, total: 0, vanished: [], excluded: [] };
     });
 
     await listImportedYears("org-1", { sessionHandle: "h" });
@@ -199,12 +199,13 @@ describe("the service-role re-check", () => {
 
 describe("finalizeImportedYearAction", () => {
   it("finalizes against the connected project's origin and tables", async () => {
-    vi.mocked(finalizeImportedYear).mockResolvedValue({ ok: true, outcome: "verified", year: 2025 });
+    vi.mocked(finalizeImportedYear).mockResolvedValue({ ok: true, outcome: "verified", year: 2025, excluded: [] });
 
     await expect(finalizeImportedYearAction("org-1", { sessionHandle: "h", year: 2025 })).resolves.toEqual({
       ok: true,
       outcome: "verified",
       year: 2025,
+      excluded: [],
     });
     expect(finalizeImportedYear).toHaveBeenCalledWith(
       "org-1",

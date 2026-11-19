@@ -8,6 +8,7 @@ import type { ClearRunResult, ListRunsResult } from "@/app/orgs/[orgId]/migratio
 import { isStuckAt } from "@/lib/migration-run-stuck";
 import type { RunHistoryRow } from "@/lib/migration-runs";
 
+import { excludedLine } from "./finalize-years-panel";
 import { useRunActivity } from "./run-activity";
 
 export interface ImportRunsActions {
@@ -45,8 +46,58 @@ function blockingNote(summary: NonNullable<RunHistoryRow["summary"]>): string {
   return "";
 }
 
+/**
+ * The tables an import left rows of for a re-run, from `incompleteTables` (`table:reason+reason`,
+ * comma-separated), e.g. "fee_assignments (held year)". Empty for a clean run or an older row.
+ */
+function incompleteTables(summary: NonNullable<RunHistoryRow["summary"]>): string {
+  if (typeof summary.incompleteTables !== "string") return "";
+  return summary.incompleteTables
+    .split(",")
+    .filter((entry) => entry !== "")
+    .map((entry) => {
+      const [table, reasons = ""] = entry.split(":");
+      const why = reasons
+        .split("+")
+        .filter((r) => r !== "")
+        .map((r) => r.replaceAll("_", " "));
+      return why.length > 0 ? `${table} (${why.join(", ")})` : (table ?? "");
+    })
+    .join(", ");
+}
+
+/**
+ * The rows a finalize left out as final, from `excludedTables` (`table:reason:count:parent`,
+ * `;`-separated), each in the finalize panel's sentence. An entry that does not parse is skipped, and
+ * a summary without the field (older rows, imports) gives none.
+ */
+function excludedNotes(summary: NonNullable<RunHistoryRow["summary"]>): string[] {
+  if (typeof summary.excludedTables !== "string") return [];
+  return summary.excludedTables.split(";").flatMap((entry) => {
+    const [table, reason, count, parent, ...rest] = entry.split(":");
+    const n = Number(count);
+    if (!table || !parent || rest.length > 0 || reason !== "parent_event_archived") return [];
+    if (!Number.isInteger(n) || n <= 0) return [];
+    return [excludedLine({ targetTable: table, parent, count: n })];
+  });
+}
+
 /** The run's outcome as one short phrase, from its stored summary. */
 export function runOutcome(run: RunHistoryRow): string {
+  return [incompleteOutcome(run), ...excludedNotes(run.summary ?? {})].join(" ");
+}
+
+function incompleteOutcome(run: RunHistoryRow): string {
+  const outcome = baseOutcome(run);
+  const summary = run.summary ?? {};
+  // A finished import that left rows for a re-run must not read as a clean success.
+  if (typeof summary.incomplete !== "number" || summary.incomplete <= 0) return outcome;
+  const names = incompleteTables(summary);
+  const note = `${summary.incomplete} table${summary.incomplete === 1 ? "" : "s"} incomplete${names ? `: ${names}` : ""}`;
+  return run.status === "done" ? `Done, ${note}. ${outcome}` : `${outcome}; ${note}`;
+}
+
+function baseOutcome(run: RunHistoryRow): string {
   const summary = run.summary ?? {};
   if (typeof summary.cleared_by === "string") return "Cleared by an operator";
   if (summary.action === "record_origin")
@@ -56,8 +107,14 @@ export function runOutcome(run: RunHistoryRow): string {
     return `${summary.outcome.replaceAll("_", " ")}: ${summary.refusal.replaceAll("_", " ")}${blockingNote(summary)}`;
   if (typeof summary.outcome === "string") return `${summary.outcome.replaceAll("_", " ")}${blockingNote(summary)}`;
   if (typeof summary.error === "string") return `Error: ${summary.error}`;
-  if (typeof summary.tables === "number")
-    return `${summary.inserted ?? 0} inserted, ${summary.errors ?? 0} table errors`;
+  if (typeof summary.tables === "number") {
+    // A table that errored after writing its own rows: its inserted rows are in the count, so say so.
+    const partial =
+      typeof summary.partialTables === "string" && summary.partialTables !== ""
+        ? ` (${summary.partialTables.split(",").join(", ")} wrote rows before failing)`
+        : "";
+    return `${summary.inserted ?? 0} inserted, ${summary.errors ?? 0} table errors${partial}`;
+  }
   return run.status === "running" ? "In progress" : "";
 }
 

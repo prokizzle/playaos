@@ -6,6 +6,8 @@ const mocks = vi.hoisted(() => ({
   loadLookup: vi.fn(),
   recordMappings: vi.fn(),
   campYearEvent: vi.fn(),
+  importMemberCampYears: vi.fn(),
+  bindKey: vi.fn(),
 }));
 
 vi.mock("server-only", () => ({}));
@@ -13,14 +15,21 @@ vi.mock("@playa-os/db", () => ({
   dbAdmin: { transaction: (fn: (tx: unknown) => unknown) => fn({}) },
 }));
 vi.mock("@playa-os/portal-data/participation/import-camp-years", () => ({
-  importMemberCampYears: vi.fn(),
+  importMemberCampYears: mocks.importMemberCampYears,
   provisionImportedCampYears: mocks.provisionImportedCampYears,
 }));
 vi.mock("@playa-os/portal-data/settings/camp-year-event", () => ({ campYearEvent: mocks.campYearEvent }));
 vi.mock("./migration-id-map", () => ({ loadLookup: mocks.loadLookup, recordMappings: mocks.recordMappings }));
+vi.mock("./migration-key-binding-write", () => ({ bindKey: mocks.bindKey }));
 
-const { importedYearsNote, parseIntents, provisionCampYearsForImport, resolveCampYearsForImport, sourceCampYears } =
-  await import("./migration-camp-years");
+const {
+  importedYearsNote,
+  parseIntents,
+  provisionCampYearsForImport,
+  resolveCampYearsForImport,
+  sourceCampYears,
+  writeImportedCampYearRows,
+} = await import("./migration-camp-years");
 const { CAMP_YEAR_INTENT_KEY } = await import("./migration-camp-years");
 
 /** The id-map an earlier run left, by key; `loadLookup` reads it whatever transaction it is given. */
@@ -90,7 +99,8 @@ describe("parseIntents", () => {
 describe("provisionCampYearsForImport", () => {
   it("opens the source years with the recorded intents, warns for each refused year, and notes the imported years", async () => {
     idMap({ [CAMP_YEAR_INTENT_KEY]: ["2024:active"] });
-    mocks.provisionImportedCampYears.mockResolvedValue(new Map([[2023, "2023 has no single event to write to"]]));
+    const refusal = { reason: "2023 has no single event to write to", closed: false };
+    mocks.provisionImportedCampYears.mockResolvedValue(new Map([[2023, refusal]]));
     const readSource = vi.fn(async () => [
       { year: 2023, status: "finalized" },
       { year: 2024, status: "finalized" },
@@ -103,7 +113,7 @@ describe("provisionCampYearsForImport", () => {
     expect(orgId).toBe("org-1");
     expect(years.map((y: { year: number }) => y.year)).toEqual([2023, 2024]);
     expect(store.intents).toEqual(new Map([[2024, { status: "active" }]]));
-    expect(result.refused).toEqual(new Map([[2023, "2023 has no single event to write to"]]));
+    expect(result.refused).toEqual(new Map([[2023, refusal]]));
     expect(result.warnings).toEqual([
       "Camp year 2023 was not opened: 2023 has no single event to write to. Its rows are not imported into any table.",
       importedYearsNote([2024]),
@@ -152,5 +162,48 @@ describe("importedYearsNote", () => {
       "Imported camp years stay planning (2024, 2025). Finalize each year under Org > Import once every row is in.",
     );
     expect(importedYearsNote([])).toBeNull();
+  });
+});
+
+// #2512: the participation writer binds its key with its first rows, in the same transaction.
+describe("writeImportedCampYearRows key binding", () => {
+  type RecordRows = (tx: unknown, entries: { sourceUuid: string; participationId: string }[]) => Promise<void>;
+  async function recordRowsFor(mapKey: string): Promise<RecordRows> {
+    idMap({});
+    mocks.bindKey.mockReset();
+    mocks.importMemberCampYears.mockReset();
+    mocks.importMemberCampYears.mockResolvedValue({ participationIds: [], refused: 0, closed: 0, warnings: [] });
+    await writeImportedCampYearRows("org-1", [], mapKey, async () => []);
+    const deps = mocks.importMemberCampYears.mock.calls[0]?.[2] as { recordRows: RecordRows };
+    return deps.recordRows;
+  }
+
+  it("binds the key to member_camp_years before recording the participations", async () => {
+    const recordRows = await recordRowsFor("my_years");
+    const tx = { id: "tx" };
+
+    await recordRows(tx, [{ sourceUuid: "s1", participationId: "p1" }]);
+
+    expect(mocks.bindKey).toHaveBeenCalledWith(tx, "org-1", "my_years", "member_camp_years");
+    expect(mocks.bindKey.mock.invocationCallOrder[0]).toBeLessThan(
+      mocks.recordMappings.mock.invocationCallOrder[0] ?? 0,
+    );
+    expect(entriesOf(mocks.recordMappings.mock.calls[0])).toEqual(["my_years s1"]);
+  });
+
+  it("binds nothing when no participation was written", async () => {
+    const recordRows = await recordRowsFor("my_years");
+
+    await recordRows({}, []);
+
+    expect(mocks.bindKey).not.toHaveBeenCalled();
+  });
+
+  it("records nothing when the binding refuses the key", async () => {
+    const recordRows = await recordRowsFor("my_years");
+    mocks.bindKey.mockRejectedValueOnce(new Error("key_conflict"));
+
+    await expect(recordRows({}, [{ sourceUuid: "s1", participationId: "p1" }])).rejects.toThrow("key_conflict");
+    expect(mocks.recordMappings).not.toHaveBeenCalled();
   });
 });

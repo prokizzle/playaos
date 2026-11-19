@@ -28,6 +28,7 @@
 import type { Tx } from "@playa-os/db";
 
 import { hasMappings, loadLookup, recordMappings } from "./migration-id-map";
+import { memberKeyOf } from "./migration-key-ownership";
 import type { MappingPlan, TableMapping } from "./migration-mapping-types";
 import { assertResolvableRequirements, mappingOfRequirement, requirementOf } from "./migration-requirements";
 import { RunPrerequisiteError } from "./migration-run-errors";
@@ -176,7 +177,11 @@ export async function recordImportProvenance(
   });
   const requirements = input.plan.tables
     .filter((mapping) => mapping.enabled)
-    .map((mapping) => ({ sourceTable: REQUIREMENT_KEY, sourceUuid: requirementOf(mapping), targetId: orgId }));
+    .map((mapping) => ({
+      sourceTable: REQUIREMENT_KEY,
+      sourceUuid: requirementOf(mapping, memberKeyOf(input.plan), input.plan),
+      targetId: orgId,
+    }));
   const recordedYears = [...input.yearEvents].map(([year, eventId]) => ({
     sourceTable: REQUIREMENTS_RECORDED_KEY,
     sourceUuid: String(year),

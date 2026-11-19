@@ -327,7 +327,7 @@ describe.skipIf(!client)("imported member camp years match the backfill", () => 
 
     // The runner drops mapped rows, so a rerun passes none; the year stays planning on its draft event.
     const rerun = await importMemberCampYears(orgs.rerun, { rows: [], sourceYears: [SOURCE_YEAR] }, store);
-    expect(rerun).toEqual({ participationIds: [], refused: 0, warnings: [] });
+    expect(rerun).toEqual({ participationIds: [], refused: 0, closed: 0, warnings: [] });
     const after = await participationOf(sql(), orgs.rerun);
     expect(after?.annual.updated_at).toBe(before?.annual.updated_at);
     expect(after?.event).toBe("draft");
@@ -370,6 +370,8 @@ describe.skipIf(!client)("imported member camp years match the backfill", () => 
     expect(result).toEqual({
       participationIds: [],
       refused: 1,
+      // A year the source lacks is fixable in the source, so it is not closed.
+      closed: 0,
       warnings: [`1 camp year row(s) not imported: ${YEAR + 1} has no camp_years row in the source.`],
     });
   });

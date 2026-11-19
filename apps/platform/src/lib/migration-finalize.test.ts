@@ -9,6 +9,7 @@ const state = vi.hoisted(() => ({
   verified: [] as boolean[],
   intents: new Map<number, { status: string }>(),
   pendingTotal: 0,
+  excluded: [] as unknown[],
   projects: new Map<number, string>(),
   requirementYears: new Set<number>(),
   held: false,
@@ -72,6 +73,7 @@ vi.mock("./migration-year-pending", () => ({
     orgCount: 0,
     total: state.pendingTotal,
     vanished: [],
+    excluded: state.excluded,
   })),
 }));
 vi.mock("./migration-provenance", () => ({
@@ -128,6 +130,7 @@ beforeEach(() => {
   state.verified = [];
   state.intents = new Map([[2026, { status: "archived" }]]);
   state.pendingTotal = 0;
+  state.excluded = [];
   state.projects = new Map([[2026, ORIGIN]]);
   state.requirementYears = new Set([2026]);
   state.held = false;
@@ -144,7 +147,7 @@ describe("finalizeImportedYear", () => {
       ports([{ year: 2026, status: "archived" }]),
     );
 
-    expect(result).toEqual({ ok: true, outcome: "verified", year: 2026 });
+    expect(result).toEqual({ ok: true, outcome: "verified", year: 2026, excluded: [] });
     expect(completeImportedCampYear).toHaveBeenCalledWith(
       ORG,
       { year: 2026, status: "archived" },
@@ -157,7 +160,41 @@ describe("finalizeImportedYear", () => {
         kind: "finalize",
         year: 2026,
         status: "done",
-        summary: { outcome: "verified", refusal: null, pending: 0, pendingOrgWide: 0 },
+        summary: {
+          outcome: "verified",
+          refusal: null,
+          pending: 0,
+          pendingOrgWide: 0,
+          excluded: 0,
+          excludedTables: null,
+          excludedSample: null,
+        },
+      },
+    ]);
+  });
+
+  it("names the rows left out as final in the outcome and in the stored run summary", async () => {
+    const excluded = {
+      sourceTable: "shift_signups",
+      targetTable: "shift_signups",
+      parent: "shift",
+      reason: "parent_event_archived",
+      count: 3,
+      sampleIds: ["u1", "u2", "u3"],
+    };
+    state.excluded = [excluded];
+
+    const result = await finalizeImportedYear(ORG, 2026, "u", ports([{ year: 2026, status: "archived" }]));
+
+    expect(result).toEqual({ ok: true, outcome: "verified", year: 2026, excluded: [excluded] });
+    expect(state.summaries).toMatchObject([
+      {
+        summary: {
+          outcome: "verified",
+          excluded: 3,
+          excludedTables: "shift_signups:parent_event_archived:3:shift",
+          excludedSample: "shift_signups:u1,u2,u3",
+        },
       },
     ]);
   });

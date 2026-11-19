@@ -353,6 +353,13 @@ pnpm exec vitest run \
   services/api/src/lib/member-event-scope.integration.test.ts \
   --pool=forks --maxWorkers=1
 
+# playa-0i3qp.11.5.13 (#2512): the importer's event-checked writers (group B and group C) through the
+# real createRunnerPorts, with triggers and keys firing: coded skips for an undated, archived or
+# missing parent, two writers on one org without a deadlock, and a writer racing an event archive.
+pnpm --filter @playa-os/platform exec vitest run \
+  src/lib/migration-execute.integration.test.ts \
+  --pool=forks --maxWorkers=1
+
 # playa-0i3qp.11.2.51: opt-in, because it builds and packs @playaos/mcp. It installs the tarball
 # outside the repo and calls one tool per bundled portal-data module over stdio.
 if [ "${MCP_PACK_SMOKE:-0}" = "1" ]; then

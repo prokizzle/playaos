@@ -12,7 +12,26 @@ import {
 } from "./finalize-years-panel";
 import { RunActivityProvider, useRunActivity } from "./run-activity";
 
-const nothingPending = (year: number) => ({ year, pending: [], yearCount: 0, orgCount: 0, total: 0, vanished: [] });
+const nothingPending = (year: number) => ({
+  year,
+  pending: [],
+  yearCount: 0,
+  orgCount: 0,
+  total: 0,
+  vanished: [],
+  excluded: [],
+});
+
+/** A pending table only a partial legacy requirement holds. */
+const legacyHeld = (count: number) => ({
+  sourceTable: "shift_signups",
+  targetTable: "shift_signups" as const,
+  via: "main" as const,
+  scope: "year" as const,
+  count,
+  sampleIds: ["u1", "u2"].slice(0, count),
+  reason: "legacy_record" as const,
+});
 
 function yearRow(overrides: Partial<ImportedYearRow> & { year: number }): ImportedYearRow {
   return {
@@ -40,7 +59,28 @@ function actionsFor(lists: ImportedYearRow[][], finalized: FinalizeYearResult): 
 
 describe("finalizeMessage", () => {
   it.each<[FinalizeYearResult, string]>([
-    [{ ok: true, outcome: "verified", year: 2026 }, "Camp year 2026 is verified and finalized to its source status."],
+    [
+      { ok: true, outcome: "verified", year: 2026, excluded: [] },
+      "Camp year 2026 is verified and finalized to its source status.",
+    ],
+    [
+      {
+        ok: true,
+        outcome: "verified",
+        year: 2026,
+        excluded: [
+          {
+            sourceTable: "shift_signups",
+            targetTable: "shift_signups",
+            parent: "shift",
+            reason: "parent_event_archived",
+            count: 2,
+            sampleIds: ["u1", "u2"],
+          },
+        ],
+      },
+      "Camp year 2026 is verified and finalized to its source status. 2 shift_signups row(s) were not imported because the event of their shift is archived; they will not be imported.",
+    ],
     [{ ok: true, outcome: "already_verified", year: 2026 }, "Camp year 2026 was already verified. Nothing changed."],
     [
       {
@@ -50,6 +90,33 @@ describe("finalizeMessage", () => {
         pending: { ...nothingPending(2026), yearCount: 2, orgCount: 1, total: 3 },
       },
       "Camp year 2026 still has 2 source rows of its own and 1 org-wide source rows to import. Re-run those tables, then finalize.",
+    ],
+    // playa-0i3qp.11.139: rows only a partial legacy requirement holds are named apart, since a
+    // re-run does not clear them.
+    [
+      {
+        ok: false,
+        outcome: "pending",
+        year: 2026,
+        pending: { ...nothingPending(2026), yearCount: 2, total: 2, legacyHeld: 2, pending: [legacyHeld(2)] },
+      },
+      "Camp year 2026 cannot be finalized yet. 2 shift_signups row(s) are held by an import record from an earlier version of the importer; re-running the import does not clear them yet.",
+    ],
+    [
+      {
+        ok: false,
+        outcome: "pending",
+        year: 2026,
+        pending: {
+          ...nothingPending(2026),
+          yearCount: 3,
+          orgCount: 1,
+          total: 4,
+          legacyHeld: 2,
+          pending: [legacyHeld(2)],
+        },
+      },
+      "Camp year 2026 still has 1 source rows of its own and 1 org-wide source rows to import. Re-run those tables, then finalize. 2 shift_signups row(s) are held by an import record from an earlier version of the importer; re-running the import does not clear them yet.",
     ],
     [
       { ok: false, outcome: "source_status_changed", year: 2026, recorded: "archived", source: "active" },
@@ -143,7 +210,7 @@ describe("FinalizeYearsPanel", () => {
     render(
       <FinalizeYearsPanel
         sessionHandle="h"
-        actions={actionsFor([[yearRow({ year: 2026 })]], { ok: true, outcome: "verified", year: 2026 })}
+        actions={actionsFor([[yearRow({ year: 2026 })]], { ok: true, outcome: "verified", year: 2026, excluded: [] })}
       />,
     );
     expect(await screen.findByText(/Freeze writes to the source project before you finalize/)).toBeInTheDocument();
@@ -166,10 +233,11 @@ describe("FinalizeYearsPanel", () => {
       orgCount: 0,
       total: 25,
       vanished: [],
+      excluded: [],
     };
     const actions = actionsFor(
       [[yearRow({ year: 2026 }), yearRow({ year: 2025, pending }), yearRow({ year: 2024, verified: true })]],
-      { ok: true, outcome: "verified", year: 2026 },
+      { ok: true, outcome: "verified", year: 2026, excluded: [] },
     );
     render(<FinalizeYearsPanel sessionHandle="h" actions={actions} />);
 
@@ -191,7 +259,7 @@ describe("FinalizeYearsPanel", () => {
           yearRow({ year: 2024, requirementsRecorded: false }),
         ],
       ],
-      { ok: true, outcome: "verified", year: 2026 },
+      { ok: true, outcome: "verified", year: 2026, excluded: [] },
     );
     render(<FinalizeYearsPanel sessionHandle="h" actions={actions} />);
 
@@ -207,6 +275,7 @@ describe("FinalizeYearsPanel", () => {
       ok: true,
       outcome: "verified",
       year: 2026,
+      excluded: [],
     });
     render(<FinalizeYearsPanel sessionHandle="h" actions={actions} />);
 
@@ -236,11 +305,17 @@ describe("FinalizeYearsPanel", () => {
       orgCount: 1,
       total: 1,
       vanished: [],
+      excluded: [],
     };
     render(
       <FinalizeYearsPanel
         sessionHandle="h"
-        actions={actionsFor([[yearRow({ year: 2026, pending })]], { ok: true, outcome: "verified", year: 2026 })}
+        actions={actionsFor([[yearRow({ year: 2026, pending })]], {
+          ok: true,
+          outcome: "verified",
+          year: 2026,
+          excluded: [],
+        })}
       />,
     );
 
@@ -263,11 +338,17 @@ describe("FinalizeYearsPanel", () => {
       orgCount: 2,
       total: 3,
       vanished: [],
+      excluded: [],
     };
     render(
       <FinalizeYearsPanel
         sessionHandle="h"
-        actions={actionsFor([[yearRow({ year: 2026, pending })]], { ok: true, outcome: "verified", year: 2026 })}
+        actions={actionsFor([[yearRow({ year: 2026, pending })]], {
+          ok: true,
+          outcome: "verified",
+          year: 2026,
+          excluded: [],
+        })}
       />,
     );
 
@@ -286,6 +367,7 @@ describe("FinalizeYearsPanel", () => {
       ok: true,
       outcome: "verified",
       year: 2026,
+      excluded: [],
     });
     render(<FinalizeYearsPanel sessionHandle="h" actions={actions} />);
 
@@ -309,7 +391,10 @@ describe("FinalizeYearsPanel", () => {
     unmount();
 
     render(
-      <FinalizeYearsPanel sessionHandle="h" actions={actionsFor([[]], { ok: true, outcome: "verified", year: 1 })} />,
+      <FinalizeYearsPanel
+        sessionHandle="h"
+        actions={actionsFor([[]], { ok: true, outcome: "verified", year: 1, excluded: [] })}
+      />,
     );
     expect(await screen.findByText("No imported camp years.")).toBeInTheDocument();
   });
@@ -350,6 +435,7 @@ describe("FinalizeYearsPanel", () => {
       ok: true,
       outcome: "verified",
       year: 2026,
+      excluded: [],
     });
     function Console() {
       const { version, originRecorded } = useRunActivity();

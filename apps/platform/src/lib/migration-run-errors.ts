@@ -8,7 +8,10 @@ export class RunPrerequisiteError extends Error {
       | "provenance_unrecorded"
       | "source_project_mismatch"
       | "origin_unrecorded"
-      | "requirement_unresolvable",
+      | "requirement_unresolvable"
+      | "reference_unowned"
+      | "column_aliased"
+      | "key_conflict",
     message: string,
   ) {
     super(message);
