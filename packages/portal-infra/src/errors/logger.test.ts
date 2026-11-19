@@ -75,6 +75,16 @@ describe("Logger", () => {
       });
     });
 
+    it("merges caller tags after the action tag", () => {
+      const error = new Error("Tagged");
+      logError(error, { action: "job.type", tags: { eventId: "event-1", reminderType: "payment" } });
+
+      expect(Sentry.captureException).toHaveBeenCalledWith(
+        error,
+        expect.objectContaining({ tags: { action: "job.type", eventId: "event-1", reminderType: "payment" } }),
+      );
+    });
+
     it("sends to Sentry even in development (SDK enabled flag gates it)", () => {
       const error = new Error("Dev error");
       logError(error);

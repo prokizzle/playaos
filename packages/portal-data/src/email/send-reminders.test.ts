@@ -149,7 +149,8 @@ vi.mock("./event-windows", async (importOriginal) => ({
 vi.mock("../settings/reminder-settings", () => ({ getEnabledReminderTypes }));
 vi.mock("../gates/bulk", () => ({ fetchEventMemberReadiness, SHELTER_SETUP_LABEL: "Complete shelter setup" }));
 vi.mock("../members/event-requirement-status", () => capability);
-vi.mock("@playa-os/portal-infra/errors/logger", () => ({ logError: vi.fn() }));
+const logError = vi.hoisted(() => vi.fn());
+vi.mock("@playa-os/portal-infra/errors/logger", () => ({ logError }));
 vi.mock("@playa-os/shared", () => ({
   orgOrigin: (slug: string) => `https://${slug}.playaos.app`,
 }));
@@ -299,6 +300,76 @@ describe("runEventMemberReminders", () => {
 
     expect(stats).toMatchObject({ claimed: 1, sent: 0 });
     expect(dbMock.delete).not.toHaveBeenCalled();
+  });
+
+  it("classifies a payment send as the readiness chase or the payment_balance nudge (PLA-1227)", async () => {
+    dbMock.setRows(() => [unpaid("p1"), unpaid("p2")]);
+    // p1 still has base dues incomplete in readiness; p2 paid the base (sliding scale) but owes a balance.
+    fetchEventMemberReadiness.mockResolvedValue([
+      {
+        id: "p1",
+        gateResults: {
+          active: { requirements: [{ id: "dues", label: "Camp dues paid", status: "incomplete" }] },
+          profile: { requirements: [] },
+          shift: { requirements: [] },
+          shelter: { requirements: [] },
+          admin: { requirements: [] },
+          overallReadiness: 50,
+        },
+      },
+    ]);
+
+    const stats = await runEventMemberReminders(BURN, { now: NOW });
+
+    expect(stats.sent).toBe(2);
+    expect(stats.nudges).toEqual({ payment: 1, payment_balance: 1 });
+  });
+
+  it("fails the bound types closed and tags the readiness failure for Sentry", async () => {
+    getEnabledReminderTypes.mockResolvedValue(new Set(["payment", "documents"]));
+    dbMock.setRows(() => [unpaid("p1")]);
+    dbMock.query.documents.findMany.mockResolvedValue([{ id: "doc-1", name: "Waiver", deadline: "2026-09-18" }]);
+    fetchEventMemberReadiness.mockRejectedValue(new Error("readiness down"));
+
+    const stats = await runEventMemberReminders(BURN, { now: NOW });
+
+    expect(stats).toMatchObject({ sent: 0, typeErrors: 2 });
+    expect(sendEmail).not.toHaveBeenCalled();
+    expect(logError).toHaveBeenCalledWith(
+      expect.any(Error),
+      expect.objectContaining({
+        tags: { job: "member-reminders", orgId: "org-1", eventId: "event-burn", reminderType: "payment" },
+      }),
+    );
+  });
+
+  it("loads readiness once per event however many reminder types run", async () => {
+    getEnabledReminderTypes.mockResolvedValue(new Set(["payment", "onboarding", "logistics_undecided"]));
+
+    const stats = await runEventMemberReminders(BURN, { now: NOW });
+
+    expect(stats.typeErrors).toBe(0);
+    expect(fetchEventMemberReadiness).toHaveBeenCalledTimes(1);
+  });
+
+  it("classifies logistics sends missing only bike or cook/clean as exempt nudges", async () => {
+    getEnabledReminderTypes.mockResolvedValue(new Set(["logistics_undecided"]));
+    const row = (userId: string, extra: Record<string, unknown>) => ({
+      userId,
+      name: "Ada",
+      email: `${userId}@example.com`,
+      transportMode: "car",
+      arrivalDate: "2026-08-28",
+      departureDate: "2026-09-08",
+      wantsBikeRental: false,
+      cookOrCleanPreference: "cook",
+      ...extra,
+    });
+    dbMock.setRows(() => [row("bike", { wantsBikeRental: null }), row("cook", { cookOrCleanPreference: null })]);
+
+    const stats = await runEventMemberReminders(BURN, { now: NOW });
+
+    expect(stats.nudges).toEqual({ logistics_bike_rental: 1, logistics_cook_clean: 1 });
   });
 
   it("reads onboarding readiness for the event, not an active year", async () => {

@@ -8,6 +8,8 @@ type LogContext = {
   action?: string;
   userId?: string;
   extra?: Record<string, unknown>;
+  /** Extra Sentry tags, merged after `action`, for filtering and alerting by value. */
+  tags?: Record<string, string>;
 };
 
 function buildFields(ctx: LogContext): Record<string, unknown> {
@@ -77,7 +79,7 @@ export function logError(error: unknown, ctx: LogContext = {}) {
   });
 
   Sentry.captureException(wrapped, {
-    tags: ctx.action ? { action: ctx.action } : undefined,
+    tags: ctx.action || ctx.tags ? { ...(ctx.action && { action: ctx.action }), ...ctx.tags } : undefined,
     user: ctx.userId ? { id: ctx.userId } : undefined,
     extra: { ...ctx.extra, originalError: error },
   });
