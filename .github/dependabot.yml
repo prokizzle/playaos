@@ -19,6 +19,18 @@ updates:
         patterns:
           - "next"
           - "@next/*"
+      # Also above production/development: every Sentry package bumps in one PR, so the platform
+      # runtime keeps one @sentry/core (scripts/ci/single-sentry-core-version.test.mjs). A split
+      # bump can leave @sentry/nextjs and @sentry/node on different cores, and job errors logged
+      # through portal-infra's logError in services/api would stop reaching Sentry (playa-tfwpo).
+      # Minor/patch only: majors fall through to per-package PRs, so the camp sites (ADR-120) and
+      # mobile (@sentry/react-native pins its own core) never ride along on a platform major.
+      sentry:
+        patterns:
+          - "@sentry/*"
+        update-types:
+          - minor
+          - patch
       npm-production-minor-patch:
         dependency-type: production
         update-types:
