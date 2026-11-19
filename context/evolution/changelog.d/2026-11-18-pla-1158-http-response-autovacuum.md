@@ -1,0 +1,4 @@
+## 2026-11-18 — PLA-1158: autovacuum on net._http_response, database error text in API health checks
+
+- New migration `20261118090000_http_response_autovacuum.sql` sets per-table autovacuum thresholds on `net._http_response` (vacuum after 5,000 dead or inserted rows, no scale factor). The heap had grown to 123 MB for 99 live rows, and every pg_net TTL delete scanned it. That load matches the 11-12 stall (playa-0i3qp.11.105) and the 11-17/11-18 ECHECKOUTTIMEOUT and EAUTHQUERY bursts (Sentry PLAYA-OS-15, PLAYA-OS-1B). The migration does not shrink the existing heap; a one-time TRUNCATE does. If the migration role does not own the pg_net table, the migration warns and changes nothing.
+- `checkDbConnection()` in `services/api` (used by `/status` and `/health`) now logs `event: "db_health_check_failed"` with the driver error code and message. The HTTP response is unchanged.
