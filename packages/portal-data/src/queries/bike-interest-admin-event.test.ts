@@ -15,11 +15,6 @@ const participant = {
   userId: "user-a",
   wantsBikeRental: true,
   bikeTypePreference: "ebike",
-  detailsUpdatedAt: "2028-05-02T00:00:00Z",
-  yearWantsBikeRental: false,
-  yearBikeTypePreference: null,
-  yearUpdatedAt: "2028-05-03T00:00:00Z",
-  mainEventId: null,
   arrivalDate: "2028-08-24",
   attendanceResponse: "attending",
   transportMode: "car",
@@ -90,18 +85,20 @@ it("reads the event's own rows and binds every query to the org and the event", 
   for (const join of mocks.joins.map(compile)) expect(join.params).toContain(ORG);
 });
 
-it("takes a newer annual answer only for the year's main event", async () => {
-  queue([participant, { ...participant, userId: "user-main", mainEventId: EVENT }]);
+it("reads bike interest from the event's details only, never the annual row (playa-0i3qp.25)", async () => {
+  queue([participant]);
   queue([]);
   queue([]);
 
-  const [other, main] = await listAdminBikeInterestForEvent(ORG, EVENT, 2028);
+  const [row] = await listAdminBikeInterestForEvent(ORG, EVENT, 2028);
 
-  expect(other).toMatchObject({ wantsBikeRental: true, bikeTypePreference: "ebike" });
-  expect(main).toMatchObject({ userId: "user-main", wantsBikeRental: false, bikeTypePreference: null });
+  expect(row).toMatchObject({ wantsBikeRental: true, bikeTypePreference: "ebike" });
+  const sql = [...mocks.joins, ...mocks.conditions].map((fragment) => compile(fragment).sql).join(" ");
+  expect(sql).not.toContain("member_camp_years");
+  expect(sql).not.toContain("legacy_camp_year_details");
   // No required document: no signature lookup and no document gate.
   expect(mocks.select).toHaveBeenCalledTimes(3);
-  expect(main.hasUnsignedDocuments).toBe(false);
+  expect(row.hasUnsignedDocuments).toBe(false);
 });
 
 it("flags an unsigned event document and no confirmed shelter", async () => {

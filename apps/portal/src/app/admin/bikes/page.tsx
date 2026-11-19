@@ -50,7 +50,7 @@ function loadScopeRentals(orgId: string, scope: RenderableEventScope) {
 /** Bike-interest answers of the scope: the event's participation details, or the annual member year. */
 function loadScopeInterest(orgId: string, scope: RenderableEventScope) {
   return scope.kind === "event"
-    ? listBikeInterestForEvent(orgId, scope.event.id, scope.year)
+    ? listBikeInterestForEvent(orgId, scope.event.id)
     : listBikeInterestForYear(orgId, scope.year);
 }
 
