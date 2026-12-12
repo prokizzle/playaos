@@ -1820,43 +1820,28 @@ describe("deleteProfile", () => {
     mockDelete.mockReturnValue({
       where: vi.fn().mockResolvedValue(undefined),
     });
-    mockDeleteUser.mockResolvedValueOnce({ data: {}, error: null });
 
     const result = await deleteProfile("profile-1");
 
     expect(result.success).toBe(true);
-    expect(mockDeleteUser).toHaveBeenCalledWith("supabase-user-1");
     expect(invalidate.adminProfiles).toHaveBeenCalled();
     // The row work (locks, then applications, shift signups, profile) is portal-data's.
     expect(mockDeleteOrgProfile).toHaveBeenCalledWith(expect.anything(), "org-1", "profile-1");
   });
 
-  it("logs Supabase user deletion failure after deleting profile rows", async () => {
+  // PLAT-02: auth users are global while profiles are per org. Removing a member from this camp must
+  // never delete the person's account, which other camps (and orgs they own) depend on.
+  it("never deletes the linked global Supabase auth user", async () => {
     mockFindFirst.mockResolvedValue({ email: "test@example.com", supabaseUserId: "supabase-user-1" });
     mockDelete.mockReturnValue({
       where: vi.fn().mockResolvedValue(undefined),
     });
-    mockDeleteUser.mockResolvedValueOnce(supabaseError("Cannot delete user"));
 
     const result = await deleteProfile("profile-1");
 
     expect(result.success).toBe(true);
+    expect(mockDeleteUser).not.toHaveBeenCalled();
     expect(mockDeleteOrgProfile).toHaveBeenCalledTimes(1);
-    expect(invalidate.adminProfiles).toHaveBeenCalled();
-  });
-
-  it("continues when linked Supabase user is already missing", async () => {
-    mockFindFirst.mockResolvedValue({ email: "test@example.com", supabaseUserId: "supabase-user-1" });
-    mockDelete.mockReturnValue({
-      where: vi.fn().mockResolvedValue(undefined),
-    });
-    mockDeleteUser.mockResolvedValueOnce(supabaseError("User not found"));
-
-    const result = await deleteProfile("profile-1");
-
-    expect(result.success).toBe(true);
-    expect(mockDeleteOrgProfile).toHaveBeenCalledTimes(1);
-    expect(invalidate.adminProfiles).toHaveBeenCalled();
   });
 
   it("deletes profile directly when no Supabase user is linked", async () => {
@@ -1893,7 +1878,6 @@ describe("deleteProfile", () => {
     mockDelete.mockReturnValue({
       where: vi.fn().mockResolvedValue(undefined),
     });
-    mockDeleteUser.mockResolvedValueOnce({ data: {}, error: null });
 
     // Mock the dynamic import for resend
     vi.doMock("@playa-os/portal-data/email/resend-client", () => ({
@@ -1915,7 +1899,6 @@ describe("deleteProfile", () => {
     mockDelete.mockReturnValue({
       where: vi.fn().mockResolvedValue(undefined),
     });
-    mockDeleteUser.mockResolvedValueOnce({ data: {}, error: null });
 
     const result = await deleteProfile("profile-1");
 
