@@ -1,12 +1,10 @@
-import { draftMode } from "next/headers";
-import { type NextRequest, NextResponse } from "next/server";
+import { NextResponse } from "next/server";
 
 /**
- * Enable Next.js draft mode (previously used by Sanity Visual Editing).
- * Kept as a no-op route to avoid 404s from any existing bookmarks/tooling.
+ * Retired. This was a Sanity Visual Editing leftover that issued a `__prerender_bypass` cookie to
+ * anyone, letting an attacker force uncached, billed renders (TOB-PLAYA-4). Nothing reads
+ * `draftMode()`. If draft mode returns, gate it behind a secret compared in constant time.
  */
-export async function GET(_request: NextRequest) {
-  const dm = await draftMode();
-  dm.enable();
-  return NextResponse.json({ enabled: true });
+export async function GET() {
+  return new NextResponse(null, { status: 404 });
 }

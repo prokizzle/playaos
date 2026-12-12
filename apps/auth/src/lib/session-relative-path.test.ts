@@ -21,4 +21,14 @@ describe("sanitizeSessionRelativePath", () => {
     expect(sanitizeSessionRelativePath("/x\n/evil")).toBeNull();
     expect(sanitizeSessionRelativePath("/x\x00evil")).toBeNull();
   });
+
+  // AUTH-01: the WHATWG URL parser treats "\\" as "/", so these resolve off-origin.
+  it("rejects backslash and dot-segment forms that resolve off-origin", () => {
+    expect(sanitizeSessionRelativePath("/\\evil.com")).toBeNull();
+    expect(sanitizeSessionRelativePath("/\\/evil.com")).toBeNull();
+    expect(sanitizeSessionRelativePath("/x\\evil.com")).toBeNull();
+    expect(sanitizeSessionRelativePath("/x/..//evil.com")).toBeNull();
+    expect(sanitizeSessionRelativePath("/%5Cevil.com")).toBeNull();
+    expect(sanitizeSessionRelativePath("/%5cevil.com")).toBeNull();
+  });
 });

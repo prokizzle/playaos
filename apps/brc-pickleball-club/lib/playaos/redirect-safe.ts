@@ -19,7 +19,11 @@ export function safeNext(raw: string | null | undefined, fallback = "/admin"): s
     // Resolve against a dummy origin and confirm we stayed on it.
     const probe = new URL(raw, "https://example.local");
     if (probe.origin !== "https://example.local") return fallback;
-    return probe.pathname + probe.search + probe.hash;
+    // Dot segments can normalize into a protocol-relative path ("/x/..//evil" -> "//evil"),
+    // so repeat the prefix checks on the normalized result, not just the raw input.
+    const normalized = probe.pathname + probe.search + probe.hash;
+    if (normalized.startsWith("//") || normalized.startsWith("/\\")) return fallback;
+    return normalized;
   } catch {
     return fallback;
   }

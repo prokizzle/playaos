@@ -6,6 +6,9 @@ name: E2E Tests
 on:
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   e2e:
     # Build + start five apps + full suite. GitHub-hosted: each run spends up to 90 minutes.
@@ -39,7 +42,7 @@ jobs:
         run: pnpm exec playwright install --with-deps chromium
 
       - name: Setup Supabase CLI
-        uses: supabase/setup-cli@v3
+        uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13 # v3
         with:
           # Pinned, not `latest`: supabase/config.toml still uses [inbucket], which newer CLIs
           # reject ("[inbucket] ... is no longer supported. Use [local_smtp] instead."), so

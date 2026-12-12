@@ -57,6 +57,15 @@ describe("GET /auth/confirm", () => {
     expect(location(res)).toBe("/accept-invite");
   });
 
+  // AUTH-01: backslash / dot-segment next values must never leave the auth origin.
+  it.each(["/%5Cevil.com/login", "/%5C%2Fevil.com", "/x/..//evil.com", "/%5cevil.com"])(
+    "keeps next=%s on the auth origin",
+    async (next) => {
+      const res = await GET(makeRequest(`?token_hash=abc&type=magiclink&next=${next}`) as never);
+      expect(new URL(res.headers.get("location") ?? "").origin).toBe("https://auth.playaos.app");
+    },
+  );
+
   it("redirects to the invalid-link page when verifyOtp fails", async () => {
     verifyOtp.mockResolvedValue({ error: { code: "otp_expired", status: 401 } });
     const res = await GET(makeRequest("?token_hash=stale&type=invite") as never);
