@@ -7,7 +7,7 @@ import {
   verifyPlayaOSToken,
   verifySupabaseJwt,
 } from "@playa-os/auth";
-import { profileInOrgWhere } from "@playa-os/db";
+import { profileInOrgWhere, statusCountsAgainstMemberCap } from "@playa-os/db";
 import { dbAdmin } from "@playa-os/db/client";
 import { profiles } from "@playa-os/db/schema/profiles";
 import { and, eq } from "drizzle-orm";
@@ -164,9 +164,10 @@ export type EmbedAdminAuthResult =
  * 1. Bearer token present + looks like a Supabase JWT → else 401
  * 2. Supabase JWT signature/iss/aud verify → else 401
  * 3. JWT carries org context claims (org_id, profile_id, profile_role) → else 401
- * 4. `profile_role` ∈ {admin, super_admin} → else 403 (the only authorization gate)
- * 5. Profile row still exists in the resolved org (defense-in-depth: token could
- *    predate a deletion) → else 401
+ * 4. Profile row still exists in the resolved org (token could predate a deletion) → else 401
+ * 5. Profile status counts as a live membership (approved/active) → else 401
+ * 6. The profile's DB `role` ∈ {admin, super_admin} → else 403 (the only authorization
+ *    gate; the JWT `profile_role` claim is not trusted, it can be stale)
  *
  * Returns the resolved orgId + profileId + supabaseUserId + role on success.
  */
@@ -199,29 +200,31 @@ export async function authenticateEmbedAdminRequest(request: NextRequest): Promi
     return failure("Invalid or expired token", 401);
   }
 
-  // The single authorization gate: only camp admins may perform admin writes.
-  if (orgContext.context.role !== "admin" && orgContext.context.role !== "super_admin") {
-    return failure("Admin access required", 403);
-  }
-
   const orgId = orgContext.context.orgId;
   const profile = await dbAdmin.query.profiles.findFirst({
-    columns: { id: true, name: true, status: true },
+    columns: { id: true, name: true, status: true, role: true },
     where: profileInOrgWhere(orgContext.context.profileId, orgId, orgContext.context.supabaseUserId),
   });
 
   if (!profile) {
     return failure("Member not found in this organization", 401);
   }
-  if (profile.status === "inactive" || profile.status === "rejected") {
+  // Only an active/approved membership may act as admin: the token hook ignores status, so
+  // a pending or waitlisted admin-role profile still receives admin-claim tokens (API-03).
+  if (!statusCountsAgainstMemberCap(profile.status ?? "")) {
     return failure("This membership is no longer active", 401);
+  }
+  // The single authorization gate: the DB role, never the JWT claim, which can be up to an
+  // hour stale after a demotion (API-03).
+  if (profile.role !== "admin" && profile.role !== "super_admin") {
+    return failure("Admin access required", 403);
   }
 
   return {
     orgId,
     profileId: profile.id,
     supabaseUserId: orgContext.context.supabaseUserId,
-    role: orgContext.context.role,
+    role: profile.role,
     name: profile.name,
     error: null,
   };

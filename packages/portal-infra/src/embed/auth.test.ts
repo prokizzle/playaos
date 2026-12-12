@@ -27,6 +27,7 @@ const { resolveCampKey } = await import("./camp-key");
 const { checkAnonymousEmbedRateLimit, checkEmbedRateLimit } = await import("./rate-limit");
 const {
   authenticateAnonymousEmbedRequest,
+  authenticateEmbedAdminRequest,
   authenticateEmbedRequest,
   authenticateEmbedSubmissionRequest,
   extractClientIp,
@@ -406,5 +407,65 @@ describe("extractClientIp", () => {
   it("returns 'unknown' when x-forwarded-for is empty after the comma split", () => {
     const req = makeRequest({ "x-forwarded-for": "" });
     expect(extractClientIp(req)).toBe("unknown");
+  });
+});
+
+describe("authenticateEmbedAdminRequest (API-03)", () => {
+  function primeClaims(role: string) {
+    mockLooksLikeSupabaseJwt.mockReturnValue(true);
+    // biome-ignore lint/suspicious/noExplicitAny: test mock
+    mockVerifySupabaseJwt.mockResolvedValue({ ok: true, claims: {} as any });
+    mockSupabaseClaimsToOrgContext.mockReturnValue({
+      ok: true,
+      context: {
+        orgId: "org-1",
+        profileId: "profile-1",
+        supabaseUserId: "su-1",
+        role: role as "admin",
+        email: "a@example.com",
+        clientId: null,
+      },
+    });
+  }
+  const req = () => makeRequest({ authorization: "Bearer tok" });
+
+  beforeEach(() => {
+    vi.resetAllMocks();
+    primeClaims("admin");
+  });
+
+  it("authorizes on the DB role, not the stale JWT claim (demoted admin is refused)", async () => {
+    // biome-ignore lint/suspicious/noExplicitAny: test mock
+    mockFindFirst.mockResolvedValue({ id: "profile-1", name: "A", status: "active", role: "member" } as any);
+    const res = await authenticateEmbedAdminRequest(req());
+    expect(res.error).toBe("Admin access required");
+    expect((res as { status: number }).status).toBe(403);
+  });
+
+  it("returns the DB role, even when the claim says super_admin", async () => {
+    primeClaims("super_admin");
+    // biome-ignore lint/suspicious/noExplicitAny: test mock
+    mockFindFirst.mockResolvedValue({ id: "profile-1", name: "A", status: "active", role: "admin" } as any);
+    const res = await authenticateEmbedAdminRequest(req());
+    expect(res.error).toBeNull();
+    expect(res.role).toBe("admin");
+  });
+
+  it.each(["pending", "waitlisted", "invite_sent", "registered"])(
+    "refuses an admin profile in status %s",
+    async (status) => {
+      // biome-ignore lint/suspicious/noExplicitAny: test mock
+      mockFindFirst.mockResolvedValue({ id: "profile-1", name: "A", status, role: "admin" } as any);
+      const res = await authenticateEmbedAdminRequest(req());
+      expect(res.error).not.toBeNull();
+      expect((res as { status: number }).status).toBe(401);
+    },
+  );
+
+  it("accepts an active admin", async () => {
+    // biome-ignore lint/suspicious/noExplicitAny: test mock
+    mockFindFirst.mockResolvedValue({ id: "profile-1", name: "A", status: "active", role: "admin" } as any);
+    const res = await authenticateEmbedAdminRequest(req());
+    expect(res.error).toBeNull();
   });
 });

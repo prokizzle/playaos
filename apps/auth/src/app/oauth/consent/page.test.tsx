@@ -97,6 +97,24 @@ describe("OAuth consent page", () => {
     expect(body).toContain("https://chatgpt.com/connector/callback");
   });
 
+  it("warns that an unverified client can act with the member's camp-admin role (MCP-01)", async () => {
+    await renderPage();
+
+    const body = document.body.textContent ?? "";
+    expect(body).toMatch(/unverified/i);
+    // The scopes list only says identity/profile/email, but the token also reaches the camp
+    // admin tools, so the screen must say so in plain words.
+    expect(body).toMatch(/camp roster/i);
+    expect(body).toMatch(/approve members/i);
+  });
+
+  it("shows the redirect host prominently, not just in the footer (MCP-01)", async () => {
+    await renderPage();
+
+    const host = screen.getByText("chatgpt.com", { selector: "strong" });
+    expect(host).toBeTruthy();
+  });
+
   it("falls back to the raw token for a scope it has no label for", async () => {
     mocks.getAuthorizationDetails.mockResolvedValue({
       data: { ...DETAILS, scope: "openid camp:manage" },

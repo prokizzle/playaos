@@ -133,6 +133,7 @@ export async function cancelBooking(client: PostgresJsDatabase<DbSchema>, token:
     if (!tokenRow) throw new Error("Token not found or expired");
     const applicantId = await applicationApplicant(tx, tokenRow);
     await lockApplicationProfiles(tx, tokenRow.orgId, tokenRow.applicationId, [applicantId]);
+    await assertApplicationStatus(tx, tokenRow, CANCELLABLE_APPLICATION_STATUSES);
     const booking = await activeBooking(tx, tokenRow);
     if (!booking) throw new Error("No active booking found");
     await cancelBookingRow(tx, tokenRow.orgId, booking.id);
@@ -188,14 +189,16 @@ export async function rescheduleBooking(
 export const BOOKING_CHANGED = "Booking changed during reschedule; reload and try again";
 export const SLOT_TAKEN = "Slot already booked";
 export const ALREADY_BOOKED = "This application already has a booking; reschedule it instead";
+export const NOT_BOOKABLE = "This application can no longer be scheduled";
 
 /** Why the booking layer refused a slot. A stable code, so callers never match on the message. */
-export type BookingConflictCode = "slot_taken" | "booking_changed" | "already_booked";
+export type BookingConflictCode = "slot_taken" | "booking_changed" | "already_booked" | "not_bookable";
 
 const CONFLICT_MESSAGES: Record<BookingConflictCode, string> = {
   slot_taken: SLOT_TAKEN,
   booking_changed: BOOKING_CHANGED,
   already_booked: ALREADY_BOOKED,
+  not_bookable: NOT_BOOKABLE,
 };
 
 /** A booking refused by its own rules (slot, reschedule race, one booking per application). */
@@ -254,6 +257,7 @@ async function bookInTx(
   const locked = await lockApplicationProfilesForWrite(tx, orgId, applicationId, [applicantId, interviewer.userId]);
   // The applicant was read unlocked: if it changed, the wrong profile is locked.
   if (locked.userId !== applicantId) throw new Error("Application changed during booking");
+  await assertApplicationStatus(tx, tokenRow, BOOKABLE_APPLICATION_STATUSES);
   if (input.replacesBookingId) {
     const current = await activeBooking(tx, tokenRow);
     if (current?.id !== input.replacesBookingId) throw new BookingConflictError("booking_changed");
@@ -315,6 +319,22 @@ async function bookInTx(
   return { bookingId: booking.id, interviewerId: interviewer.id };
 }
 
+/**
+ * A booking token may only move an application between the interview stages it was issued for.
+ * Without this, a rejected applicant re-books from the invitation link and lands back in the
+ * review queue (API-04). Read after the application row lock, so it cannot race a decision.
+ */
+const BOOKABLE_APPLICATION_STATUSES = ["invite_sent", "interview_scheduled"] as const;
+const CANCELLABLE_APPLICATION_STATUSES = ["interview_scheduled"] as const;
+
+async function assertApplicationStatus(tx: BookingTx, tokenRow: TokenRow, allowed: readonly string[]): Promise<void> {
+  const [row] = await tx
+    .select({ status: applications.status })
+    .from(applications)
+    .where(and(eq(applications.id, tokenRow.applicationId), eq(applications.orgId, tokenRow.orgId)));
+  if (!row || !allowed.includes(row.status ?? "")) throw new BookingConflictError("not_bookable");
+}
+
 /** The application's applicant, read without a lock: the caller locks that profile next. */
 async function applicationApplicant(tx: BookingTx, tokenRow: TokenRow): Promise<string> {
   const [row] = await tx
@@ -356,7 +376,8 @@ async function activeBooking(tx: BookingTx, tokenRow: TokenRow) {
     where: and(
       eq(interviewBookings.applicationId, tokenRow.applicationId),
       eq(interviewBookings.orgId, tokenRow.orgId),
-      not(eq(interviewBookings.status, "cancelled")),
+      // Only a confirmed booking can be cancelled or replaced; completed and no-show are history.
+      eq(interviewBookings.status, "confirmed"),
     ),
   });
 }
