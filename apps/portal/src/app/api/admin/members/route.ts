@@ -3,10 +3,14 @@ import type { NextRequest } from "next/server";
 import { dbAdmin } from "@playa-os/db/client";
 import { escapeLikePattern, memberNameSearch } from "@playa-os/db/queries";
 import { profiles } from "@playa-os/db/schema";
-import { requireAdminContext } from "@playa-os/portal-auth/context";
+import { requireAdminContext, requireFullAdminContext } from "@playa-os/portal-auth/context";
 import { isAdminRole } from "@playa-os/portal-data/contracts";
 import { PROFILE_ROLES } from "@playa-os/portal-data/contracts/profile-role";
-import { MEMBER_ACCESS_STATUSES, PROFILE_STATUS } from "@playa-os/portal-data/contracts/profile-status";
+import {
+  MEMBER_ACCESS_STATUSES,
+  PROFILE_STATUS,
+  PROFILE_STATUSES,
+} from "@playa-os/portal-data/contracts/profile-status";
 import {
   checkPlanLimit,
   runWithOrgLock,
@@ -19,6 +23,7 @@ import { PlanLimitError } from "@playa-os/portal-infra/errors";
 import { AuthError, ForbiddenError } from "@playa-os/portal-infra/errors/errors";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import { and, asc, desc, eq, gt, ilike, inArray, lt, notInArray, or, sql } from "drizzle-orm";
+import { z } from "zod";
 
 import { delegatedScopeActor } from "@/lib/delegated-event-scope";
 import { apiEventScopeError, getRequestEventScope, resolveRenderedEventScope } from "@/lib/request-event-scope";
@@ -32,6 +37,15 @@ const VALID_QUERY_ROLES = new Set<string>(["all", ...VALID_ROLES]);
 const VALID_QUERY_STATUSES = new Set<string>(["all", ...DEFAULT_MEMBER_STATUSES]);
 const SORTABLE_COLUMNS = ["name", "email", "role", "status", "created_at"] as const;
 type SortableColumn = (typeof SORTABLE_COLUMNS)[number];
+
+const createMemberSchema = z.object({
+  firstName: z.string().trim().min(1),
+  lastName: z.string().trim().min(1),
+  email: z.string().trim().min(1),
+  phone: z.string().nullish(),
+  role: z.enum(PROFILE_ROLES).optional(),
+  status: z.enum(PROFILE_STATUSES).optional(),
+});
 
 /**
  * GET /api/admin/members
@@ -284,18 +298,15 @@ export async function GET(request: NextRequest) {
  */
 export async function POST(request: NextRequest) {
   try {
-    const ctx = await requireAdminContext();
+    // Full admin, like the `inviteUser` action and the sibling PATCH/DELETE routes: a scoped
+    // delegate must not add roster members (PORTAL-04).
+    const ctx = await requireFullAdminContext();
     const { orgId, role: callerRole } = ctx;
-    const body = await request.json();
-    const { firstName, lastName, email, phone, role, status: memberStatus } = body;
-
-    if (!firstName || !lastName || !email) {
-      return apiError("firstName, lastName, and email are required", 400);
+    const parsed = createMemberSchema.safeParse(await request.json());
+    if (!parsed.success) {
+      return apiError(parsed.error.issues[0]?.message ?? "Invalid request body", 400);
     }
-
-    if (role && !VALID_ROLES.includes(role)) {
-      return apiError(`Invalid role. Must be one of: ${VALID_ROLES.join(", ")}`, 400);
-    }
+    const { firstName, lastName, email, phone, role, status: memberStatus } = parsed.data;
 
     const requestedRole = role || "member";
     if (isAdminRole(requestedRole) && callerRole !== "super_admin") {

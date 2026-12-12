@@ -84,7 +84,11 @@ beforeEach(() => {
   mockOrgAbilitiesFindMany.mockResolvedValue([]);
   mockBuildOrgAbility.mockReturnValue({ rules: [] });
   mockIsPlainFeaturesObject.mockReturnValue(false);
-  mockVerifySupabaseJwt.mockResolvedValue({ ok: false, reason: "invalid_signature" });
+  mockVerifySupabaseJwt.mockImplementation(async (token: string) =>
+    token.startsWith("fwd:")
+      ? { ok: true, claims: { sub: token.slice(4) } }
+      : { ok: false, reason: "invalid_signature" },
+  );
   vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://project.supabase.co");
 });
 
@@ -93,12 +97,60 @@ afterEach(() => {
 });
 
 describe("requirePortalAuth", () => {
+  describe("forged identity headers (PORTAL-01)", () => {
+    const USER_ID = "00000000-0000-4000-8000-000000000001";
+
+    it("rejects forwarded identity headers that carry no token", async () => {
+      mockHeaders.mockResolvedValue(
+        new Headers({
+          "x-org-host": "waffles.playaos.app",
+          "x-playaos-auth-provider": "supabase",
+          "x-playaos-supabase-user-id": USER_ID,
+        }),
+      );
+      mockResolveOrgFromHost.mockResolvedValue(ORG);
+
+      await expect(requirePortalAuth()).rejects.toBeInstanceOf(AuthError);
+      expect(mockProfilesFindFirst).not.toHaveBeenCalled();
+    });
+
+    it("rejects forwarded identity headers whose token fails verification", async () => {
+      mockHeaders.mockResolvedValue(
+        new Headers({
+          "x-org-host": "waffles.playaos.app",
+          "x-playaos-auth-provider": "supabase",
+          "x-playaos-supabase-user-id": USER_ID,
+          "x-playaos-supabase-token": "forged",
+        }),
+      );
+      mockResolveOrgFromHost.mockResolvedValue(ORG);
+
+      await expect(requirePortalAuth()).rejects.toBeInstanceOf(AuthError);
+      expect(mockProfilesFindFirst).not.toHaveBeenCalled();
+    });
+
+    it("rejects a valid token whose subject differs from the forwarded user id", async () => {
+      mockHeaders.mockResolvedValue(
+        new Headers({
+          "x-org-host": "waffles.playaos.app",
+          "x-playaos-auth-provider": "supabase",
+          "x-playaos-supabase-user-id": USER_ID,
+          "x-playaos-supabase-token": "fwd:00000000-0000-4000-8000-0000000000aa",
+        }),
+      );
+      mockResolveOrgFromHost.mockResolvedValue(ORG);
+
+      await expect(requirePortalAuth()).rejects.toBeInstanceOf(AuthError);
+      expect(mockProfilesFindFirst).not.toHaveBeenCalled();
+    });
+  });
   it("rejects a pending global deletion even before its active profile has been scrubbed", async () => {
     mockHeaders.mockResolvedValue(
       new Headers({
         "x-org-host": "waffles.playaos.app",
         "x-playaos-auth-provider": "supabase",
         "x-playaos-supabase-user-id": "00000000-0000-4000-8000-000000000001",
+        "x-playaos-supabase-token": "fwd:00000000-0000-4000-8000-000000000001",
       }),
     );
     mockResolveOrgFromHost.mockResolvedValue(ORG);
@@ -290,6 +342,7 @@ describe("requirePortalAuth", () => {
         "x-playaos-org-id": "org-1",
         "x-playaos-profile-id": "profile-1",
         "x-playaos-supabase-user-id": "00000000-0000-4000-8000-000000000001",
+        "x-playaos-supabase-token": "fwd:00000000-0000-4000-8000-000000000001",
       }),
     );
     mockResolveOrgFromHost.mockResolvedValue(ORG);
@@ -306,7 +359,6 @@ describe("requirePortalAuth", () => {
     expect(result.orgId).toBe("org-1");
     expect(result.profileId).toBe("profile-1");
     expect(result.supabaseUserId).toBe("00000000-0000-4000-8000-000000000001");
-    expect(mockVerifySupabaseJwt).not.toHaveBeenCalled();
   });
 
   it("rejects forwarded headers from an OAuth client with no org claim (PLA-964 middleware bypass)", async () => {
@@ -317,6 +369,7 @@ describe("requirePortalAuth", () => {
         "x-org-host": "waffles.playaos.app",
         "x-playaos-auth-provider": "supabase",
         "x-playaos-supabase-user-id": "00000000-0000-4000-8000-000000000001",
+        "x-playaos-supabase-token": "fwd:00000000-0000-4000-8000-000000000001",
         "x-playaos-supabase-client-id": "rogue-dcr-client",
         // no x-playaos-org-id: an org-less connector token
       }),
@@ -333,6 +386,7 @@ describe("requirePortalAuth", () => {
         "x-org-host": "waffles.playaos.app",
         "x-playaos-auth-provider": "supabase",
         "x-playaos-supabase-user-id": "00000000-0000-4000-8000-000000000001",
+        "x-playaos-supabase-token": "fwd:00000000-0000-4000-8000-000000000001",
         "x-playaos-supabase-client-id": "camp-a-client",
         "x-playaos-org-id": "org-2",
       }),
@@ -349,6 +403,7 @@ describe("requirePortalAuth", () => {
         "x-org-host": "waffles.playaos.app",
         "x-playaos-auth-provider": "supabase",
         "x-playaos-supabase-user-id": "00000000-0000-4000-8000-000000000001",
+        "x-playaos-supabase-token": "fwd:00000000-0000-4000-8000-000000000001",
         "x-playaos-supabase-client-id": "",
         "x-playaos-org-id": "org-1",
       }),
@@ -364,6 +419,7 @@ describe("requirePortalAuth", () => {
         "x-org-host": "waffles.playaos.app",
         "x-playaos-auth-provider": "supabase",
         "x-playaos-supabase-user-id": "00000000-0000-4000-8000-000000000001",
+        "x-playaos-supabase-token": "fwd:00000000-0000-4000-8000-000000000001",
         "x-playaos-supabase-client-id": "camp-client",
         "x-playaos-org-id": "org-1",
       }),
@@ -393,7 +449,6 @@ describe("requirePortalAuth", () => {
     mockResolveOrgFromHost.mockResolvedValue(ORG);
 
     await expect(requirePortalAuth()).rejects.toBeInstanceOf(AuthError);
-    expect(mockVerifySupabaseJwt).not.toHaveBeenCalled();
   });
 
   it("rejects Supabase claims for a different org host", async () => {
@@ -439,6 +494,7 @@ describe("requirePortalAuth", () => {
         "x-org-host": "waffles.playaos.app",
         "x-playaos-auth-provider": "supabase",
         "x-playaos-supabase-user-id": "00000000-0000-4000-8000-000000000001",
+        "x-playaos-supabase-token": "fwd:00000000-0000-4000-8000-000000000001",
       }),
     );
     mockResolveOrgFromHost.mockResolvedValue(ORG);
@@ -455,7 +511,6 @@ describe("requirePortalAuth", () => {
     expect(result.orgId).toBe("org-1");
     expect(result.profileId).toBe("profile-1");
     expect(result.supabaseUserId).toBe("00000000-0000-4000-8000-000000000001");
-    expect(mockVerifySupabaseJwt).not.toHaveBeenCalled();
   });
 
   it("throws AuthError when a verified session has no profile in the host's org (no loop)", async () => {
@@ -465,6 +520,7 @@ describe("requirePortalAuth", () => {
         "x-org-host": "waffles.playaos.app",
         "x-playaos-auth-provider": "supabase",
         "x-playaos-supabase-user-id": "00000000-0000-4000-8000-000000000099",
+        "x-playaos-supabase-token": "fwd:00000000-0000-4000-8000-000000000099",
       }),
     );
     mockResolveOrgFromHost.mockResolvedValue(ORG);
@@ -479,6 +535,7 @@ describe("requirePortalAuth", () => {
         "x-org-host": "waffles.playaos.app",
         "x-playaos-auth-provider": "supabase",
         "x-playaos-supabase-user-id": "00000000-0000-4000-8000-000000000001",
+        "x-playaos-supabase-token": "fwd:00000000-0000-4000-8000-000000000001",
       }),
     );
     mockResolveOrgFromHost.mockResolvedValue(ORG);
@@ -504,6 +561,7 @@ describe("requirePortalAuth", () => {
         "x-org-host": "waffles.playaos.app",
         "x-playaos-auth-provider": "supabase",
         "x-playaos-supabase-user-id": "00000000-0000-4000-8000-000000000001",
+        "x-playaos-supabase-token": "fwd:00000000-0000-4000-8000-000000000001",
       }),
     );
     mockResolveOrgFromHost.mockResolvedValue(ORG);
@@ -524,6 +582,7 @@ describe("requirePortalAuth", () => {
         "x-org-host": "waffles.playaos.app",
         "x-playaos-auth-provider": "supabase",
         "x-playaos-supabase-user-id": "00000000-0000-4000-8000-000000000001",
+        "x-playaos-supabase-token": "fwd:00000000-0000-4000-8000-000000000001",
       }),
     );
     mockResolveOrgFromHost.mockResolvedValue(ORG);

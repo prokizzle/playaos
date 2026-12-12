@@ -55,9 +55,9 @@ export async function requirePortalAuth() {
   const org = await resolveOrgFromHost(host);
   if (!org) throw new AuthError("Organization not found");
 
-  const forwardedSupabaseContext = readForwardedSupabaseContext(headersList);
+  const forwardedSupabaseContext = await readForwardedSupabaseContext(headersList);
   if (forwardedSupabaseContext) {
-    // The middleware already verified the JWT; re-apply the ADR-058 guard here because this
+    // Re-apply the ADR-058 guard here because this
     // branch short-circuits before the bearer branch below (PLA-964).
     assertOAuthClientTokenScopedToOrg(forwardedSupabaseContext.clientId, forwardedSupabaseContext.claimedOrgId, org.id);
     return buildSupabasePortalContext(org, forwardedSupabaseContext);
@@ -89,7 +89,7 @@ export async function requirePortalAuth() {
   throw new AuthError();
 }
 
-function readForwardedSupabaseContext(headersList: Pick<Headers, "get">): SupabaseHeaderContext | null {
+async function readForwardedSupabaseContext(headersList: Pick<Headers, "get">): Promise<SupabaseHeaderContext | null> {
   if (headersList.get("x-playaos-auth-provider") !== "supabase") return null;
 
   // Only the verified Supabase user id is required — the org is resolved from the
@@ -98,12 +98,29 @@ function readForwardedSupabaseContext(headersList: Pick<Headers, "get">): Supaba
   const supabaseUserId = headersList.get("x-playaos-supabase-user-id");
   if (!supabaseUserId) throw new AuthError("Invalid Supabase auth context");
 
+  // Never trust these headers on their own (PORTAL-01). The middleware matcher can be bypassed on
+  // dotted paths (e.g. /admin/members/x.png), so a client could forge them. The middleware also
+  // forwards the verified access token; re-verify it here and require its subject to match.
+  const token = headersList.get("x-playaos-supabase-token");
+  if (!token) throw new AuthError("Invalid Supabase auth context");
+  const verified = await verifySupabaseJwt(token);
+  if (!verified.ok || verified.claims.sub !== supabaseUserId) throw new AuthError("Invalid Supabase auth context");
+
   // `x-playaos-supabase-client-id` is set by the middleware whenever the verified token carried a
   // `client_id` claim (empty string included, so a malformed OAuth token still fails closed).
   // Absent header = bare session token.
-  const clientId = headersList.get("x-playaos-supabase-client-id");
+  const headerClientId = headersList.get("x-playaos-supabase-client-id");
+  const headerOrgId = headersList.get("x-playaos-org-id");
 
-  return { supabaseUserId, clientId, claimedOrgId: headersList.get("x-playaos-org-id") };
+  // The verified token is authoritative: an OAuth-client token cannot shed its `client_id` (and
+  // thereby the ADR-058 guard) by omitting the forwarded client-id header.
+  const tokenClientId = typeof verified.claims.client_id === "string" ? verified.claims.client_id.trim() : null;
+  if (tokenClientId !== null) {
+    const orgContext = supabaseClaimsToOrgContext(verified.claims);
+    return { supabaseUserId, clientId: tokenClientId, claimedOrgId: orgContext.ok ? orgContext.context.orgId : null };
+  }
+
+  return { supabaseUserId, clientId: headerClientId, claimedOrgId: headerOrgId };
 }
 
 async function buildSupabasePortalContext(

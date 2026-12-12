@@ -422,9 +422,11 @@ export default async function middleware(request: NextRequest) {
 
 export const config = {
   matcher: [
-    // Skip Next.js internals, the PWA manifest, and all static files. The
-    // manifest is fetched without credentials, so routing it through auth would
-    // 302 it cross-origin to the auth app and trip CORS.
-    "/((?!_next/static|_next/image|favicon.ico|manifest.webmanifest|robots.txt|sitemap.xml|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico|webmanifest|txt|xml)$).*)",
+    // Next requires a static literal here. Only the real static prefixes and the exact files in
+    // `public/` skip the middleware. A blanket extension exclusion (`.*\\.png$`) also matched
+    // dynamic routes like `/admin/members/x.png`, which then ran without the middleware's header
+    // stripping or session check (PORTAL-01). The manifest is fetched without credentials, so
+    // routing it through auth would 302 it cross-origin to the auth app and trip CORS.
+    "/((?!_next/static/|_next/image(?:/|$)|(?:favicon\\.ico|manifest\\.webmanifest|robots\\.txt|sitemap\\.xml|apple-touch-icon\\.png|favicon-16\\.png|favicon-32\\.png|icon-120\\.png|icon-192\\.png|icon-512\\.png|icon-monochrome-512\\.png|logo-nav\\.png|logo-nav\\.webp)$).*)",
   ],
 };

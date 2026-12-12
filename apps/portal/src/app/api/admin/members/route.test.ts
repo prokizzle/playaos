@@ -48,6 +48,15 @@ vi.mock("@playa-os/portal-infra/api/auth", () => ({
 
 vi.mock("@playa-os/portal-auth/context", () => ({
   requireAdminContext: mockRequireAdminContext,
+  // Stand-in for the real tier gate: a delegate (non-admin role) is refused with ForbiddenError.
+  requireFullAdminContext: async () => {
+    const ctx = await mockRequireAdminContext();
+    if (ctx.role !== "admin" && ctx.role !== "super_admin") {
+      const { ForbiddenError } = await import("@playa-os/portal-infra/errors/errors");
+      throw new ForbiddenError();
+    }
+    return ctx;
+  },
 }));
 
 vi.mock("@playa-os/portal-infra/errors/logger", () => ({
@@ -683,6 +692,31 @@ describe("POST /api/admin/members", () => {
     mockRequireAdminContext.mockRejectedValueOnce(new AuthError("Missing or invalid session"));
     const res = await POST(makePostRequest({ firstName: "Test", lastName: "User", email: "test@example.com" }));
     expect(res.status).toBe(401);
+  });
+
+  it("refuses a scoped delegate (non-admin role) and inserts nothing (PORTAL-04)", async () => {
+    mockRequireAdminContext.mockResolvedValue({
+      orgId: "org-1",
+      userId: "delegate-1",
+      profileId: "delegate-1",
+      role: "member",
+      adminRoles: ["finance"],
+      email: "d@example.com",
+    });
+    const res = await POST(
+      makePostRequest({ firstName: "Test", lastName: "User", email: "test@example.com", status: "active" }),
+    );
+    expect(res.status).toBe(403);
+    expect(mockInsert).not.toHaveBeenCalled();
+  });
+
+  it("returns 400 for an unknown status (PORTAL-04)", async () => {
+    mockAdminAuth();
+    const res = await POST(
+      makePostRequest({ firstName: "Test", lastName: "User", email: "test@example.com", status: "bogus" }),
+    );
+    expect(res.status).toBe(400);
+    expect(mockInsert).not.toHaveBeenCalled();
   });
 
   it("returns 400 for missing required fields", async () => {
