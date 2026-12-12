@@ -743,25 +743,17 @@ export async function deleteProfile(profileId: string) {
     async () => {
       const { orgId, userId } = await requireFullAdminContext();
 
-      // Fetch auth user and email before deleting
+      // Fetch email before deleting (for the Resend contact cleanup)
       const profile = await dbAdmin.query.profiles.findFirst({
         where: and(eq(profiles.id, profileId), eq(profiles.orgId, orgId)),
-        columns: { supabaseUserId: true, email: true },
+        columns: { email: true },
       });
 
       // Locks the profile and its referees in id order before its applications (portal-data).
       await deleteOrgProfile(dbAdmin, orgId, profileId);
 
-      if (profile?.supabaseUserId) {
-        try {
-          await deleteSupabaseUser(profile.supabaseUserId);
-        } catch (error) {
-          logError(error, {
-            action: "deleteProfile.supabaseDelete",
-            extra: { profileId, supabaseUserId: profile.supabaseUserId },
-          });
-        }
-      }
+      // Deliberately no auth-user delete: the Supabase user is global and may back profiles in other
+      // camps or own orgs. Only the account's own deletion flow may remove it (PLAT-02).
 
       // Fire-and-forget: remove from Resend contact list without delaying the response
       // Capture the address: the `profile?.email` guard narrows here, but the narrowing

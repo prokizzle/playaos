@@ -223,17 +223,24 @@ vi.mock("@playa-os/portal-data/org/event-writable", async () => {
 });
 
 // The TARGET project's GoTrue admin API, as provisionAuthUsers calls it.
-const authUsers = vi.hoisted(() => ({ byEmail: new Map<string, string>(), created: [] as string[] }));
-const createUser = vi.fn(async ({ email }: { email: string }) => {
+const authUsers = vi.hoisted(() => ({
+  byEmail: new Map<string, string>(),
+  appMetadata: new Map<string, Record<string, unknown>>(),
+  created: [] as string[],
+}));
+const createUser = vi.fn(async ({ email, app_metadata }: { email: string; app_metadata?: Record<string, unknown> }) => {
   const existing = authUsers.byEmail.get(email);
   if (existing) return { data: { user: null }, error: { code: "email_exists", message: "already registered" } };
   const id = `auth-${authUsers.created.length + 1}`;
   authUsers.byEmail.set(email, id);
+  authUsers.appMetadata.set(email, app_metadata ?? {});
   authUsers.created.push(id);
   return { data: { user: { id } }, error: null };
 });
 const listUsers = vi.fn(async () => ({
-  data: { users: [...authUsers.byEmail].map(([email, id]) => ({ email, id })) },
+  data: {
+    users: [...authUsers.byEmail].map(([email, id]) => ({ email, id, app_metadata: authUsers.appMetadata.get(email) })),
+  },
   error: null,
 }));
 vi.mock("@playa-os/portal-infra/supabase/server", () => ({
@@ -1234,8 +1241,34 @@ describe("global packing write boundary", () => {
 describe("provisionAuthUsers after a lost lease (playa-0i3qp.11.5.13)", () => {
   beforeEach(() => {
     authUsers.byEmail.clear();
+    authUsers.appMetadata.clear();
     authUsers.created.length = 0;
     vi.mocked(recordIdMap).mockClear();
+  });
+
+  it("never links an existing account this org's import did not create (PLAT-01)", async () => {
+    // A real user who signed up on their own: no import stamp.
+    authUsers.byEmail.set("victim@example.com", "victim-auth-id");
+    const ports = createRunnerPorts(CONFIG, undefined, async () => undefined);
+
+    const resolved = await ports.provisionAuthUsers([
+      { sourceMemberId: "m-1", email: "victim@example.com", name: "Vic Tim" },
+    ]);
+
+    expect(resolved.size).toBe(0);
+    expect(recordIdMap).not.toHaveBeenCalled();
+  });
+
+  it("never links an account created by another org's import (PLAT-01)", async () => {
+    authUsers.byEmail.set("victim@example.com", "victim-auth-id");
+    authUsers.appMetadata.set("victim@example.com", { migration_import_org_id: "org-other" });
+    const ports = createRunnerPorts(CONFIG, undefined, async () => undefined);
+
+    const resolved = await ports.provisionAuthUsers([
+      { sourceMemberId: "m-1", email: "victim@example.com", name: "Vic Tim" },
+    ]);
+
+    expect(resolved.size).toBe(0);
   });
 
   it("a stale run's auth user, created after its lease lapsed, is re-resolved by email on the next run", async () => {

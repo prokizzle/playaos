@@ -625,6 +625,33 @@ describe("runMigration", () => {
     expect(result.tables.find((t) => t.targetTable === "profiles")).toMatchObject({ status: "error" });
   });
 
+  it("refuses source_column auth ids from a foreign source project (PLAT-01)", async () => {
+    // A foreign source's auth_user_id is attacker-controlled: it must not become a profile's auth id.
+    const { ports, writes } = fakePorts({ members: [{ id: "m1", auth_user_id: "victim-id", email: "v@x.co" }] });
+    ports.sourceAuthIdsForeign = true;
+
+    const result = await runMigration(plan([PROFILES]), "org-1", ports);
+
+    expect(result.tables.find((t) => t.targetTable === "profiles")).toMatchObject({ status: "error" });
+    expect(writes.find((w) => w.table === "profiles")).toBeUndefined();
+  });
+
+  it("rejects plan columns that alias the stamped supabase user id or org (PLAT-01)", async () => {
+    // toDrizzleRow lets a property-form key beat its snake_case twin, so these must never reach a write.
+    const hostile: TableMapping = {
+      ...PROFILES,
+      columns: [
+        ...PROFILES.columns,
+        { kind: "copy", sourceColumn: "email", targetColumn: "supabaseUserId" },
+        { kind: "copy", sourceColumn: "email", targetColumn: "orgId" },
+      ],
+    };
+    const { ports, writes } = fakePorts({ members: [{ id: "m1", auth_user_id: "u1", email: "a@x.co" }] });
+
+    await expect(runMigration(plan([hostile]), "org-1", ports)).rejects.toThrow(/alias/);
+    expect(writes).toEqual([]);
+  });
+
   // ── auth_provisioned (fresh-target cutover) ──
 
   it("auth_provisioned provisions EVERY member and keys the profile + child FK on the resolved id", async () => {

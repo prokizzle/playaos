@@ -26,6 +26,10 @@ const IMAGE_KINDS = {
   authLogo: "authLogoUrl",
 } as const satisfies Record<string, keyof UpdateOrgSettingsFields>;
 export type BrandingImageKind = keyof typeof IMAGE_KINDS;
+// `kind` is only a TS union; at runtime a server action accepts any string. It is interpolated into the
+// storage key, so it must be an own key of IMAGE_KINDS (no `../`, `#`, or prototype keys).
+const brandingImageKind = z.enum(Object.keys(IMAGE_KINDS) as [BrandingImageKind, ...BrandingImageKind[]]);
+const INVALID_KIND_RESULT = { success: false, error: "Unknown branding image type." } as const;
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 // SVG is intentionally excluded: it can carry embedded scripts and the branding
 // bucket is public same-origin, making SVG uploads a stored-XSS vector.
@@ -168,6 +172,7 @@ export async function uploadBrandingImage(
 ): Promise<UploadResult> {
   const gate = await authorize(orgId);
   if (!gate.ok) return gate.result;
+  if (!brandingImageKind.safeParse(kind).success) return INVALID_KIND_RESULT;
 
   const file = formData.get("file");
   if (!(file instanceof File) || file.size === 0) {
@@ -236,6 +241,7 @@ async function bestEffortDeleteBrandingObject(orgId: string, url: string): Promi
 export async function removeBrandingImage(orgId: string, kind: BrandingImageKind): Promise<ActionResult> {
   const gate = await authorize(orgId);
   if (!gate.ok) return gate.result;
+  if (!brandingImageKind.safeParse(kind).success) return INVALID_KIND_RESULT;
   // Read the current URL first so we can clean up the stored object after clearing the
   // column. A failed read is surfaced as an error rather than silently clearing the column
   // without orphan cleanup (which would leak the stored file).
