@@ -89,9 +89,9 @@ describe("workspace typecheck coverage (PLA-1022)", () => {
 
   it("only packages without TypeScript are exempt", () => {
     // The complement of the rule above, asserted explicitly so the exemption
-    // stays a deliberate, reviewed list rather than an accident. apps/docs is
-    // Mintlify — MDX only, no tsconfig, nothing to type-check.
+    // stays a deliberate, reviewed list rather than an accident. No package is
+    // exempt today (apps/docs stopped being a package when Mintlify retired).
     const exempt = packages.filter((p) => !p.hasTsconfig).map((p) => p.name);
-    expect(exempt).toEqual(["@playa-os/docs"]);
+    expect(exempt).toEqual([]);
   });
 });

@@ -402,10 +402,6 @@ jobs:
         if: env.DOCS_ONLY != 'true' && env.CORE == 'true'
         run: pnpm generate:docs --check
 
-      - name: Validate developer documentation
-        if: env.DOCS_ONLY != 'true' && env.CORE == 'true'
-        run: pnpm --filter @playa-os/docs build
-
       # Pull requests run only the tests whose import graph reaches a changed file, without
       # coverage. HEAD is the merge commit, so HEAD^1 is the base it merged onto and the diff is
       # exactly the PR. forceRerunTriggers in vitest.config.ts widen this to the full suite for

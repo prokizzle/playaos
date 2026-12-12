@@ -1,6 +1,6 @@
 # ADR-099: Generate developer reference and share setup instructions
 
-- Status: Accepted
+- Status: Accepted (generation of Mintlify navigation superseded by ADR-135)
 - Date: 2026-10-05
 - Issue: PLA-1323
 
