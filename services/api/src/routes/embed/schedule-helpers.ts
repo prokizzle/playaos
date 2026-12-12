@@ -19,7 +19,7 @@ export const rescheduleSchema = z.object({
 });
 
 /** A taken slot keeps its 400; a lost reschedule race or a second booking is a 409. */
-const CONFLICT_STATUS = { slot_taken: 400, booking_changed: 409, already_booked: 409 } as const;
+const CONFLICT_STATUS = { slot_taken: 400, booking_changed: 409, already_booked: 409, not_bookable: 409 } as const;
 
 export function classifyBookingError(
   err: unknown,

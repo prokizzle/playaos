@@ -16,6 +16,7 @@ import {
 } from "@playa-os/portal-data/members/profile-photo";
 import { updateMemberSelf } from "@playa-os/portal-data/members/self-update";
 import { getMemberPreferences, updateMemberPreferences } from "@playa-os/portal-data/settings/member-preferences";
+import { isAdminRole } from "@playa-os/shared";
 
 import { decodeCursor, paginate, paginatedResponse, paginationQuery } from "../../lib/cursor";
 import { ApiError, ConflictError, ForbiddenError, NotFoundError, ValidationError } from "../../lib/errors";
@@ -72,6 +73,7 @@ const MembersListResponseSchema = paginatedResponse(
 function throwMemberWriteError(code: MemberWriteErrorCode, error: string): never {
   if (code === "validation") throw new ValidationError(error);
   if (code === "not_found") throw new NotFoundError("Member");
+  if (code === "forbidden") throw new ForbiddenError(error);
   if (code === "conflict") throw new ConflictError(error);
   if (code === "plan_limit") throw new ApiError(error, "PLAN_LIMIT", 402);
   throw new ApiError(error, "UNKNOWN", 500);
@@ -695,13 +697,14 @@ membersRouter.openapi(createRouteDef, async (c) => {
   const { orgId } = requireApiScope(c, "members:write");
   const actor = requireAdminMember(c);
   const body = c.req.valid("json");
-  if (body.role === "super_admin" && actor.role !== "super_admin") {
-    throw new ForbiddenError("Only a super_admin can create another super_admin");
+  if (isAdminRole(body.role) && actor.role !== "super_admin") {
+    throw new ForbiddenError("Only a super_admin can create an admin");
   }
   const result = await createMemberForOrg({
     db: dbAdmin,
     orgId,
     actorProfileId: actor.profileId,
+    actorRole: actor.role,
     firstName: body.firstName,
     lastName: body.lastName,
     email: body.email,
@@ -729,6 +732,7 @@ membersRouter.openapi(patchRouteDef, async (c) => {
       db: dbAdmin,
       orgId,
       actorProfileId: actor.profileId,
+      actorRole: actor.role,
       profileId: id,
     });
     if (!result.ok) throwMemberWriteError(result.code, result.error);

@@ -26,7 +26,7 @@ import type { PostgresJsDatabase, PostgresJsQueryResultHKT } from "drizzle-orm/p
 
 type AssignableRole = ProfileRole;
 
-export type MemberWriteErrorCode = "validation" | "not_found" | "conflict" | "plan_limit" | "internal";
+export type MemberWriteErrorCode = "validation" | "not_found" | "conflict" | "plan_limit" | "forbidden" | "internal";
 
 export type MemberWriteResult<T> = { ok: true; value: T } | { ok: false; code: MemberWriteErrorCode; error: string };
 
@@ -35,6 +35,11 @@ export interface CreateMemberInput {
   db: PgDatabase<PostgresJsQueryResultHKT, DbSchema>;
   orgId: string;
   actorProfileId: string;
+  /**
+   * The acting profile's DB role. Only a `super_admin` may create an admin-conferring role;
+   * omit for system callers (webhooks, group ingest), which can only create plain members.
+   */
+  actorRole?: string | null;
   firstName: string;
   lastName: string;
   /** `null` for a roster member with no address on file (ADR-060) — no auth user is created. */
@@ -107,6 +112,9 @@ export async function createMemberForOrg(input: CreateMemberInput): Promise<Memb
     assertValidProfileStatus(status);
   } catch {
     return { ok: false, code: "validation", error: `Invalid status: ${status}` };
+  }
+  if (isAdminRole(role) && input.actorRole !== PROFILE_ROLE.super_admin) {
+    return { ok: false, code: "forbidden", error: "Only a super_admin can create an admin" };
   }
 
   try {
@@ -208,16 +216,21 @@ export async function deactivateMemberForOrg(input: {
   db: PostgresJsDatabase<DbSchema>;
   orgId: string;
   actorProfileId: string;
+  /** The acting profile's DB role; only a `super_admin` may deactivate an admin. */
+  actorRole: string | null;
   profileId: string;
 }): Promise<MemberWriteResult<{ profileId: string; status: "inactive" }>> {
   const { db, orgId, profileId } = input;
 
   try {
     const existing = await db.query.profiles.findFirst({
-      columns: { status: true },
+      columns: { status: true, role: true },
       where: and(eq(profiles.id, profileId), eq(profiles.orgId, orgId)),
     });
     if (!existing) return { ok: false, code: "not_found", error: "Member not found" };
+    if (isAdminRole(existing.role) && input.actorRole !== PROFILE_ROLE.super_admin) {
+      return { ok: false, code: "forbidden", error: "Only a super_admin can deactivate an admin" };
+    }
 
     assertValidProfileTransition((existing.status ?? null) as ProfileStatus | null, "inactive");
 

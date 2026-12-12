@@ -15,6 +15,8 @@ const m = vi.hoisted(() => ({
   bookingReads: [] as unknown[],
   updates: [] as { table: unknown; values: Record<string, unknown> }[],
   inserts: 0,
+  /** The application's status, as the booking reads it under the locks. */
+  appStatus: "invite_sent",
 }));
 
 vi.mock("@playa-os/db/schema", () => ({
@@ -88,7 +90,7 @@ const tx = {
   execute: vi.fn(async () => {
     m.calls.push("slotLock");
   }),
-  select: () => ({ from: () => ({ where: async () => [{ userId: APPLICANT }] }) }),
+  select: () => ({ from: () => ({ where: async () => [{ userId: APPLICANT, status: m.appStatus }] }) }),
   query: {
     interviewers: { findFirst: vi.fn(async () => INTERVIEWER) },
     interviewBookings: { findFirst: vi.fn(async () => m.bookingReads.shift()) },
@@ -122,6 +124,7 @@ beforeEach(() => {
   m.bookingReads = [];
   m.updates = [];
   m.inserts = 0;
+  m.appStatus = "invite_sent";
   lock.lockApplicationProfiles.mockClear();
   lock.lockApplicationProfilesForWrite.mockClear();
 });
@@ -187,6 +190,24 @@ describe("bookSlot (playa-0i3qp.11.2.39)", () => {
   });
 });
 
+describe("bookSlot application status guard (API-04)", () => {
+  it.each(["rejected", "approved", "spam", "waitlisted", "interviewed"])(
+    "refuses to book, and never rewrites the status, for a %s application",
+    async (status) => {
+      m.appStatus = status;
+      const error = await bookSlot(client, "tok", HALF_HOUR, input).catch((caught: unknown) => caught);
+      expect(error).toMatchObject({ code: "not_bookable" });
+      expect(m.inserts).toBe(0);
+      expect(m.updates).toEqual([]);
+    },
+  );
+
+  it("still books an interview_scheduled application (a reschedule)", async () => {
+    m.appStatus = "interview_scheduled";
+    await expect(bookSlot(client, "tok", HALF_HOUR, input)).resolves.toMatchObject({ bookingId: "new-booking" });
+  });
+});
+
 describe("rescheduleBooking (playa-0i3qp.11.2.39)", () => {
   it("cancels the old booking in the same transaction, after the checks and before the insert", async () => {
     // The old booking read unlocked, the same booking re-read under the locks, no other booking for
@@ -248,6 +269,28 @@ describe("rescheduleBooking (playa-0i3qp.11.2.39)", () => {
 });
 
 describe("cancelBooking (playa-0i3qp.11.2.39)", () => {
+  beforeEach(() => {
+    m.appStatus = "interview_scheduled";
+  });
+
+  it.each(["rejected", "approved", "interviewed", "invite_sent"])(
+    "never rewrites the status of a %s application (API-04)",
+    async (status) => {
+      m.appStatus = status;
+      m.bookingReads = [OLD_BOOKING];
+      const error = await cancelBooking(client, "tok").catch((caught: unknown) => caught);
+      expect(error).toMatchObject({ code: "not_bookable" });
+      expect(m.updates).toEqual([]);
+    },
+  );
+
+  it("only cancels a confirmed booking, never a completed or no-show one (API-04)", async () => {
+    m.bookingReads = [OLD_BOOKING];
+    orm.eq.mockClear();
+    await cancelBooking(client, "tok");
+    expect(orm.eq).toHaveBeenCalledWith("bookings.status", "confirmed");
+  });
+
   it("is allowed on an archived event: locks the applicant's profile and the application, with no event check", async () => {
     m.bookingReads = [OLD_BOOKING];
     expect(await cancelBooking(client, "tok")).toEqual({ bookingId: "old-booking", applicationStatus: "invite_sent" });

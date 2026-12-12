@@ -42,7 +42,7 @@ function rwDb(opts: { existing?: Record<string, unknown> }) {
   } as never;
 }
 
-const actor = { orgId: "org-1", actorProfileId: "admin-1" } as const;
+const actor = { orgId: "org-1", actorProfileId: "admin-1", actorRole: "admin" } as const;
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -127,6 +127,40 @@ describe("createMemberForOrg", () => {
   });
 });
 
+describe("createMemberForOrg actor role (API-01/02)", () => {
+  const base = { firstName: "A", lastName: "B", email: "a@e.com" };
+
+  it.each(["admin", "super_admin"] as const)("forbids a plain admin from creating a %s", async (role) => {
+    const res = await createMemberForOrg({ db: createDb({}), ...actor, ...base, role });
+    expect(res).toMatchObject({ ok: false, code: "forbidden" });
+    expect(supa.createUser).not.toHaveBeenCalled();
+  });
+
+  it("fails closed when the actor role is omitted for an admin role", async () => {
+    const res = await createMemberForOrg({
+      db: createDb({}),
+      orgId: "org-1",
+      actorProfileId: "x",
+      ...base,
+      role: "admin",
+    });
+    expect(res).toMatchObject({ ok: false, code: "forbidden" });
+  });
+
+  it("lets a super_admin create an admin", async () => {
+    planLimit.check.mockResolvedValue(undefined);
+    supa.createUser.mockResolvedValue({ data: { user: { id: "su-1" } }, error: null });
+    const res = await createMemberForOrg({
+      db: createDb({}),
+      ...actor,
+      actorRole: "super_admin",
+      ...base,
+      role: "admin",
+    });
+    expect(res.ok).toBe(true);
+  });
+});
+
 describe("updateMemberForOrg", () => {
   it("returns not_found when the member is missing in the org", async () => {
     const res = await updateMemberForOrg({
@@ -155,6 +189,25 @@ describe("deactivateMemberForOrg", () => {
     const res = await deactivateMemberForOrg({ db: rwDb({ existing: undefined }), ...actor, profileId: "p1" });
     expect(res.ok).toBe(false);
     if (!res.ok) expect(res.code).toBe("not_found");
+  });
+
+  it.each(["admin", "super_admin"])("forbids a plain admin from deactivating a %s", async (role) => {
+    const res = await deactivateMemberForOrg({
+      db: rwDb({ existing: { status: "active", role } }),
+      ...actor,
+      profileId: "p1",
+    });
+    expect(res).toMatchObject({ ok: false, code: "forbidden" });
+  });
+
+  it("lets a super_admin deactivate an admin", async () => {
+    const res = await deactivateMemberForOrg({
+      db: rwDb({ existing: { status: "active", role: "admin" } }),
+      ...actor,
+      actorRole: "super_admin",
+      profileId: "p1",
+    });
+    expect(res.ok).toBe(true);
   });
 
   it("soft-deactivates an active member", async () => {
