@@ -762,3 +762,33 @@ describe("portal middleware", () => {
     expect(res.headers.get("location")).toContain("redirect=%2F");
   });
 });
+
+describe("portal middleware matcher (PORTAL-01)", () => {
+  const matcherSource = async () => {
+    const { config } = await import("./middleware");
+    return new RegExp(`^${config.matcher[0]}$`);
+  };
+
+  it.each([
+    "/admin/members/x.png",
+    "/member/directory/x.svg",
+    "/admin/documents/a.txt",
+    "/apply/x.xml",
+    "/foo/favicon.ico",
+  ])("runs the middleware on dotted dynamic path %s", async (path) => {
+    expect((await matcherSource()).test(path)).toBe(true);
+  });
+
+  it.each([
+    "/_next/static/chunks/a.js",
+    "/_next/image",
+    "/favicon.ico",
+    "/manifest.webmanifest",
+    "/robots.txt",
+    "/sitemap.xml",
+    "/icon-192.png",
+    "/logo-nav.webp",
+  ])("skips static asset %s", async (path) => {
+    expect((await matcherSource()).test(path)).toBe(false);
+  });
+});

@@ -43,6 +43,7 @@ vi.mock("@playa-os/portal-infra/storage/client", () => ({
 }));
 
 const mockFindFirst = vi.fn();
+const mockProfileFindFirst = vi.fn();
 const mockDeleteWhere = vi.fn();
 const mockInsertValues = vi.fn();
 const mockUpdateSet = vi.fn(() => ({ where: vi.fn().mockResolvedValue([]) }));
@@ -52,6 +53,9 @@ vi.mock("@playa-os/db/client", () => ({
     query: {
       documents: {
         findFirst: (...args: unknown[]) => mockFindFirst(...args),
+      },
+      profiles: {
+        findFirst: (...args: unknown[]) => mockProfileFindFirst(...args),
       },
     },
     insert: () => ({ values: mockInsertValues }),
@@ -81,6 +85,7 @@ import { createDocument, deleteDocument, getDocumentDownloadUrl, toggleDocumentA
 beforeEach(() => {
   vi.clearAllMocks();
   mockEventFeatures.mockReset().mockResolvedValue({ DocumentManagement: true });
+  mockProfileFindFirst.mockReset().mockResolvedValue({ id: "profile-in-org" });
   mockDeleteWhere.mockResolvedValue([]);
   mockInsertValues.mockResolvedValue([]);
 });
@@ -90,7 +95,7 @@ describe("getDocumentDownloadUrl", () => {
     mockFindFirst.mockResolvedValueOnce({ id: "doc-1" });
     mockGetSignedDownloadUrl.mockResolvedValueOnce("https://example.supabase.co/signed/doc.pdf");
 
-    await getDocumentDownloadUrl("user-1/doc.pdf");
+    await getDocumentDownloadUrl("11111111-1111-4111-8111-111111111111/doc.pdf");
 
     expect(mockRequireAdminContext).toHaveBeenCalledTimes(1);
   });
@@ -98,7 +103,7 @@ describe("getDocumentDownloadUrl", () => {
   it("does not call storage when requireAdminContext rejects", async () => {
     mockRequireAdminContext.mockRejectedValueOnce(new Error("Forbidden"));
 
-    await expect(getDocumentDownloadUrl("user-1/doc.pdf")).rejects.toThrow("Forbidden");
+    await expect(getDocumentDownloadUrl("11111111-1111-4111-8111-111111111111/doc.pdf")).rejects.toThrow("Forbidden");
     expect(mockGetSignedDownloadUrl).not.toHaveBeenCalled();
   });
 
@@ -106,9 +111,9 @@ describe("getDocumentDownloadUrl", () => {
     mockFindFirst.mockResolvedValueOnce({ id: "doc-1" });
     mockGetSignedDownloadUrl.mockResolvedValueOnce("https://example.supabase.co/signed/doc.pdf");
 
-    const result = await getDocumentDownloadUrl("user-1/doc.pdf");
+    const result = await getDocumentDownloadUrl("11111111-1111-4111-8111-111111111111/doc.pdf");
 
-    expect(mockGetSignedDownloadUrl).toHaveBeenCalledWith("documents", "user-1/doc.pdf");
+    expect(mockGetSignedDownloadUrl).toHaveBeenCalledWith("documents", "11111111-1111-4111-8111-111111111111/doc.pdf");
     expect(result).toEqual({ url: "https://example.supabase.co/signed/doc.pdf" });
   });
 
@@ -116,7 +121,7 @@ describe("getDocumentDownloadUrl", () => {
     mockFindFirst.mockResolvedValueOnce({ id: "doc-1" });
     mockGetSignedDownloadUrl.mockRejectedValueOnce(new Error("Bucket access denied"));
 
-    const result = await getDocumentDownloadUrl("user-1/doc.pdf");
+    const result = await getDocumentDownloadUrl("11111111-1111-4111-8111-111111111111/doc.pdf");
 
     expect(result).toEqual({ error: "Bucket access denied" });
   });
@@ -125,7 +130,7 @@ describe("getDocumentDownloadUrl", () => {
     mockFindFirst.mockResolvedValueOnce({ id: "doc-1" });
     mockGetSignedDownloadUrl.mockRejectedValueOnce("some string error");
 
-    const result = await getDocumentDownloadUrl("user-1/doc.pdf");
+    const result = await getDocumentDownloadUrl("11111111-1111-4111-8111-111111111111/doc.pdf");
 
     expect(result).toEqual({ error: "Failed to generate download URL" });
   });
@@ -143,12 +148,12 @@ describe("getDocumentDownloadUrl", () => {
 
 describe("deleteDocument", () => {
   it("calls deleteFile with bucket 'documents' and filePath when doc has filePath", async () => {
-    mockFindFirst.mockResolvedValueOnce({ filePath: "user-1/doc.pdf" });
+    mockFindFirst.mockResolvedValueOnce({ filePath: "11111111-1111-4111-8111-111111111111/doc.pdf" });
     mockDeleteFile.mockResolvedValueOnce(undefined);
 
     const result = await deleteDocument("doc-1");
 
-    expect(mockDeleteFile).toHaveBeenCalledWith("documents", "user-1/doc.pdf");
+    expect(mockDeleteFile).toHaveBeenCalledWith("documents", "11111111-1111-4111-8111-111111111111/doc.pdf");
     expect(result).toEqual({ success: true, data: undefined });
   });
 
@@ -162,7 +167,7 @@ describe("deleteDocument", () => {
   });
 
   it("continues DB cleanup even if deleteFile throws", async () => {
-    mockFindFirst.mockResolvedValueOnce({ filePath: "user-1/doc.pdf" });
+    mockFindFirst.mockResolvedValueOnce({ filePath: "11111111-1111-4111-8111-111111111111/doc.pdf" });
     mockDeleteFile.mockRejectedValueOnce(new Error("Storage error"));
 
     const result = await deleteDocument("doc-1");
@@ -243,5 +248,47 @@ describe("createDocument on an archived event (ADR-132 read-only)", () => {
     expect(resolveRenderedEventScope).toHaveBeenCalledTimes(1);
     expect(vi.mocked(resolveRenderedEventScope).mock.calls[0]).toHaveLength(3);
     expect(vi.mocked(resolveRenderedEventScope).mock.calls[0]?.slice(1)).toEqual(["event-1", "manage"]);
+  });
+});
+
+describe("document file_path ownership (PORTAL-02)", () => {
+  const OTHER_ORG = "99999999-9999-4999-8999-999999999999";
+
+  it.each([
+    `${OTHER_ORG}/documents/a.pdf`,
+    "org-1/../11111111-1111-4111-8111-111111111111/a.pdf",
+    "org-1\\..\\a.pdf",
+    "/org-1/a.pdf",
+  ])("createDocument refuses %s and writes nothing", async (filePath) => {
+    mockProfileFindFirst.mockResolvedValue(undefined);
+    const result = await createDocument("event-1", { name: "x", document_type: "resource", file_path: filePath });
+    expect(result).toMatchObject({ success: false });
+    expect(mockInsertValues).not.toHaveBeenCalled();
+  });
+
+  it("createDocument accepts a key under the camp's own profile prefix", async () => {
+    const result = await createDocument("event-1", {
+      name: "x",
+      document_type: "resource",
+      file_path: "11111111-1111-4111-8111-111111111111/documents/1-a.pdf",
+    });
+    expect(result).toMatchObject({ success: true });
+    expect(mockInsertValues).toHaveBeenCalled();
+  });
+
+  it("getDocumentDownloadUrl refuses a path outside the camp without signing", async () => {
+    mockProfileFindFirst.mockResolvedValue(undefined);
+    mockFindFirst.mockResolvedValue({ id: "doc-1" });
+    const result = await getDocumentDownloadUrl(`${OTHER_ORG}/documents/a.pdf`);
+    expect(mockGetSignedDownloadUrl).not.toHaveBeenCalled();
+    expect(result).toEqual({ error: "Document not found" });
+  });
+
+  it("deleteDocument never deletes a stored object outside the camp", async () => {
+    mockProfileFindFirst.mockResolvedValue(undefined);
+    mockFindFirst.mockResolvedValueOnce({ filePath: `${OTHER_ORG}/documents/a.pdf` });
+    const result = await deleteDocument("doc-1");
+    expect(mockDeleteFile).not.toHaveBeenCalled();
+    expect(result).toEqual({ success: true, data: undefined });
   });
 });
