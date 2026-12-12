@@ -9,6 +9,7 @@ const mockGetPlatformUser = vi.hoisted(() =>
     lastName: "Owner",
   }),
 );
+const mockIsPlatformStaff = vi.hoisted(() => vi.fn().mockResolvedValue(true));
 const mockFindFirst = vi.hoisted(() => vi.fn().mockResolvedValue(null));
 const mockInsertReturning = vi.hoisted(() => vi.fn().mockResolvedValue([{ id: "org-1", slug: "waffles" }]));
 const mockCountWhere = vi.hoisted(() => vi.fn().mockResolvedValue([{ count: 0 }]));
@@ -46,7 +47,7 @@ vi.mock("@playa-os/db", () => {
   };
   mockTransaction.mockImplementation((cb: (tx: typeof dbMock) => Promise<unknown>) => cb(dbMock));
   return {
-    PLANS: { free: { maxCamps: 1 } },
+    isPlatformStaff: mockIsPlatformStaff,
     dbAdmin: dbMock,
     insertOrgSchema: {
       pick: () => ({
@@ -90,8 +91,31 @@ describe("createOrg", () => {
       firstName: "Test",
       lastName: "Owner",
     });
+    mockIsPlatformStaff.mockResolvedValue(true);
     mockFindFirst.mockResolvedValue(null);
     mockCountWhere.mockResolvedValue([{ count: 0 }]);
+  });
+
+  it("rejects a non-staff user and writes nothing (org provisioning is staff-only, ADR-137)", async () => {
+    mockIsPlatformStaff.mockResolvedValueOnce(false);
+    const result = await createOrg(validFormData());
+
+    expect(result).toEqual({ success: false, error: "Forbidden" });
+    expect(mockIsPlatformStaff).toHaveBeenCalledWith("00000000-0000-4000-8000-000000000010");
+    expect(mockTransaction).not.toHaveBeenCalled();
+    expect(mockValues).not.toHaveBeenCalled();
+  });
+
+  it("checks staff status before touching the database for slug availability", async () => {
+    mockIsPlatformStaff.mockResolvedValueOnce(false);
+    await createOrg(validFormData());
+    expect(mockFindFirst).not.toHaveBeenCalled();
+  });
+
+  it("lets platform staff provision more than one org", async () => {
+    mockCountWhere.mockResolvedValue([{ count: 5 }]);
+    const result = await createOrg(validFormData({ slug: "sixth-camp" }));
+    expect(result).toEqual({ success: true, slug: "sixth-camp" });
   });
 
   it("creates org and owner profile from Supabase user context", async () => {
@@ -140,12 +164,6 @@ describe("createOrg", () => {
 
   it("returns error for invalid schema", async () => {
     const result = await createOrg(validFormData({ name: "X" }));
-    expect(result.success).toBe(false);
-  });
-
-  it("rejects when user already owns max orgs for plan", async () => {
-    mockCountWhere.mockResolvedValueOnce([{ count: 1 }]);
-    const result = await createOrg(validFormData({ slug: "another" }));
     expect(result.success).toBe(false);
   });
 

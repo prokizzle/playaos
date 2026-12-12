@@ -1,9 +1,8 @@
 import Link from "next/link";
 
-import { getMarketingLoginUrl } from "@/lib/marketing/app-url";
+import { CAMP_REQUEST_MAILTO } from "@/lib/marketing/camp-request";
 
 export function MarketingCta() {
-  const loginUrl = getMarketingLoginUrl();
   return (
     <section className="playa-band-night px-4 py-20 lg:px-8 lg:py-24">
       <div className="mx-auto max-w-4xl">
@@ -12,15 +11,15 @@ export function MarketingCta() {
             The gift is ready when you are.
           </h2>
           <p className="mx-auto mt-4 max-w-xl text-[var(--playa-alkali)]/85 text-lg">
-            Give your camp a free portal, or take the free playa tools into ChatGPT and Claude. Either way, it costs
-            nothing.
+            Get your camp a free portal (we set it up for you), or take the free playa tools into ChatGPT and Claude.
+            Either way, it costs nothing.
           </p>
           <div className="mt-8 flex flex-col items-center justify-center gap-4 sm:flex-row">
             <a
-              href={loginUrl}
+              href={CAMP_REQUEST_MAILTO}
               className="inline-flex w-full items-center justify-center rounded-full bg-[var(--playa-ember)] px-8 py-3.5 font-semibold text-[var(--playa-night)] shadow-lg transition hover:bg-[var(--playa-alkali)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--playa-ember)] focus-visible:outline-offset-2 sm:w-auto"
             >
-              Get your camp's free portal
+              Request your camp's portal
             </a>
             <Link
               href="/ai"
