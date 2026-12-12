@@ -30,8 +30,12 @@ export async function GET(request: NextRequest) {
   // be cached by an intermediary (a cached Set-Cookie-bearing redirect is a session
   // leak / staleness risk). They also carry the library's cache headers (playa-0i3qp.11.92).
   const cacheHeaders = createSupabaseCacheHeaders();
-  const redirect = (path: string) =>
-    applySessionNoStore(cacheHeaders.applyTo(NextResponse.redirect(new URL(path, url.origin))));
+  const redirect = (path: string) => {
+    // Defense in depth (AUTH-01): never redirect off this origin, whatever the sanitizer let through.
+    const target = new URL(path, url.origin);
+    const safeTarget = target.origin === url.origin ? target : new URL(INVALID_LINK, url.origin);
+    return applySessionNoStore(cacheHeaders.applyTo(NextResponse.redirect(safeTarget)));
+  };
 
   if (!tokenHash || !type || !ALLOWED_TYPES.has(type)) {
     return redirect(INVALID_LINK);
