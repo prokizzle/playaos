@@ -1,8 +1,7 @@
-/** Generate the API reference, navigation, resource overview and scope table from their canonical sources. */
+/** Generate the API reference pages, resource overview and scope table from their canonical sources. */
 
 import { API_KEY_SCOPES } from "../packages/db/src/api-keys";
 import { DEVELOPER_SETUP_INSTRUCTIONS } from "../packages/shared/src/developer-setup";
-import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -116,21 +115,7 @@ function main() {
   const check = process.argv.includes("--check");
   const spec: Spec = JSON.parse(readFileSync(resolve(docs, "openapi.json"), "utf8"));
   const reference = generateReference(spec);
-  const mintPath = resolve(docs, "mint.json");
-  const mint = JSON.parse(readFileSync(mintPath, "utf8")) as { navigation: NavigationGroup[] };
-  mint.navigation = [
-    ...mint.navigation.filter(({ pages }) => pages.every((page) => !page.startsWith("api-reference/"))),
-    ...reference.navigation,
-  ];
   const expected = new Map(reference.pages);
-  expected.set(
-    "mint",
-    execFileSync("pnpm", ["exec", "biome", "format", "--stdin-file-path=apps/docs/mint.json"], {
-      cwd: resolve(docs, "../.."),
-      input: JSON.stringify(mint),
-      encoding: "utf8",
-    }),
-  );
   for (const [file, name, block] of [
     ["introduction", "RESOURCES", reference.resources],
     ["scopes", "SCOPES", generateScopes(API_KEY_SCOPES)],
@@ -171,7 +156,7 @@ function main() {
     if (!reference.pages.has(page)) stale.push(file);
   }
   const drift = [...expected].filter(([page, contents]) => {
-    const file = resolve(docs, page === "mint" ? "mint.json" : `${page}.mdx`);
+    const file = resolve(docs, `${page}.mdx`);
     return !existsSync(file) || readFileSync(file, "utf8") !== contents;
   });
   if (check) {
@@ -184,7 +169,7 @@ function main() {
   }
   for (const file of stale) unlinkSync(file);
   for (const [page, contents] of drift) {
-    const file = resolve(docs, page === "mint" ? "mint.json" : `${page}.mdx`);
+    const file = resolve(docs, `${page}.mdx`);
     mkdirSync(dirname(file), { recursive: true });
     writeFileSync(file, contents);
   }

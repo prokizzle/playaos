@@ -1,12 +1,12 @@
 # Developer documentation
 
-The published developer docs now live at `/docs` in the root PlayaOS Next.js app. The root build generates its interactive OpenAPI pages from this directory's `openapi.json` with Fumadocs. This directory remains the source for the OpenAPI export and legacy Mintlify validation; that validation does not publish the first-party docs.
+The published developer docs now live at `/docs` in the root PlayaOS Next.js app. The root build generates its interactive OpenAPI pages from this directory's `openapi.json` with Fumadocs. This directory is not a workspace package: it holds the exported OpenAPI specs and generated MDX that other code reads. Mintlify was retired (ADR-135).
 
 ## Update and validate
 
-After changing an API contract, run `pnpm build:packages`, `pnpm export-openapi`, then `pnpm generate:docs` from the repository root. Commit the spec, generated API pages/navigation, resource table and scope table together. The generator preserves the original six API page URLs.
+After changing an API contract, run `pnpm build:packages`, `pnpm export-openapi`, then `pnpm generate:docs` from the repository root. Commit the spec, generated API pages, resource table and scope table together. The generator preserves the original six API page URLs.
 
-`pnpm export-openapi --check` checks the spec against the router; `pnpm generate:docs --check` checks generated reference/scopes and shared prompt sections without writing. `pnpm --filter @playa-os/docs build` validates Mintlify. CI runs all three. Scope descriptions live in the generator and new scopes without a description fail the check.
+`pnpm export-openapi --check` checks the spec against the router; `pnpm generate:docs --check` checks generated reference/scopes and shared prompt sections without writing. CI runs both. Scope descriptions live in the generator and new scopes without a description fail the check.
 
 Developer instructions originate in `packages/shared/src/developer-setup.ts`; generated sections in the quickstart and `public/skills/playaos-sdk-setup.md` use the same text as the marketing/platform prompt. Keep personal MCP setup separate from camp SDK configuration.
 

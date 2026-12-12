@@ -1,6 +1,6 @@
 /**
  * Export the OpenAPI spec from the API service and write it to
- * apps/docs/openapi.json for Mintlify to consume.
+ * apps/docs/openapi.json for the root app (Fumadocs) and tests to consume.
  *
  * Usage: pnpm build:packages && pnpm export-openapi (Node >=22.15).
  * Verify the committed spec without writing: pnpm export-openapi --check.
