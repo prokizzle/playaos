@@ -15,7 +15,7 @@ pnpm workspace with three package groups:
 
 | Directory | Packages | Purpose |
 |-----------|----------|---------|
-| `apps/` | `auth`, `docs`, `platform`, `portal`, `status`, `wafflecamp`, `brc-pickleball-club`, `wafflecamp-mobile` | Deployable web apps and the independently released Expo companion — `apps/portal` is the live camp portal |
+| `apps/` | `auth`, `platform`, `portal`, `status`, `wafflecamp`, `brc-pickleball-club`, `wafflecamp-mobile` | Deployable web apps and the independently released Expo companion — `apps/portal` is the live camp portal |
 | `packages/` | `api-client`, `auth`, `casl`, `db`, `embed-sdk`, `mcp`, `portal-auth`, `portal-data`, `portal-infra`, `portal-ui`, `queue`, `react`, `sdk`, `shared`, `ui`, `ui-default`, `ui-kit` | Shared libraries |
 | `services/` | `ai`, `api` | Backend services |
 
@@ -28,7 +28,7 @@ The root `src/` hosts the **marketing/public** site (`playaos.app`) plus shared 
 So the question to ask is "is this package published?", not "is this UI or data?" — `api-client`, `mcp` and `sdk` are all no-hyphen despite not being UI.
 
 - `@playaos/*` (no hyphen): `api-client`, `embed-sdk`, `mcp`, `react`, `sdk`, `ui`, `ui-default`, `ui-kit`
-- `@playa-os/*` (hyphen): `auth`, `casl`, `db`, `portal-auth`, `portal-data`, `portal-infra`, `portal-ui`, `queue`, `shared`, plus every app and service (`@playa-os/portal`, `@playa-os/auth-app`, `@playa-os/api`, `@playa-os/docs`, …)
+- `@playa-os/*` (hyphen): `auth`, `casl`, `db`, `portal-auth`, `portal-data`, `portal-infra`, `portal-ui`, `queue`, `shared`, plus every app and service (`@playa-os/portal`, `@playa-os/auth-app`, `@playa-os/api`, …)
 
 Note `@playaos/api-client` is the **no-hyphen** form — it is a common mis-import.
 
@@ -38,7 +38,7 @@ Camp website work lives in `apps/wafflecamp` and `apps/brc-pickleball-club`; loa
 
 On the dev laptop, run heavy installs/builds/tests through `~/.local/bin/playa-validate`, one at a time. Use Vitest `--maxWorkers=2`; never overlap heavy validation jobs across worktrees. The wrapper enforces aggregate memory/CPU limits so the desktop stays responsive.
 
-**`pnpm typecheck:all`** runs `pnpm -r typecheck`, which is also what CI's Type Check job runs (plus `pnpm exec tsc --noEmit` for root `src/`, which is not a workspace package). It covers every package — `apps/docs` is the only exemption, and it is Mintlify MDX with no tsconfig.
+**`pnpm typecheck:all`** runs `pnpm -r typecheck`, which is also what CI's Type Check job runs (plus `pnpm exec tsc --noEmit` for root `src/`, which is not a workspace package). It covers every package; none is exempt (`apps/docs` is no longer a package — it holds only the generated OpenAPI specs and MDX sources).
 
 The catch: `pnpm -r` **silently skips** any package that declares no `typecheck` script, exiting 0 either way. That blind spot is what PLA-1022 was. `src/__tests__/no-untypechecked-packages.test.ts` fails if a package with a `tsconfig.json` ships without the script, so a new package cannot quietly rejoin it — add `"typecheck": "tsc --noEmit"` when you create one.
 

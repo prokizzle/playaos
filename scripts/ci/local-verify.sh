@@ -118,7 +118,6 @@ if [ "$CORE" = "true" ]; then
   run "build packages" pnpm build:packages
   run "openapi check" pnpm export-openapi --check
   run "generated docs check" pnpm generate:docs --check
-  run "developer docs build" pnpm --filter @playa-os/docs build
   run "typecheck packages" pnpm --filter '!@playa-os/wafflecamp' --filter '!@playa-os/brc-pickleball-club' \
     --filter '!@playa-os/wafflecamp-mobile' -r typecheck
   run "typecheck root" pnpm run typecheck
