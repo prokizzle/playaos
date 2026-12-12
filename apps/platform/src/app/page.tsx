@@ -1,11 +1,12 @@
 import Link from "next/link";
 
-import { dbAdmin, organizations, profiles } from "@playa-os/db";
+import { dbAdmin, isPlatformStaff, organizations, profiles } from "@playa-os/db";
 import { BASE_DOMAIN } from "@playa-os/shared";
 import { Button, Card, PageHeader, PlanBadge } from "@playaos/ui-kit";
 import { eq, inArray, sql } from "drizzle-orm";
 import { ExternalLink, Plus, Settings } from "lucide-react";
 
+import { CampsProvisionedNotice } from "@/components/camps-provisioned-notice";
 import { requirePlatformUser } from "@/lib/platform-auth";
 
 export const dynamic = "force-dynamic";
@@ -29,17 +30,21 @@ export default async function ConsoleDashboardPage() {
       : [];
   const memberCounts = new Map(countRows.map((r) => [r.orgId, Number(r.count)]));
 
+  const canCreateOrgs = await isPlatformStaff(user.id);
+
+  if (orgs.length === 0 && !canCreateOrgs) return <CampsProvisionedNotice />;
+
   if (orgs.length === 0) {
     return (
       <div className="flex flex-col items-center justify-center py-24 text-center">
         <h1 className="mb-2 font-bold text-3xl">Welcome to PlayaOS</h1>
         <p className="mb-8 max-w-md text-base-content/60">
-          Create your first camp to get started. Set up membership, shifts, payments, and more.
+          Provision the first camp to get started. Set up membership, shifts, payments, and more.
         </p>
         <Button asChild className="cursor-pointer">
           <Link href="/orgs/new">
             <Plus className="h-5 w-5" />
-            Create your first camp
+            Provision a camp
           </Link>
         </Button>
       </div>
@@ -52,12 +57,14 @@ export default async function ConsoleDashboardPage() {
         title="Dashboard"
         className="mb-6"
         actions={
-          <Button asChild size="sm" className="cursor-pointer">
-            <Link href="/orgs/new">
-              <Plus className="h-4 w-4" />
-              New Camp
-            </Link>
-          </Button>
+          canCreateOrgs ? (
+            <Button asChild size="sm" className="cursor-pointer">
+              <Link href="/orgs/new">
+                <Plus className="h-4 w-4" />
+                New Camp
+              </Link>
+            </Button>
+          ) : null
         }
       />
 

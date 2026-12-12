@@ -35,6 +35,7 @@ tenant that keeps its own app (ADR-084/085) — wears the `waffles` pack shipped
 - [x] An outside integration is off for a camp until it is switched on for that camp, and no shared default identity exists for another camp to inherit (PLA-1180)
 - [x] Switching vendor bike rentals on for a camp does not change which provider sends that camp's email (PLA-1180). Other integrations get the same guarantee only by writing a non-email category by hand; the schema does not enforce it
 - [x] A camp can attach its own domain; after DNS verification that host resolves to the camp and may be allowlisted for absolute auth redirects (session cookies remain on the base domain) (PLA-1221 / ADR-090)
+- [x] Only PlayaOS platform staff can create a camp. Server actions refuse everyone else, the create page 404s for them, and every sign-up call to action points to "request a camp" (email) instead. Joining an existing camp (member sign-up, applications, invites) is unchanged (ADR-135)
 
 - [x] Waffles migration previews identify missing suppression and personal packing preservation separately from intentional exclusions; unknown source counts remain unresolved. Partial rehearsals do not establish production readiness.
 
@@ -76,6 +77,7 @@ pending cleanup rejects stale sessions and remains retryable outside the camp po
 - [Decision: Waffles Consumes the Public API](../decisions/027-waffles-consumes-the-public-api.md)
 - [Decision: Per-Camp Integration Config Without Credentials](../decisions/030-per-org-integration-config-without-credentials.md)
 - [Decision: Verified Custom Domain Allowlist](../decisions/031-verified-custom-domain-vercel-allowlist.md)
+- [Decision: Camps are provisioned by platform staff only](../decisions/071-staff-only-org-provisioning.md)
 - [Pattern: Org-Scoped Query](../knowledge/patterns/org-scoped-query.md)
 - [Pattern: UI Kit Three-Tier](../knowledge/patterns/ui-kit-three-tier.md)
 - [Pattern: Org Integration Tenant Flag](../knowledge/patterns/org-integration-tenant-flag.md)

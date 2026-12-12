@@ -16,6 +16,7 @@ import {
 
 import { requirePublicAccount } from "@/lib/dashboard/require-public-account";
 import { getCampPortalUrl, getMarketingAppUrl } from "@/lib/marketing/app-url";
+import { CAMP_REQUEST_MAILTO } from "@/lib/marketing/camp-request";
 
 export const dynamic = "force-dynamic";
 
@@ -132,9 +133,9 @@ export default async function DashboardHomePage() {
         ) : null}
         <DashboardRow
           icon={Plus}
-          title="Create a camp"
-          description="Run a camp on PlayaOS — set it up in an afternoon, free."
-          href={`${appUrl}/orgs/new`}
+          title="Request a camp"
+          description="Camps are set up by the PlayaOS team — get in touch and we'll provision yours, free."
+          href={CAMP_REQUEST_MAILTO}
           external
         />
       </DashboardSection>

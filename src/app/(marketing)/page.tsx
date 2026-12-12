@@ -2,7 +2,7 @@ import Link from "next/link";
 
 import { FEATURE_SECTIONS } from "@/components/marketing/features-content";
 import { MarketingLogo } from "@/components/marketing/marketing-logo";
-import { getMarketingLoginUrl } from "@/lib/marketing/app-url";
+import { CAMP_REQUEST_MAILTO } from "@/lib/marketing/camp-request";
 import { marketingMetadata } from "@/lib/marketing/metadata";
 
 export const metadata = marketingMetadata(
@@ -41,8 +41,6 @@ const AI_PROMPTS = [
 ] as const;
 
 export default function MarketingHomePage() {
-  const loginUrl = getMarketingLoginUrl();
-
   return (
     <div className="playa-home">
       <section className="home-section home-hero">
@@ -56,8 +54,8 @@ export default function MarketingHomePage() {
               camps of any size, with no paid tiers or member caps.
             </p>
             <div className="home-actions">
-              <a className="home-button home-button-primary" href={loginUrl}>
-                Get your camp&apos;s free portal
+              <a className="home-button home-button-primary" href={CAMP_REQUEST_MAILTO}>
+                Request your camp&apos;s portal
               </a>
               <Link className="home-text-link" href="/features">
                 See all camp features <span aria-hidden="true">↗</span>
@@ -89,8 +87,8 @@ export default function MarketingHomePage() {
               Every feature, for camps of any size, at no cost — no member cap, no per-person charge, no paid tier
               waiting behind it.
             </p>
-            <a className="home-button home-button-dark" href={loginUrl}>
-              Get your camp&apos;s free portal
+            <a className="home-button home-button-dark" href={CAMP_REQUEST_MAILTO}>
+              Request your camp&apos;s portal
             </a>
           </div>
           <ul className="home-feature-list">
@@ -229,8 +227,8 @@ export default function MarketingHomePage() {
               The portal, the tools, the data, and the platform to build on — given freely. The hours you save go back
               into your camp and your art, not into admin or a subscription.
             </p>
-            <a className="home-button home-button-primary" href={loginUrl}>
-              Get your camp&apos;s free portal
+            <a className="home-button home-button-primary" href={CAMP_REQUEST_MAILTO}>
+              Request your camp&apos;s portal
             </a>
           </div>
         </div>
@@ -247,8 +245,8 @@ export default function MarketingHomePage() {
               the whole community.
             </p>
             <div className="home-actions">
-              <a className="home-button home-button-dark" href={loginUrl}>
-                Get your camp&apos;s free portal
+              <a className="home-button home-button-dark" href={CAMP_REQUEST_MAILTO}>
+                Request your camp&apos;s portal
               </a>
               <Link className="home-text-link" href="/developers">
                 Build with PlayaOS <span aria-hidden="true">↗</span>

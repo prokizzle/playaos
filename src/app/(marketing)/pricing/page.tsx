@@ -1,7 +1,7 @@
 import Link from "next/link";
 
 import { MarketingCta } from "@/components/marketing/marketing-cta";
-import { getMarketingLoginUrl } from "@/lib/marketing/app-url";
+import { CAMP_REQUEST_MAILTO } from "@/lib/marketing/camp-request";
 import { marketingMetadata } from "@/lib/marketing/metadata";
 
 export const metadata = marketingMetadata(
@@ -49,8 +49,6 @@ function PlanCheck() {
 }
 
 export default function PricingPage() {
-  const loginUrl = getMarketingLoginUrl();
-
   return (
     <>
       <section className="playa-band-night px-4 py-20 lg:px-8 lg:py-28">
@@ -80,10 +78,10 @@ export default function PricingPage() {
               ))}
             </ul>
             <a
-              href={loginUrl}
+              href={CAMP_REQUEST_MAILTO}
               className="mt-8 inline-flex items-center justify-center rounded-full bg-[var(--playa-burnt)] px-6 py-3 font-semibold text-[var(--playa-alkali)] transition hover:bg-[var(--playa-night)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--playa-burnt)] focus-visible:outline-offset-2"
             >
-              Start free
+              Request your camp
             </a>
           </div>
         </div>

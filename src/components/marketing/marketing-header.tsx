@@ -2,6 +2,7 @@ import Link from "next/link";
 
 import { MarketingLogo } from "@/components/marketing/marketing-logo";
 import { getMarketingLoginUrl } from "@/lib/marketing/app-url";
+import { CAMP_REQUEST_MAILTO } from "@/lib/marketing/camp-request";
 
 const NAV_LINKS = [
   { label: "Features", href: "/features" },
@@ -52,10 +53,10 @@ export function MarketingHeader() {
             Log in
           </a>
           <a
-            href={loginUrl}
+            href={CAMP_REQUEST_MAILTO}
             className="inline-flex items-center justify-center rounded-full bg-[var(--playa-ember)] px-5 py-2 font-semibold text-[var(--playa-night)] text-sm transition hover:bg-[var(--playa-glow)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--playa-ember)] focus-visible:outline-offset-2"
           >
-            Get Started
+            Request a camp
           </a>
         </div>
 
@@ -90,8 +91,8 @@ export function MarketingHeader() {
               <a href={loginUrl}>Log in</a>
             </li>
             <li>
-              <a href={loginUrl} className="bg-[var(--playa-ember)] font-semibold text-[var(--playa-night)]">
-                Get Started
+              <a href={CAMP_REQUEST_MAILTO} className="bg-[var(--playa-ember)] font-semibold text-[var(--playa-night)]">
+                Request a camp
               </a>
             </li>
           </ul>
