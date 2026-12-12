@@ -23,6 +23,15 @@ const SCOPE_LABELS: Record<string, string> = {
   phone: "Read your phone number",
 };
 
+/** The host a grant sends the user to, or the raw value when it is not a parseable URL. */
+function redirectHost(redirectUri: string): string {
+  try {
+    return new URL(redirectUri).host;
+  } catch {
+    return redirectUri;
+  }
+}
+
 function ConsentShell({ children }: { children: React.ReactNode }) {
   return (
     <main className="flex min-h-screen items-center justify-center bg-base-200 p-4">
@@ -94,6 +103,16 @@ export default async function OAuthConsentPage({
       <p className="text-base-content/70">
         <span className="font-medium">{data.client.name}</span> wants to access your PlayaOS account.
       </p>
+
+      <div role="alert" className="alert alert-warning mt-2 block text-sm">
+        <p className="font-medium">Unverified application</p>
+        <p className="mt-1">
+          This application registered itself and PlayaOS has not reviewed it. Anyone can pick the name it shows. If you
+          manage a camp, it will also be able to read your camp roster and approve members with your camp role. Only
+          approve if you started this from an app you trust, and it redirects to{" "}
+          <strong>{redirectHost(data.redirect_uri)}</strong>.
+        </p>
+      </div>
 
       {scopes.length > 0 && (
         <div className="mt-2">

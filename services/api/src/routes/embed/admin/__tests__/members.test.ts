@@ -64,6 +64,15 @@ describe("POST / (create member)", () => {
     core.create.mockResolvedValue({ ok: false, code: "plan_limit", error: "full" });
     expect((await post(validCreate)).status).toBe(402);
   });
+  it("forwards the DB-resolved actor role to the core (API-01)", async () => {
+    core.create.mockResolvedValue({ ok: true, value: { profileId: "p1" } });
+    await post({ ...validCreate, role: "super_admin" });
+    expect(core.create).toHaveBeenCalledWith(expect.objectContaining({ actorRole: "admin", role: "super_admin" }));
+  });
+  it("403 when the core refuses an admin-conferring role", async () => {
+    core.create.mockResolvedValue({ ok: false, code: "forbidden", error: "Only a super_admin can create an admin" });
+    expect((await post({ ...validCreate, role: "super_admin" })).status).toBe(403);
+  });
   it("403 on admin auth failure", async () => {
     auth.fn.mockResolvedValue({
       orgId: null,
@@ -91,6 +100,12 @@ describe("PATCH /:id", () => {
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ profileId: "p1", status: "inactive" });
     expect(core.update).not.toHaveBeenCalled();
+  });
+  it("forwards actor role on deactivate and maps forbidden to 403 (API-01)", async () => {
+    core.deactivate.mockResolvedValue({ ok: false, code: "forbidden", error: "Only a super_admin" });
+    const res = await patch("p1", { status: "inactive" });
+    expect(res.status).toBe(403);
+    expect(core.deactivate).toHaveBeenCalledWith(expect.objectContaining({ actorRole: "admin" }));
   });
   it("404 when core returns not_found", async () => {
     core.update.mockResolvedValue({ ok: false, code: "not_found", error: "missing" });

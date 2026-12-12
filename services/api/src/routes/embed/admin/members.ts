@@ -8,6 +8,18 @@ import { z } from "zod";
 
 import { parseEmbedJsonBody } from "../parse-body";
 
+const CREATE_ERROR_STATUS: Partial<Record<string, 400 | 402 | 403 | 409>> = {
+  validation: 400,
+  forbidden: 403,
+  conflict: 409,
+  plan_limit: 402,
+};
+const DEACTIVATE_ERROR_STATUS: Partial<Record<string, 400 | 403 | 404>> = {
+  not_found: 404,
+  validation: 400,
+  forbidden: 403,
+};
+
 /**
  * Admin embed surface for members (PLA-702, re-homed from the deleted root routes
  * src/app/api/embed/v1/admin/members/* — PLA-489). Mounted at /api/embed/v1/admin/
@@ -48,6 +60,7 @@ embedAdminMembers.post("/", async (c) => {
     db: dbAdmin,
     orgId: auth.orgId,
     actorProfileId: auth.profileId,
+    actorRole: auth.role,
     firstName: parsed.data.firstName,
     lastName: parsed.data.lastName,
     email: parsed.data.email,
@@ -57,9 +70,7 @@ embedAdminMembers.post("/", async (c) => {
   });
 
   if (!result.ok) {
-    const status =
-      result.code === "validation" ? 400 : result.code === "conflict" ? 409 : result.code === "plan_limit" ? 402 : 500;
-    return c.json({ error: result.error, code: result.code }, status);
+    return c.json({ error: result.error, code: result.code }, CREATE_ERROR_STATUS[result.code] ?? 500);
   }
   return c.json({ profileId: result.value.profileId }, 201);
 });
@@ -80,11 +91,11 @@ embedAdminMembers.patch("/:id", async (c) => {
       db: dbAdmin,
       orgId: auth.orgId,
       actorProfileId: auth.profileId,
+      actorRole: auth.role,
       profileId: id,
     });
     if (!result.ok) {
-      const status = result.code === "not_found" ? 404 : result.code === "validation" ? 400 : 500;
-      return c.json({ error: result.error, code: result.code }, status);
+      return c.json({ error: result.error, code: result.code }, DEACTIVATE_ERROR_STATUS[result.code] ?? 500);
     }
     return c.json({ profileId: result.value.profileId, status: result.value.status }, 200);
   }

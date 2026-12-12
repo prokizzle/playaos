@@ -467,6 +467,27 @@ describe("POST /members + PATCH /members/:id (admin writes, PLA-1203)", () => {
     );
   });
 
+  it("returns 403 when a plain admin creates another admin (API-02)", async () => {
+    const res = await membersRouter.request("/members", {
+      method: "POST",
+      headers: { ...ADMIN_HEADER, "Content-Type": "application/json" },
+      body: JSON.stringify({ firstName: "Ada", lastName: "Lovelace", email: "ada@example.com", role: "admin" }),
+    });
+    expect(res.status).toBe(403);
+    expect(createMemberForOrgMock).not.toHaveBeenCalled();
+  });
+
+  it("maps a forbidden member-write result to 403 and forwards the actor role", async () => {
+    createMemberForOrgMock.mockResolvedValue({ ok: false, code: "forbidden", error: "nope" });
+    const res = await membersRouter.request("/members", {
+      method: "POST",
+      headers: { ...ADMIN_HEADER, "Content-Type": "application/json" },
+      body: JSON.stringify({ firstName: "Ada", lastName: "Lovelace", email: "ada@example.com" }),
+    });
+    expect(res.status).toBe(403);
+    expect(createMemberForOrgMock).toHaveBeenCalledWith(expect.objectContaining({ actorRole: "admin" }));
+  });
+
   it("returns 403 when a non-admin patches another member", async () => {
     const res = await membersRouter.request(`/members/${OTHER_PROFILE_ID}`, {
       method: "PATCH",
