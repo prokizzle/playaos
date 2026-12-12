@@ -271,6 +271,26 @@ describe("uploadBrandingImage", () => {
   });
 });
 
+describe("branding kind validation (PLAT-04)", () => {
+  const hostile = ["../victim/logo.png#", "../../other-bucket/x#", "toString", "__proto__", "unknown"];
+
+  it.each(hostile)("uploadBrandingImage rejects kind %s without touching storage", async (kind) => {
+    const fd = new FormData();
+    fd.append("file", new File([new Uint8Array([1])], "a.png", { type: "image/png" }));
+    const result = await uploadBrandingImage(ORG, kind as never, fd);
+    expect(result.success).toBe(false);
+    expect(uploadFile).not.toHaveBeenCalled();
+    expect(updateOrgSettings).not.toHaveBeenCalled();
+  });
+
+  it.each(hostile)("removeBrandingImage rejects kind %s without touching settings", async (kind) => {
+    const result = await removeBrandingImage(ORG, kind as never);
+    expect(result.success).toBe(false);
+    expect(updateOrgSettings).not.toHaveBeenCalled();
+    expect(deleteFile).not.toHaveBeenCalled();
+  });
+});
+
 describe("removeBrandingImage", () => {
   it("nulls the column for the kind", async () => {
     const result = await removeBrandingImage(ORG, "hero");

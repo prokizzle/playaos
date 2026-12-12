@@ -110,6 +110,7 @@ import { normalizeSourceUrl } from "./migration-source";
 import { readSourceRows as readPagedSourceRows, sourceKeysFromSpec } from "./migration-source-read";
 import { paymentReferenceColumns, profileReferenceColumns } from "./migration-target-schema";
 import { changedYears, ownsEventColumn, windowEventOf } from "./migration-year-event";
+import { getSupabaseUrl } from "./supabase-env";
 
 /** Targets the dynamic insert never writes: `member_camp_years` goes through the participation writer. */
 type DirectTargetTableName = Exclude<TargetTableName, "member_camp_years">;
@@ -192,6 +193,15 @@ function fencedTransaction<T>(fence: Fence | undefined, work: (tx: Tx) => Promis
   });
 }
 
+/** True unless the source is exactly this deployment's own Supabase project (fail closed on any doubt). */
+function isForeignSource(sourceBaseUrl: string): boolean {
+  try {
+    return sourceBaseUrl !== normalizeSourceUrl(getSupabaseUrl());
+  } catch {
+    return true;
+  }
+}
+
 /**
  * The source reader for `session`: every row of a table, or a refusal (`migration-source-read.ts`).
  * `verify` adds the keys-only second pass that finalize and its listing need to certify a year.
@@ -222,6 +232,7 @@ export function createRunnerPorts(session: MigrationSessionPayload, signal?: Abo
   const readSourceRows = createSourceReader(session, { signal });
 
   return {
+    sourceAuthIdsForeign: isForeignSource(baseUrl),
     resolvePackingItemSlug: async (kind, targetId, accountId) => {
       if (kind === "personal") {
         const [item] = await dbAdmin
@@ -510,15 +521,24 @@ function splitName(name: string | null): { firstName: string; lastName: string }
   return { firstName: parts[0] ?? "", lastName: parts.slice(1).join(" ") };
 }
 
+/** An existing auth user and the org (if any) whose import created it (`app_metadata`, service-role only). */
+interface ResolvedAuthUser {
+  id: string;
+  importOrgId: string | null;
+}
+
+/** `app_metadata` key stamped on every user an import creates, so only that org's re-run may relink it. */
+const IMPORT_ORG_METADATA_KEY = "migration_import_org_id";
+
 /** A lazily-paginated email→authId cache, shared across the member loop so duplicates don't re-scan. */
 interface UserEmailCache {
-  byEmail: Map<string, string>;
+  byEmail: Map<string, ResolvedAuthUser>;
   nextPage: number;
   exhausted: boolean;
 }
 
 /**
- * Resolve an existing auth user id by email (the duplicate-email link), paginating `admin.listUsers`
+ * Resolve an existing auth user by email (the duplicate-email link), paginating `admin.listUsers`
  * lazily into a shared cache so a run with many duplicates doesn't re-scan every user each time.
  * Throws on a listUsers API error — swallowing it would silently drop a member the system knows exists.
  */
@@ -526,7 +546,7 @@ async function findAuthUserIdByEmail(
   supabase: ReturnType<typeof createServiceClient>,
   email: string,
   cache: UserEmailCache,
-): Promise<string | null> {
+): Promise<ResolvedAuthUser | null> {
   const target = email.toLowerCase();
   if (cache.byEmail.has(target)) return cache.byEmail.get(target) ?? null;
   const perPage = 1000;
@@ -534,7 +554,11 @@ async function findAuthUserIdByEmail(
     const { data, error } = await supabase.auth.admin.listUsers({ page: cache.nextPage, perPage });
     if (error) throw error;
     cache.nextPage++;
-    for (const u of data.users) if (u.email && u.id) cache.byEmail.set(u.email.toLowerCase(), u.id);
+    for (const u of data.users) {
+      if (!u.email || !u.id) continue;
+      const stamp = u.app_metadata?.[IMPORT_ORG_METADATA_KEY];
+      cache.byEmail.set(u.email.toLowerCase(), { id: u.id, importOrgId: typeof stamp === "string" ? stamp : null });
+    }
     if (cache.byEmail.has(target)) return cache.byEmail.get(target) ?? null;
     if (data.users.length < perPage) cache.exhausted = true;
   }
@@ -545,9 +569,10 @@ async function findAuthUserIdByEmail(
  * Provision (or resolve an existing) Supabase auth user for each orphan member in the TARGET project,
  * recording `sourceMemberId → authId` under {@link AUTH_USER_MAP_KEY} so re-runs reuse the ids and
  * never create duplicate `auth.users` rows (PLA-835). A member whose email already has an auth user
- * links to it; one that can't be created or resolved is left out of the map (and logged), and the
- * runner skips its profile. Uses `createServiceClient()` (the TARGET project's service role), NOT the
- * source session key.
+ * links to it ONLY when this same org's earlier import created that user (crash recovery); any other
+ * existing account belongs to someone who never consented to this org, so the member is left out of
+ * the map (and logged) like one that can't be created, and the runner skips its profile (PLAT-01).
+ * Uses `createServiceClient()` (the TARGET project's service role), NOT the source session key.
  */
 async function provisionAuthUsers(orgId: string, members: OrphanMember[], fence?: Fence): Promise<Map<string, string>> {
   const result = new Map<string, string>();
@@ -570,6 +595,7 @@ async function provisionAuthUsers(orgId: string, members: OrphanMember[], fence?
       email: m.email,
       email_confirm: true,
       user_metadata: buildSupabaseUserMetadata(firstName, lastName),
+      app_metadata: { [IMPORT_ORG_METADATA_KEY]: orgId },
       // Preserve the source auth id when the caller supplied one (`auth_provisioned`), so
       // `profiles.id = supabase_user_id = target auth id` for a fresh-target cutover. Omitted for
       // orphans, which let GoTrue generate an id.
@@ -577,7 +603,8 @@ async function provisionAuthUsers(orgId: string, members: OrphanMember[], fence?
     });
     if (error) {
       if (isDuplicateSupabaseUserError(error)) {
-        authId = await findAuthUserIdByEmail(supabase, m.email, userCache);
+        const existingUser = await findAuthUserIdByEmail(supabase, m.email, userCache);
+        authId = existingUser?.importOrgId === orgId ? existingUser.id : null;
         if (!authId) {
           logError(error, {
             action: "provisionAuthUsers.duplicateNotResolved",

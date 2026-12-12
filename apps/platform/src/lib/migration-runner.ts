@@ -153,6 +153,12 @@ export const TARGET_ORDER: readonly TargetTableName[] = [
 ];
 
 export interface RunnerPorts {
+  /**
+   * True when the source project is not the target project, so a source `auth_user_id` names an account
+   * in a database the importing org does not control. Such ids must never become profile auth ids
+   * (PLAT-01); only `auth_provisioned` is allowed.
+   */
+  sourceAuthIdsForeign?: boolean;
   /** Resolve the canonical slug from the imported target row, with account/org ownership checked. */
   resolvePackingItemSlug?(kind: "camp" | "personal", targetId: string, accountId: string): Promise<string>;
 
@@ -1566,6 +1572,10 @@ async function runTable(
   // misconfigured plan rather than importing profiles with fabricated auth ids (PLA-835).
   if (isMemberSource && mapping.idStrategy.kind !== "source_column" && mapping.idStrategy.kind !== "auth_provisioned") {
     throw new Error("profiles must use a source_column or auth_provisioned id strategy for auth provisioning");
+  }
+  // A foreign source's auth ids are attacker-controlled (PLAT-01): never trust them as target auth ids.
+  if (isMemberSource && mapping.idStrategy.kind === "source_column" && ports.sourceAuthIdsForeign) {
+    throw new Error("Importing from another Supabase project requires the auth_provisioned id strategy for profiles");
   }
 
   if (isGlobalPackingTarget(mapping.targetTable)) return runPackingTable(mapping, ports);
