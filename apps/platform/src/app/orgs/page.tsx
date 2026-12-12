@@ -1,11 +1,12 @@
 import Link from "next/link";
 
-import { dbAdmin, organizations } from "@playa-os/db";
+import { dbAdmin, isPlatformStaff, organizations } from "@playa-os/db";
 import { BASE_DOMAIN } from "@playa-os/shared";
 import { Button, Card, PageHeader } from "@playaos/ui-kit";
 import { eq } from "drizzle-orm";
 import { Settings } from "lucide-react";
 
+import { CampsProvisionedNotice } from "@/components/camps-provisioned-notice";
 import { requirePlatformUser } from "@/lib/platform-auth";
 
 export const dynamic = "force-dynamic";
@@ -16,6 +17,9 @@ export default async function OrgsPage() {
   const orgs = await dbAdmin.query.organizations.findMany({
     where: eq(organizations.ownerSupabaseUserId, user.id),
   });
+  const canCreateOrgs = await isPlatformStaff(user.id);
+
+  if (orgs.length === 0 && !canCreateOrgs) return <CampsProvisionedNotice />;
 
   return (
     <div>
@@ -23,9 +27,11 @@ export default async function OrgsPage() {
         title="Your Organizations"
         className="mb-6"
         actions={
-          <Button asChild size="sm">
-            <Link href="/orgs/new">Register a camp</Link>
-          </Button>
+          canCreateOrgs ? (
+            <Button asChild size="sm">
+              <Link href="/orgs/new">Register a camp</Link>
+            </Button>
+          ) : null
         }
       />
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
@@ -56,7 +62,7 @@ export default async function OrgsPage() {
           <div className="col-span-full py-16 text-center text-base-content/60">
             No organizations yet.{" "}
             <Link className="link" href="/orgs/new">
-              Register your camp.
+              Register a camp.
             </Link>
           </div>
         )}

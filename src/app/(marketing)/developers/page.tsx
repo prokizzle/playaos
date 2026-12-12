@@ -139,10 +139,10 @@ export default function DevelopersPage() {
           <ol className="mt-14 space-y-6">
             <li className="playa-card-glass rounded-2xl p-6">
               <h3 className="font-semibold text-[var(--playa-alkali)] text-lg">
-                <span className="mr-3 text-[var(--playa-ember)]">1.</span>Create your camp and keys
+                <span className="mr-3 text-[var(--playa-ember)]">1.</span>Get your camp and keys
               </h3>
               <p className="mt-2 text-[var(--playa-alkali)]/70 text-sm leading-relaxed">
-                Sign up free, create your camp, and open the platform console at{" "}
+                Ask us to set up your camp (camps are provisioned by PlayaOS), then open the platform console at{" "}
                 <a
                   href={APP_URL}
                   target="_blank"

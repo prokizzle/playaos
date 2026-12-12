@@ -2,8 +2,16 @@
 
 import type { OrgPreset } from "@playa-os/casl";
 import { buildPresetFeatures, seedOrgAbilities } from "@playa-os/casl";
-import { campKeys, dbAdmin, insertOrgSchema, organizations, PLANS, profiles, seedDefaultChecklist } from "@playa-os/db";
-import { count, eq } from "drizzle-orm";
+import {
+  campKeys,
+  dbAdmin,
+  insertOrgSchema,
+  isPlatformStaff,
+  organizations,
+  profiles,
+  seedDefaultChecklist,
+} from "@playa-os/db";
+import { eq } from "drizzle-orm";
 import { z } from "zod/v4";
 
 import { getPlatformUser } from "@/lib/platform-auth";
@@ -41,6 +49,10 @@ export async function createOrg(
   const user = await getPlatformUser();
   if (!user) return { success: false, error: "Not authenticated" };
 
+  // Org provisioning is staff-only (ADR-135). Enforced here, not just by hiding links: server
+  // actions are directly invokable, so this check is the real gate.
+  if (!(await isPlatformStaff(user.id))) return { success: false, error: "Forbidden" };
+
   const parsed = schema.safeParse(Object.fromEntries(formData));
   if (!parsed.success) return { success: false, error: parsed.error.flatten() };
 
@@ -54,20 +66,6 @@ export async function createOrg(
     columns: { id: true },
   });
   if (existing) return { success: false, error: { slug: "This slug is already taken" } };
-
-  // Check if user has reached org creation limit (new orgs always start on free plan)
-  const [orgCountRow] = await dbAdmin
-    .select({ count: count() })
-    .from(organizations)
-    .where(eq(organizations.ownerSupabaseUserId, user.id));
-  const existingOrgCount = orgCountRow?.count ?? 0;
-  const freePlan = PLANS.free;
-  if (existingOrgCount >= freePlan.maxCamps) {
-    return {
-      success: false,
-      error: `Your account can create up to ${freePlan.maxCamps} organization${freePlan.maxCamps === 1 ? "" : "s"} on the Free plan. Upgrade an existing organization to create more.`,
-    };
-  }
 
   try {
     // Build features JSONB from preset
