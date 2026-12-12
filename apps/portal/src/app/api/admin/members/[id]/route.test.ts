@@ -61,7 +61,13 @@ vi.mock("@playa-os/portal-data/queries/camp-years", () => ({
   getYearsAttended: (...args: unknown[]) => mockGetYearsAttended(...args),
 }));
 
-const { mockDeleteOrgProfile } = vi.hoisted(() => ({ mockDeleteOrgProfile: vi.fn() }));
+const { mockDeleteOrgProfile, mockUpdateOrgProfileStatus } = vi.hoisted(() => ({
+  mockDeleteOrgProfile: vi.fn(),
+  mockUpdateOrgProfileStatus: vi.fn(),
+}));
+vi.mock("@playa-os/portal-data/members/update-profile-status", () => ({
+  updateOrgProfileStatus: mockUpdateOrgProfileStatus,
+}));
 vi.mock("@playa-os/portal-data/members/delete-profile", () => ({ deleteOrgProfile: mockDeleteOrgProfile }));
 // The request's event scope (playa-0i3qp.11.2.20): default the annual 2031 path.
 const ANNUAL_SCOPE = { kind: "annual", year: 2031 } as const;
@@ -90,10 +96,13 @@ beforeEach(() => {
   mockGetRequestEventScope.mockReset().mockResolvedValue(ANNUAL_SCOPE);
   mockWriteScopeFields.mockReset().mockResolvedValue(undefined);
   mockReadEventFields.mockReset().mockResolvedValue(null);
+  mockUpdateOrgProfileStatus.mockReset().mockResolvedValue(undefined);
 });
 
 const { getAuthenticatedUser } = await import("@playa-os/portal-infra/api/auth");
 const { ConflictError, EventReadOnlyError, NotFoundError } = await import("@playa-os/portal-infra/errors/errors");
+const { PlanLimitError } = await import("@playa-os/portal-infra/errors");
+const { ContractError } = await import("@playa-os/portal-data/contracts");
 const { GET, PATCH, DELETE } = await import("./route");
 
 const MEMBER_ID = "00000000-0000-4000-8000-000000000001";
@@ -479,13 +488,9 @@ describe("PATCH /api/admin/members/:id", () => {
     expect(res.status).toBe(200);
   });
 
-  it("updates status successfully", async () => {
+  it("updates status through the shared transition and cap enforcement (PORTAL-03)", async () => {
     mockAdminAuth();
     mockQueryProfilesFindFirst.mockResolvedValue({ id: MEMBER_ID, role: "member", status: "active" });
-
-    const whereMock = vi.fn().mockResolvedValue([]);
-    const setMock = vi.fn().mockReturnValue({ where: whereMock });
-    mockUpdate.mockReturnValue({ set: setMock });
 
     const res = await PATCH(makeRequest("PATCH", { action: "update_status", status: "inactive" }), {
       params: promiseParams,
@@ -493,6 +498,32 @@ describe("PATCH /api/admin/members/:id", () => {
     expect(res.status).toBe(200);
     const body = await res.json();
     expect(body.action).toBe("update_status");
+    expect(mockUpdateOrgProfileStatus).toHaveBeenCalledWith("org-1", MEMBER_ID, "inactive");
+    expect(mockUpdate).not.toHaveBeenCalled();
+  });
+
+  it("returns 402 when activating would exceed the plan cap (PORTAL-03)", async () => {
+    mockAdminAuth();
+    mockQueryProfilesFindFirst.mockResolvedValue({ id: MEMBER_ID, role: "member", status: "pending" });
+    mockUpdateOrgProfileStatus.mockRejectedValue(
+      new PlanLimitError({ limitName: "members", currentCount: 50, maxAllowed: 50, planName: "Free" }),
+    );
+
+    const res = await PATCH(makeRequest("PATCH", { action: "update_status", status: "active" }), {
+      params: promiseParams,
+    });
+    expect(res.status).toBe(402);
+  });
+
+  it("returns 400 for a disallowed status transition (PORTAL-03)", async () => {
+    mockAdminAuth();
+    mockQueryProfilesFindFirst.mockResolvedValue({ id: MEMBER_ID, role: "member", status: "rejected" });
+    mockUpdateOrgProfileStatus.mockRejectedValue(new ContractError("Invalid transition", "precondition"));
+
+    const res = await PATCH(makeRequest("PATCH", { action: "update_status", status: "active" }), {
+      params: promiseParams,
+    });
+    expect(res.status).toBe(400);
   });
 
   it("edits profile fields", async () => {
@@ -720,6 +751,21 @@ describe("PATCH /api/admin/members/:id", () => {
     expect(res.status).toBe(400);
   });
 
+  it("normalizes admin roles before writing (PORTAL-03)", async () => {
+    mockSuperAdminAuth();
+    mockQueryProfilesFindFirst.mockResolvedValue({ id: MEMBER_ID, role: "admin", status: "active" });
+    const whereMock = vi.fn().mockResolvedValue([]);
+    const setMock = vi.fn().mockReturnValue({ where: whereMock });
+    mockUpdate.mockReturnValue({ set: setMock });
+
+    const res = await PATCH(
+      makeRequest("PATCH", { action: "update_admin_roles", adminRoles: ["finance", "not-a-role", " operations "] }),
+      { params: promiseParams },
+    );
+    expect(res.status).toBe(200);
+    expect(setMock).toHaveBeenCalledWith({ adminRoles: ["finance", "operations"] });
+  });
+
   it("updates admin roles", async () => {
     mockAdminAuth();
     mockQueryProfilesFindFirst.mockResolvedValue({ id: MEMBER_ID, role: "admin", status: "active" });
@@ -729,12 +775,12 @@ describe("PATCH /api/admin/members/:id", () => {
     mockUpdate.mockReturnValue({ set: setMock });
 
     const res = await PATCH(
-      makeRequest("PATCH", { action: "update_admin_roles", adminRoles: ["kitchen", "placement"] }),
+      makeRequest("PATCH", { action: "update_admin_roles", adminRoles: ["finance", "membership"] }),
       { params: promiseParams },
     );
     expect(res.status).toBe(200);
     const body = await res.json();
-    expect(body.adminRoles).toEqual(["kitchen", "placement"]);
+    expect(body.adminRoles).toEqual(["finance", "membership"]);
   });
 });
 

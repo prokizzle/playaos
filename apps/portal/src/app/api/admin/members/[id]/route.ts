@@ -3,10 +3,13 @@ import { type NextRequest, NextResponse } from "next/server";
 import { dbAdmin } from "@playa-os/db/client";
 import { formatAdminTeamLabel } from "@playa-os/db/queries";
 import { profiles } from "@playa-os/db/schema";
-import { isAdminRole } from "@playa-os/portal-data/contracts";
+import { normalizeAdminRoles } from "@playa-os/portal-auth/roles";
+import { ContractError, isAdminRole } from "@playa-os/portal-data/contracts";
 import { deleteOrgProfile } from "@playa-os/portal-data/members/delete-profile";
+import { updateOrgProfileStatus } from "@playa-os/portal-data/members/update-profile-status";
 import { getYearsAttended } from "@playa-os/portal-data/queries/camp-years";
 import { apiError, apiSuccess, getAuthenticatedUser } from "@playa-os/portal-infra/api/auth";
+import { PlanLimitError } from "@playa-os/portal-infra/errors";
 import { ConflictError, EventReadOnlyError, NotFoundError } from "@playa-os/portal-infra/errors/errors";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import { and, eq } from "drizzle-orm";
@@ -207,10 +210,16 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
       }
 
       case "update_status": {
-        await dbAdmin
-          .update(profiles)
-          .set({ status: action.status })
-          .where(and(eq(profiles.id, id), eq(profiles.orgId, orgId)));
+        // The same status validation, transition rules and plan caps as the admin server action
+        // (PORTAL-03): one domain function behind both transports.
+        try {
+          await updateOrgProfileStatus(orgId, id, action.status);
+        } catch (statusError) {
+          if (statusError instanceof ContractError) return apiError(statusError.message, 400);
+          if (statusError instanceof NotFoundError) return apiError("Member not found", 404);
+          if (statusError instanceof PlanLimitError) return apiError(statusError.message, 402);
+          throw statusError;
+        }
 
         return apiSuccess({ success: true, action: "update_status", status: action.status });
       }
@@ -236,12 +245,13 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
       }
 
       case "update_admin_roles": {
+        const adminRoles = normalizeAdminRoles(action.adminRoles);
         await dbAdmin
           .update(profiles)
-          .set({ adminRoles: action.adminRoles })
+          .set({ adminRoles })
           .where(and(eq(profiles.id, id), eq(profiles.orgId, orgId)));
 
-        return apiSuccess({ success: true, action: "update_admin_roles", adminRoles: action.adminRoles });
+        return apiSuccess({ success: true, action: "update_admin_roles", adminRoles });
       }
 
       case "set_bike_interest": {

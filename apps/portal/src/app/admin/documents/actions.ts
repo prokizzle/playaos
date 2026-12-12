@@ -1,7 +1,7 @@
 "use server";
 
 import { dbAdmin } from "@playa-os/db/client";
-import { documentReminders, documentSignatures, documents } from "@playa-os/db/schema";
+import { documentReminders, documentSignatures, documents, profiles } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { getEffectiveEventFeatures } from "@playa-os/portal-data/org/event-features";
 import { invalidate } from "@playa-os/portal-infra/cache";
@@ -24,6 +24,27 @@ interface CreateDocumentData {
   requires_esignature?: boolean;
 }
 
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * A storage key is this camp's only when it is traversal-free and its first segment is the org id
+ * (REST/API uploads) or the id of a profile in this org (portal uploads use `${profileId}/`,
+ * see api/storage/upload-url). The key arrives from the client, so it is never trusted to sign or
+ * delete another camp's object (PORTAL-02).
+ */
+async function isOrgOwnedStoragePath(orgId: string, path: string): Promise<boolean> {
+  const parts = path.split("/");
+  if (path.includes("\\") || parts.some((part) => part === "" || part === "." || part === "..")) return false;
+  const [prefix] = parts;
+  if (prefix === orgId) return true;
+  if (!prefix || !UUID_PATTERN.test(prefix)) return false;
+  const owner = await dbAdmin.query.profiles.findFirst({
+    where: and(eq(profiles.id, prefix), eq(profiles.orgId, orgId)),
+    columns: { id: true },
+  });
+  return Boolean(owner);
+}
+
 /**
  * `token` is the page's `eventScopeToken(scope)`. A document belongs to an event, so the annual
  * scope is refused. The year is the event scope's year, never the clock (ADR-132).
@@ -39,6 +60,9 @@ export async function createDocument(token: string, data: CreateDocumentData) {
       // The rendered event's own features, not the org's: the event may disable documents.
       const features = await getEffectiveEventFeatures(orgId, selectedEvent.id);
       if (!features?.DocumentManagement) throw new NotFoundError("Event");
+      if (data.file_path && !(await isOrgOwnedStoragePath(orgId, data.file_path))) {
+        throw new ValidationError("Document file must belong to this camp");
+      }
 
       await dbAdmin.insert(documents).values({
         name: data.name,
@@ -88,7 +112,7 @@ export async function getDocumentDownloadUrl(filePath: string) {
       where: and(eq(documents.filePath, filePath), eq(documents.orgId, orgId)),
       columns: { id: true },
     });
-    if (!owned) return { error: "Document not found" };
+    if (!owned || !(await isOrgOwnedStoragePath(orgId, filePath))) return { error: "Document not found" };
 
     const url = await getSignedDownloadUrl("documents", filePath);
     return { url };
@@ -132,7 +156,12 @@ export async function deleteDocument(id: string) {
       // A reusable document can hold an archived event's signatures, so those are checked too. Pre-check.
       await assertDocumentDeletable(orgId, id, doc.eventId ?? null);
 
-      if (doc.filePath) {
+      if (doc.filePath && !(await isOrgOwnedStoragePath(orgId, doc.filePath))) {
+        logError(new Error("Refusing to delete a storage object outside the camp"), {
+          action: "deleteDocument.storage",
+          extra: { documentId: id },
+        });
+      } else if (doc.filePath) {
         try {
           await deleteFile("documents", doc.filePath);
         } catch (err) {
