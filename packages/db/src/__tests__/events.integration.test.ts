@@ -815,22 +815,39 @@ describe.skipIf(!required)("canonical events in PostgreSQL", () => {
     });
   });
 
-  it("enforces signature event consistency for authenticated admins", async () => {
+  async function signedApplication(tx: postgres.TransactionSql): Promise<string> {
+    const applicationId = randomUUID();
+    const documentId = randomUUID();
+    await tx`INSERT INTO applications (id, org_id, event_id, user_id, year)
+      VALUES (${applicationId}, ${ids.orgA}, ${ids.main}, ${ids.memberA}, 2027)`;
+    await tx`INSERT INTO documents (id, org_id, event_id, name, document_type, year)
+      VALUES (${documentId}, ${ids.orgA}, ${ids.main}, 'Event waiver', 'waiver', 2027)`;
+    await tx`INSERT INTO document_signatures (org_id, document_id, application_id)
+      VALUES (${ids.orgA}, ${documentId}, ${applicationId})`;
+    return applicationId;
+  }
+
+  it("enforces signature event consistency on privileged application updates", async () => {
     await fixture(async (tx) => {
-      const applicationId = randomUUID();
-      const documentId = randomUUID();
-      await tx`INSERT INTO applications (id, org_id, event_id, user_id, year)
-        VALUES (${applicationId}, ${ids.orgA}, ${ids.main}, ${ids.memberA}, 2027)`;
-      await tx`INSERT INTO documents (id, org_id, event_id, name, document_type, year)
-        VALUES (${documentId}, ${ids.orgA}, ${ids.main}, 'Event waiver', 'waiver', 2027)`;
-      await tx`INSERT INTO document_signatures (org_id, document_id, application_id)
-        VALUES (${ids.orgA}, ${documentId}, ${applicationId})`;
-      await session(tx, ids.adminA, ids.orgA);
+      const applicationId = await signedApplication(tx);
 
       await expect(
         tx`UPDATE applications SET event_id = ${ids.regional} WHERE id = ${applicationId}`,
       ).rejects.toMatchObject({
         code: "23503",
+      });
+    });
+  });
+
+  it("denies authenticated admins direct application updates (SUPA-01)", async () => {
+    await fixture(async (tx) => {
+      const applicationId = await signedApplication(tx);
+      await session(tx, ids.adminA, ids.orgA);
+
+      await expect(
+        tx`UPDATE applications SET event_id = ${ids.regional} WHERE id = ${applicationId}`,
+      ).rejects.toMatchObject({
+        code: "42501",
       });
     });
   });

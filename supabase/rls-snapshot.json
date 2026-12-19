@@ -2436,7 +2436,7 @@
           "roles": [
             "authenticated"
           ],
-          "using": "((org_id = current_org_id()) AND (EXISTS ( SELECT 1\n   FROM profiles p\n  WHERE ((p.supabase_user_id = current_supabase_user_id()) AND (p.org_id = payments.org_id)))))",
+          "using": "(current_is_org_admin(org_id) OR (user_id = ANY (current_profile_ids_in_org(org_id))))",
           "with_check": null
         },
         {
@@ -2599,7 +2599,7 @@
           "roles": [
             "authenticated"
           ],
-          "using": "(org_id = current_org_id())",
+          "using": "((org_id = current_org_id()) AND ((supabase_user_id = current_supabase_user_id()) OR current_is_org_admin(org_id)))",
           "with_check": null
         },
         {

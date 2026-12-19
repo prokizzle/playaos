@@ -200,10 +200,15 @@ interface WritePolicyRow {
 /**
  * Rows a later migration changed. The merged write-policy migration is never edited, so its row
  * is overridden here. packing_catalog_votes lost every browser write with both of its policies
- * (`*_drop_packing_catalog_votes_browser_writes.sql`, playa-0i3qp.11.116).
+ * (`*_drop_packing_catalog_votes_browser_writes.sql`, playa-0i3qp.11.116). The four payment and
+ * application tables kept SELECT only after `*_supa01_02_org_claim_grants.sql` (SUPA-01).
  */
 const SUPERSEDED_WRITE_POLICY_ROWS: Partial<Record<string, Pick<WritePolicyRow, "anonPrivs" | "authPrivs">>> = {
   packing_catalog_votes: { anonPrivs: "", authPrivs: "" },
+  applications: { anonPrivs: "", authPrivs: "S" },
+  dues_collections: { anonPrivs: "", authPrivs: "S" },
+  dues_payments: { anonPrivs: "", authPrivs: "S" },
+  payments: { anonPrivs: "", authPrivs: "S" },
 };
 
 function writePolicyTables(): WritePolicyRow[] {
