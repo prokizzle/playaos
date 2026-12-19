@@ -27,7 +27,17 @@ import { randomUUID } from "node:crypto";
 const hasRls = !!process.env.DATABASE_URL_RLS;
 const SUFFIX = "pla1056_sow";
 
-const TABLES = ["shift_signups", "shelter_assignments", "push_queue"] as const;
+// SUPA-01 adds the money/application tables to the same SELECT-only contract.
+const TABLES = [
+  "shift_signups",
+  "shelter_assignments",
+  "push_queue",
+  "payments",
+  "dues_payments",
+  "dues_collections",
+  "applications",
+] as const;
+const TABLE_LIST_SQL = TABLES.map((t) => `'${t}'`).join(", ");
 const ROLES = ["anon", "authenticated"] as const;
 
 /** Thrown inside the transaction when the statement was NOT denied, so the tx rolls back. */
@@ -181,10 +191,10 @@ describe.skipIf(!hasRls)("RLS — SELECT-only tables deny client writes (integra
   it("tables still exist with RLS enabled", async () => {
     const rows = await dbAdmin.execute<{ relname: string; relrowsecurity: boolean }>(sql`
       SELECT relname, relrowsecurity FROM pg_class
-      WHERE relname IN ('shift_signups', 'shelter_assignments', 'push_queue')
+      WHERE relname IN (${sql.raw(TABLE_LIST_SQL)})
         AND relkind = 'r'
     `);
-    expect(rows.length).toBe(3);
+    expect(rows.length).toBe(TABLES.length);
     for (const row of rows) {
       expect(row.relrowsecurity, `${row.relname} must have RLS enabled`).toBe(true);
     }
@@ -199,7 +209,7 @@ describe.skipIf(!hasRls)("RLS — SELECT-only tables deny client writes (integra
       SELECT table_name, grantee, privilege_type
       FROM information_schema.role_table_grants
       WHERE table_schema = 'public'
-        AND table_name IN ('shift_signups', 'shelter_assignments', 'push_queue')
+        AND table_name IN (${sql.raw(TABLE_LIST_SQL)})
         AND grantee IN ('anon', 'authenticated')
         AND privilege_type IN ('INSERT', 'UPDATE', 'DELETE', 'TRUNCATE')
     `);
@@ -211,12 +221,12 @@ describe.skipIf(!hasRls)("RLS — SELECT-only tables deny client writes (integra
       SELECT table_name
       FROM information_schema.role_table_grants
       WHERE table_schema = 'public'
-        AND table_name IN ('shift_signups', 'shelter_assignments', 'push_queue')
+        AND table_name IN (${sql.raw(TABLE_LIST_SQL)})
         AND grantee = 'authenticated'
         AND privilege_type = 'SELECT'
       ORDER BY table_name
     `);
-    expect(rows.map((r) => r.table_name)).toEqual(["push_queue", "shelter_assignments", "shift_signups"]);
+    expect(rows.map((r) => r.table_name)).toEqual([...TABLES].sort());
   });
 
   it.each(ROLES.flatMap((role) => TABLES.map((table) => [role, table] as const)))(
