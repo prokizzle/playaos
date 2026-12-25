@@ -125,13 +125,11 @@ export async function changeAdminRole(
       .limit(1);
     if (!current) throw new ValidationError("Profile not found in this organization");
     // Only operate on existing admins — blocks promoting an arbitrary member to admin via
-    // this endpoint (which would also sidestep the admin cap).
+    // this endpoint.
     if (current.role !== "admin" && current.role !== "super_admin")
       throw new ValidationError("Profile is not an admin of this organization");
     if (current.role === "super_admin" && role !== "super_admin") await assertNotLastSuperAdmin(tx, orgId, profileId);
-    // NOTE: this only re-grades existing admins (guarded above), so it can't grow the admin
-    // count past the plan cap. Admin-cap enforcement on invite ACTIVATION (invite_sent →
-    // active/approved) remains a tracked follow-up — see actions.ts (the PR #158 bypass class).
+    // NOTE: this only re-grades existing admins (guarded above); it never grows the admin count.
     await tx
       .update(profiles)
       .set({ role })

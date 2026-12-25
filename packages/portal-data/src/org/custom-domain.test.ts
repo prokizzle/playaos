@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mockFindFirst = vi.hoisted(() => vi.fn());
-const mockCheckPlanLimit = vi.hoisted(() => vi.fn().mockResolvedValue(undefined));
 const mockListVerifiedOrigins = vi.hoisted(() => vi.fn().mockResolvedValue([]));
 const mockReadVercelConfig = vi.hoisted(() => vi.fn());
 const mockAddProjectDomain = vi.hoisted(() => vi.fn());
@@ -12,7 +11,6 @@ const mockUpdateWhere = vi.hoisted(() => vi.fn());
 const mockUpdateReturning = vi.hoisted(() => vi.fn());
 
 vi.mock("@playa-os/db", () => ({
-  checkPlanLimit: (...args: unknown[]) => mockCheckPlanLimit(...args),
   listVerifiedCustomDomainOrigins: (...args: unknown[]) => mockListVerifiedOrigins(...args),
   // Re-exported by custom-domain.ts — stub so the module can load under this mock.
   getVerifiedCustomDomainForSlug: vi.fn(),
@@ -72,7 +70,6 @@ const ORG_ID = "org-1";
 describe("saveOrgCustomDomain", () => {
   beforeEach(() => {
     mockFindFirst.mockReset();
-    mockCheckPlanLimit.mockClear();
     mockReadVercelConfig.mockReturnValue(null);
     mockUpdateSet.mockClear();
     mockUpdateWhere.mockClear();
@@ -90,7 +87,6 @@ describe("saveOrgCustomDomain", () => {
     await expect(saveOrgCustomDomain(ORG_ID, { customDomain: "not a host", authCustomDomain: null })).rejects.toThrow(
       /valid domain/i,
     );
-    expect(mockCheckPlanLimit).not.toHaveBeenCalled();
     expect(mockUpdateSet).not.toHaveBeenCalled();
   });
 

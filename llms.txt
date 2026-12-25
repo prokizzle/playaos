@@ -205,7 +205,7 @@ though both have the `pk_live_*` prefix.
 - `@playaos/ui-default`: neutral styled component layer.
 - `@playaos/ui-kit`: PlayaOS-branded component layer with design tokens,
   application/member shells, forms, cards, data tables, directory cards,
-  plan-limit alerts, and block-canvas primitives.
+  and block-canvas primitives.
 - `@playa-os/shared`: leaf platform primitives (hosts, flags, BM API client,
   storage/embed helpers, client-safe ForbiddenError, role constants). No DB.
   See ADR-065 — do not merge with portal-data.
@@ -228,7 +228,7 @@ Choose the UI layer based on the integration:
 
 The kits include form controls, buttons, cards, page headers, checkboxes,
 selects, textareas, data tables, pagination, sortable rows, shell layouts,
-directory profile cards, plan-limit alerts, step indicators, and block-canvas
+directory profile cards, step indicators, and block-canvas
 building blocks. Prefer the highest-level kit that matches the desired brand;
 do not rebuild these primitives when a kit component fits.
 

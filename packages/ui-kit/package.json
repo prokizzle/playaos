@@ -1,6 +1,6 @@
 {
   "name": "@playaos/ui-kit",
-  "version": "0.3.0",
+  "version": "1.0.0",
   "description": "PlayaOS branded components \u2014 fully themed, ships precompiled CSS",
   "type": "module",
   "main": "./dist/index.cjs",

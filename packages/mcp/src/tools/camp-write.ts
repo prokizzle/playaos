@@ -15,7 +15,7 @@
  *
  * The mutation is a thin adapter over `@playa-os/portal-data` domain logic
  * (`transitionApplicationForOrg`), which owns the transaction, the applicant→
- * member promotion, the plan/capacity check, and the audit log.
+ * member promotion, the capacity check, and the audit log.
  */
 
 import type { McpServer } from "@modelcontextprotocol/server";
@@ -39,7 +39,7 @@ function approveErrorMessage(code: TransitionErrorCode): string {
     case "event_read_only":
       return `${EVENT_READ_ONLY_MESSAGE}, so its applications can't be approved.`;
     case "capacity":
-      return "This camp is at its member cap, so the application can't be approved. Free a slot or upgrade the plan first.";
+      return "This camp is at capacity, so the application can't be approved. Free a slot or raise the camp's capacity first.";
     case "not_found":
       return "No pending application with that id exists in this camp.";
     case "invalid_transition":

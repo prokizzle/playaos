@@ -11,7 +11,7 @@ vi.mock("@playa-os/portal-data/settings/member-features-store", () => ({ setMemb
 vi.mock("@playa-os/portal-infra/cache", () => ({ invalidate: { settingsMemberFeatures } }));
 // Mirror real withErrorHandling sanitization: USER_SAFE codes surface raw messages;
 // UNKNOWN (plain Error, db error) surfaces GENERIC_ERROR_MESSAGE.
-const USER_SAFE_CODES = new Set(["AUTH_REQUIRED", "FORBIDDEN", "NOT_FOUND", "VALIDATION", "CONFLICT", "PLAN_LIMIT"]);
+const USER_SAFE_CODES = new Set(["AUTH_REQUIRED", "FORBIDDEN", "NOT_FOUND", "VALIDATION", "CONFLICT"]);
 const GENERIC_ERROR_MESSAGE = "Something went wrong. Please try again.";
 vi.mock("@playa-os/portal-infra/errors/handler", () => ({
   withErrorHandling: async (fn: () => Promise<void>) => {

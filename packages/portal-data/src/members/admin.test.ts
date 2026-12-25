@@ -11,21 +11,6 @@ vi.mock("@playa-os/portal-infra/supabase/admin", () => ({
   isDuplicateSupabaseUserError: (e: { message?: string } | null) => Boolean(e?.message?.includes("already")),
 }));
 
-const planLimit = vi.hoisted(() => ({ check: vi.fn() }));
-vi.mock("@playa-os/portal-data/gates/plan-limits", () => {
-  class PlanLimitError extends Error {}
-  return {
-    checkPlanLimit: (...a: unknown[]) => planLimit.check(...a),
-    PlanLimitError,
-  };
-});
-vi.mock("@playa-os/db/profile-status", () => ({
-  isActiveProfileStatus: () => true,
-  isActiveAdminProfileStatus: () => true,
-}));
-
-import { PlanLimitError } from "@playa-os/portal-data/gates/plan-limits";
-
 import { createMemberForOrg, deactivateMemberForOrg, updateMemberForOrg } from "./admin";
 
 function createDb(opts: { insertReturns?: Array<{ id: string }> }) {
@@ -52,7 +37,6 @@ beforeEach(() => {
 
 describe("createMemberForOrg", () => {
   it("creates a supabase user + profile and returns a profileId", async () => {
-    planLimit.check.mockResolvedValue(undefined);
     supa.createUser.mockResolvedValue({ data: { user: { id: "su-1" } }, error: null });
     const res = await createMemberForOrg({
       db: createDb({ insertReturns: [{ id: "p1" }] }),
@@ -67,24 +51,7 @@ describe("createMemberForOrg", () => {
     expect(supa.createUser).toHaveBeenCalled();
   });
 
-  it("returns plan_limit when the cap is hit (before any auth write)", async () => {
-    planLimit.check.mockRejectedValue(
-      new PlanLimitError({ limitName: "members", currentCount: 50, maxAllowed: 50, planName: "Camp" }),
-    );
-    const res = await createMemberForOrg({
-      db: createDb({}),
-      ...actor,
-      firstName: "A",
-      lastName: "B",
-      email: "a@e.com",
-    });
-    expect(res.ok).toBe(false);
-    if (!res.ok) expect(res.code).toBe("plan_limit");
-    expect(supa.createUser).not.toHaveBeenCalled();
-  });
-
   it("returns conflict and rolls back the supabase user when the profile insert conflicts", async () => {
-    planLimit.check.mockResolvedValue(undefined);
     supa.createUser.mockResolvedValue({ data: { user: { id: "su-1" } }, error: null });
     supa.deleteUser.mockResolvedValue({ error: null });
     const res = await createMemberForOrg({
@@ -100,7 +67,6 @@ describe("createMemberForOrg", () => {
   });
 
   it("returns conflict (no rollback) when Supabase reports a duplicate user", async () => {
-    planLimit.check.mockResolvedValue(undefined);
     supa.createUser.mockResolvedValue({ data: {}, error: { message: "a user with this email already exists" } });
     const res = await createMemberForOrg({
       db: createDb({ insertReturns: [{ id: "p1" }] }),
@@ -150,7 +116,6 @@ describe("createMemberForOrg actor role (API-01/02)", () => {
   });
 
   it("lets a super_admin create an admin", async () => {
-    planLimit.check.mockResolvedValue(undefined);
     supa.createUser.mockResolvedValue({ data: { user: { id: "su-1" } }, error: null });
     const res = await createMemberForOrg({
       db: createDb({}),

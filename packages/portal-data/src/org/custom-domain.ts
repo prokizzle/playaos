@@ -1,12 +1,6 @@
 import "server-only";
 
-import {
-  checkPlanLimit,
-  dbAdmin,
-  getVerifiedCustomDomainForSlug,
-  listVerifiedCustomDomainOrigins,
-  organizations,
-} from "@playa-os/db";
+import { dbAdmin, getVerifiedCustomDomainForSlug, listVerifiedCustomDomainOrigins, organizations } from "@playa-os/db";
 import {
   addProjectDomain,
   type DnsInstructions,
@@ -149,7 +143,7 @@ async function attachAndMaybeVerify(
 
 /**
  * Save custom domains, attach to Vercel when configured, and clear verification
- * until Vercel confirms DNS. Setting a domain requires the plan customDomain gate.
+ * until Vercel confirms DNS.
  */
 export async function saveOrgCustomDomain(
   orgId: string,
@@ -163,10 +157,6 @@ export async function saveOrgCustomDomain(
   if (input.authCustomDomain && !authCustomDomain) {
     throw new Error("Must be a valid auth domain (e.g. auth.camp.example.com)");
   }
-  if (customDomain || authCustomDomain) {
-    await checkPlanLimit(orgId, "customDomain");
-  }
-
   const previous = await loadRow(orgId);
   const config = readVercelDomainsConfig();
   const warnings: string[] = [];

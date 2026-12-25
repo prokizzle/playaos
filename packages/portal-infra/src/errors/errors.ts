@@ -1,10 +1,3 @@
-// PlanLimitError now lives in @playa-os/db so the gate can be reused in
-// services/api without depending on portal-only ActionError. The error
-// class is duck-type-compatible — it carries `code: "PLAN_LIMIT"` and an
-// `extra` payload like ActionError descendants — and `categorizeError` in
-// withErrorHandling recognizes it without an instanceof relationship.
-export { PlanLimitError } from "@playa-os/db/plan-limit-error";
-
 import type { ErrorCode } from "./result";
 
 /** Base class for all action errors */

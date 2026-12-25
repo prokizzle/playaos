@@ -1,23 +1,17 @@
 import { beforeEach, expect, it, vi } from "vitest";
 
-const { findProfile, insert, values, findYear, account, authCreate, cap, lock, yearWrite } = vi.hoisted(() => ({
+const { findProfile, insert, values, findYear, account, authCreate, lock, yearWrite } = vi.hoisted(() => ({
   findProfile: vi.fn(),
   insert: vi.fn(),
   values: vi.fn(),
   findYear: vi.fn(),
   account: vi.fn(),
   authCreate: vi.fn(),
-  cap: vi.fn(),
   lock: vi.fn(),
   yearWrite: vi.fn(),
 }));
 vi.mock("@playa-os/db/client", () => ({ dbAdmin: {} }));
-vi.mock("@playa-os/db/plan-limits", () => ({ checkPlanLimit: cap }));
 vi.mock("@playa-os/db/org-lock", () => ({ runWithOrgLock: lock }));
-vi.mock("@playa-os/db/profile-status", () => ({
-  isActiveProfileStatus: (s: string) => s === "active",
-  isActiveAdminProfileStatus: (s: string) => s === "active",
-}));
 vi.mock("./account-by-email", () => ({ matchGlobalAccountByEmail: account }));
 vi.mock("@playa-os/portal-infra/supabase/server", () => ({
   createServiceClient: () => ({ auth: { admin: { createUser: authCreate } } }),
@@ -52,13 +46,6 @@ it("reuses an existing global account without creating or deleting shared auth i
   expect(values).toHaveBeenCalledWith(
     expect.objectContaining({ orgId: "org-a", supabaseUserId: "existing-global-auth", email: "new@example.com" }),
   );
-});
-it("checks plan capacity before creating a new auth user", async () => {
-  cap.mockRejectedValue(new Error("Member limit"));
-  account.mockResolvedValue({ kind: "none" });
-  await expect(createAdminMember(actor, input)).rejects.toThrow("Member limit");
-  expect(authCreate).not.toHaveBeenCalled();
-  expect(insert).not.toHaveBeenCalled();
 });
 it("refuses ambiguous shared identity and unauthorized admin grants", async () => {
   account.mockResolvedValue({ kind: "ambiguous" });

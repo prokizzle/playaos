@@ -8,7 +8,7 @@ const { requireAdminContext, createServerSupabaseClient } = vi.hoisted(() => ({
 vi.mock("@playa-os/portal-auth/context", () => ({ requireAdminContext }));
 vi.mock("@playa-os/portal-infra/supabase/server", () => ({ createServerSupabaseClient }));
 
-const USER_SAFE_CODES = new Set(["AUTH_REQUIRED", "FORBIDDEN", "NOT_FOUND", "VALIDATION", "CONFLICT", "PLAN_LIMIT"]);
+const USER_SAFE_CODES = new Set(["AUTH_REQUIRED", "FORBIDDEN", "NOT_FOUND", "VALIDATION", "CONFLICT"]);
 const GENERIC_ERROR_MESSAGE = "Something went wrong. Please try again.";
 vi.mock("@playa-os/portal-infra/errors/handler", () => ({
   withErrorHandling: async <T>(fn: () => Promise<T>) => {

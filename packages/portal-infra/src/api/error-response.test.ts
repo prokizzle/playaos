@@ -1,4 +1,3 @@
-import { PlanLimitError } from "@playa-os/db/plan-limit-error";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { LOCK_CONFLICT_MESSAGE } from "../db/errors";
@@ -48,14 +47,6 @@ describe("apiErrorFromThrown (playa-0i3qp.11.2.38)", () => {
     [new ValidationError("Bad size"), 400],
   ])("answers %o with its status and message", async (error, status) => {
     expect(await answer(error)).toEqual({ status, body: { error: error.message } });
-    expect(logError).not.toHaveBeenCalled();
-  });
-
-  it("answers the real PlanLimitError, which is not an ActionError, with 403 and its upgrade message", async () => {
-    const limit = new PlanLimitError({ limitName: "members", currentCount: 25, maxAllowed: 25, planName: "Free" });
-
-    expect(await answer(limit)).toEqual({ status: 403, body: { error: limit.message } });
-    expect(limit.message).toContain("Upgrade your plan");
     expect(logError).not.toHaveBeenCalled();
   });
 

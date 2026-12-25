@@ -77,12 +77,4 @@ describe("createCampListingAction", () => {
     expect(res.success).toBe(false);
     expect(mockCreateCampListing).not.toHaveBeenCalled();
   });
-
-  it("surfaces the plan gate as a PLAN_LIMIT result", async () => {
-    mockCreateCampListing.mockRejectedValueOnce(
-      Object.assign(new Error("Your Free plan allows 0 camp-scoped marketplaces."), { code: "PLAN_LIMIT" }),
-    );
-    const res = await createCampListingAction(form(VALID));
-    expect(res).toMatchObject({ success: false, code: "PLAN_LIMIT" });
-  });
 });

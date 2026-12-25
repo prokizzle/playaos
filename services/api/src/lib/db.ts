@@ -8,7 +8,7 @@ export type { DbSchema } from "@playa-os/db";
 /**
  * Re-export the @playa-os/db singleton. Using the shared instance means:
  * - A single postgres-js connection pool (not two pointing at the same URL)
- * - checkPlanLimit / runWithOrgLock / runWithCapGate calls from tRPC handlers
+ * - runWithOrgLock calls from route handlers
  *   operate on the same pool as ctx.dbAdmin — future transaction-wrapped mutations
  *   won't silently fork onto a separate connection
  */

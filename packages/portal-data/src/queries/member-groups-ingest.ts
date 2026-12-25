@@ -13,9 +13,9 @@ import { getProfileByEmail } from "./profiles";
  * collapsing N onboardings into one leader action.
  *
  * Reuses the existing rails: `createMemberForOrg` for a brand-new person (created
- * with status `registered`, which does NOT count against the member cap — see
- * `ACTIVE_PROFILE_STATUSES = ["approved","active"]` — so bulk crew ingest can't trip
- * the plan cap until members actually activate), and links an already-existing
+ * with status `registered`, which does NOT count as an active member — see
+ * `ACTIVE_PROFILE_STATUSES = ["approved","active"]` — until the member actually
+ * activates), and links an already-existing
  * org member into the group instead of duplicating them. The welcome/invite
  * email is the CALLER's job (portal-data can't import the portal-app
  * `enqueueInviteEmail`): the result's `created` flag signals a new profile that

@@ -2,7 +2,7 @@ import Link from "next/link";
 
 import { dbAdmin, isPlatformStaff, organizations, profiles } from "@playa-os/db";
 import { BASE_DOMAIN } from "@playa-os/shared";
-import { Button, Card, PageHeader, PlanBadge } from "@playaos/ui-kit";
+import { Button, Card, PageHeader } from "@playaos/ui-kit";
 import { eq, inArray, sql } from "drizzle-orm";
 import { ExternalLink, Plus, Settings } from "lucide-react";
 
@@ -75,7 +75,6 @@ export default async function ConsoleDashboardPage() {
             className="border border-base-300 shadow-sm"
             title={org.name}
             subtitle={`${org.slug}.${BASE_DOMAIN}`}
-            actions={<PlanBadge plan={org.plan} />}
           >
             <div className="mt-4 flex gap-4 text-sm">
               <div>

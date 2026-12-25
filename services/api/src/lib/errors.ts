@@ -10,7 +10,6 @@ export type ErrorCode =
   | "EVENT_REQUIRED"
   | "EVENT_READ_ONLY"
   | "EVENT_FULL"
-  | "PLAN_LIMIT"
   | "PAYMENT_UNAVAILABLE"
   | "RATE_LIMIT"
   | "DATABASE"

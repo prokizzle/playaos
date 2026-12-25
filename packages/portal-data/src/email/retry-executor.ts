@@ -1,5 +1,4 @@
 import { dbAdmin } from "@playa-os/db/client";
-import { PlanLimitError } from "@playa-os/db/plan-limit-error";
 import { emailRetries } from "@playa-os/db/schema";
 import { and, asc, eq, getTableColumns, gt, isNull, lt, lte, or, sql } from "drizzle-orm";
 
@@ -228,7 +227,6 @@ export async function processDueRetries(
       // Re-send the stored content through the camp's provider as the camp's sender.
       // Delivered → terminal; a re-failure (including the send cap) advances the backoff.
       let delivered = false;
-      let terminal = false;
       let timedOut = false;
       let lastMessage: string | null = null;
       try {
@@ -244,8 +242,6 @@ export async function processDueRetries(
         );
         delivered = true;
       } catch (sendErr) {
-        // A plan-limit failure means the org can't send at all — retrying is futile.
-        if (sendErr instanceof PlanLimitError) terminal = true;
         timedOut = isSendTimeout(sendErr);
         lastMessage = errorMessage(sendErr);
         // biome-ignore lint/suspicious/noConsole: structured error log
@@ -262,8 +258,6 @@ export async function processDueRetries(
         if (delivered) {
           recordSuccess(circuitKey);
           await finish({ status: "delivered" });
-        } else if (terminal) {
-          await finish({ status: "dead" });
         } else {
           recordFailure(circuitKey);
           const nextCount = row.retryCount + 1;

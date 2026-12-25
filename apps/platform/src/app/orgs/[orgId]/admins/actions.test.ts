@@ -74,8 +74,8 @@ vi.mock("@playa-os/db", () => ({
   dbAdmin: dbMock,
   activateAdminInvitesForSupabaseUser,
   profiles: { id: "id", email: "email", orgId: "orgId", status: "status", supabaseUserId: "supabaseUserId" },
-  runWithCapGate: async (_org: string, _limits: unknown, cb: (t: typeof tx) => Promise<void>) => cb(tx),
-  // Mirror @playa-os/db: only approved/active consume a cap (and count as a live membership).
+  runWithOrgLock: async (_org: string, cb: (t: typeof tx) => Promise<void>) => cb(tx),
+  // Mirror @playa-os/db: only approved/active count as a live membership.
   isActiveProfileStatus: (s: string) => s === "approved" || s === "active",
   isActiveAdminProfileStatus: (s: string) => s === "approved" || s === "active",
 }));

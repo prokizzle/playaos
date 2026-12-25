@@ -408,7 +408,7 @@ describe("POST /api/webhooks/givebutter", () => {
 
   it("still acks (200) when member auto-create is refused for a reason a retry cannot fix", async () => {
     mockProcessGivebutterTicket.mockResolvedValueOnce({ success: false, error: "Profile not found for attendee" });
-    mockCreateMemberForOrg.mockResolvedValueOnce({ ok: false, code: "plan_limit", error: "Member limit reached" });
+    mockCreateMemberForOrg.mockResolvedValueOnce({ ok: false, code: "validation", error: "Invalid email" });
 
     const res = await POST(makeRequest(ticketBody));
 

@@ -8,11 +8,10 @@ import { z } from "zod";
 
 import { parseEmbedJsonBody } from "../parse-body";
 
-const CREATE_ERROR_STATUS: Partial<Record<string, 400 | 402 | 403 | 409>> = {
+const CREATE_ERROR_STATUS: Partial<Record<string, 400 | 403 | 409>> = {
   validation: 400,
   forbidden: 403,
   conflict: 409,
-  plan_limit: 402,
 };
 const DEACTIVATE_ERROR_STATUS: Partial<Record<string, 400 | 403 | 404>> = {
   not_found: 404,

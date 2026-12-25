@@ -1,5 +1,4 @@
 import type { DbSchema } from "@playa-os/db/client";
-import { isActiveAdminProfileStatus, isActiveProfileStatus } from "@playa-os/db/profile-status";
 import { profiles } from "@playa-os/db/schema";
 import {
   assertValidProfileStatus,
@@ -12,7 +11,6 @@ import {
   type ProfileRole,
   type ProfileStatus,
 } from "@playa-os/portal-data/contracts";
-import { checkPlanLimit, PlanLimitError } from "@playa-os/portal-data/gates/plan-limits";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import { buildSupabaseUserMetadata, isDuplicateSupabaseUserError } from "@playa-os/portal-infra/supabase/admin";
 import { createServiceClient } from "@playa-os/portal-infra/supabase/server";
@@ -22,7 +20,7 @@ import type { PostgresJsDatabase, PostgresJsQueryResultHKT } from "drizzle-orm/p
 
 type AssignableRole = ProfileRole;
 
-export type MemberWriteErrorCode = "validation" | "not_found" | "conflict" | "plan_limit" | "forbidden" | "internal";
+export type MemberWriteErrorCode = "validation" | "not_found" | "conflict" | "forbidden" | "internal";
 
 export type MemberWriteResult<T> = { ok: true; value: T } | { ok: false; code: MemberWriteErrorCode; error: string };
 
@@ -88,8 +86,7 @@ class MemberConflict extends Error {}
  * Create a member (PLA-489). Parameterized by `orgId` so it can be invoked from
  * the admin embed API at src/app/api/embed/v1/admin/members/route.ts. Mirrors
  * the internal `inviteUser` admin action (apps/portal/.../members/actions.ts):
- * gates against the org's plan caps before any external auth write, provisions
- * a Supabase auth user, inserts the org-scoped profile, and compensates the
+ * provisions a Supabase auth user, inserts the org-scoped profile, and compensates the
  * auth user on DB failure. There is no hard-delete counterpart.
  */
 export async function createMemberForOrg(input: CreateMemberInput): Promise<MemberWriteResult<{ profileId: string }>> {
@@ -114,14 +111,6 @@ export async function createMemberForOrg(input: CreateMemberInput): Promise<Memb
   }
 
   try {
-    // Fail-closed against plan caps before any external auth write.
-    if (isActiveProfileStatus(status)) {
-      await checkPlanLimit(orgId, "members");
-    }
-    if (isAdminRole(role) && isActiveAdminProfileStatus(status)) {
-      await checkPlanLimit(orgId, "admins");
-    }
-
     // No address means no auth user: Supabase identifies users by email, and this
     // person may never sign in at all (ADR-060). `profiles.supabase_user_id` is
     // nullable with a PARTIAL unique index precisely so account-less profiles are a
@@ -163,7 +152,6 @@ export async function createMemberForOrg(input: CreateMemberInput): Promise<Memb
 
     return { ok: true, value: { profileId } };
   } catch (err) {
-    if (err instanceof PlanLimitError) return { ok: false, code: "plan_limit", error: err.message };
     if (err instanceof MemberConflict) return { ok: false, code: "conflict", error: err.message };
     logError(err, { action: "members/admin/createMemberForOrg", extra: { orgId } });
     return { ok: false, code: "internal", error: "Failed to create member" };

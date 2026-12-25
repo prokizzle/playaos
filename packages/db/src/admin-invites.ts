@@ -1,7 +1,6 @@
 import { and, eq, inArray, sql } from "drizzle-orm";
 
 import { dbAdmin } from "./client";
-import { checkPlanLimit } from "./plan-limits";
 import { organizations, profiles } from "./schema/schema";
 import type { Tx } from "./tx";
 
@@ -53,9 +52,6 @@ async function activateOrgAdminInvites(tx: Tx, supabaseUserId: string, orgId: st
 
   if (pending.length === 0) return [];
 
-  await checkPlanLimit(orgId, "members", tx);
-  await checkPlanLimit(orgId, "admins", tx);
-
   await tx
     .update(profiles)
     .set({ status: "active" })
@@ -76,13 +72,13 @@ export async function activateAdminInvitesForSupabaseUser({
   orgId,
 }: ActivateAdminInvitesInput): Promise<ActivatedAdminInvite[]> {
   return dbAdmin.transaction(async (tx) => {
-    const planTx = tx as Tx;
-    const orgIds = await findPendingOrgIds(planTx, supabaseUserId, orgId);
+    const lockTx = tx as Tx;
+    const orgIds = await findPendingOrgIds(lockTx, supabaseUserId, orgId);
     const activated: ActivatedAdminInvite[] = [];
 
     for (const pendingOrgId of orgIds) {
-      await lockOrg(planTx, pendingOrgId);
-      const rows = await activateOrgAdminInvites(planTx, supabaseUserId, pendingOrgId);
+      await lockOrg(lockTx, pendingOrgId);
+      const rows = await activateOrgAdminInvites(lockTx, supabaseUserId, pendingOrgId);
       activated.push(...rows);
     }
 

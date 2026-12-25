@@ -91,3 +91,5 @@ These came up during the PR #163 pilot and are worth pinning:
 ## Tracking
 
 PLA-428 is the epic. Each subsequent migration files its own Linear issue under that epic. The list of remaining form-heavy admin pages is maintained in PLA-428's description.
+
+**Update 2026-12-25:** `PlanLimitAlert` and `PlanBadge` were removed from the kit with plan-limit enforcement.
