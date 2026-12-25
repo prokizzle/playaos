@@ -10,7 +10,8 @@ import { createServerClient } from "@supabase/ssr";
 
 import { getSupabaseCookieOptions, getSupabasePublishableKey, getSupabaseUrl } from "./lib/supabase-env";
 
-const PUBLIC_ROUTES = ["/login", "/login/sso-callback", "/api/health", "/api/status"];
+// `/api/axiom` is the browser log proxy (ADR-137): no session needed, the handler validates and rate-limits input.
+const PUBLIC_ROUTES = ["/login", "/login/sso-callback", "/api/health", "/api/status", "/api/axiom"];
 
 function isRoute(pathname: string, route: string): boolean {
   return pathname === route || pathname.startsWith(`${route}/`);

@@ -98,12 +98,15 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@axiomhq/js": "^1.8.0",
+    "@axiomhq/logging": "0.4.1",
+    "@axiomhq/nextjs": "0.4.1",
+    "@axiomhq/react": "0.4.1",
     "@playa-os/auth": "workspace:*",
     "@playa-os/db": "workspace:*",
     "@sentry/nextjs": "^11.4.0",
     "@supabase/supabase-js": "^2.117.2",
     "drizzle-orm": "^0.45.3",
-    "next-axiom": "^1.10.0",
     "server-only": "^0.0.1",
     "svix": "^2.6.1"
   },
@@ -116,8 +119,8 @@
     }
   },
   "devDependencies": {
-    "next": "16.4.6",
     "@types/node": "^26.6.2",
+    "next": "16.4.6",
     "typescript": "^7.0.2",
     "vitest": "^4.1.10"
   }

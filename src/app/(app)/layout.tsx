@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 
-import { AxiomWebVitals } from "next-axiom";
+import { AxiomWebVitals } from "@playa-os/portal-infra/axiom/web-vitals";
 import { Toaster } from "sonner";
 
 import { GlobalErrorHandlers } from "@/components/global-error-handlers";

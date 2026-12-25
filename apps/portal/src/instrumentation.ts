@@ -1,3 +1,4 @@
+import { axiomOnRequestError } from "@playa-os/portal-infra/axiom/instrumentation";
 import * as Sentry from "@sentry/nextjs";
 
 export async function register() {
@@ -29,6 +30,13 @@ export const onRequestError: typeof Sentry.captureRequestError = (...args) => {
   const error = args[0];
   if (error instanceof Error && isUnrecognizedServerActionPost(error)) {
     return;
+  }
+  // Axiom first, fire-and-forget: it never throws or rejects, and is inert without AXIOM_TOKEN (ADR-137).
+  // The try/catch keeps Sentry reporting intact even if that contract ever breaks.
+  try {
+    void axiomOnRequestError(...args);
+  } catch {
+    // Intentionally empty: Sentry below is the report of record.
   }
   Sentry.captureRequestError(...args);
 };

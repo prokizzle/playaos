@@ -8,6 +8,12 @@ vi.mock("@sentry/nextjs", () => ({
   captureRequestError: captureRequestErrorMock,
 }));
 
+const axiomOnRequestErrorMock = vi.hoisted(() => vi.fn());
+
+vi.mock("@playa-os/portal-infra/axiom/instrumentation", () => ({
+  axiomOnRequestError: axiomOnRequestErrorMock,
+}));
+
 type OnRequestError = typeof import("./instrumentation").onRequestError;
 
 async function getOnRequestError(): Promise<OnRequestError> {
@@ -44,6 +50,7 @@ function unrecognizedServerActionError(): Error {
 describe("apps/portal instrumentation onRequestError filters", () => {
   beforeEach(() => {
     captureRequestErrorMock.mockReset();
+    axiomOnRequestErrorMock.mockReset();
   });
 
   it("drops the unrecognized Server Action POST error (E975) instead of reporting it", async () => {
@@ -79,6 +86,31 @@ describe("apps/portal instrumentation onRequestError filters", () => {
   it("still reports non-Error values passed to the hook", async () => {
     const onRequestError = await getOnRequestError();
     onRequestError("plain string" as never, {} as never, {} as never);
+
+    expect(captureRequestErrorMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("reports the same errors to Axiom as to Sentry", async () => {
+    const error = nextError("render failed");
+    const onRequestError = await getOnRequestError();
+    const request = { path: "/admin", method: "GET", headers: {} };
+    const context = { routerKind: "App Router", routePath: "/admin", routeType: "render" } as const;
+    onRequestError(error, request, context);
+
+    expect(axiomOnRequestErrorMock).toHaveBeenCalledWith(error, request, context);
+  });
+
+  it("does not send the filtered E975 noise to Axiom either", async () => {
+    await callOnRequestError(unrecognizedServerActionError());
+
+    expect(axiomOnRequestErrorMock).not.toHaveBeenCalled();
+  });
+
+  it("still reports to Sentry when the Axiom handler throws", async () => {
+    axiomOnRequestErrorMock.mockImplementation(() => {
+      throw new Error("axiom down");
+    });
+    await callOnRequestError(nextError("render failed"));
 
     expect(captureRequestErrorMock).toHaveBeenCalledTimes(1);
   });

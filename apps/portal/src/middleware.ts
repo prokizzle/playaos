@@ -48,6 +48,7 @@ const PUBLIC_ROUTES = [
   "/api/status",
   "/api/webhooks",
   "/api/calendar",
+  "/api/axiom", // browser log proxy (ADR-137): no session needed, the handler validates and rate-limits input
 ];
 const PLATFORM_ROUTES = ["/dashboard", "/orgs", "/settings", "/team"];
 

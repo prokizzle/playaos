@@ -1,6 +1,6 @@
 import * as Sentry from "@sentry/nextjs";
-import { log } from "next-axiom";
 
+import { type AxiomEmitLevel, axiomLogLevel, emitAxiomLog, isAxiomEnabled, passesLevel } from "../axiom/logger";
 import { ActionError } from "./errors";
 
 type LogContext = {
@@ -17,6 +17,24 @@ function buildFields(ctx: LogContext): Record<string, unknown> {
     ...(ctx.userId && { userId: ctx.userId }),
     ...ctx.extra,
   };
+}
+
+/**
+ * Send a warn/info/debug line to Axiom. Without Axiom (local dev, previews without the env) the line is
+ * mirrored to the console instead, as `next-axiom` used to do, so it does not vanish. Tests stay quiet.
+ */
+function emit(level: Exclude<AxiomEmitLevel, "error">, message: string, fields: Record<string, unknown>) {
+  if (isAxiomEnabled()) {
+    emitAxiomLog(level, message, fields);
+    return;
+  }
+  if (process.env.NODE_ENV === "test") return;
+  // Local dev prints every level, debug included, as next-axiom's local-dev path did. Elsewhere (a
+  // preview without the token) the configured level applies.
+  const threshold = process.env.NODE_ENV === "development" ? "debug" : axiomLogLevel();
+  if (!passesLevel(level, threshold)) return;
+  // biome-ignore lint/suspicious/noConsole: mirror for local dev when Axiom is not configured
+  console[level](message, fields);
 }
 
 /**
@@ -65,7 +83,7 @@ export function logError(error: unknown, ctx: LogContext = {}) {
 
   // biome-ignore lint/suspicious/noConsole: intentional — surfaces errors in dev terminal and Vercel runtime logs
   console.error(wrapped.message, fields);
-  log.error(wrapped.message, fields);
+  emitAxiomLog("error", wrapped.message, fields);
 
   if (error instanceof ActionError) return;
 
@@ -84,17 +102,17 @@ export function logError(error: unknown, ctx: LogContext = {}) {
 }
 
 /**
- * Log a warning — Axiom only (no Sentry noise for warnings).
+ * Log a warning — Axiom only (no Sentry noise for warnings); console when Axiom is not configured.
  */
 export function logWarning(message: string, ctx: LogContext = {}) {
-  log.warn(message, buildFields(ctx));
+  emit("warn", message, buildFields(ctx));
 }
 
 /**
  * Log informational message — Axiom only.
  */
 export function logInfo(message: string, ctx: LogContext = {}) {
-  log.info(message, buildFields(ctx));
+  emit("info", message, buildFields(ctx));
 }
 
 /**
@@ -102,5 +120,5 @@ export function logInfo(message: string, ctx: LogContext = {}) {
  * Use for high-frequency or dev-only logs (middleware, OTP codes).
  */
 export function logDebug(message: string, ctx: LogContext = {}) {
-  log.debug(message, buildFields(ctx));
+  emit("debug", message, buildFields(ctx));
 }
