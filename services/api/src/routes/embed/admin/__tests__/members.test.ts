@@ -60,10 +60,6 @@ describe("POST / (create member)", () => {
     core.create.mockResolvedValue({ ok: false, code: "conflict", error: "dup" });
     expect((await post(validCreate)).status).toBe(409);
   });
-  it("402 on plan_limit", async () => {
-    core.create.mockResolvedValue({ ok: false, code: "plan_limit", error: "full" });
-    expect((await post(validCreate)).status).toBe(402);
-  });
   it("forwards the DB-resolved actor role to the core (API-01)", async () => {
     core.create.mockResolvedValue({ ok: true, value: { profileId: "p1" } });
     await post({ ...validCreate, role: "super_admin" });

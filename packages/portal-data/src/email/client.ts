@@ -1,4 +1,3 @@
-import { PlanLimitError } from "@playa-os/db/plan-limit-error";
 import type { EmailType } from "@playa-os/portal-data/contracts/emails";
 import { getDefaultEmailFrom, getDefaultEmailFromName } from "@playa-os/portal-data/contracts/emails";
 import { logError, logInfo, logWarning } from "@playa-os/portal-infra/errors/logger";
@@ -240,9 +239,8 @@ export async function sendEmail({
   } catch (error) {
     logError(error, { action: "sendEmail", extra: { emailType, to, subject, memberId, fromEmail: getFromEmail() } });
     // PLA-801: record the failure for retry. Skip attachment sends (stored HTML can't
-    // carry attachments) and plan-limit failures (a free-plan org can't send at all, so
-    // retrying is futile). The enqueue error is caught+logged so it can't mask the send error.
-    if (!immediate && !attachments?.length && !(error instanceof PlanLimitError)) {
+    // carry attachments). The enqueue error is caught+logged so it can't mask the send error.
+    if (!immediate && !attachments?.length) {
       await recordRetry({ orgId, to, subject, emailType, react, error, replyTo });
     }
     return {

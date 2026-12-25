@@ -7,7 +7,6 @@ import {
   EventReadOnlyError,
   ForbiddenError,
   NotFoundError,
-  PlanLimitError,
   ValidationError,
 } from "./errors";
 
@@ -107,48 +106,6 @@ describe("Error classes", () => {
         email: "Invalid email format",
         name: "Required",
       });
-    });
-  });
-
-  describe("PlanLimitError", () => {
-    it("creates error with plan limit details", () => {
-      const error = new PlanLimitError({
-        limitName: "members",
-        currentCount: 25,
-        maxAllowed: 25,
-        planName: "Free",
-      });
-
-      expect(error.message).toBe("Your Free plan allows 25 members. Upgrade your plan to add more.");
-      expect(error.code).toBe("PLAN_LIMIT");
-      expect(error.limitName).toBe("members");
-      expect(error.currentCount).toBe(25);
-      expect(error.maxAllowed).toBe(25);
-      expect(error.planName).toBe("Free");
-    });
-
-    it("uses correct noun for each limit name", () => {
-      const admins = new PlanLimitError({ limitName: "admins", currentCount: 1, maxAllowed: 1, planName: "Free" });
-      expect(admins.message).toContain("1 admin user");
-
-      const camps = new PlanLimitError({ limitName: "camps", currentCount: 1, maxAllowed: 1, planName: "Free" });
-      expect(camps.message).toContain("1 organization");
-
-      const broadcasts = new PlanLimitError({
-        limitName: "broadcasts",
-        currentCount: 100,
-        maxAllowed: 100,
-        planName: "Free",
-      });
-      expect(broadcasts.message).toContain("100 monthly broadcasts");
-
-      const domain = new PlanLimitError({
-        limitName: "customDomain",
-        currentCount: 0,
-        maxAllowed: 0,
-        planName: "Free",
-      });
-      expect(domain.message).toContain("custom domains");
     });
   });
 });

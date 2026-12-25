@@ -95,7 +95,6 @@ describe("Result type", () => {
 
     it("ERROR_CODES is non-empty and frozen-shape (length is the source of truth)", () => {
       expect(ERROR_CODES.length).toBeGreaterThan(0);
-      expect(ERROR_CODES).toContain("PLAN_LIMIT");
       expect(ERROR_CODES).toContain("UNKNOWN");
     });
   });

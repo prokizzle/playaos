@@ -10,7 +10,6 @@ export const ERROR_CODES = [
   "NOT_FOUND",
   "VALIDATION",
   "CONFLICT",
-  "PLAN_LIMIT",
   "DATABASE",
   "UNKNOWN",
 ] as const;

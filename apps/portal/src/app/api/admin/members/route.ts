@@ -2,7 +2,6 @@ import type { NextRequest } from "next/server";
 
 import { dbAdmin } from "@playa-os/db/client";
 import { runWithOrgLock } from "@playa-os/db/org-lock";
-import { isActiveAdminProfileStatus, isActiveProfileStatus } from "@playa-os/db/profile-status";
 import { escapeLikePattern, memberNameSearch } from "@playa-os/db/queries";
 import { profiles } from "@playa-os/db/schema";
 import { requireAdminContext, requireFullAdminContext } from "@playa-os/portal-auth/context";
@@ -13,10 +12,8 @@ import {
   PROFILE_STATUS,
   PROFILE_STATUSES,
 } from "@playa-os/portal-data/contracts/profile-status";
-import { checkPlanLimit } from "@playa-os/portal-data/gates/plan-limits";
 import { decodeMemberCursor, encodeMemberCursor } from "@playa-os/portal-data/members/list-cursor";
 import { apiError, apiSuccess } from "@playa-os/portal-infra/api/auth";
-import { PlanLimitError } from "@playa-os/portal-infra/errors";
 import { AuthError, ForbiddenError } from "@playa-os/portal-infra/errors/errors";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import { and, asc, desc, eq, gt, ilike, inArray, lt, notInArray, or, sql } from "drizzle-orm";
@@ -324,46 +321,26 @@ export async function POST(request: NextRequest) {
     const referralCode = Math.random().toString(36).substring(2, 10).toUpperCase();
     const newId = crypto.randomUUID();
 
-    // Gate: this route defaults to status "active" — counts against the org's
-    // member (and, for admin-tier roles, admin) cap. Lock the org row and run
-    // every applicable cap check inside the same transaction as the insert —
-    // checking then inserting as separate statements lets two concurrent
-    // requests both pass the check before either commits, exceeding the cap.
+    // This route defaults to status "active". The insert runs under the org
+    // lock so concurrent member writes for the org are serialized.
     const finalStatus = memberStatus || "active";
-    let newProfile: { id: string };
-    try {
-      newProfile = await runWithOrgLock(orgId, async (tx) => {
-        if (isActiveProfileStatus(finalStatus)) {
-          await checkPlanLimit(orgId, "members", tx);
-        }
-        if (isAdminRole(requestedRole) && isActiveAdminProfileStatus(finalStatus)) {
-          await checkPlanLimit(orgId, "admins", tx);
-        }
-        const [row] = await tx
-          .insert(profiles)
-          .values({
-            id: newId,
-            firstName,
-            lastName,
-            email,
-            phone: phone || null,
-            role: requestedRole,
-            status: finalStatus,
-            referralCode,
-            orgId,
-          })
-          .returning({ id: profiles.id });
-        return row;
-      });
-    } catch (err) {
-      // 402 Payment Required: the org has hit its plan tier's cap, and the
-      // remedy is upgrading the plan — semantically a billing-state response,
-      // not 403 (you'd never be allowed) or 429 (rate-limit/time-based).
-      if (err instanceof PlanLimitError) {
-        return apiError(err.message, 402);
-      }
-      throw err;
-    }
+    const newProfile: { id: string } = await runWithOrgLock(orgId, async (tx) => {
+      const [row] = await tx
+        .insert(profiles)
+        .values({
+          id: newId,
+          firstName,
+          lastName,
+          email,
+          phone: phone || null,
+          role: requestedRole,
+          status: finalStatus,
+          referralCode,
+          orgId,
+        })
+        .returning({ id: profiles.id });
+      return row;
+    });
 
     return apiSuccess(
       {

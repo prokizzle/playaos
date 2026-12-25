@@ -23,7 +23,7 @@ return raw data instead, when the component handles its own errors.
 4. Revalidate through `invalidate.*` — never `revalidatePath()` directly.
 
 `withErrorHandling` logs the error, categorises it, and **sanitises the message**: only user-safe
-codes (`VALIDATION`, `CONFLICT`, `PLAN_LIMIT`, and the auth/not-found codes) surface their real
+codes (`VALIDATION`, `CONFLICT`, and the auth/not-found codes) surface their real
 text. Anything else returns a generic message, so raw exception or database text never reaches a
 user.
 

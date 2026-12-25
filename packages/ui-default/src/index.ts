@@ -100,10 +100,6 @@ export {
 } from "./member-shift-schedule.js";
 export type { PageHeaderProps } from "./page-header.js";
 export { PageHeader } from "./page-header.js";
-export type { PlanBadgeProps } from "./plan-badge.js";
-export { PlanBadge } from "./plan-badge.js";
-export type { PlanLimitAlertProps } from "./plan-limit-alert.js";
-export { PlanLimitAlert } from "./plan-limit-alert.js";
 export type { SelectProps, SelectSize } from "./select.js";
 export { Select } from "./select.js";
 export type { StatCardProps } from "./stat-card.js";

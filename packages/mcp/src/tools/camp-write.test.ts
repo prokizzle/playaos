@@ -144,7 +144,7 @@ describe("playaos_approve_member", () => {
   });
 
   it("surfaces a capacity failure as a clear tool error (not a throw)", async () => {
-    mockTransition.mockResolvedValue({ ok: false, code: "capacity", error: "member cap reached" });
+    mockTransition.mockResolvedValue({ ok: false, code: "capacity", error: "Camp is at capacity" });
     const r = await callTool(
       makeServer(),
       "playaos_approve_member",

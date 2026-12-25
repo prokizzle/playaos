@@ -44,7 +44,6 @@ const ORG_TOKENS = [
   "lockOrgKeyShare(",
   "lockOrganization(", // own-profile-write.ts: its own org FOR KEY SHARE
   "runWithOrgLock(",
-  "runWithCapGate(",
   "lockRegistration(",
 ];
 /** Profile locks: an update, a `FOR UPDATE` read (a plain read locks nothing), or a lock helper. */

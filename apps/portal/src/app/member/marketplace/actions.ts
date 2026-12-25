@@ -31,9 +31,8 @@ const listingSchema = z.object({
 });
 
 /**
- * Post a camp-scoped, members-only listing. The `campScopedMarketplace` plan gate
- * is enforced inside createCampListing → withErrorHandling maps the PlanLimitError
- * to `{ success: false, code: "PLAN_LIMIT", error }` for the form to display.
+ * Post a camp-scoped, members-only listing. withErrorHandling maps any failure
+ * inside createCampListing to `{ success: false, code, error }` for the form.
  */
 export async function createCampListingAction(formData: FormData) {
   return withErrorHandling(

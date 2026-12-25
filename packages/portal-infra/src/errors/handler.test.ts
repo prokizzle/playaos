@@ -1,4 +1,3 @@
-import { PlanLimitError } from "@playa-os/db";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { LOCK_CONFLICT_MESSAGE } from "../db/errors";
@@ -204,17 +203,12 @@ describe("withErrorHandling", () => {
     });
   });
 
-  // PlanLimitError lives in @playa-os/db so it can't extend portal's
-  // ActionError. categorizeError must recognize it via duck-typing on
-  // the `code` field — this test pins that bridge so a regression in
-  // KNOWN_ERROR_CODES or the duck-type predicate is caught immediately.
-  it("categorizes PlanLimitError from @playa-os/db as PLAN_LIMIT via duck-typing", async () => {
-    const error = new PlanLimitError({
-      limitName: "members",
-      currentCount: 10,
-      maxAllowed: 10,
-      planName: "Free",
-    });
+  // Error classes outside this package (e.g. @playa-os/shared's ForbiddenError)
+  // can't extend portal's ActionError. categorizeError must recognize them via
+  // duck-typing on the `code` field — this test pins that bridge so a regression
+  // in KNOWN_ERROR_CODES or the duck-type predicate is caught immediately.
+  it("categorizes a foreign error with a known `code` via duck-typing", async () => {
+    const error = Object.assign(new Error("Seat already taken"), { code: "CONFLICT" });
 
     const result = await withErrorHandling(
       async () => {
@@ -225,8 +219,8 @@ describe("withErrorHandling", () => {
 
     expect(result).toEqual({
       success: false,
-      error: "Your Free plan allows 10 members. Upgrade your plan to add more.",
-      code: "PLAN_LIMIT",
+      error: "Seat already taken",
+      code: "CONFLICT",
     });
   });
 

@@ -78,10 +78,6 @@ export { MemberShellLayout } from "./MemberShellLayout";
 export type { MemberDuesPaymentStatus, MemberDuesSummaryData, MemberDuesSummaryProps } from "./member-dues-summary";
 export type { PageHeaderProps } from "./PageHeader";
 export { PageHeader } from "./PageHeader";
-export type { PlanBadgeProps } from "./PlanBadge";
-export { formatPlan, getPlanTone, normalizePlan, PlanBadge } from "./PlanBadge";
-export type { PlanLimitAlertProps } from "./plan-limit-alert";
-export { PlanLimitAlert } from "./plan-limit-alert";
 export {
   PROFILE_DIETARY_OPTIONS,
   PROFILE_SHIRT_SIZES,

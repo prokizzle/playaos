@@ -129,9 +129,9 @@ describe("approveApplication", () => {
   });
 
   it("returns capacityReached when the transition reports a capacity failure", async () => {
-    // Both capacity gates (soft CAMP_CAPACITY and the members plan limit) now run
-    // inside transitionApplicationForOrg under the org row lock, so the action
-    // sees them as code === "capacity" rather than pre-checking them itself.
+    // The CAMP_CAPACITY gate runs inside transitionApplicationForOrg under the org
+    // row lock, so the action sees it as code === "capacity" rather than
+    // pre-checking it itself.
     mockTransition.mockResolvedValueOnce({
       ok: false,
       code: "capacity",

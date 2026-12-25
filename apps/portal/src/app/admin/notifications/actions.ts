@@ -3,7 +3,6 @@
 import { dbAdmin } from "@playa-os/db/client";
 import { notificationLog, profiles } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
-import { checkPlanLimit } from "@playa-os/portal-data/gates/plan-limits";
 import { getLinkForCategory } from "@playa-os/portal-data/notifications/broadcast";
 import type { NotificationLogEntry } from "@playa-os/portal-data/notifications/log-types";
 import { invalidate } from "@playa-os/portal-infra/cache";
@@ -27,8 +26,6 @@ export async function sendPushNotification(input: SendPushInput) {
       if (role !== "admin" && role !== "super_admin") {
         throw new ForbiddenError("Admin access required");
       }
-
-      await checkPlanLimit(orgId, "broadcasts");
 
       // Trim before validate so whitespace-only inputs are rejected and the
       // logged/sent text matches what callers actually receive.

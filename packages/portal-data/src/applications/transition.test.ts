@@ -41,13 +41,6 @@ vi.mock("./next-interviewer", () => ({
   selectNextInterviewer: (...a: SelectNextInterviewerArgs) => nextInterviewer.select(...a),
 }));
 
-const planLimit = vi.hoisted(() => ({ check: vi.fn() }));
-vi.mock("@playa-os/portal-data/gates/plan-limits", () => {
-  class PlanLimitError extends Error {}
-  return { checkPlanLimit: (...a: unknown[]) => planLimit.check(...a), PlanLimitError };
-});
-
-import { PlanLimitError } from "@playa-os/portal-data/gates/plan-limits";
 import { NotFoundError } from "@playa-os/portal-infra/errors/errors";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 
@@ -112,7 +105,6 @@ const base = { orgId: "org-1", applicationId: "app-1", actorProfileId: "admin-1"
 
 describe("transitionApplicationForOrg", () => {
   it("returns ok for a valid transition (interviewed → approved)", async () => {
-    planLimit.check.mockResolvedValue(undefined);
     const tx = makeTx({
       application: { userId: "u1", status: "interviewed", agreesToPrinciples: true, assignedInterviewerId: "int-1" },
       profileStatus: "interviewed",
@@ -140,7 +132,6 @@ describe("transitionApplicationForOrg", () => {
   });
 
   it("returns not_found, not internal, when the application is deleted before the lock", async () => {
-    planLimit.check.mockResolvedValue(undefined);
     const tx = makeTx({
       application: { userId: "u1", status: "interviewed", agreesToPrinciples: true, assignedInterviewerId: "int-1" },
       profileStatus: "interviewed",
@@ -194,7 +185,6 @@ describe("transitionApplicationForOrg", () => {
   });
 
   it("returns invalid_transition when approving without agreesToPrinciples", async () => {
-    planLimit.check.mockResolvedValue(undefined);
     const tx = makeTx({
       application: { userId: "u1", status: "interviewed", agreesToPrinciples: false, assignedInterviewerId: null },
       profileStatus: "interviewed",
@@ -204,21 +194,7 @@ describe("transitionApplicationForOrg", () => {
     if (!res.ok) expect(res.code).toBe("invalid_transition");
   });
 
-  it("returns capacity when the members plan limit is hit on approve", async () => {
-    planLimit.check.mockRejectedValue(
-      new PlanLimitError({ limitName: "members", currentCount: 50, maxAllowed: 50, planName: "Camp" }),
-    );
-    const tx = makeTx({
-      application: { userId: "u1", status: "interviewed", agreesToPrinciples: true, assignedInterviewerId: null },
-      profileStatus: "interviewed",
-    });
-    const res = await transitionApplicationForOrg({ db: makeDb(tx) as never, ...base, to: "approved" });
-    expect(res.ok).toBe(false);
-    if (!res.ok) expect(res.code).toBe("capacity");
-  });
-
   it("returns invalid_transition when the compare-and-swap loses a concurrent race (0 rows updated)", async () => {
-    planLimit.check.mockResolvedValue(undefined);
     // Snapshot reads `interviewed`, but the status-guarded UPDATE matches no rows
     // because a concurrent writer already moved the application off `interviewed`.
     const tx = makeTx({
@@ -304,7 +280,6 @@ describe("transitionApplicationForOrg — approval side effects (PLA-1003 review
   };
 
   it("derives the camp year from the application row, not the server clock", async () => {
-    planLimit.check.mockResolvedValue(undefined);
     const { tx, inserts } = makeRecordingTx({ application: approvedApp });
 
     const res = await transitionApplicationForOrg({ db: makeDb(tx) as never, ...base, to: "approved" });
@@ -319,7 +294,6 @@ describe("transitionApplicationForOrg — approval side effects (PLA-1003 review
   });
 
   it("records payment_link in the approval audit log", async () => {
-    planLimit.check.mockResolvedValue(undefined);
     const { tx, inserts } = makeRecordingTx({ application: approvedApp });
 
     await transitionApplicationForOrg({ db: makeDb(tx) as never, ...base, to: "approved" });
@@ -330,7 +304,6 @@ describe("transitionApplicationForOrg — approval side effects (PLA-1003 review
   });
 
   it("skips non-UUID commitment keys instead of passing them to inArray", async () => {
-    planLimit.check.mockResolvedValue(undefined);
     const { tx, inserts, selectCount } = makeRecordingTx({
       application: { ...approvedApp, commitmentValues: { "not-a-uuid": 3, legacy_key: true } },
     });
@@ -364,7 +337,6 @@ describe("transitionApplicationForOrg — CAMP_CAPACITY gate (PLA-1003 review)",
 
   it("returns capacity when the approved count has reached CAMP_CAPACITY", async () => {
     process.env.CAMP_CAPACITY = "10";
-    planLimit.check.mockResolvedValue(undefined);
     const { tx } = makeRecordingTx({ application: app, approvedCount: 10 });
 
     const res = await transitionApplicationForOrg({ db: makeDb(tx) as never, ...base, to: "approved" });
@@ -378,7 +350,6 @@ describe("transitionApplicationForOrg — CAMP_CAPACITY gate (PLA-1003 review)",
 
   it("counts approved applications only after taking the org row lock", async () => {
     process.env.CAMP_CAPACITY = "10";
-    planLimit.check.mockResolvedValue(undefined);
     const { tx, order } = makeRecordingTx({ application: app, approvedCount: 3 });
 
     const res = await transitionApplicationForOrg({ db: makeDb(tx) as never, ...base, to: "approved" });
@@ -391,7 +362,6 @@ describe("transitionApplicationForOrg — CAMP_CAPACITY gate (PLA-1003 review)",
 
   it("skips the count entirely when CAMP_CAPACITY is unset", async () => {
     delete process.env.CAMP_CAPACITY;
-    planLimit.check.mockResolvedValue(undefined);
     const { tx, selectCount } = makeRecordingTx({ application: app });
 
     const res = await transitionApplicationForOrg({ db: makeDb(tx) as never, ...base, to: "approved" });

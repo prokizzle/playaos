@@ -18,7 +18,6 @@ vi.mock("next-axiom", () => ({
   },
 }));
 
-import { PlanLimitError } from "@playa-os/db/plan-limit-error";
 import * as Sentry from "@sentry/nextjs";
 import { log } from "next-axiom";
 
@@ -92,22 +91,6 @@ describe("Logger", () => {
       expect(log.error).toHaveBeenCalled();
       expect(consoleSpy).toHaveBeenCalled();
       expect(Sentry.captureException).toHaveBeenCalled();
-    });
-
-    it("does NOT send PlanLimitError to Sentry", () => {
-      const err = new PlanLimitError({
-        limitName: "admins",
-        currentCount: 5,
-        maxAllowed: 5,
-        planName: "Starter",
-      });
-      logError(err, { action: "approveAdmin" });
-
-      expect(Sentry.captureException).not.toHaveBeenCalled();
-      expect(consoleSpy).toHaveBeenCalledWith(
-        err.message,
-        expect.objectContaining({ action: "approveAdmin", code: "PLAN_LIMIT" }),
-      );
     });
 
     it("does NOT send ActionError subclasses to Sentry", () => {

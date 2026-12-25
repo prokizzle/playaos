@@ -52,3 +52,9 @@ Options for modeling camp listings:
   when camp-marketplace volume warrants it.
 - Next slices build the portal UI (`{slug}.playaos.app/marketplace`, members-only route)
   on top of these queries, and the claim→upgrade funnel (PLA-854/877).
+
+## Update 2026-12-25
+
+Plan-limit enforcement (`checkPlanLimit`, `PlanLimitAlert`) was removed for the AGPL-3.0
+open-source release. The camp-scoped marketplace is no longer gated by a plan flag and is
+available to every camp. The billing parts of ADR-046 are removed in a follow-up.

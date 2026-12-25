@@ -54,12 +54,6 @@ vi.mock("../email/templates/application-status", () => ({
   applicationStatusSubject: (status: string, campName: string) => `Welcome from ${campName} (${status})`,
 }));
 
-const planLimit = vi.hoisted(() => ({ check: vi.fn() }));
-vi.mock("@playa-os/portal-data/gates/plan-limits", () => {
-  class PlanLimitError extends Error {}
-  return { checkPlanLimit: (...a: unknown[]) => planLimit.check(...a), PlanLimitError };
-});
-
 import { transitionApplicationForOrg } from "./transition";
 
 function makeTx(opts: {
@@ -110,7 +104,6 @@ const base = { orgId: "org-1", applicationId: "app-1", actorProfileId: "admin-1"
 describe("transitionApplicationForOrg — notify path (PLA-1048)", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    planLimit.check.mockResolvedValue(undefined);
     getOrgName.mockResolvedValue("BRC Pickleball Club");
     getOrgBrandingExtras.mockResolvedValue({ budgetEmail: null, classifiedsUrl: null, instagramHandle: null });
     sendEmail.mockResolvedValue({ id: "sent-1" });

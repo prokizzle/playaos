@@ -3,14 +3,13 @@
 import { revalidatePath } from "next/cache";
 import { unstable_rethrow } from "next/navigation";
 
-import type { LimitName } from "@playa-os/db";
 import {
   activateAdminInvitesForSupabaseUser,
   dbAdmin,
   isActiveAdminProfileStatus,
   isActiveProfileStatus,
   profiles,
-  runWithCapGate,
+  runWithOrgLock,
 } from "@playa-os/db";
 import { lockProfilesForDelete } from "@playa-os/portal-data/members/profile-delete-lock";
 import { and, eq } from "drizzle-orm";
@@ -37,7 +36,7 @@ function toError(err: unknown): string {
 
 // Snapshot of a pre-existing profile we convert in place, so a failed invite can
 // restore it. Named so the rollback can re-annotate a local and sidestep the
-// closure-assignment narrowing (the field is only assigned inside runWithCapGate).
+// closure-assignment narrowing (the field is only assigned inside runWithOrgLock).
 // Matches the select column types: firstName/lastName are notNull; role/status/
 // supabaseUserId are nullable.
 type ReusedProfile = {
@@ -67,26 +66,13 @@ export async function inviteAdminAction(orgId: string, input: InviteAdminInput):
     const org = await requireOrgAccess(orgId, user.id);
     if (!org) return { success: false, error: "You don't have access to this organization." };
 
-    // invite_sent profiles do NOT consume the member/admin cap by design:
-    // ACTIVE_PROFILE_STATUSES is ["approved","active"] only, so a
-    // pending invite holds no slot until activation. Both predicates are therefore
-    // false for "invite_sent" and limitNames is empty; runWithCapGate is still used
-    // for its per-org lock (serialises the email dup-check below). The admin cap MUST be
-    // enforced when the invite is ACTIVATED (invite_sent → active/approved) in the
-    // login-completion/activation path — a tracked follow-up outside this admin-management
-    // slice; otherwise inviting N+1 admins and letting them activate bypasses the admin cap
-    // (the PR #158 member-cap-bypass class). The predicate calls are kept verbatim so the
-    // accounting stays in lockstep with @playa-os/db if a counted status is ever used.
-    const limitNames: LimitName[] = [];
-    if (isActiveProfileStatus("invite_sent")) limitNames.push("members");
-    if (isActiveAdminProfileStatus("invite_sent")) limitNames.push("admins");
-
+    // The per-org lock serialises the email dup-check below.
     let profileId = crypto.randomUUID();
     // When we reuse a pre-existing pre-activation profile (rather than inserting a
     // fresh one), capture its prior state so a later provisioning failure can
     // restore the row instead of deleting data we did not create.
     const rollback: { reused: ReusedProfile | null } = { reused: null };
-    await runWithCapGate(orgId, limitNames, async (tx) => {
+    await runWithOrgLock(orgId, async (tx) => {
       const [existing] = await tx
         .select({
           id: profiles.id,
@@ -100,7 +86,7 @@ export async function inviteAdminAction(orgId: string, input: InviteAdminInput):
         .where(and(eq(profiles.email, email), eq(profiles.orgId, orgId)))
         .limit(1);
       if (existing) {
-        // A profile in a cap-consuming status (approved/active) is a real conflict:
+        // A profile in an active status (approved/active) is a real conflict:
         // that person already has a live membership in this org, so making them an
         // admin is a role change (changeAdminRole), not a fresh invite. Reuse the
         // active-status predicates so this stays in lockstep with @playa-os/db/profile-status.

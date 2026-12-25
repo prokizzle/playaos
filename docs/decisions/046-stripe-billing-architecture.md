@@ -56,3 +56,9 @@ idempotency index, and `.env.example` documents `STRIPE_SECRET_KEY`,
 - Subsequent M5 slices build on this lib: webhook (PLA-875), checkout + billing UI
   (PLA-874/876), then the gated camp-scoped marketplace (PLA-873) and claim→upgrade
   funnel (PLA-854/877).
+
+## Update 2026-12-25
+
+Plan-limit enforcement (`checkPlanLimit`, `PlanLimitAlert`) was removed for the AGPL-3.0
+open-source release, and the camp-scoped marketplace is now available to every camp. The
+billing parts of this ADR are removed in a follow-up.

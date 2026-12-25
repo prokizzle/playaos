@@ -20,7 +20,7 @@ export const GENERIC_ERROR_MESSAGE = "Something went wrong. Please try again.";
 
 // Codes whose messages are intentional, user-facing business-rule copy and
 // are safe to render directly (validation hints, permission/auth notices,
-// not-found, conflicts, plan-limit upsells). Everything else — UNKNOWN and
+// not-found, conflicts). Everything else — UNKNOWN and
 // DATABASE in particular — carries raw exception text and must be replaced
 // with GENERIC_ERROR_MESSAGE before it reaches the UI.
 const USER_SAFE_CODES: ReadonlySet<ErrorCode> = new Set<ErrorCode>([
@@ -31,7 +31,6 @@ const USER_SAFE_CODES: ReadonlySet<ErrorCode> = new Set<ErrorCode>([
   "NOT_FOUND",
   "VALIDATION",
   "CONFLICT",
-  "PLAN_LIMIT",
 ]);
 
 /**
@@ -80,7 +79,7 @@ function categorizeError(error: unknown): ErrorCode {
   if (error instanceof ActionError) {
     return error.code;
   }
-  // Duck-typed: external error classes (e.g., @playa-os/db's PlanLimitError)
+  // Duck-typed: external error classes (e.g., @playa-os/shared's ForbiddenError)
   // can't extend our portal-only ActionError, so they expose the same
   // `code` field shape and are recognized here. Restricted to KNOWN_ERROR_CODES
   // so a stray Error with an unrelated `code` field can't poison the categorization.

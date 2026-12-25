@@ -21,7 +21,7 @@ Tailwind must be configured in your project. This package ships only utility cla
 ## Usage
 
 ```tsx
-import { PlanLimitAlert, DataTable } from "@playaos/ui-default";
+import { DataTable, DirectoryProfileCard } from "@playaos/ui-default";
 ```
 
 All components accept a `className` prop for overrides (merged with `tailwind-merge`).
@@ -54,7 +54,6 @@ export default {
 | `DataTableViewOptions` | Column visibility toggle dropdown |
 | `DraggableRow` | Drag-and-drop table row |
 | `DirectoryProfileCard` | Member profile card |
-| `PlanLimitAlert` | Plan upgrade prompt |
 
 > **Note:** `AdminShellLayout` ships from `@playaos/ui` with DaisyUI classes already applied.
 > Add DaisyUI to your Tailwind config to use it.

@@ -6,7 +6,6 @@ const m = vi.hoisted(() => ({
   lockedRows: [] as Record<string, unknown>[],
   rowLocks: [] as string[],
   lockOrg: vi.fn(),
-  checkPlanLimit: vi.fn(),
   updates: [] as { set: Record<string, unknown> }[],
   audits: [] as Record<string, unknown>[],
   executes: [] as unknown[],
@@ -83,11 +82,6 @@ vi.mock("@playa-os/db/org-lock", () => ({
     return fn(tx);
   },
 }));
-vi.mock("@playa-os/db/plan-limits", () => ({ checkPlanLimit: m.checkPlanLimit }));
-vi.mock("@playa-os/db/profile-status", () => ({
-  isActiveProfileStatus: (status: string) => ["approved", "active"].includes(status),
-  isActiveAdminProfileStatus: (status: string) => ["approved", "active"].includes(status),
-}));
 vi.mock("@playa-os/db/client", () => ({
   dbAdmin: { query: { profiles: { findFirst: m.dbProfile }, summerCampRsvps: { findFirst: m.summerRsvp } } },
 }));
@@ -143,7 +137,6 @@ beforeEach(() => {
   m.audits = [];
   m.executes = [];
   m.executeResults = [];
-  m.checkPlanLimit.mockResolvedValue(undefined);
   m.campYear.mockResolvedValue({ year: 2030 });
   m.memberCampYear.mockResolvedValue({ attendanceResponse: "undecided" });
   m.resolveScope.mockImplementation(async ({ year }: { year?: number }) => ({ year: year ?? 2030 }));
@@ -183,33 +176,11 @@ describe("authorization", () => {
   });
 });
 
-describe("plan caps", () => {
-  it("checks the member cap when a status change starts counting against it", async () => {
+describe("status and role changes", () => {
+  it("writes a status change that moves a member into an active status", async () => {
     m.lockedRows = [superAdmin, member({ status: "waitlisted" })];
     await runOperation({ action: "status", profileId: TARGET, status: "active" });
-    expect(m.checkPlanLimit).toHaveBeenCalledWith(ORG, "members", expect.anything());
     expect(m.updates).toEqual([{ set: { status: "active" } }]);
-  });
-
-  it("checks the admin cap when promoting an active member, and skips both for a no-op count change", async () => {
-    await runOperation({ action: "role", profileId: TARGET, role: "admin" });
-    expect(m.checkPlanLimit).toHaveBeenCalledWith(ORG, "admins", expect.anything());
-    expect(m.checkPlanLimit).not.toHaveBeenCalledWith(ORG, "members", expect.anything());
-
-    m.checkPlanLimit.mockClear();
-    m.lockedRows = [superAdmin, member({ role: "admin" })];
-    await runOperation({ action: "role", profileId: TARGET, role: "super_admin" });
-    expect(m.checkPlanLimit).not.toHaveBeenCalled();
-  });
-
-  it("does not write when a cap is reached", async () => {
-    m.lockedRows = [superAdmin, member({ status: "waitlisted" })];
-    m.checkPlanLimit.mockRejectedValue(Object.assign(new Error("Member limit reached"), { code: "PLAN_LIMIT" }));
-    await expect(runOperation({ action: "status", profileId: TARGET, status: "active" })).rejects.toThrow(
-      "Member limit reached",
-    );
-    expect(m.updates).toEqual([]);
-    expect(m.audits).toEqual([]);
   });
 
   it("refuses an invalid status transition", async () => {

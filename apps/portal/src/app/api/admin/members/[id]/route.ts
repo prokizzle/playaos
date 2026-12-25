@@ -9,7 +9,6 @@ import { deleteOrgProfile } from "@playa-os/portal-data/members/delete-profile";
 import { updateOrgProfileStatus } from "@playa-os/portal-data/members/update-profile-status";
 import { getYearsAttended } from "@playa-os/portal-data/queries/camp-years";
 import { apiError, apiSuccess, getAuthenticatedUser } from "@playa-os/portal-infra/api/auth";
-import { PlanLimitError } from "@playa-os/portal-infra/errors";
 import { ConflictError, EventReadOnlyError, NotFoundError } from "@playa-os/portal-infra/errors/errors";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import { and, eq } from "drizzle-orm";
@@ -210,14 +209,13 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
       }
 
       case "update_status": {
-        // The same status validation, transition rules and plan caps as the admin server action
+        // The same status validation and transition rules as the admin server action
         // (PORTAL-03): one domain function behind both transports.
         try {
           await updateOrgProfileStatus(orgId, id, action.status);
         } catch (statusError) {
           if (statusError instanceof ContractError) return apiError(statusError.message, 400);
           if (statusError instanceof NotFoundError) return apiError("Member not found", 404);
-          if (statusError instanceof PlanLimitError) return apiError(statusError.message, 402);
           throw statusError;
         }
 

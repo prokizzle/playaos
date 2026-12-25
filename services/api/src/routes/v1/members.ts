@@ -75,7 +75,6 @@ function throwMemberWriteError(code: MemberWriteErrorCode, error: string): never
   if (code === "not_found") throw new NotFoundError("Member");
   if (code === "forbidden") throw new ForbiddenError(error);
   if (code === "conflict") throw new ConflictError(error);
-  if (code === "plan_limit") throw new ApiError(error, "PLAN_LIMIT", 402);
   throw new ApiError(error, "UNKNOWN", 500);
 }
 
@@ -243,7 +242,6 @@ const createRouteDef = createRoute({
     201: { content: { "application/json": { schema: CreateMemberResponseSchema } }, description: "Created" },
     400: { content: { "application/json": { schema: MembersErrorSchema } }, description: "Validation error" },
     401: { content: { "application/json": { schema: MembersErrorSchema } }, description: "Unauthorized" },
-    402: { content: { "application/json": { schema: MembersErrorSchema } }, description: "Plan limit" },
     403: { content: { "application/json": { schema: MembersErrorSchema } }, description: "Forbidden" },
     409: { content: { "application/json": { schema: MembersErrorSchema } }, description: "Conflict" },
     429: rateLimit429(MembersErrorSchema),

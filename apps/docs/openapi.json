@@ -45686,16 +45686,6 @@
               }
             }
           },
-          "402": {
-            "description": "Plan limit",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/MembersError"
-                }
-              }
-            }
-          },
           "403": {
             "description": "Forbidden",
             "content": {

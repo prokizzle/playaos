@@ -54,7 +54,7 @@ export const PROFILE_STATUS = {
 } as const satisfies { [K in ProfileStatus]: K };
 
 /**
- * Statuses that unlock member/admin portal access and count toward plan caps.
+ * Statuses that unlock member/admin portal access and count as active members.
  * Keep in lockstep with `@playa-os/db` ACTIVE_PROFILE_STATUSES.
  */
 export const MEMBER_ACCESS_STATUSES = [PROFILE_STATUS.approved, PROFILE_STATUS.active] as const;
@@ -62,7 +62,7 @@ export const MEMBER_ACCESS_STATUSES = [PROFILE_STATUS.approved, PROFILE_STATUS.a
 /** Terminal statuses - no further transitions allowed */
 export const TERMINAL_PROFILE_STATUSES: ProfileStatus[] = [PROFILE_STATUS.rejected];
 
-/** True when status grants portal access / counts toward member+admin caps. */
+/** True when status grants portal access / counts as an active member. */
 export function hasMemberAccessStatus(status: string | null | undefined): boolean {
   return status != null && (MEMBER_ACCESS_STATUSES as readonly string[]).includes(status);
 }

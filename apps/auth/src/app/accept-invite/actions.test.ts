@@ -40,7 +40,7 @@ describe("completeInviteAcceptance", () => {
 
   it("still resolves the redirect when the shared activation gate rejects", async () => {
     getSupabaseUser.mockResolvedValue({ id: "supa-1" });
-    activateAdminInvitesForSupabaseUser.mockRejectedValue(new Error("plan limit"));
+    activateAdminInvitesForSupabaseUser.mockRejectedValue(new Error("db down"));
     const result = await completeInviteAcceptance();
     expect(result).toEqual({ ok: true, redirectTo: "/dest" });
     expect(resolveNeutralLoginRedirect).toHaveBeenCalled();

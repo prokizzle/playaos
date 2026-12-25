@@ -1,4 +1,3 @@
-import { PlanLimitError } from "@playa-os/db/plan-limit-error";
 import * as Sentry from "@sentry/nextjs";
 import { log } from "next-axiom";
 
@@ -60,7 +59,6 @@ export function logError(error: unknown, ctx: LogContext = {}) {
     ...ctx,
     extra: {
       ...(error instanceof ActionError ? { code: error.code, ...error.extra } : {}),
-      ...(error instanceof PlanLimitError ? { code: error.code, ...error.extra } : {}),
       ...ctx.extra,
     },
   });
@@ -69,7 +67,7 @@ export function logError(error: unknown, ctx: LogContext = {}) {
   console.error(wrapped.message, fields);
   log.error(wrapped.message, fields);
 
-  if (error instanceof ActionError || error instanceof PlanLimitError) return;
+  if (error instanceof ActionError) return;
 
   Sentry.addBreadcrumb({
     category: "server-action",

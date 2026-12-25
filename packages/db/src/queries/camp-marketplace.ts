@@ -1,12 +1,11 @@
 import { and, desc, eq, sql } from "drizzle-orm";
 
 import { dbRls } from "../client";
-import { checkPlanLimit } from "../plan-limits";
 import { buildRlsToken } from "../rls";
 import { listings } from "../schema/schema";
 import type { CreateListingInput, PublicListing } from "./public-marketplace";
 
-/** A member acting inside a specific camp (org) — the RLS + gate context. */
+/** A member acting inside a specific camp (org) — the RLS context. */
 export interface CampListingContext {
   supabaseUserId: string;
   orgId: string;
@@ -27,14 +26,11 @@ const MAX_LIMIT = 100;
 const DEFAULT_LIMIT = 50;
 
 /**
- * Create a camp-scoped, members-only listing (PLA-873). Gated by the
- * `campScopedMarketplace` plan feature — throws PlanLimitError on a plan without
- * it. Runs under the member's RLS token so `listings_insert_own` binds the row
- * to (user_id, org_id).
+ * Create a camp-scoped, members-only listing (PLA-873). Runs under the
+ * member's RLS token so `listings_insert_own` binds the row to
+ * (user_id, org_id).
  */
 export async function createCampListing(ctx: CampListingContext, input: CreateListingInput): Promise<{ id: string }> {
-  await checkPlanLimit(ctx.orgId, "campScopedMarketplace");
-
   const [row] = await dbRls.rls(buildRlsToken(ctx), (tx) =>
     tx
       .insert(listings)
@@ -57,8 +53,7 @@ export async function createCampListing(ctx: CampListingContext, input: CreateLi
 }
 
 /**
- * Browse a camp's members-only listings (PLA-873). Gated by
- * `campScopedMarketplace`. The explicit `scope='camp'` + `org_id` filter is
+ * Browse a camp's members-only listings (PLA-873). The explicit `scope='camp'` + `org_id` filter is
  * REQUIRED, not just belt-and-suspenders: SELECT policies are OR'd, and
  * `listings_select_own` exposes the caller's OWN rows regardless of scope/org,
  * so without the org filter a member's own listing from another camp could
@@ -68,8 +63,6 @@ export async function listCampListings(
   ctx: CampListingContext,
   opts: { category?: string; query?: string; limit?: number; offset?: number } = {},
 ): Promise<PublicListing[]> {
-  await checkPlanLimit(ctx.orgId, "campScopedMarketplace");
-
   const limit = Math.min(Math.max(1, opts.limit ?? DEFAULT_LIMIT), MAX_LIMIT);
   const offset = Math.max(0, opts.offset ?? 0);
 

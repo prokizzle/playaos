@@ -10,7 +10,7 @@ vi.mock("@playa-os/portal-auth/context", () => ({ requireAdminContext }));
 vi.mock("@playa-os/portal-data/settings/auth-sign-in", () => ({ setAuthSignInSettings }));
 vi.mock("@playa-os/portal-infra/cache", () => ({ invalidate: { settingsAuth } }));
 
-const USER_SAFE_CODES = new Set(["AUTH_REQUIRED", "FORBIDDEN", "NOT_FOUND", "VALIDATION", "CONFLICT", "PLAN_LIMIT"]);
+const USER_SAFE_CODES = new Set(["AUTH_REQUIRED", "FORBIDDEN", "NOT_FOUND", "VALIDATION", "CONFLICT"]);
 const GENERIC_ERROR_MESSAGE = "Something went wrong. Please try again.";
 vi.mock("@playa-os/portal-infra/errors/handler", () => ({
   // Mirrors the real signature (fn, ctx) from portal-infra/errors/handler: the

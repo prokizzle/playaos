@@ -146,12 +146,12 @@ describe("addMemberToGroup (leader ingest)", () => {
     expect(mockOnConflict.mock.calls[0][0].set).not.toHaveProperty("role");
   });
 
-  it("propagates a plan-limit failure from createMemberForOrg", async () => {
-    mockCreateMember.mockResolvedValue({ ok: false, code: "plan_limit", error: "Member limit reached" });
+  it("propagates a failure from createMemberForOrg", async () => {
+    mockCreateMember.mockResolvedValue({ ok: false, code: "conflict", error: "Profile already exists" });
 
     const res = await addMemberToGroup(NEW_INPUT);
 
-    expect(res).toEqual({ ok: false, code: "plan_limit", error: "Member limit reached" });
+    expect(res).toEqual({ ok: false, code: "conflict", error: "Profile already exists" });
     expect(mockInsertValues).not.toHaveBeenCalled();
   });
 

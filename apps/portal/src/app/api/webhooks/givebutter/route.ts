@@ -264,8 +264,7 @@ export async function POST(request: NextRequest) {
       // PLA-530: the ticket email matches no member in this org. Create one — createMemberForOrg
       // provisions a Supabase auth user and an "invite_sent" profile, so the buyer can actually
       // sign in (membership resolves by (orgId, supabaseUserId), so an auth user is required).
-      // "invite_sent" does not count against the member plan cap, so a paid buyer is never
-      // blocked. Member creation needs an external auth write, so it runs here, outside the
+      // Member creation needs an external auth write, so it runs here, outside the
       // processor's dues transaction; then we re-process to record the dues line and send the invite.
       const notFound = result;
 
@@ -337,8 +336,8 @@ export async function POST(request: NextRequest) {
           // "none" is authoritative, not a lag window: global_accounts is written by a synchronous
           // AFTER INSERT OR UPDATE OF email trigger on auth.users (PLA-842), in the same transaction
           // as the auth write, and existing users were backfilled. An existing account under any
-          // dot-variant of this address would already have matched above. The invite_sent member
-          // does not count against the plan cap, so createMemberForOrg runs no query off `lockTx`.
+          // dot-variant of this address would already have matched above. createMemberForOrg
+          // runs under the org lock held by `lockTx`.
           const created = await createMemberForOrg({
             db: lockTx,
             orgId,
@@ -372,7 +371,7 @@ export async function POST(request: NextRequest) {
             extra: { host, orgId, code: created.code, error: created.error },
           });
           // `internal` is a transient Supabase or database failure: retry, or the ticket's dues are
-          // dropped for good. `validation` and `plan_limit` will not change on retry, so those stay
+          // dropped for good. `validation` and `conflict` will not change on retry, so those stay
           // acked as attendee-not-found.
           if (created.code === "internal") {
             return { success: false, error: "Failed to create Givebutter attendee member" };
