@@ -72,7 +72,7 @@ const PUBLIC_ROUTES = [
   "/join",
   "/api/sanity",
   "/api/og", // OG preview images for shared links — static branded cards, no data
-  "/_axiom",
+  "/api/axiom", // browser log proxy (ADR-137); replaces next-axiom's /_axiom
   "/monitoring",
   "/oauth/consent", // OAuth consent page handles its own auth via getUser()
 ];

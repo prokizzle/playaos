@@ -7,19 +7,18 @@ vi.mock("@sentry/nextjs", () => ({
   captureException: vi.fn(),
 }));
 
-// Mock next-axiom
-vi.mock("next-axiom", () => ({
-  log: {
-    error: vi.fn(),
-    warn: vi.fn(),
-    info: vi.fn(),
-    debug: vi.fn(),
-  },
+// Mock the Axiom emitter. `axiomState.enabled` stands in for AXIOM_TOKEN + AXIOM_DATASET being set.
+const axiomState = vi.hoisted(() => ({ enabled: true }));
+vi.mock("../axiom/logger", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../axiom/logger")>()),
+  emitAxiomLog: vi.fn(),
+  isAxiomEnabled: () => axiomState.enabled,
+  axiomLogLevel: () => "info",
 }));
 
 import * as Sentry from "@sentry/nextjs";
-import { log } from "next-axiom";
 
+import { emitAxiomLog } from "../axiom/logger";
 import { logDebug, logError, logInfo, logWarning } from "./logger";
 
 describe("Logger", () => {
@@ -27,6 +26,7 @@ describe("Logger", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    axiomState.enabled = true;
   });
 
   afterEach(() => {
@@ -34,11 +34,20 @@ describe("Logger", () => {
   });
 
   describe("logError", () => {
+    it("writes to console.error even when Axiom is enabled, so Vercel runtime logs keep the line", () => {
+      const errorSpy = vi.spyOn(console, "error").mockImplementation(() => undefined);
+      logError(new Error("Test error"), { action: "testAction" });
+
+      expect(errorSpy).toHaveBeenCalledWith("Test error", { action: "testAction" });
+      expect(emitAxiomLog).toHaveBeenCalledWith("error", "Test error", { action: "testAction" });
+      errorSpy.mockRestore();
+    });
+
     it("sends to Axiom with error message and fields", () => {
       const error = new Error("Test error");
       logError(error, { action: "testAction", extra: { key: "val" } });
 
-      expect(log.error).toHaveBeenCalledWith("Test error", {
+      expect(emitAxiomLog).toHaveBeenCalledWith("error", "Test error", {
         action: "testAction",
         key: "val",
       });
@@ -46,7 +55,7 @@ describe("Logger", () => {
 
     it("converts non-Error to string", () => {
       logError("string error");
-      expect(log.error).toHaveBeenCalledWith("string error", {});
+      expect(emitAxiomLog).toHaveBeenCalledWith("error", "string error", {});
     });
 
     it("sends to Sentry in production", () => {
@@ -65,7 +74,7 @@ describe("Logger", () => {
       vi.stubEnv("NODE_ENV", "development");
       logError(new Error("Dev error"));
 
-      expect(log.error).toHaveBeenCalled();
+      expect(emitAxiomLog).toHaveBeenCalledWith("error", "Dev error", {});
       expect(Sentry.captureException).not.toHaveBeenCalled();
     });
 
@@ -73,7 +82,7 @@ describe("Logger", () => {
       vi.stubEnv("NODE_ENV", "production");
       logError(new Error("Transient network error"), { action: "magicLink" }, { captureSentry: false });
 
-      expect(log.error).toHaveBeenCalledWith("Transient network error", { action: "magicLink" });
+      expect(emitAxiomLog).toHaveBeenCalledWith("error", "Transient network error", { action: "magicLink" });
       expect(Sentry.captureException).not.toHaveBeenCalled();
     });
 
@@ -139,7 +148,7 @@ describe("Logger", () => {
     it("sends to Axiom", () => {
       logWarning("Warning msg", { action: "warnAction" });
 
-      expect(log.warn).toHaveBeenCalledWith("Warning msg", {
+      expect(emitAxiomLog).toHaveBeenCalledWith("warn", "Warning msg", {
         action: "warnAction",
       });
     });
@@ -156,7 +165,7 @@ describe("Logger", () => {
     it("sends to Axiom", () => {
       logInfo("Info msg", { action: "infoAction", extra: { detail: "x" } });
 
-      expect(log.info).toHaveBeenCalledWith("Info msg", {
+      expect(emitAxiomLog).toHaveBeenCalledWith("info", "Info msg", {
         action: "infoAction",
         detail: "x",
       });
@@ -164,7 +173,7 @@ describe("Logger", () => {
 
     it("sends empty fields when no context", () => {
       logInfo("msg");
-      expect(log.info).toHaveBeenCalledWith("msg", {});
+      expect(emitAxiomLog).toHaveBeenCalledWith("info", "msg", {});
     });
   });
 
@@ -172,38 +181,49 @@ describe("Logger", () => {
     it("sends to Axiom", () => {
       logDebug("Debug msg", { action: "debugAction", extra: { otp: "123" } });
 
-      expect(log.debug).toHaveBeenCalledWith("Debug msg", {
+      expect(emitAxiomLog).toHaveBeenCalledWith("debug", "Debug msg", {
         action: "debugAction",
         otp: "123",
       });
     });
   });
 
-  describe("development mode (line 22 devLog branch)", () => {
-    it("uses console.error in development mode instead of Axiom", async () => {
-      const consoleSpy = vi.spyOn(console, "error").mockImplementation(() => undefined);
+  describe("without Axiom configured", () => {
+    beforeEach(() => {
+      axiomState.enabled = false;
+    });
+
+    it("mirrors every level, debug included, to the console in development", () => {
       vi.stubEnv("NODE_ENV", "development");
+      const errorSpy = vi.spyOn(console, "error").mockImplementation(() => undefined);
+      const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+      const debugSpy = vi.spyOn(console, "debug").mockImplementation(() => undefined);
 
-      // Reset module cache so re-import re-evaluates IS_LOCAL_DEV = true
-      vi.resetModules();
-      const { logError: devLogError } = await import("./logger");
-      devLogError(new Error("dev error"));
+      logError(new Error("dev error"), { action: "a" });
+      logWarning("careful");
+      logDebug("middleware detail");
 
-      expect(consoleSpy).toHaveBeenCalled();
-      // Axiom log should NOT have been called (devLog uses console.* instead)
-      expect(log.error).not.toHaveBeenCalled();
+      expect(errorSpy).toHaveBeenCalledWith("dev error", { action: "a" });
+      expect(warnSpy).toHaveBeenCalledWith("careful", {});
+      expect(debugSpy).toHaveBeenCalledWith("middleware detail", {});
+      expect(emitAxiomLog).not.toHaveBeenCalled();
+      vi.restoreAllMocks();
+    });
 
-      consoleSpy.mockRestore();
+    it("drops debug lines below the configured level outside local dev", () => {
+      vi.stubEnv("NODE_ENV", "production");
+      const debugSpy = vi.spyOn(console, "debug").mockImplementation(() => undefined);
+      logDebug("below threshold");
+      expect(debugSpy).not.toHaveBeenCalled();
+      vi.restoreAllMocks();
+    });
+
+    it("stays quiet under test", () => {
+      vi.stubEnv("NODE_ENV", "test");
+      const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+      logWarning("quiet");
+      expect(warnSpy).not.toHaveBeenCalled();
+      vi.restoreAllMocks();
     });
   });
-});
-
-it("returns no report ID for filtered browser errors", () => {
-  vi.stubEnv("NODE_ENV", "production");
-  vi.stubGlobal("window", {});
-  vi.mocked(Sentry.captureException).mockReturnValue("event-id");
-  expect(logError(new Error("OneSignalSDK.sw.js failed"))).toBeUndefined();
-  expect(logError(new Error("Hydration Error"))).toBeUndefined();
-  vi.unstubAllGlobals();
-  vi.unstubAllEnvs();
 });

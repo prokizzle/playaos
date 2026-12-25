@@ -1,6 +1,6 @@
 import * as Sentry from "@sentry/nextjs";
-import { log as axiomLog } from "next-axiom";
 
+import { type AxiomEmitLevel, axiomLogLevel, emitAxiomLog, isAxiomEnabled, passesLevel } from "../axiom/logger";
 import { filterClientSentryEvent } from "./sentry-client-filter";
 
 type LogContext = {
@@ -21,11 +21,23 @@ function buildFields(ctx: LogContext): Record<string, unknown> {
   };
 }
 
-// Skip Axiom in local dev — no token available and it spams "Failed to fetch" errors.
-const IS_LOCAL_DEV = process.env.NODE_ENV === "development";
-// biome-ignore lint/suspicious/noConsole: intentional dev fallback — no Axiom token locally
-const devLog = { error: console.error, warn: console.warn, info: console.info, debug: console.debug };
-const log = IS_LOCAL_DEV ? devLog : axiomLog;
+/**
+ * Send a line to Axiom. Without Axiom (local dev, previews without AXIOM_TOKEN) the line is mirrored to
+ * the console instead, so it does not vanish. Tests stay quiet. Never throws.
+ */
+function emit(level: AxiomEmitLevel, message: string, fields: Record<string, unknown>) {
+  if (isAxiomEnabled()) {
+    emitAxiomLog(level, message, fields);
+    return;
+  }
+  if (process.env.NODE_ENV === "test") return;
+  // Local dev prints every level, debug included, as next-axiom's local-dev path did. Elsewhere (a
+  // preview without the token) the configured level applies.
+  const threshold = process.env.NODE_ENV === "development" ? "debug" : axiomLogLevel();
+  if (!passesLevel(level, threshold)) return;
+  // biome-ignore lint/suspicious/noConsole: mirror for local dev when Axiom is not configured
+  console[level](message, fields);
+}
 
 /**
  * Ensure the value passed to Sentry is always a proper Error object.
@@ -56,12 +68,16 @@ function toError(value: unknown): Error {
 }
 
 /**
- * Log an error — always sends to Axiom, plus Sentry in production.
+ * Log an error — always writes to console (the stream `vercel logs` and any log drain read), plus Axiom
+ * when configured, plus Sentry in production.
  * Returns the Sentry event id when one was captured (for the crash-report dialog).
  */
 export function logError(error: unknown, ctx: LogContext = {}, options: LogErrorOptions = {}): string | undefined {
   const wrapped = toError(error);
-  log.error(wrapped.message, buildFields(ctx));
+  const fields = buildFields(ctx);
+  // biome-ignore lint/suspicious/noConsole: intentional — surfaces errors in dev terminal and Vercel runtime logs
+  console.error(wrapped.message, fields);
+  if (isAxiomEnabled()) emitAxiomLog("error", wrapped.message, fields);
 
   if (process.env.NODE_ENV === "production" && options.captureSentry !== false) {
     if (
@@ -89,14 +105,14 @@ export function logError(error: unknown, ctx: LogContext = {}, options: LogError
  * Log a warning — Axiom only (no Sentry noise for warnings).
  */
 export function logWarning(message: string, ctx: LogContext = {}) {
-  log.warn(message, buildFields(ctx));
+  emit("warn", message, buildFields(ctx));
 }
 
 /**
  * Log informational message — Axiom only.
  */
 export function logInfo(message: string, ctx: LogContext = {}) {
-  log.info(message, buildFields(ctx));
+  emit("info", message, buildFields(ctx));
 }
 
 /**
@@ -104,5 +120,5 @@ export function logInfo(message: string, ctx: LogContext = {}) {
  * Use for high-frequency or dev-only logs (middleware, OTP codes).
  */
 export function logDebug(message: string, ctx: LogContext = {}) {
-  log.debug(message, buildFields(ctx));
+  emit("debug", message, buildFields(ctx));
 }

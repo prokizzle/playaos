@@ -753,6 +753,15 @@ describe("portal middleware", () => {
     expect(res.headers.get("x-middleware-request-x-org-host")).toBe("brc-pickleball-club.playaos.app");
   });
 
+  it("lets a signed-out browser log batch reach the Axiom proxy without a session lookup (ADR-137)", async () => {
+    const res = await middleware(makeRequest("/api/axiom", "brc-pickleball-club.playaos.app", {}, "POST"));
+
+    expect(mockGetSession).not.toHaveBeenCalled();
+    expect(mockGetUser).not.toHaveBeenCalled();
+    expect(res.status).not.toBe(307);
+    expect(res.headers.get("location")).toBeNull();
+  });
+
   it("redirects the portal root to /login for an unauthenticated probe (the chain the uptime check must not follow)", async () => {
     const req = makeRequest("/", "brc-pickleball-club.playaos.app");
     const res = await middleware(req);
