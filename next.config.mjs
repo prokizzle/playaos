@@ -56,6 +56,10 @@ const nextConfig = {
   async headers() {
     return [];
   },
+  // The /pricing page was removed when platform billing was retired; keep old links working.
+  async redirects() {
+    return [{ source: "/pricing", destination: "/", permanent: true }];
+  },
 };
 
 const withVercelToolbar = createWithVercelToolbar();

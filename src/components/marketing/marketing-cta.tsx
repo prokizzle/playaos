@@ -11,8 +11,8 @@ export function MarketingCta() {
             The gift is ready when you are.
           </h2>
           <p className="mx-auto mt-4 max-w-xl text-[var(--playa-alkali)]/85 text-lg">
-            Get your camp a free portal (we set it up for you), or take the free playa tools into ChatGPT and Claude.
-            Either way, it costs nothing.
+            Get your camp a portal (we set it up for you), or take the playa tools into ChatGPT and Claude. PlayaOS is
+            open source (AGPL-3.0).
           </p>
           <div className="mt-8 flex flex-col items-center justify-center gap-4 sm:flex-row">
             <a

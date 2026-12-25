@@ -62,3 +62,19 @@ idempotency index, and `.env.example` documents `STRIPE_SECRET_KEY`,
 Plan-limit enforcement (`checkPlanLimit`, `PlanLimitAlert`) was removed for the AGPL-3.0
 open-source release, and the camp-scoped marketplace is now available to every camp. The
 billing parts of this ADR are removed in a follow-up.
+
+## Update 2026-12-25 (billing code removed)
+
+The billing code this ADR describes is removed. Camps do not pay PlayaOS: it is open source
+under AGPL-3.0 and self-hostable. Deleted: `@playa-os/portal-infra/billing/` (`getStripe`,
+`planToPriceId`, `priceIdToPlan`), the portal `/api/webhooks/stripe` route, the platform
+`/orgs/[orgId]/billing` checkout and portal page, the platform settings Plan card,
+`getOrgIdByStripeCustomerId`, the `stripe` dependency, the `STRIPE_*` env vars and the marketing
+`/pricing` page (now a permanent redirect to `/`). Camp-to-member payments (Givebutter, Crowded,
+dues, refunds, discount codes, dues pricing windows) are unchanged and never used this code.
+
+The `organizations.plan`, `plan_expires_at`, `stripe_customer_id`, `stripe_subscription_id` and
+`last_stripe_event_at` columns and the `PLANS` catalog stay for now; no code reads or writes the
+Stripe columns or `plan_expires_at`. A later migration drops them. Ops: disable the webhook
+endpoint in the Stripe dashboard and remove `STRIPE_*` from the `playa-os-portal` and
+`playa-os-platform` Vercel projects.

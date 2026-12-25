@@ -22,8 +22,8 @@ const FAQS = [
     a: "Search Burning Man events, art installations, the public camp directory, and the marketplace; manage your packing list down to which tote each item is in; post listings; and, for camps you belong to, answer questions about your shifts and campmates. An agent only ever sees what your account can see.",
   },
   {
-    q: "Does it cost anything?",
-    a: "No. A free PlayaOS account is all you need — there are no paid tiers. Requests are rate-limited to 60 per minute.",
+    q: "What account do I need?",
+    a: "A PlayaOS account is all you need. Requests are rate-limited to 60 per minute.",
   },
   {
     q: "Where do keys come from?",
