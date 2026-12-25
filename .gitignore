@@ -174,3 +174,7 @@ packages/db/src/schema/meta/
 .source
 content/docs/api-reference/*
 !content/docs/api-reference/index.mdx
+
+# Paid third-party UI kits: never commit (license forbids redistribution)
+catalyst-ui-kit*
+*.ui-kit.zip
