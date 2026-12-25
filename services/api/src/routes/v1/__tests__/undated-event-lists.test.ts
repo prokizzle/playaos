@@ -45,7 +45,6 @@ beforeEach(() => {
     orgId: ORG,
     keyId: "22222222-2222-2222-2222-222222222222",
     scopes: ["tasks:read", "kitchen:read", "budget:read"],
-    plan: "free",
   });
   for (const list of [db.listTasks, db.listMenuItems, db.listBudgetItems]) list.mockResolvedValue([]);
   resolveScopeMock.mockResolvedValue({

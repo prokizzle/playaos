@@ -149,7 +149,6 @@ beforeEach(() => {
     orgId: ORG,
     keyId: "22222222-2222-2222-2222-222222222222",
     scopes: ["members:read", "members:write"],
-    plan: "free",
   });
   // Default: the member belongs to the org (cross-tenant guard passes).
   getProfileByIdMock.mockResolvedValue({ id: MEMBER_ID, orgId: ORG });
@@ -174,7 +173,7 @@ describe("GET /bikes", () => {
 
   it("allows a read-scoped-only key to list", async () => {
     listBikesMock.mockResolvedValueOnce([]);
-    validateApiKeyMock.mockResolvedValueOnce({ orgId: ORG, keyId: "k", scopes: ["members:read"], plan: "free" });
+    validateApiKeyMock.mockResolvedValueOnce({ orgId: ORG, keyId: "k", scopes: ["members:read"] });
     const res = await bikesRouter.request("/bikes", { headers: AUTH_HEADER });
     expect(res.status).toBe(200);
   });
@@ -295,13 +294,13 @@ describe("GET /bikes/:id (PLA-1206)", () => {
 
   it("allows a read-scoped-only key", async () => {
     getBikeByIdMock.mockResolvedValueOnce(bikeRow());
-    validateApiKeyMock.mockResolvedValueOnce({ orgId: ORG, keyId: "k", scopes: ["members:read"], plan: "free" });
+    validateApiKeyMock.mockResolvedValueOnce({ orgId: ORG, keyId: "k", scopes: ["members:read"] });
     const res = await bikesRouter.request(`/bikes/${BIKE_ID}`, { headers: AUTH_HEADER });
     expect(res.status).toBe(200);
   });
 
   it("returns 403 when the key lacks members:read", async () => {
-    validateApiKeyMock.mockResolvedValueOnce({ orgId: ORG, keyId: "k", scopes: ["members:write"], plan: "free" });
+    validateApiKeyMock.mockResolvedValueOnce({ orgId: ORG, keyId: "k", scopes: ["members:write"] });
     const res = await bikesRouter.request(`/bikes/${BIKE_ID}`, { headers: AUTH_HEADER });
     expect(res.status).toBe(403);
     expect(getBikeByIdMock).not.toHaveBeenCalled();
@@ -344,7 +343,7 @@ describe("POST /bikes", () => {
   });
 
   it("returns 403 when the key lacks members:write", async () => {
-    validateApiKeyMock.mockResolvedValueOnce({ orgId: ORG, keyId: "k", scopes: ["members:read"], plan: "free" });
+    validateApiKeyMock.mockResolvedValueOnce({ orgId: ORG, keyId: "k", scopes: ["members:read"] });
     const res = await bikesRouter.request("/bikes", {
       method: "POST",
       headers: JSON_HEADER,

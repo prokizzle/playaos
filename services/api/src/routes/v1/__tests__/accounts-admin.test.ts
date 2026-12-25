@@ -39,7 +39,7 @@ const headers = { Authorization: "Bearer pk_live_test", ...MEMBER_HEADER, "Conte
 beforeEach(() => {
   vi.clearAllMocks();
   asAdmin();
-  m.key.mockResolvedValue({ orgId: "org", keyId: "key", scopes: ["members:read", "members:write"], plan: "free" });
+  m.key.mockResolvedValue({ orgId: "org", keyId: "key", scopes: ["members:read", "members:write"] });
   m.page.mockResolvedValue({ duplicates: [], needsAttention: [], orphans: [] });
   m.operate.mockResolvedValue({ success: true });
   m.getActiveYear.mockResolvedValue({ year: 2041 });

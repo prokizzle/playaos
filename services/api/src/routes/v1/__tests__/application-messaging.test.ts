@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({ key: vi.fn(), activity: vi.fn(), send: vi.fn() }));
 vi.mock("@playa-os/db", async () => ({
+  ...(await (await import("./member-token-helpers")).actualRateLimitPolicy()),
   validateApiKey: mocks.key,
   checkRateLimit: vi.fn().mockResolvedValue({ allowed: true, count: 1, limit: 100, retryAfter: null }),
   isAccountDeletionPending: vi.fn().mockResolvedValue(false),
@@ -39,7 +40,6 @@ beforeEach(() => {
     orgId: "org-a",
     keyId: "key-a",
     scopes: ["applications:read", "applications:write"],
-    plan: "free",
   });
   mocks.activity.mockResolvedValue([{ id: "event", type: "audit", timestamp: "2026-01-01T00:00:00Z" }]);
   mocks.send.mockResolvedValue({ success: true });
@@ -65,7 +65,7 @@ describe("application activity and messages authorization", () => {
     expect(mocks.send).not.toHaveBeenCalled();
   });
   it("requires the respective API scope", async () => {
-    mocks.key.mockResolvedValue({ orgId: "org-a", keyId: "key-a", scopes: ["applications:read"], plan: "free" });
+    mocks.key.mockResolvedValue({ orgId: "org-a", keyId: "key-a", scopes: ["applications:read"] });
     expect(
       (
         await applicationMessagingRouter.request(`${base}/messages`, {

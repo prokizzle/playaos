@@ -24,7 +24,7 @@ const headers = { ...key, ...MEMBER_HEADER };
 beforeEach(() => {
   vi.clearAllMocks();
   asAdmin();
-  mock.key.mockResolvedValue({ orgId: ORG, keyId: "key", scopes: ["applications:read"], plan: "free" });
+  mock.key.mockResolvedValue({ orgId: ORG, keyId: "key", scopes: ["applications:read"] });
 });
 it("reads booking using the credential's organization", async () => {
   const booking = {

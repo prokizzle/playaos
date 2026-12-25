@@ -61,7 +61,7 @@ const event = {
 beforeEach(() => {
   vi.clearAllMocks();
   asMember();
-  mocks.key.mockResolvedValue({ orgId, scopes: ["members:read", "members:write"], keyId: "key-1", plan: "free" });
+  mocks.key.mockResolvedValue({ orgId, scopes: ["members:read", "members:write"], keyId: "key-1" });
   mocks.create.mockResolvedValue({ shelterId, shareUrl: null });
   mocks.page.mockResolvedValue({ currentAssignment: null, availableShelters: [], pendingInvites: [] });
   mocks.remove.mockResolvedValue({ shelterType: "tent" });
@@ -108,7 +108,7 @@ describe("self shelter API", () => {
     expect(mocks.page).toHaveBeenCalledWith({ orgId, userId: SELF_PROFILE_ID, scope: { year: 2027 } });
   });
   it("forbids mutations with read-only key scope", async () => {
-    mocks.key.mockResolvedValue({ orgId, scopes: ["members:read"], keyId: "key-1", plan: "free" });
+    mocks.key.mockResolvedValue({ orgId, scopes: ["members:read"], keyId: "key-1" });
     expect(
       (await shelterSelfRouter.request(`/members/me/shelters/${shelterId}`, { method: "DELETE", headers: member }))
         .status,

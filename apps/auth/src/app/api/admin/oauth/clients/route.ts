@@ -2,8 +2,8 @@ import { NextResponse } from "next/server";
 
 import { z } from "zod";
 
+import { hasValidAdminToken } from "../../../../../lib/admin-token";
 import { provisionSupabaseOAuthClient } from "../../../../../lib/supabase/oauth-admin";
-import { timingSafeEqual } from "node:crypto";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -59,15 +59,6 @@ const createOAuthClientSchema = z
       });
     }
   });
-
-function hasValidAdminToken(request: Request): boolean {
-  const expected = process.env.AUTH_ADMIN_API_TOKEN;
-  if (!expected) return false;
-  const actual = request.headers.get("authorization");
-  const expectedHeader = `Bearer ${expected}`;
-  if (!actual || actual.length !== expectedHeader.length) return false;
-  return timingSafeEqual(Buffer.from(actual), Buffer.from(expectedHeader));
-}
 
 function json(data: unknown, init: ResponseInit) {
   return NextResponse.json(data, { ...init, headers: { ...noStoreHeaders, ...init.headers } });

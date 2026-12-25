@@ -78,7 +78,7 @@ beforeEach(() => {
   vi.resetAllMocks();
   asAdmin();
   mocks.rate.mockResolvedValue({ allowed: true, count: 1, limit: 100, retryAfter: null });
-  mocks.key.mockResolvedValue({ orgId: ORG, keyId: "k", scopes: ["emails:read", "emails:write"], plan: "free" });
+  mocks.key.mockResolvedValue({ orgId: ORG, keyId: "k", scopes: ["emails:read", "emails:write"] });
   mocks.super.mockResolvedValue(false);
   mocks.activeYear.mockResolvedValue({ year: 2026 });
   mocks.resolveEventScope.mockImplementation(async ({ year }: { year?: number }) => ({ status: "annual", year }));

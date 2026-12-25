@@ -25,6 +25,7 @@ const m = vi.hoisted(() => ({
 vi.mock("@playa-os/portal-data/org/event-writable", () => ({ assertEventWritable: m.writable }));
 
 vi.mock("@playa-os/db", async () => ({
+  ...(await (await import("./member-token-helpers")).actualRateLimitPolicy()),
   validateApiKey: m.key,
   checkRateLimit: vi.fn().mockResolvedValue({ allowed: true, count: 1, limit: 100, retryAfter: null }),
   isAccountDeletionPending: vi.fn().mockResolvedValue(false),
@@ -92,7 +93,7 @@ const embed = (body: unknown) =>
 beforeEach(() => {
   vi.clearAllMocks();
   asAdmin();
-  m.key.mockResolvedValue({ orgId: ORG_ID, keyId: "key", scopes: ["dues:read", "dues:write"], plan: "free" });
+  m.key.mockResolvedValue({ orgId: ORG_ID, keyId: "key", scopes: ["dues:read", "dues:write"] });
   m.profile.mockResolvedValue({ id: USER_ID });
   m.activeYear.mockResolvedValue({ year: 2030 });
   m.resolve.mockReset();

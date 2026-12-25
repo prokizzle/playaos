@@ -8,7 +8,6 @@
 import { and, desc, eq, gt, isNull, or } from "drizzle-orm";
 
 import { dbAdmin } from "./client";
-import { type PlanId, toPlanId } from "./plans";
 import { apiKeys } from "./schema/schema";
 import { createHash, randomBytes } from "node:crypto";
 
@@ -62,6 +61,25 @@ export class InvalidApiKeyError extends Error {
   }
 }
 
+/**
+ * Most active API keys an org may hold at once. Enforced in Postgres by trigger
+ * `api_keys_enforce_active_key_limit` (20261225120000_api_key_rate_limits.sql,
+ * ADR-136); keep the two in step. "Active" is what `validateApiKey` accepts:
+ * not revoked and not expired.
+ */
+export const MAX_ACTIVE_API_KEYS_PER_ORG = 10;
+
+/** Constraint name the active-key trigger raises its check_violation (23514) under. */
+const ACTIVE_KEY_LIMIT_CONSTRAINT = "api_keys_active_key_limit";
+
+/** Thrown by `createApiKey` when the org already has `MAX_ACTIVE_API_KEYS_PER_ORG` active keys. */
+export class ApiKeyLimitError extends Error {
+  constructor(message = `You can have at most ${MAX_ACTIVE_API_KEYS_PER_ORG} active API keys. Revoke one first.`) {
+    super(message);
+    this.name = "ApiKeyLimitError";
+  }
+}
+
 export class InsufficientScopeError extends Error {
   constructor(required: string) {
     super(`API key missing required scope: ${required}`);
@@ -73,8 +91,12 @@ export interface ApiKeyContext {
   orgId: string;
   scopes: ApiKeyScope[];
   keyId: string;
-  /** Plan tier of the org owning this key — drives per-tier rate limiting (PLA-389). */
-  plan: PlanId;
+  /**
+   * Per-key abuse limit override (requests per minute) from
+   * `api_keys.rate_limit_per_minute`. `null` = the default
+   * (DEFAULT_KEY_REQUESTS_PER_MINUTE). ADR-136.
+   */
+  rateLimitPerMinute: number | null;
 }
 
 /** Generate a new raw API key. Format: `pk_live_<48 hex chars>` (24 random bytes). */
@@ -101,17 +123,7 @@ export async function validateApiKey(rawKey: string): Promise<ApiKeyContext> {
   const keyHash = hashApiKey(rawKey);
   const now = new Date();
 
-  const row = await dbAdmin.query.apiKeys.findFirst({
-    where: and(
-      eq(apiKeys.keyHash, keyHash),
-      isNull(apiKeys.revokedAt),
-      or(isNull(apiKeys.expiresAt), gt(apiKeys.expiresAt, now.toISOString())),
-    ),
-    columns: { id: true, orgId: true, scopes: true, lastUsedAt: true },
-    // JOIN the org row in the same query so per-tier rate limiting (PLA-389)
-    // doesn't pay an extra roundtrip per request.
-    with: { organization: { columns: { plan: true } } },
-  });
+  const row = await findActiveKey(keyHash, now);
 
   if (!row) {
     throw new InvalidApiKeyError();
@@ -127,8 +139,72 @@ export async function validateApiKey(rawKey: string): Promise<ApiKeyContext> {
     orgId: row.orgId,
     scopes: row.scopes as ApiKeyScope[],
     keyId: row.id,
-    plan: toPlanId(row.organization?.plan),
+    rateLimitPerMinute: row.rateLimitPerMinute ?? null,
   };
+}
+
+/** Re-check for the rate_limit_per_minute column this often once it was found missing. */
+const MISSING_COLUMN_RECHECK_MS = 60_000;
+let rateLimitColumnMissingUntil = 0;
+
+interface ActiveKeyRow {
+  id: string;
+  orgId: string;
+  scopes: string[];
+  lastUsedAt: string | null;
+  rateLimitPerMinute: number | null;
+}
+
+/**
+ * Look up a live key by hash. Survives `api_keys.rate_limit_per_minute` being
+ * absent (SQLSTATE 42703): a merge to main applies the migration and starts
+ * the API build at the same time, and if the build wins, or the migration
+ * fails on its lock timeout, selecting the column would 500 every keyed
+ * request. Without the column the key gets the default limit. Remove this
+ * fallback once 20261225120000_api_key_rate_limits.sql is applied in prod.
+ */
+async function findActiveKey(keyHash: string, now: Date): Promise<ActiveKeyRow | undefined> {
+  const where = and(
+    eq(apiKeys.keyHash, keyHash),
+    isNull(apiKeys.revokedAt),
+    or(isNull(apiKeys.expiresAt), gt(apiKeys.expiresAt, now.toISOString())),
+  );
+  const baseColumns = { id: true, orgId: true, scopes: true, lastUsedAt: true } as const;
+
+  if (now.getTime() >= rateLimitColumnMissingUntil) {
+    try {
+      return await dbAdmin.query.apiKeys.findFirst({ where, columns: { ...baseColumns, rateLimitPerMinute: true } });
+    } catch (err) {
+      if (!isMissingRateLimitColumn(err)) throw err;
+      rateLimitColumnMissingUntil = now.getTime() + MISSING_COLUMN_RECHECK_MS;
+    }
+  }
+
+  const row = await dbAdmin.query.apiKeys.findFirst({ where, columns: baseColumns });
+  return row && { ...row, rateLimitPerMinute: null };
+}
+
+/** Postgres undefined_column (42703) naming rate_limit_per_minute, bare or wrapped by Drizzle. */
+function isMissingRateLimitColumn(err: unknown): boolean {
+  for (let e: unknown = err, depth = 0; e && depth < 3; e = (e as { cause?: unknown }).cause, depth++) {
+    const { code, message } = e as { code?: unknown; message?: unknown };
+    if (code === "42703" && typeof message === "string" && message.includes("rate_limit_per_minute")) return true;
+  }
+  return false;
+}
+
+/** The active-key trigger's check_violation (23514, constraint api_keys_active_key_limit), bare or wrapped by Drizzle. */
+export function isActiveKeyLimitError(err: unknown): boolean {
+  for (let e: unknown = err, depth = 0; e && depth < 3; e = (e as { cause?: unknown }).cause, depth++) {
+    const { code, constraint_name } = e as { code?: unknown; constraint_name?: unknown };
+    if (code === "23514" && constraint_name === ACTIVE_KEY_LIMIT_CONSTRAINT) return true;
+  }
+  return false;
+}
+
+/** Test seam: forget that the rate_limit_per_minute column was missing. */
+export function __resetApiKeyColumnProbe(): void {
+  rateLimitColumnMissingUntil = 0;
 }
 
 /** Throw if the API key context is missing the required scope. */
@@ -153,17 +229,23 @@ export async function createApiKey(input: {
   const rawKey = generateApiKey();
   const keyHash = hashApiKey(rawKey);
 
-  const [row] = await dbAdmin
-    .insert(apiKeys)
-    .values({
-      orgId: input.orgId,
-      keyHash,
-      name: input.name,
-      scopes: input.scopes,
-      createdByUserId: input.createdByUserId,
-      expiresAt: input.expiresAt?.toISOString() ?? null,
-    })
-    .returning({ id: apiKeys.id });
+  let row: { id: string } | undefined;
+  try {
+    [row] = await dbAdmin
+      .insert(apiKeys)
+      .values({
+        orgId: input.orgId,
+        keyHash,
+        name: input.name,
+        scopes: input.scopes,
+        createdByUserId: input.createdByUserId,
+        expiresAt: input.expiresAt?.toISOString() ?? null,
+      })
+      .returning({ id: apiKeys.id });
+  } catch (err) {
+    if (isActiveKeyLimitError(err)) throw new ApiKeyLimitError();
+    throw err;
+  }
 
   if (!row) throw new Error("Failed to create API key");
 

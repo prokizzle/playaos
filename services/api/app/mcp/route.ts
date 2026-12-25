@@ -8,8 +8,9 @@ import {
 } from "@playaos/mcp";
 import { createMcpHandler, withMcpAuth } from "mcp-handler";
 
+import { checkMcpAuthThrottle, recordMcpAuthOutcome } from "../../src/lib/mcp-auth-guard";
 import { verifyMcpBearer } from "../../src/lib/mcp-oauth-auth";
-import { checkMcpRateLimit } from "../../src/lib/mcp-rate-limit";
+import { checkMcpAccountRateLimit, checkMcpRateLimit } from "../../src/lib/mcp-rate-limit";
 
 /**
  * Account-required MCP server (PLA-848 / M2 + M6.8), served at `/mcp`.
@@ -33,8 +34,11 @@ import { checkMcpRateLimit } from "../../src/lib/mcp-rate-limit";
  * but every caller must first create/sign into a PlayaOS account. Kept isolated
  * from the per-org private MCP.
  *
- * A dedicated Next route (not the Hono catch-all), so `checkMcpRateLimit` stands
- * in for Hono's rate-limit guard. See ADR-public-mcp-transport.
+ * A dedicated Next route (not the Hono catch-all), so its guards stand in for
+ * Hono's (ADR-136): `checkMcpRateLimit` (per IP, tight without a credential,
+ * loose with one), `checkMcpAuthThrottle` / `recordMcpAuthOutcome` (failed-auth
+ * throttle and logging), and `checkMcpAccountRateLimit` (per account, once the
+ * bearer verified). See ADR-public-mcp-transport.
  */
 const handler = createMcpHandler(async (server) => {
   registerPublicTools(server);
@@ -45,7 +49,21 @@ const handler = createMcpHandler(async (server) => {
   registerCampWriteTools(server);
 });
 
-const authed = withMcpAuth(handler, verifyMcpBearer, {
+/**
+ * Per-account limit, applied once `withMcpAuth` has verified the bearer and put
+ * the account on `req.auth`. Keyed by Supabase user id, not IP: hosted MCP
+ * clients share provider egress IPs.
+ */
+async function accountLimited(req: Request): Promise<Response> {
+  const account = (req as Request & { auth?: { extra?: Record<string, unknown> } }).auth?.extra?.supabaseUserId;
+  if (typeof account === "string" && account.length > 0) {
+    const limited = checkMcpAccountRateLimit(account);
+    if (limited) return limited;
+  }
+  return handler(req);
+}
+
+const authed = withMcpAuth(accountLimited, verifyMcpBearer, {
   required: true,
   resourceMetadataPath: "/.well-known/oauth-protected-resource/mcp",
 });
@@ -77,11 +95,13 @@ function withMcpCors(response: Response): Response {
  * `withPoolRetry`; this is the last-resort net for whatever gets through.
  */
 async function guarded(req: Request): Promise<Response> {
-  const limited = checkMcpRateLimit(req);
+  const limited = checkMcpRateLimit(req) ?? checkMcpAuthThrottle(req);
   if (limited) return withMcpCors(limited);
 
   try {
-    return withMcpCors(await authed(req));
+    const response = await authed(req);
+    recordMcpAuthOutcome(req, response.status);
+    return withMcpCors(response);
   } catch (err) {
     // biome-ignore lint/suspicious/noConsole: MCP route — no app logger available
     console.error("[mcp] unhandled request error:", err);

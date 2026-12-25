@@ -87,7 +87,6 @@ beforeEach(() => {
     orgId: ORG,
     keyId: "22222222-2222-2222-2222-222222222222",
     scopes: ["vehicle-passes:read"],
-    plan: "free",
   });
 });
 
@@ -138,7 +137,7 @@ describe("GET /vehicle-passes", () => {
   });
 
   it("returns 403 when the key lacks vehicle-passes:read", async () => {
-    validateApiKeyMock.mockResolvedValueOnce({ orgId: ORG, keyId: "k", scopes: [], plan: "free" });
+    validateApiKeyMock.mockResolvedValueOnce({ orgId: ORG, keyId: "k", scopes: [] });
     const res = await vehiclePassesRouter.request("/vehicle-passes", { headers: AUTH_HEADER });
     expect(res.status).toBe(403);
   });
@@ -204,7 +203,6 @@ describe("PATCH /vehicle-passes/{id} (PLA-1266)", () => {
       orgId: ORG,
       keyId: "k",
       scopes: ["vehicle-passes:read", "vehicle-passes:write"],
-      plan: "free",
     });
     writeYearTicketFieldsMock.mockResolvedValue(undefined);
   });
@@ -258,7 +256,7 @@ describe("PATCH /vehicle-passes/{id} (PLA-1266)", () => {
 
 describe("PUT member/year vehicle-passes", () => {
   beforeEach(() => {
-    validateApiKeyMock.mockResolvedValue({ orgId: ORG, keyId: "key", scopes: ["vehicle-passes:write"], plan: "free" });
+    validateApiKeyMock.mockResolvedValue({ orgId: ORG, keyId: "key", scopes: ["vehicle-passes:write"] });
   });
   it("upserts by member and year, preserving omitted fields and accepting null", async () => {
     writeYearTicketFieldsMock.mockResolvedValue(passRow());
@@ -340,7 +338,6 @@ describe("event scope (ADR-132)", () => {
       orgId: ORG,
       keyId: "key",
       scopes: ["vehicle-passes:read", "vehicle-passes:write"],
-      plan: "free",
     });
     listEventTicketRowsMock.mockResolvedValue([eventRow]);
     writeParticipationMock.mockResolvedValue({

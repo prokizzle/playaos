@@ -327,6 +327,8 @@ Never call `revalidatePath()` directly — use the `invalidate.*` helper for you
 - **Sentry init** lives in `src/lib/sentry.ts`, triggered by `instrumentation.ts`. `environment` resolves `VERCEL_ENV → NODE_ENV`; `release` resolves `VERCEL_GIT_COMMIT_SHA → RAILWAY_GIT_COMMIT_SHA → GIT_COMMIT_SHA → APP_VERSION` (the Railway step is a leftover — Vercel is the only deploy target). Call `captureException(err, extra)` for unknown errors; expected `ApiError` 4xx are skipped to avoid noise.
 - **Production detection** in `src/middleware/error-log-lines.ts` (not `error-handler.ts`): `VERCEL_ENV === "production" || (!VERCEL_ENV && NODE_ENV === "production")`. Vercel sets `NODE_ENV=production` on preview deploys too, so `NODE_ENV` alone redacts preview logs.
 - **Rate-limit hits** (`TooManyRequestsError`) emit a structured `event: "rate_limit_hit"` warn line in the error handler before returning 429.
+- **Per-key limit** (ADR-136): `/api/v1` counts per API key (`rateLimitByKey`, table `api_key_rate_limits`), 600/min unless `api_keys.rate_limit_per_minute` overrides it. A key's first denial per window sends a Sentry message `api_key_rate_limited`. A limiter DB failure fails open and logs `rate_limit_check_failed` (error).
+- **Failed-auth throttle** (ADR-136): each failed API key auth logs `event: "api_key_auth_failed"` (warn; `reason`, `ip`, `path`, `failures`; never the key). 20 failures per IP in 5 minutes logs `api_key_auth_throttled` with `phase: "tripped"` and sends a Sentry message of the same name; later refusals (429, no DB lookup) log `phase: "rejecting"` on the first and every 100th. Per-IP limiters read the client IP via `src/lib/client-ip.ts` (`x-vercel-forwarded-for` first).
 
 ## File Conventions
 

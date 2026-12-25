@@ -129,6 +129,17 @@ describe("createApiKeyAction", () => {
     expect(result.error).not.toContain("db exploded");
   });
 
+  it("tells the admin to revoke a key when the org is at the active-key cap", async () => {
+    const { ApiKeyLimitError } = await vi.importActual<typeof import("@playa-os/db")>("@playa-os/db");
+    mockCreateApiKey.mockRejectedValueOnce(new ApiKeyLimitError());
+    const result = await createApiKeyAction({ orgId: ORG_ID, name: "Test", scopes: ["members:read"], expiresAt: null });
+    expect(result).toEqual({
+      success: false,
+      error: "You can have at most 10 active API keys. Revoke one first.",
+    });
+    expect(mockRevalidatePath).not.toHaveBeenCalled();
+  });
+
   it("rejects unauthenticated callers", async () => {
     mockGetPlatformUser.mockResolvedValueOnce(null);
     const result = await createApiKeyAction({ orgId: ORG_ID, name: "Test", scopes: ["members:read"], expiresAt: null });

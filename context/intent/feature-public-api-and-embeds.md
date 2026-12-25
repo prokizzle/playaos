@@ -95,7 +95,10 @@ automate the parts specific to them.
 - [x] `GET /members` accepts multi-value `roles`/`statuses` (comma-separated), so the admin members table's "all" (admin+member, active+inactive) is expressible over v1 (PLA-1189)
 - [x] Notifications can be listed per recipient (PLA-1195)
 - [x] A member token that carries an OAuth `client_id` is honoured only when that client is a live `oauth_clients` row in the API key's org; tokens from any other (e.g. self-registered DCR) client get 403. Plain session tokens are unaffected (PLA-1381, [ADR-102](../../docs/decisions/102-waffles-playaos-oauth-sign-in.md) change 3)
-- [x] Org API key auth and plan rate limits run once per `/api/v1` request even though domain routers mount at `/` with shared `use("*")` middleware — published plan limits are no longer diluted by mount order (PLA-1207)
+- [x] Org API key auth and the abuse rate limit run once per `/api/v1` request even though domain routers mount at `/` with shared `use("*")` middleware — the limit is not diluted by mount order (PLA-1207). There are no plan tiers. The limit is per API key, not per org ([ADR-136](../../docs/decisions/136-api-abuse-controls.md)): `DEFAULT_KEY_REQUESTS_PER_MINUTE` (600/minute, `packages/db/src/rate-limits.ts`) unless the key's `api_keys.rate_limit_per_minute` overrides it, so one leaked or busy key cannot 429 the camp's other keys. First-party camp-site keys are set to 3,000/minute
+- [x] An org may hold at most 10 active (not revoked, not expired) API keys, enforced by a database trigger on every write path; creating an 11th shows "You can have at most 10 active API keys. Revoke one first." (ADR-136)
+- [x] `/api/v1/openapi.json` and `/api/v1/docs` are public (no API key); every other `/api/v1` route still requires one ([ADR-136](../../docs/decisions/136-api-abuse-controls.md))
+- [x] Failed API key authentication is throttled per client IP: 20 failures (missing header, malformed, unknown, revoked or expired key) in 5 minutes and that IP gets 429 + `Retry-After` for the rest of the window, without a database lookup. A key the instance already validated is not blocked by its IP's failures. Each failure logs `api_key_auth_failed`; the trip logs `api_key_auth_throttled` and sends one Sentry message ([ADR-136](../../docs/decisions/136-api-abuse-controls.md))
 - [x] Authenticated admin and member writes that ADR-087 moves off embed are published on `/api/v1` (org key + `X-PlayaOS-Member-Token`): members create/patch/self, applications transition/annotations, dues/org/announcements, givebutter, scheduling/calendar/booking-tokens, shift signup cancel. Embed-admin and embed member-write paths remain as deprecated aliases; `@playaos/api-client` prefers v1 when `withMember()` is used (PLA-1203)
 - [ ] Every operation a camp-facing app needs that is **not on ADR-087's retained-endpoints table** is reachable over one published surface with one credential pair. The retained set is named as exceptions rather than counted against it: the public flows (waiver sign, anonymous application submit, token booking), the public `/config` and `/commitments` reads, and the authenticated `/directory` and `/dues/me` embed widgets, which keep camp key + Bearer on `/api/embed/v1` — PLA-1203 promoted the admin and member write sets onto `/api/v1`; residual work is consumer cutover and later alias removal (PLA-1194 → PLA-1196)
 - [x] Every operation `@playaos/api-client` exposes on the embed surface resolves to a mounted handler with a matching verb, enforced by a static guard rather than discovered in production (PLA-1199)
@@ -177,6 +180,7 @@ Logistics, reports and bookkeeping reads take `eventId` or `year` (playa-0i3qp.1
 
 ## Related
 
+- [Decision: API abuse controls](../decisions/072-api-abuse-controls.md)
 - [Decision: Event scope on published contracts](../decisions/067-event-scope-on-published-contracts.md)
 - [Decision: Consistent member-name search](../decisions/063-consistent-member-name-search.md)
 - [Pattern: Member-name search](../knowledge/patterns/member-name-search.md)
@@ -232,6 +236,7 @@ Logistics, reports and bookkeeping reads take `eventId` or `year` (playa-0i3qp.1
 - **Updated**: 2026-10-09 (WAF-380 nondestructive attendance history)
 - **Updated**: 2026-11-05 (ADR-132 adopted by logistics, reports, bookkeeping and sheet sync)
 - **Updated**: 2026-11-10 (anonymous application submits never reuse an existing profile — playa-0i3qp.11.76; waiver status and PDF reads require ownership or the signingToken — playa-0i3qp.11.75; SDK dues widgets select by explicit eventId or annual year, DuesPaymentWidget removed — playa-0i3qp.11.10)
+- **Updated**: 2026-12-25 (ADR-136 per-key rate limits and failed-auth throttle)
 - **Status**: Active (already implemented)
 
 ## Related camp consumers

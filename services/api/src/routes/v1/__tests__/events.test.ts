@@ -38,7 +38,6 @@ function grant(scopes: string[]) {
     orgId: ORG,
     keyId: "22222222-2222-2222-2222-222222222222",
     scopes,
-    plan: "free",
   });
 }
 

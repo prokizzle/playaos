@@ -98,7 +98,6 @@ beforeEach(() => {
     orgId: ORG_ID,
     keyId: "22222222-2222-4222-8222-222222222222",
     scopes: ["applications:read", "applications:write"],
-    plan: "free",
   });
 });
 
@@ -233,7 +232,7 @@ describe("GET /admin/applications (PLA-1322)", () => {
   });
 
   it("returns 403 without the applications:read scope", async () => {
-    validateApiKeyMock.mockResolvedValueOnce({ orgId: ORG_ID, keyId: "k", scopes: [], plan: "free" });
+    validateApiKeyMock.mockResolvedValueOnce({ orgId: ORG_ID, keyId: "k", scopes: [] });
     const res = await applicationsAdminRouter.request("/admin/applications", { headers: ADMIN_HEADER });
     expect(res.status).toBe(403);
   });
@@ -401,7 +400,6 @@ describe("application workflow", () => {
       orgId: ORG_ID,
       keyId: "key",
       scopes: ["applications:read", "members:read"],
-      plan: "free",
     });
     workflowOptionsMock.mockResolvedValue({ admins: [], workload: [], referrers: [] });
     const res = await applicationsAdminRouter.request("/admin/applications/workflow-options?q=Alice", {
@@ -415,7 +413,6 @@ describe("application workflow", () => {
       orgId: ORG_ID,
       keyId: "key",
       scopes: ["applications:read", "members:read"],
-      plan: "free",
     });
     activeYearMock.mockResolvedValue(null);
     const res = await applicationsAdminRouter.request("/admin/applications/workflow-options?q=Alice", {
@@ -429,7 +426,6 @@ describe("application workflow", () => {
       orgId: ORG_ID,
       keyId: "key",
       scopes: ["applications:read", "members:read"],
-      plan: "free",
     });
     resolveScopeMock.mockResolvedValue({
       status: "event",
@@ -449,7 +445,6 @@ describe("application workflow", () => {
       orgId: ORG_ID,
       keyId: "key",
       scopes: ["applications:read", "members:read"],
-      plan: "free",
     });
     const burn = { id: EVENT_ID, name: "Burn 2026", slug: "burn-2026", startDate: "2026-08-30", endDate: null };
     const retreat = { ...burn, id: OTHER_EVENT_ID, name: "Retreat", slug: "retreat" };
@@ -475,7 +470,6 @@ describe("application workflow", () => {
       orgId: ORG_ID,
       keyId: "key",
       scopes: ["applications:read", "members:read"],
-      plan: "free",
     });
     const res = await applicationsAdminRouter.request("/admin/applications/workflow-options?eventId=nope", {
       headers: ADMIN_HEADER,
@@ -503,7 +497,6 @@ describe("admin application capability scope projection", () => {
       orgId: ORG_ID,
       keyId: "22222222-2222-4222-8222-222222222222",
       scopes: writable ? ["applications:read", "applications:write"] : ["applications:read"],
-      plan: "free",
     });
     const application = {
       id: APP_ID,

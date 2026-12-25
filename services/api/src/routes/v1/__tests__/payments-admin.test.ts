@@ -71,7 +71,7 @@ beforeEach(() => {
   asMember();
   financeMock.mockResolvedValue(undefined);
   updateMock.mockResolvedValue({ success: true });
-  validateApiKeyMock.mockResolvedValue({ orgId, keyId: "key", scopes: ["members:write"], plan: "free" });
+  validateApiKeyMock.mockResolvedValue({ orgId, keyId: "key", scopes: ["members:write"] });
   activeYearMock.mockReset();
   activeYearMock.mockResolvedValue({ year: 2027 });
   resolveScopeMock.mockReset();
@@ -101,7 +101,7 @@ describe("finance operations", () => {
     expect(updateMock).not.toHaveBeenCalled();
   });
   it("requires write scope", async () => {
-    validateApiKeyMock.mockResolvedValue({ orgId, keyId: "key", scopes: ["members:read"], plan: "free" });
+    validateApiKeyMock.mockResolvedValue({ orgId, keyId: "key", scopes: ["members:read"] });
     expect((await request()).status).toBe(403);
     expect(updateMock).not.toHaveBeenCalled();
   });
@@ -320,7 +320,7 @@ describe("finance operations on an archived event (ADR-128/132)", () => {
 const get = (path: string) => router.request(path, { headers });
 describe("event-scoped finance reads (ADR-132)", () => {
   beforeEach(() => {
-    validateApiKeyMock.mockResolvedValue({ orgId, keyId: "key", scopes: ["members:read"], plan: "free" });
+    validateApiKeyMock.mockResolvedValue({ orgId, keyId: "key", scopes: ["members:read"] });
     activeYearMock.mockReset();
     activeYearMock.mockResolvedValue({ year: 2027 });
     resolveScopeMock.mockReset();

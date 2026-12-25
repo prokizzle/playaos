@@ -59,7 +59,7 @@ const headers = { Authorization: "Bearer pk_live_test", ...MEMBER_HEADER, "Conte
 beforeEach(() => {
   vi.clearAllMocks();
   asAdmin();
-  validate.mockResolvedValue({ orgId: ORG, keyId: "key", scopes: ["members:read", "members:write"], plan: "free" });
+  validate.mockResolvedValue({ orgId: ORG, keyId: "key", scopes: ["members:read", "members:write"] });
   run.mockResolvedValue({ success: true });
   history.mockResolvedValue([]);
   exported.mockResolvedValue([]);

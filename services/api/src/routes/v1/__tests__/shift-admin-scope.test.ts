@@ -17,6 +17,7 @@ vi.mock("@playa-os/db/client", () => ({
 }));
 vi.mock("@playa-os/portal-data/org/event-writable", () => ({ assertEventWritable: mocks.eventWritable }));
 vi.mock("@playa-os/db", async () => ({
+  ...(await (await import("./member-token-helpers")).actualRateLimitPolicy()),
   validateApiKey: mocks.key,
   checkRateLimit: vi.fn().mockResolvedValue({ allowed: true, count: 1, limit: 100, retryAfter: null }),
   isAccountDeletionPending: vi.fn().mockResolvedValue(false),
@@ -71,7 +72,7 @@ const workflow = (body: unknown) =>
 beforeEach(() => {
   vi.clearAllMocks();
   asAdmin();
-  mocks.key.mockResolvedValue({ orgId: ORG, keyId: "key", scopes: ["shifts:write"], plan: "free" });
+  mocks.key.mockResolvedValue({ orgId: ORG, keyId: "key", scopes: ["shifts:write"] });
   mocks.operation.mockReset();
   mocks.operation.mockResolvedValue({ id: TYPE, createdCount: 1 });
   mocks.workflow.mockReset();

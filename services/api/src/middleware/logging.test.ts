@@ -93,7 +93,7 @@ describe("requestLogger middleware", () => {
         keyId: "key_123",
         orgId: "org_456",
         scopes: ["members:read"],
-        plan: "free",
+        rateLimitPerMinute: null,
       });
       await next();
     });

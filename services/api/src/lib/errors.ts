@@ -117,7 +117,7 @@ export class EventFullError extends ApiError {
   }
 }
 
-/** Rate limit exceeded for the current plan tier (PLA-389). */
+/** Per-org API abuse rate limit exceeded (PLA-389). */
 export class TooManyRequestsError extends ApiError {
   constructor(public retryAfterSeconds: number) {
     super("Too Many Requests", "RATE_LIMIT", 429, { retryAfter: retryAfterSeconds });

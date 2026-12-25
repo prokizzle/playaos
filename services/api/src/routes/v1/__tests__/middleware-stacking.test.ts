@@ -46,9 +46,8 @@ beforeEach(() => {
     orgId: ORG_ID,
     keyId: "22222222-2222-2222-2222-222222222222",
     scopes: ["members:read"],
-    plan: "free",
   });
-  checkRateLimitMock.mockResolvedValue({ allowed: true, count: 1, limit: 100, remaining: 99, retryAfter: null });
+  checkRateLimitMock.mockResolvedValue({ allowed: true, limit: 600, remaining: 599 });
   listAccountsMock.mockResolvedValue([]);
   listProfilesMock.mockResolvedValue([]);
   countProfilesMock.mockResolvedValue(0);

@@ -73,7 +73,6 @@ beforeEach(() => {
     orgId: ORG,
     keyId: "22222222-2222-2222-2222-222222222222",
     scopes: ["members:read", "members:write"],
-    plan: "free",
   });
 });
 
@@ -120,7 +119,7 @@ describe("member self profile", () => {
     expect(readMock).not.toHaveBeenCalled();
   });
   it("requires write scope", async () => {
-    validateApiKeyMock.mockResolvedValue({ orgId: ORG, keyId: "k", scopes: ["members:read"], plan: "free" });
+    validateApiKeyMock.mockResolvedValue({ orgId: ORG, keyId: "k", scopes: ["members:read"] });
     expect(
       (await router.request(url, { method: "PATCH", headers, body: JSON.stringify({ profile: { bio: "test" } }) }))
         .status,

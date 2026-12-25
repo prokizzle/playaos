@@ -1,9 +1,10 @@
 /**
  * Pins the workspace-source resolution added in PLA-1047.
  *
- * Without it, a bare `@playa-os/db/plans` resolves through the package `exports` field to
- * `dist/plans.js`, so a test that edits `packages/db/src/plans.ts` validates the PREVIOUS build and
- * passes. That is not a hypothetical: mutating `maxBroadcasts` produced zero failures (PLA-1045),
+ * Without it, a bare `@playa-os/db/profile-status` resolves through the package `exports` field to
+ * `dist/profile-status.js`, so a test that edits `packages/db/src/profile-status.ts` validates the
+ * PREVIOUS build and passes. That is not a hypothetical: mutating a value in the since-deleted plan
+ * catalog produced zero failures (PLA-1045),
  * and a protocol assertion failed against a `packages/mcp/dist` that predated a merged fix
  * (PLA-1042).
  *
@@ -12,24 +13,26 @@
  * `pnpm build:packages` runs first. Two module instances are two objects; one is one.
  */
 
-import { PLANS } from "@playa-os/db";
-import { PLANS as plansSubpath } from "@playa-os/db/plans";
+import { ACTIVE_PROFILE_STATUSES } from "@playa-os/db";
+import { ACTIVE_PROFILE_STATUSES as statusesSubpath } from "@playa-os/db/profile-status";
 import { profiles } from "@playa-os/db/schema";
 import { describe, expect, it } from "vitest";
 
-import { PLANS as srcPlans } from "../../packages/db/src/plans";
+import { ACTIVE_PROFILE_STATUSES as srcStatuses } from "../../packages/db/src/profile-status";
 import { profiles as srcProfiles } from "../../packages/db/src/schema/schema";
 
 describe("vitest resolves workspace packages to source", () => {
   it("resolves a package root export to src, not dist", () => {
-    // `.` -> src/index.ts (re-exports PLANS from ./plans). Uses PLANS rather than the module
-    // namespace because a namespace object is rebuilt per import site even for one underlying module.
-    expect(PLANS).toBe(srcPlans);
+    // `.` -> src/index.ts (re-exports ACTIVE_PROFILE_STATUSES from ./profile-status). Uses a binding
+    // rather than the module namespace because a namespace object is rebuilt per import site even
+    // for one underlying module.
+    expect(ACTIVE_PROFILE_STATUSES).toBe(srcStatuses);
   });
 
   it("resolves a named subpath export to src, not dist", () => {
-    // `@playa-os/db/plans` -> src/plans.ts — same binding as the root re-export when both hit src.
-    expect(plansSubpath).toBe(srcPlans);
+    // `@playa-os/db/profile-status` -> src/profile-status.ts — same binding as the root re-export
+    // when both hit src.
+    expect(statusesSubpath).toBe(srcStatuses);
   });
 
   it("resolves a subpath whose target is not an index file", () => {

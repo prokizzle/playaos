@@ -48,7 +48,6 @@ beforeEach(() => {
     orgId: ORG,
     keyId: "22222222-2222-2222-2222-222222222222",
     scopes: ["logistics:read"],
-    plan: "free",
   });
 });
 
@@ -76,7 +75,7 @@ describe("GET /logistics/summary", () => {
   });
 
   it("returns 403 when the key lacks logistics:read", async () => {
-    validateApiKeyMock.mockResolvedValueOnce({ orgId: ORG, keyId: "k", scopes: [], plan: "free" });
+    validateApiKeyMock.mockResolvedValueOnce({ orgId: ORG, keyId: "k", scopes: [] });
     const res = await logisticsRouter.request("/logistics/summary?year=2026", { headers: AUTH_HEADER });
     expect(res.status).toBe(403);
     expect(getLogisticsSummaryMock).not.toHaveBeenCalled();
@@ -161,7 +160,7 @@ describe("GET /logistics/breakdowns (PLA-1342)", () => {
   });
 
   it("returns 403 without the logistics:read scope", async () => {
-    validateApiKeyMock.mockResolvedValueOnce({ orgId: ORG, keyId: "k", scopes: [], plan: "free" });
+    validateApiKeyMock.mockResolvedValueOnce({ orgId: ORG, keyId: "k", scopes: [] });
     const res = await logisticsRouter.request("/logistics/breakdowns", { headers: AUTH_HEADER });
     expect(res.status).toBe(403);
   });

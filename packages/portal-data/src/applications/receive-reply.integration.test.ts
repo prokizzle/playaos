@@ -67,7 +67,7 @@ describe.skipIf(!connection)("inbound reply transaction — isolated local Postg
       create table webhook_logs(id uuid default gen_random_uuid(), provider text, event_type text,
         payload jsonb, processed_at timestamptz, processing_status text, error_message text,
         created_at timestamptz default now(), org_id uuid, provider_event_id text,
-        unique(provider, provider_event_id),constraint webhook_logs_provider_check check(provider in ('givebutter','calcom','resend','documenso','stripe')));
+        unique(provider, provider_event_id),constraint webhook_logs_provider_check check(provider in ('givebutter','calcom','resend','documenso')));
       create table fixture_jobs(payload jsonb);
       create table fixture_failure(enabled boolean);
       insert into fixture_failure values(false);

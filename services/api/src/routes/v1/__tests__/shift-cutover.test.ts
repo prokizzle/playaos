@@ -12,6 +12,7 @@ const mocks = vi.hoisted(() => ({
   resolveScope: vi.fn(),
 }));
 vi.mock("@playa-os/db", async () => ({
+  ...(await (await import("./member-token-helpers")).actualRateLimitPolicy()),
   validateApiKey: mocks.key,
   checkRateLimit: vi.fn().mockResolvedValue({ allowed: true, count: 1, limit: 100, retryAfter: null }),
   isAccountDeletionPending: vi.fn().mockResolvedValue(false),
@@ -77,7 +78,6 @@ beforeEach(() => {
     orgId: "org-a",
     keyId: "key-a",
     scopes: ["shifts:read", "shifts:write", "members:read"],
-    plan: "free",
   });
   mocks.operation.mockResolvedValue({ id: ID });
   mocks.workflow.mockResolvedValue({ assignedCount: 1 });
@@ -159,7 +159,7 @@ describe("shift cutover authorization and validation", () => {
     expect(mocks.operation).not.toHaveBeenCalled();
   });
   it("requires member read permission for private planner data", async () => {
-    mocks.key.mockResolvedValue({ orgId: "org-a", keyId: "key-a", scopes: ["shifts:read"], plan: "free" });
+    mocks.key.mockResolvedValue({ orgId: "org-a", keyId: "key-a", scopes: ["shifts:read"] });
     expect((await shiftPlannerRouter.request("/admin/shifts/planner", { headers })).status).toBe(403);
     expect(mocks.planner).not.toHaveBeenCalled();
   });

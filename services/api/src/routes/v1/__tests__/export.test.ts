@@ -35,7 +35,6 @@ beforeEach(() => {
     orgId: ORG,
     keyId: "22222222-2222-2222-2222-222222222222",
     scopes: ["export:read"],
-    plan: "free",
   });
   resolveOptionalListScopeMock.mockReset();
   resolveOptionalListScopeMock.mockResolvedValue({});
@@ -68,7 +67,7 @@ describe("GET /export/members", () => {
   });
 
   it("returns 403 when the key lacks export:read", async () => {
-    validateApiKeyMock.mockResolvedValueOnce({ orgId: ORG, keyId: "k", scopes: [], plan: "free" });
+    validateApiKeyMock.mockResolvedValueOnce({ orgId: ORG, keyId: "k", scopes: [] });
     const res = await exportRouter.request("/export/members", { headers: AUTH_HEADER });
     expect(res.status).toBe(403);
     expect(listProfilesMock).not.toHaveBeenCalled();
@@ -166,7 +165,7 @@ describe("GET /export/shifts", () => {
   });
 
   it("returns 403 when the key lacks export:read", async () => {
-    validateApiKeyMock.mockResolvedValueOnce({ orgId: ORG, keyId: "k", scopes: [], plan: "free" });
+    validateApiKeyMock.mockResolvedValueOnce({ orgId: ORG, keyId: "k", scopes: [] });
     const res = await exportRouter.request("/export/shifts", { headers: AUTH_HEADER });
     expect(res.status).toBe(403);
     expect(listShiftsMock).not.toHaveBeenCalled();

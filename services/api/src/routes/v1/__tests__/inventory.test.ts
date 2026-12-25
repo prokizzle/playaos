@@ -53,7 +53,6 @@ beforeEach(() => {
     orgId: ORG,
     keyId: "22222222-2222-2222-2222-222222222222",
     scopes: ["inventory:read"],
-    plan: "free",
   });
 });
 
@@ -72,7 +71,7 @@ describe("GET /inventory/items", () => {
   });
 
   it("returns 403 when the key lacks inventory:read", async () => {
-    validateApiKeyMock.mockResolvedValueOnce({ orgId: ORG, keyId: "k", scopes: [], plan: "free" });
+    validateApiKeyMock.mockResolvedValueOnce({ orgId: ORG, keyId: "k", scopes: [] });
     const res = await inventoryRouter.request("/inventory/items", { headers: AUTH_HEADER });
     expect(res.status).toBe(403);
     expect(listInventoryItemsMock).not.toHaveBeenCalled();

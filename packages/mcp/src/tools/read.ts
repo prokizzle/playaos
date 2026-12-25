@@ -221,7 +221,7 @@ export function registerReadTools(server: McpServer): void {
       title: "Get camp configuration",
       annotations: READS,
       description:
-        "Returns the camp's configuration: name, slug, plan, terminology overrides (settings), feature flags (features), " +
+        "Returns the camp's configuration: name, slug, terminology overrides (settings), feature flags (features), " +
         "branding (logo URL, custom domain), and its events. Use an event's id as eventId on event-scoped tools. " +
         "activeEventId is the single event of the configured active camp year, or null when no year is active, " +
         "the year has no event, or it has several (then pass eventId explicitly).",

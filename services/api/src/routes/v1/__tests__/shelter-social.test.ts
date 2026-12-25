@@ -66,7 +66,6 @@ beforeEach(() => {
     orgId: ORG,
     keyId: "22222222-2222-2222-2222-222222222222",
     scopes: ["members:read", "members:write"],
-    plan: "free",
   });
 });
 
@@ -121,7 +120,7 @@ describe("shelter social authorization", () => {
     ).toBe(400);
   });
   it("requires write scope for confirmation", async () => {
-    validateApiKeyMock.mockResolvedValue({ orgId: ORG, keyId: "k", scopes: ["members:read"], plan: "free" });
+    validateApiKeyMock.mockResolvedValue({ orgId: ORG, keyId: "k", scopes: ["members:read"] });
     expect(
       (
         await onboardingRouter.request("/shelters/join-requests/decision", {

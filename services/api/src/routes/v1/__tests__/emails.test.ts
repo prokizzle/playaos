@@ -60,7 +60,6 @@ beforeEach(() => {
     orgId: ORG,
     keyId: "22222222-2222-2222-2222-222222222222",
     scopes: ["emails:read", "emails:write"],
-    plan: "free",
   });
   listEmailTemplatesMock.mockReturnValue([]);
   renderEmailTemplatePreviewMock.mockResolvedValue("<html></html>");
@@ -91,7 +90,7 @@ describe("GET /email/templates", () => {
   });
 
   it("returns 403 when the key lacks emails:read", async () => {
-    validateApiKeyMock.mockResolvedValueOnce({ orgId: ORG, keyId: "k", scopes: ["emails:write"], plan: "free" });
+    validateApiKeyMock.mockResolvedValueOnce({ orgId: ORG, keyId: "k", scopes: ["emails:write"] });
     const res = await emailsRouter.request("/email/templates", { headers: AUTH_HEADER });
     expect(res.status).toBe(403);
   });

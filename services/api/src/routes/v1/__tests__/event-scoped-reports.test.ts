@@ -141,7 +141,6 @@ beforeEach(() => {
     orgId: ORG,
     keyId: "55555555-5555-4555-8555-555555555555",
     scopes: ["logistics:read", "reports:read", "bookkeeping:read"],
-    plan: "free",
   });
   activeYearMock.mockReset();
   activeYearMock.mockResolvedValue({ year: 2027 });

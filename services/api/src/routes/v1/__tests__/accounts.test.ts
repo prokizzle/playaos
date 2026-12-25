@@ -55,7 +55,6 @@ beforeEach(() => {
     orgId: ORG_ID,
     keyId: KEY_ID,
     scopes: ["members:read", "members:write"],
-    plan: "free",
   });
 });
 
@@ -97,7 +96,7 @@ describe("GET /accounts", () => {
   });
 
   it("returns 403 when the key lacks members:read", async () => {
-    validateApiKeyMock.mockResolvedValueOnce({ orgId: ORG_ID, keyId: KEY_ID, scopes: ["dues:read"], plan: "free" });
+    validateApiKeyMock.mockResolvedValueOnce({ orgId: ORG_ID, keyId: KEY_ID, scopes: ["dues:read"] });
     const res = await accountsRouter.request("/accounts", { headers: AUTH_HEADER });
     expect(res.status).toBe(403);
     expect(listAccountsMock).not.toHaveBeenCalled();
@@ -113,7 +112,6 @@ describe("GET /accounts", () => {
       orgId: "99999999-9999-4999-8999-999999999999",
       keyId: KEY_ID,
       scopes: ["members:read"],
-      plan: "free",
     });
     listAccountsMock.mockResolvedValue([]);
     const res = await accountsRouter.request("/accounts", { headers: AUTH_HEADER });
@@ -179,7 +177,7 @@ describe("POST /accounts/bulk-invite", () => {
   });
 
   it("returns 403 when the key lacks members:write", async () => {
-    validateApiKeyMock.mockResolvedValueOnce({ orgId: ORG_ID, keyId: KEY_ID, scopes: ["members:read"], plan: "free" });
+    validateApiKeyMock.mockResolvedValueOnce({ orgId: ORG_ID, keyId: KEY_ID, scopes: ["members:read"] });
     const res = await accountsRouter.request("/accounts/bulk-invite", {
       method: "POST",
       headers: JSON_HEADER,
@@ -194,7 +192,6 @@ describe("POST /accounts/bulk-invite", () => {
       orgId: "99999999-9999-4999-8999-999999999999",
       keyId: KEY_ID,
       scopes: ["members:write"],
-      plan: "free",
     });
     bulkInviteByEmailMock.mockResolvedValue([{ email: "new@example.com", status: "invited" }]);
     const res = await accountsRouter.request("/accounts/bulk-invite", {

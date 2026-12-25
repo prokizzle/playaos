@@ -105,7 +105,6 @@ beforeEach(() => {
     orgId: ORG,
     keyId: "22222222-2222-2222-2222-222222222222",
     scopes: ["scholarships:read"],
-    plan: "free",
   });
 });
 
@@ -123,7 +122,7 @@ describe("GET /scholarships", () => {
   });
 
   it("returns 403 when the key lacks scholarships:read", async () => {
-    validateApiKeyMock.mockResolvedValueOnce({ orgId: ORG, keyId: "k", scopes: [], plan: "free" });
+    validateApiKeyMock.mockResolvedValueOnce({ orgId: ORG, keyId: "k", scopes: [] });
     const res = await scholarshipsRouter.request("/scholarships", { headers: AUTH_HEADER });
     expect(res.status).toBe(403);
   });
@@ -210,7 +209,6 @@ describe("scholarship writes (PLA-1266)", () => {
       orgId: ORG,
       keyId: "k",
       scopes: ["scholarships:read", "scholarships:write"],
-      plan: "free",
     });
   });
 
@@ -301,7 +299,6 @@ describe("archived events are read-only (ADR-132, playa-0i3qp.11.2.58)", () => {
       orgId: ORG,
       keyId: "k",
       scopes: ["scholarships:read", "scholarships:write"],
-      plan: "free",
     });
   });
 
