@@ -169,6 +169,7 @@ src/__tests__/kitchen-allergy-alerts-year.integration.test.ts \
   src/__tests__/participation-signatures.integration.test.ts \
   src/apply-ses-event-retries.integration.test.ts \
   src/rate-limits.integration.test.ts \
+  src/api-key-active-limit.integration.test.ts \
   src/__tests__/application-submission-receipts.integration.test.ts \
   src/__tests__/apple-session-revocation.integration.test.ts \
   src/__tests__/rls-realtime-session.integration.test.ts \

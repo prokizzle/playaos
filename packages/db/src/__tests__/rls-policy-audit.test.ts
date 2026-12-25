@@ -158,6 +158,9 @@ const DENY_ALL_TABLES = new Set([
   "legacy_annual_write_audit",
   // playa-0i3qp.11.5.13: the platform import lease; server-only (dbAdmin), every browser grant revoked.
   "migration_runs",
+  // ADR-136: per-API-key request counters, written only by the services/api rate limiter through dbAdmin.
+  // Same deny-all posture as rate_limits: browser grants revoked, RLS on with no policy.
+  "api_key_rate_limits",
   // Payer requests expose personal shelter intentions; API enforces actor + tenant scope.
   "shelter_payer_requests",
   "refund_events",
