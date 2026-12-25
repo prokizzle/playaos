@@ -1,15 +1,12 @@
 "use server";
 
 import { dbAdmin } from "@playa-os/db/client";
+import { isActiveAdminProfileStatus, isActiveProfileStatus } from "@playa-os/db/profile-status";
 import { getSupabaseUserIdByEmail } from "@playa-os/db/queries";
 import { profiles } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { isAdminRole } from "@playa-os/portal-data/contracts";
-import {
-  checkPlanLimit,
-  statusCountsAgainstAdminCap,
-  statusCountsAgainstMemberCap,
-} from "@playa-os/portal-data/gates/plan-limits";
+import { checkPlanLimit } from "@playa-os/portal-data/gates/plan-limits";
 import { invalidate } from "@playa-os/portal-infra/cache";
 import { EMAIL_REGEX, type ImportRow } from "@playa-os/portal-infra/csv/parse";
 import { PlanLimitError } from "@playa-os/portal-infra/errors";
@@ -59,7 +56,7 @@ export async function bulkCreateUsers(
     // lets a 50-row import stop partway through cleanly rather than
     // all-or-nothing precounting (which is also racy under concurrent imports).
     // On exceed: log + skip the row, don't abort the whole batch.
-    if (statusCountsAgainstMemberCap(row.status)) {
+    if (isActiveProfileStatus(row.status)) {
       try {
         await checkPlanLimit(orgId, "members");
       } catch (err) {
@@ -74,7 +71,7 @@ export async function bulkCreateUsers(
 
     // Admins/super_admins consume a separate plan cap — gate it here too, mirroring
     // inviteUser. Without this, a CSV with role=admin bypasses the admin cap entirely.
-    if (isAdminRole(row.role) && statusCountsAgainstAdminCap(row.status)) {
+    if (isAdminRole(row.role) && isActiveAdminProfileStatus(row.status)) {
       try {
         await checkPlanLimit(orgId, "admins");
       } catch (err) {

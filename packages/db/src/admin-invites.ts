@@ -1,8 +1,9 @@
 import { and, eq, inArray, sql } from "drizzle-orm";
 
 import { dbAdmin } from "./client";
-import { checkPlanLimit, type Tx } from "./plan-limits";
+import { checkPlanLimit } from "./plan-limits";
 import { organizations, profiles } from "./schema/schema";
+import type { Tx } from "./tx";
 
 const ADMIN_ROLES = ["admin", "super_admin"] as const;
 

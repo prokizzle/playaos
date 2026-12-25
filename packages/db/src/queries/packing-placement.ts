@@ -1,9 +1,9 @@
 import { and, asc, count, eq, inArray, sql } from "drizzle-orm";
 
 import { dbAdmin } from "../client";
-import type { Tx } from "../plan-limits";
 import { containers } from "../schema/packing";
 import { packingItemPlacements, packingItemStatus } from "../schema/packing-template";
+import type { Tx } from "../tx";
 import { currentBmYear } from "./bm";
 import { canonicalPackingSlug, lockLiveCampItem, lockPackingYear } from "./packing-camp-lock";
 import type { ResolvedItem } from "./packing-resolver";

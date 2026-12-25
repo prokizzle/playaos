@@ -1,10 +1,7 @@
 import { dbAdmin } from "@playa-os/db/client";
-import {
-  checkPlanLimit,
-  runWithOrgLock,
-  statusCountsAgainstAdminCap,
-  statusCountsAgainstMemberCap,
-} from "@playa-os/db/plan-limits";
+import { runWithOrgLock } from "@playa-os/db/org-lock";
+import { checkPlanLimit } from "@playa-os/db/plan-limits";
+import { isActiveAdminProfileStatus, isActiveProfileStatus } from "@playa-os/db/profile-status";
 import { campYears, organizations, profiles } from "@playa-os/db/schema";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import { createServiceClient } from "@playa-os/portal-infra/supabase/server";
@@ -83,8 +80,8 @@ export async function createAdminMember(
       });
       if (!year) throw new AdminMemberError("validation", "Camp year not found");
     }
-    if (statusCountsAgainstMemberCap(input.status)) await checkPlanLimit(actor.orgId, "members", tx);
-    if (["admin", "super_admin"].includes(input.role) && statusCountsAgainstAdminCap(input.status))
+    if (isActiveProfileStatus(input.status)) await checkPlanLimit(actor.orgId, "members", tx);
+    if (["admin", "super_admin"].includes(input.role) && isActiveAdminProfileStatus(input.status))
       await checkPlanLimit(actor.orgId, "admins", tx);
     const account = await matchGlobalAccountByEmail(tx, email);
     if (account.kind === "ambiguous") throw new AdminMemberError("conflict", "Email matches multiple auth accounts");

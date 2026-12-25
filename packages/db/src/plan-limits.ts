@@ -13,18 +13,16 @@
  * portal-only code.
  */
 
-import { and, count, type ExtractTablesWithRelations, eq, gte, inArray, sql } from "drizzle-orm";
-import type { PgTransaction } from "drizzle-orm/pg-core";
-import type { PostgresJsQueryResultHKT } from "drizzle-orm/postgres-js";
+import { and, count, eq, gte, inArray } from "drizzle-orm";
 
-import { type DbSchema, dbAdmin } from "./client";
+import { dbAdmin } from "./client";
+import { runWithOrgLock } from "./org-lock";
 import { PlanLimitError, type PlanLimitErrorDetails } from "./plan-limit-error";
 import { getPlanLimitNoun } from "./plan-limit-nouns";
 import { PLANS, type PlanDefinition, toPlanId } from "./plans";
+import { ACTIVE_PROFILE_STATUSES } from "./profile-status";
 import { notificationLog, organizations, profiles } from "./schema/schema";
-
-/** Drizzle transaction type — pass as `tx` to run queries inside an open transaction. */
-export type Tx = PgTransaction<PostgresJsQueryResultHKT, DbSchema, ExtractTablesWithRelations<DbSchema>>;
+import type { Tx } from "./tx";
 
 // Re-exported so `import { getPlanLimitNoun } from "@playa-os/db"` keeps
 // working for any callsite that doesn't need the dedicated browser-safe
@@ -35,33 +33,6 @@ export { getPlanLimitNoun };
 export type LimitName = "members" | "admins" | "broadcasts" | "customDomain" | "campScopedMarketplace";
 
 export { PlanLimitError, type PlanLimitErrorDetails };
-
-/**
- * Single source of truth for which profile statuses count against an org's
- * `members` plan limit. Mirrors the predicate used by countUsage() so callers
- * deciding *whether* to invoke checkPlanLimit("members") can't drift from
- * what the gate actually counts. Re-export so insert callsites can short-
- * circuit before paying the gate's two queries when status doesn't matter.
- */
-export const MEMBER_CAP_STATUSES = ["approved", "active"] as const;
-
-export function statusCountsAgainstMemberCap(status: string): boolean {
-  return (MEMBER_CAP_STATUSES as readonly string[]).includes(status);
-}
-
-/**
- * Single source of truth for which profile statuses count against an org's
- * `admins` plan limit — mirrors MEMBER_CAP_STATUSES. Non-approved/non-active
- * admin-role profiles (e.g. registered, pending, inactive, rejected) don't
- * consume an admin slot until the profile is approved or active. Callers use this predicate to short-circuit before
- * calling checkPlanLimit("admins") when the status wouldn't count; countUsage
- * uses the same set so the two can never drift.
- */
-export const ADMIN_CAP_STATUSES = ["approved", "active"] as const;
-
-export function statusCountsAgainstAdminCap(status: string): boolean {
-  return (ADMIN_CAP_STATUSES as readonly string[]).includes(status);
-}
 
 /** Check whether an org has exceeded a plan limit. Throws PlanLimitError if exceeded.
  *  Pass `tx` to run the queries inside an existing transaction (required when using runWithCapGate). */
@@ -104,23 +75,6 @@ export async function checkPlanLimit(orgId: string, limitName: LimitName, tx?: T
   if (currentCount >= max) {
     throw new PlanLimitError({ limitName, currentCount, maxAllowed: max, planName: plan.name });
   }
-}
-
-/**
- * Acquires the org-level row lock without running any cap check. Use when the
- * cap-check logic is conditional on data read inside the lock — the caller
- * reads the current row, decides whether checkPlanLimit is needed, and calls
- * it explicitly with the `tx` handle. This prevents TOCTOU races where the
- * promotion/cap-delta decision was made from stale pre-lock data.
- */
-export async function runWithOrgLock<T>(orgId: string, action: (tx: Tx) => Promise<T>): Promise<T> {
-  return dbAdmin.transaction(async (tx) => {
-    // Row-level lock on the org — all concurrent cap mutations for this org
-    // block here until the first one commits, then re-read the updated count.
-    const [orgRow] = await tx.execute(sql`SELECT id FROM ${organizations} WHERE id = ${orgId} FOR UPDATE`);
-    if (!orgRow) throw new Error(`Organization not found: ${orgId}`);
-    return action(tx as Tx);
-  });
 }
 
 /**
@@ -167,7 +121,7 @@ async function countUsage(orgId: string, limitName: LimitName, q: typeof dbAdmin
       const [row] = await q
         .select({ count: count() })
         .from(profiles)
-        .where(and(eq(profiles.orgId, orgId), inArray(profiles.status, MEMBER_CAP_STATUSES)));
+        .where(and(eq(profiles.orgId, orgId), inArray(profiles.status, ACTIVE_PROFILE_STATUSES)));
       return row?.count ?? 0;
     }
     case "admins": {
@@ -178,7 +132,7 @@ async function countUsage(orgId: string, limitName: LimitName, q: typeof dbAdmin
           and(
             eq(profiles.orgId, orgId),
             inArray(profiles.role, ["admin", "super_admin"]),
-            inArray(profiles.status, ADMIN_CAP_STATUSES),
+            inArray(profiles.status, ACTIVE_PROFILE_STATUSES),
           ),
         );
       return row?.count ?? 0;

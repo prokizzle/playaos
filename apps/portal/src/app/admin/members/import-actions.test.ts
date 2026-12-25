@@ -14,9 +14,6 @@ vi.mock("@playa-os/portal-infra/errors/logger", () => ({
 // tests pass; per-test overrides simulate the at-cap rejection on specific rows.
 vi.mock("@playa-os/portal-data/gates/plan-limits", () => ({
   checkPlanLimit: vi.fn().mockResolvedValue(undefined),
-  // Pure predicates — preserve real behavior so callers' branch logic is testable.
-  statusCountsAgainstMemberCap: (s: string) => s === "approved" || s === "active",
-  statusCountsAgainstAdminCap: (s: string) => s === "approved" || s === "active",
 }));
 
 // Mock portal auth

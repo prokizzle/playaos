@@ -134,11 +134,8 @@ vi.mock("@playa-os/portal-data/settings/camp-year-lifecycle-reads", () => ({
 vi.mock("@playa-os/portal-data/gates/plan-limits", () => ({
   checkPlanLimit: vi.fn(),
   runWithCapGate: vi.fn(),
-  runWithOrgLock: vi.fn(),
-  // Pure predicates — preserve real behavior so callers' branch logic is testable.
-  statusCountsAgainstMemberCap: (s: string) => s === "approved" || s === "active",
-  statusCountsAgainstAdminCap: (s: string) => s === "approved" || s === "active",
 }));
+vi.mock("@playa-os/db/org-lock", () => ({ runWithOrgLock: vi.fn() }));
 
 // Mock requireOrgContext / requireFullAdminContext (PLA-1057 uses full-admin for this file)
 const mockRequireOrgContext = vi.fn();
@@ -263,7 +260,7 @@ async function setupRoleUpdateMocks(callerRole: "admin" | "super_admin" = "super
       where: vi.fn().mockResolvedValue(undefined),
     }),
   });
-  const { runWithOrgLock } = await import("@playa-os/portal-data/gates/plan-limits");
+  const { runWithOrgLock } = await import("@playa-os/db/org-lock");
   vi.mocked(runWithOrgLock).mockImplementation((_orgId, action) => action(mockTx as never));
 }
 
@@ -358,7 +355,7 @@ describe("updateProfileRole", () => {
   });
 
   it("skips plan check when demoting to member", async () => {
-    const { runWithOrgLock } = await import("@playa-os/portal-data/gates/plan-limits");
+    const { runWithOrgLock } = await import("@playa-os/db/org-lock");
 
     const result = await updateProfileRole("profile-1", "member");
     expect(runWithOrgLock).not.toHaveBeenCalled();
@@ -412,7 +409,7 @@ describe("updateProfileRole", () => {
 
   it("skips admin-cap gate on pending member → admin (status doesn't count)", async () => {
     // Promoting a pending member to admin doesn't consume an admin slot —
-    // countUsage("admins") filters by ADMIN_CAP_STATUSES, so pending is excluded.
+    // countUsage("admins") filters by ACTIVE_PROFILE_STATUSES, so pending is excluded.
     // Privilege check + lock both see pending member.
     mockFindFirst
       .mockResolvedValueOnce({ role: "member", status: "pending", isDeveloper: false })
@@ -483,7 +480,7 @@ describe("updateProfileStatus", () => {
     vi.clearAllMocks();
     setupOrgContext();
     // Default: call through so the write action runs and error propagation is testable.
-    const { runWithOrgLock } = await import("@playa-os/portal-data/gates/plan-limits");
+    const { runWithOrgLock } = await import("@playa-os/db/org-lock");
     vi.mocked(runWithOrgLock).mockImplementation((_orgId, action) => action(mockTx as never));
   });
 
@@ -566,7 +563,7 @@ describe("updateProfileStatus", () => {
     mockUpdate.mockReturnValue({
       set: vi.fn().mockReturnValue({ where: vi.fn().mockResolvedValue(undefined) }),
     });
-    const { runWithOrgLock } = await import("@playa-os/portal-data/gates/plan-limits");
+    const { runWithOrgLock } = await import("@playa-os/db/org-lock");
 
     const result = await updateProfileStatus("profile-1", "inactive");
 
@@ -1490,7 +1487,7 @@ describe("updateProfileRole — additional branches", () => {
   });
 
   it("rejects applicant role assignment from members admin", async () => {
-    const { runWithOrgLock } = await import("@playa-os/portal-data/gates/plan-limits");
+    const { runWithOrgLock } = await import("@playa-os/db/org-lock");
 
     const result = await updateProfileRole("profile-1", "applicant");
 

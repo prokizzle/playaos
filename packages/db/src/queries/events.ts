@@ -1,10 +1,10 @@
 import { and, asc, eq, gte, inArray, isNull, lte, or, sql } from "drizzle-orm";
 
 import { dbAdmin } from "../client";
-import type { Tx } from "../plan-limits";
 import { legacyCampYearDetails } from "../schema/event-migration";
 import { eventParticipations, MEMBER_VISIBLE_PARTICIPATION_STATUSES } from "../schema/event-participation";
 import { events } from "../schema/events";
+import type { Tx } from "../tx";
 
 /** List an organization's operational events. Tenant ownership is always part of the query. */
 export async function listEvents(orgId: string) {

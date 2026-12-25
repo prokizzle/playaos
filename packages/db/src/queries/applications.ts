@@ -1,9 +1,9 @@
 import { and, asc, desc, eq, ilike, inArray, isNotNull, isNull, or, type SQL, sql } from "drizzle-orm";
 
 import { dbAdmin, dbRls } from "../client";
-import type { Tx } from "../plan-limits";
 import { buildRlsToken } from "../rls";
 import { applications, profiles } from "../schema/schema";
+import type { Tx } from "../tx";
 import { excludeDraftEventRows } from "./annual-rows";
 import { escapeLikePattern, memberNameSearch } from "./member-name-search";
 

@@ -1,7 +1,7 @@
 import { PgDialect } from "drizzle-orm/pg-core";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
-import type { Tx } from "../plan-limits";
+import type { Tx } from "../tx";
 import { lockShiftForSignup, lockShiftRows, promoteShiftWaitlist } from "./shift-queue";
 
 beforeEach(() => {

@@ -4,7 +4,7 @@
  */
 
 import type { Tx } from "@playa-os/db";
-import { statusCountsAgainstMemberCap } from "@playa-os/db/plan-limits";
+import { isActiveProfileStatus } from "@playa-os/db/profile-status";
 import { events } from "@playa-os/db/schema";
 import { EventReadOnlyError, NotFoundError } from "@playa-os/portal-infra/errors/errors";
 import { isAdminRole } from "@playa-os/shared";
@@ -24,7 +24,7 @@ const eventIdSchema = z.string().uuid();
  * as `hideDrafts: !actorSeesDrafts(user)` to by-id member writes (playa-0i3qp.11.138).
  */
 export function actorSeesDrafts(actor: { role: string | null; status: string | null }): boolean {
-  return isAdminRole(actor.role) && statusCountsAgainstMemberCap(actor.status ?? "");
+  return isAdminRole(actor.role) && isActiveProfileStatus(actor.status ?? "");
 }
 
 /**

@@ -55,7 +55,7 @@ export const PROFILE_STATUS = {
 
 /**
  * Statuses that unlock member/admin portal access and count toward plan caps.
- * Keep in lockstep with `@playa-os/db` MEMBER_CAP_STATUSES / ADMIN_CAP_STATUSES.
+ * Keep in lockstep with `@playa-os/db` ACTIVE_PROFILE_STATUSES.
  */
 export const MEMBER_ACCESS_STATUSES = [PROFILE_STATUS.approved, PROFILE_STATUS.active] as const;
 

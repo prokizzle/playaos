@@ -32,7 +32,7 @@ const m = vi.hoisted(() => ({
   resolveScope: vi.fn(),
 }));
 
-vi.mock("@playa-os/db/plan-limits", () => ({
+vi.mock("@playa-os/db/org-lock", () => ({
   runWithOrgLock: async (orgId: string, fn: (tx: unknown) => unknown) => {
     m.lockOrg(orgId);
     const tx = {
@@ -82,9 +82,11 @@ vi.mock("@playa-os/db/plan-limits", () => ({
     };
     return fn(tx);
   },
-  checkPlanLimit: m.checkPlanLimit,
-  statusCountsAgainstMemberCap: (status: string) => ["approved", "active"].includes(status),
-  statusCountsAgainstAdminCap: (status: string) => ["approved", "active"].includes(status),
+}));
+vi.mock("@playa-os/db/plan-limits", () => ({ checkPlanLimit: m.checkPlanLimit }));
+vi.mock("@playa-os/db/profile-status", () => ({
+  isActiveProfileStatus: (status: string) => ["approved", "active"].includes(status),
+  isActiveAdminProfileStatus: (status: string) => ["approved", "active"].includes(status),
 }));
 vi.mock("@playa-os/db/client", () => ({
   dbAdmin: { query: { profiles: { findFirst: m.dbProfile }, summerCampRsvps: { findFirst: m.summerRsvp } } },

@@ -1,6 +1,6 @@
 import { sql } from "drizzle-orm";
 
-import type { Tx } from "./plan-limits";
+import type { Tx } from "./tx";
 
 /**
  * Transaction-local GUC that marks a write to the legacy annual tables (`member_camp_years`,

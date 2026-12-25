@@ -24,7 +24,7 @@ const mockCountChain = () => {
   return chain;
 };
 
-import { checkPlanLimit, runWithCapGate, runWithOrgLock } from "./plan-limits";
+import { checkPlanLimit, runWithCapGate } from "./plan-limits";
 
 describe("checkPlanLimit", () => {
   it("passes when under member limit", async () => {
@@ -162,88 +162,6 @@ describe("checkPlanLimit", () => {
 
     // biome-ignore lint/suspicious/noExplicitAny: intentionally testing runtime default branch
     await expect(checkPlanLimit("org-1", "unknown_limit" as any)).rejects.toThrow();
-  });
-});
-
-describe("statusCountsAgainstMemberCap", () => {
-  // Lock the predicate to the same status set that countUsage's `inArray` uses.
-  // If the catalog drifts (e.g. someone adds "registered" to one but not the
-  // other), every consumer test in the repo passes while production silently
-  // double-counts or misses members. This test is the single tripwire.
-  it.each([
-    ["approved", true],
-    ["active", true],
-    ["applicant", false],
-    ["registered", false],
-    ["inactive", false],
-    ["rejected", false],
-    ["", false],
-    ["APPROVED", false],
-    ["active ", false],
-  ])("%s → %s", async (status, expected) => {
-    const { statusCountsAgainstMemberCap } = await import("./plan-limits");
-    expect(statusCountsAgainstMemberCap(status)).toBe(expected);
-  });
-});
-
-describe("statusCountsAgainstAdminCap", () => {
-  // Mirrors statusCountsAgainstMemberCap — both predicates must stay in sync
-  // with countUsage's inArray filter. This is the tripwire.
-  it.each([
-    ["approved", true],
-    ["active", true],
-    ["pending", false],
-    ["registered", false],
-    ["inactive", false],
-    ["rejected", false],
-    ["", false],
-    ["APPROVED", false],
-    ["active ", false],
-  ])("%s → %s", async (status, expected) => {
-    const { statusCountsAgainstAdminCap } = await import("./plan-limits");
-    expect(statusCountsAgainstAdminCap(status)).toBe(expected);
-  });
-});
-
-describe("runWithOrgLock", () => {
-  beforeEach(() => {
-    mockTransaction.mockReset();
-    mockTxExecute.mockReset();
-    mockFindFirst.mockReset();
-    mockSelect.mockReset();
-  });
-
-  it("throws when the org row is missing after FOR UPDATE", async () => {
-    mockTransaction.mockImplementation(async (fn: (tx: unknown) => Promise<unknown>) => {
-      const tx = {
-        execute: mockTxExecute,
-        query: { organizations: { findFirst: mockFindFirst } },
-        select: mockSelect,
-      };
-      mockTxExecute.mockResolvedValue([]);
-      return fn(tx);
-    });
-
-    await expect(runWithOrgLock("missing-org", async () => "nope")).rejects.toThrow(
-      "Organization not found: missing-org",
-    );
-  });
-
-  it("passes the transaction handle to the action and returns its result", async () => {
-    mockTransaction.mockImplementation(async (fn: (tx: unknown) => Promise<unknown>) => {
-      const tx = {
-        execute: mockTxExecute,
-        query: { organizations: { findFirst: mockFindFirst } },
-        select: mockSelect,
-      };
-      mockTxExecute.mockResolvedValue([{ id: "org-1" }]);
-      return fn(tx);
-    });
-
-    const result = await runWithOrgLock("org-1", async (tx) => ({ sawTx: Boolean(tx) }));
-
-    expect(result).toEqual({ sawTx: true });
-    expect(mockTxExecute).toHaveBeenCalledOnce();
   });
 });
 

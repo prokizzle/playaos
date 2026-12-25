@@ -188,6 +188,18 @@
       "types": "./src/plan-limits.ts",
       "default": "./dist/plan-limits.js"
     },
+    "./tx": {
+      "types": "./src/tx.ts",
+      "default": "./dist/tx.js"
+    },
+    "./org-lock": {
+      "types": "./src/org-lock.ts",
+      "default": "./dist/org-lock.js"
+    },
+    "./profile-status": {
+      "types": "./src/profile-status.ts",
+      "default": "./dist/profile-status.js"
+    },
     "./schemas": {
       "types": "./src/schemas/index.ts",
       "default": "./dist/schemas/index.js"

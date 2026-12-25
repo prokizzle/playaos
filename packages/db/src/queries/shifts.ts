@@ -1,8 +1,8 @@
 import { and, eq, gte, inArray, isNull, lte, type SQL, sql } from "drizzle-orm";
 
 import { dbAdmin } from "../client";
-import type { Tx } from "../plan-limits";
 import { profiles, shiftSignups, shifts, shiftTypes } from "../schema/schema";
+import type { Tx } from "../tx";
 import { annualRows } from "./annual-rows";
 import { resolveSelfSignupCapacity } from "./shift-policy";
 import {

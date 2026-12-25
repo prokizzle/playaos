@@ -1,8 +1,8 @@
 import { and, count, desc, eq, inArray, isNotNull, isNull, type SQL, sql } from "drizzle-orm";
 
 import { dbAdmin } from "../client";
-import type { Tx } from "../plan-limits";
 import { bikeRentals, documentReminders, documentSignatures, documents, profiles } from "../schema/schema";
+import type { Tx } from "../tx";
 import { excludeDraftEventRows } from "./annual-rows";
 import { eventOrSharedYearRows } from "./event-scope-rows";
 

@@ -67,9 +67,8 @@ vi.mock("@playa-os/portal-infra/errors/logger", () => ({
 // tests pass; per-test overrides simulate the at-cap rejection.
 vi.mock("@playa-os/portal-data/gates/plan-limits", () => ({
   checkPlanLimit: vi.fn().mockResolvedValue(undefined),
-  // Pure predicate — preserve real behavior so callers' branch logic is testable.
-  statusCountsAgainstMemberCap: (s: string) => s === "approved" || s === "active",
-  statusCountsAgainstAdminCap: (s: string) => s === "approved" || s === "active",
+}));
+vi.mock("@playa-os/db/org-lock", () => ({
   // Runs the callback with a tx stand-in that reuses mockInsert, so existing
   // insert-shape assertions keep working under the transaction wrapper.
   runWithOrgLock: (_orgId: string, fn: (tx: unknown) => Promise<unknown>) => fn({ insert: mockInsert }),

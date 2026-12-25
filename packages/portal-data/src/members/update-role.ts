@@ -1,7 +1,8 @@
 import type { DbSchema } from "@playa-os/db/client";
+import { isActiveAdminProfileStatus } from "@playa-os/db/profile-status";
 import { profiles } from "@playa-os/db/schema";
 import { isAdminRole } from "@playa-os/portal-data/contracts/profile-role";
-import { checkPlanLimit, PlanLimitError, statusCountsAgainstAdminCap } from "@playa-os/portal-data/gates/plan-limits";
+import { checkPlanLimit, PlanLimitError } from "@playa-os/portal-data/gates/plan-limits";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import { and, eq } from "drizzle-orm";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
@@ -38,7 +39,7 @@ export async function updateMemberRole(input: {
       if (!current) return { ok: false, code: "not_found", error: "Profile not found" };
 
       const wasAdmin = isAdminRole(current.role);
-      if (!wasAdmin && statusCountsAgainstAdminCap(current.status ?? "")) {
+      if (!wasAdmin && isActiveAdminProfileStatus(current.status ?? "")) {
         await checkPlanLimit(orgId, "admins");
       }
     } else {

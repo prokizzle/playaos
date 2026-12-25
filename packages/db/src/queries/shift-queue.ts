@@ -1,7 +1,7 @@
 import { and, eq, sql } from "drizzle-orm";
 
-import type { Tx } from "../plan-limits";
 import { eventParticipations, events, organizations, profiles, shiftSignups, shifts } from "../schema/schema";
+import type { Tx } from "../tx";
 import { hasShiftStarted, resolveSelfSignupCapacity } from "./shift-policy";
 
 export type LockedShiftRow = {

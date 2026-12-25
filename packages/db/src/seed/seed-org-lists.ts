@@ -1,8 +1,8 @@
 import { eq } from "drizzle-orm";
 
 import { dbAdmin } from "../client";
-import type { Tx } from "../plan-limits";
 import { checklistCategories, checklistItems } from "../schema/schema";
+import type { Tx } from "../tx";
 import { DEFAULT_CHECKLIST } from "./default-checklist";
 
 /**
