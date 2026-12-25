@@ -12,11 +12,11 @@ const { findProfile, insert, values, findYear, account, authCreate, cap, lock, y
   yearWrite: vi.fn(),
 }));
 vi.mock("@playa-os/db/client", () => ({ dbAdmin: {} }));
-vi.mock("@playa-os/db/plan-limits", () => ({
-  checkPlanLimit: cap,
-  runWithOrgLock: lock,
-  statusCountsAgainstMemberCap: (s: string) => s === "active",
-  statusCountsAgainstAdminCap: (s: string) => s === "active",
+vi.mock("@playa-os/db/plan-limits", () => ({ checkPlanLimit: cap }));
+vi.mock("@playa-os/db/org-lock", () => ({ runWithOrgLock: lock }));
+vi.mock("@playa-os/db/profile-status", () => ({
+  isActiveProfileStatus: (s: string) => s === "active",
+  isActiveAdminProfileStatus: (s: string) => s === "active",
 }));
 vi.mock("./account-by-email", () => ({ matchGlobalAccountByEmail: account }));
 vi.mock("@playa-os/portal-infra/supabase/server", () => ({

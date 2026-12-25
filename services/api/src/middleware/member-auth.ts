@@ -1,6 +1,6 @@
 import { verifySupabaseJwt } from "@playa-os/auth";
 import { getMemberProfileForSupabaseUser, isAccountDeletionPending, isOAuthClientBoundToOrg } from "@playa-os/db";
-import { statusCountsAgainstMemberCap } from "@playa-os/db/plan-limits";
+import { isActiveProfileStatus } from "@playa-os/db/profile-status";
 import type { Role } from "@playa-os/shared/types";
 import type { Context, MiddlewareHandler } from "hono";
 
@@ -155,13 +155,13 @@ export function isAdminMember(member: MemberContext): boolean {
 
 /** Admin/super_admin with an approved or active profile — may act for the camp. */
 export function isActiveAdminMember(member: MemberContext): boolean {
-  return isAdminMember(member) && statusCountsAgainstMemberCap(member.status ?? "");
+  return isAdminMember(member) && isActiveProfileStatus(member.status ?? "");
 }
 
 function assertActiveAdminWhenElevated(member: MemberContext, requested: string | undefined): void {
   if (!isAdminMember(member)) return;
   const elevated = requested === undefined || requested !== member.profileId;
-  if (elevated && !statusCountsAgainstMemberCap(member.status ?? "")) {
+  if (elevated && !isActiveProfileStatus(member.status ?? "")) {
     throw new ForbiddenError("Admin profile is not active");
   }
 }

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import type { Tx } from "../plan-limits";
 import { checklistCategories, checklistItems } from "../schema/schema";
+import type { Tx } from "../tx";
 import { DEFAULT_CHECKLIST } from "./default-checklist";
 import * as seedModule from "./seed-org-lists";
 import { seedDefaultChecklist } from "./seed-org-lists";

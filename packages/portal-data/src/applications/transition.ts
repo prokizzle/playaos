@@ -6,6 +6,7 @@ import {
   organizations,
   profiles,
 } from "@playa-os/db/schema";
+import type { Tx } from "@playa-os/db/tx";
 import { getCampBranding } from "@playa-os/portal-data/config/camp";
 import {
   type ApplicationStatus,
@@ -18,7 +19,7 @@ import {
   canSendInterviewInvite,
   type ProfileStatus,
 } from "@playa-os/portal-data/contracts";
-import { checkPlanLimit, PlanLimitError, type Tx } from "@playa-os/portal-data/gates/plan-limits";
+import { checkPlanLimit, PlanLimitError } from "@playa-os/portal-data/gates/plan-limits";
 import { ConflictError, EventFullError, EventReadOnlyError, NotFoundError } from "@playa-os/portal-infra/errors/errors";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import { and, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";

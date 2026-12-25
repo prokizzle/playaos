@@ -1,5 +1,5 @@
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
-import { statusCountsAgainstAdminCap } from "@playa-os/db/plan-limits";
+import { isActiveAdminProfileStatus } from "@playa-os/db/profile-status";
 import {
   createSapAssignment,
   deleteSapAssignment,
@@ -386,7 +386,7 @@ function assertAdmin(c: Context) {
   // enough if the profile itself isn't active — an inactive/pending profile that
   // still carries an admin role shouldn't be able to write SAP data over the API
   // when it couldn't do so through the portal.
-  if (!isAdminMember(member) || !statusCountsAgainstAdminCap(member.status ?? "")) {
+  if (!isAdminMember(member) || !isActiveAdminProfileStatus(member.status ?? "")) {
     throw new ForbiddenError("Admin role required");
   }
 }

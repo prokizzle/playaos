@@ -7,10 +7,10 @@ import type { LimitName } from "@playa-os/db";
 import {
   activateAdminInvitesForSupabaseUser,
   dbAdmin,
+  isActiveAdminProfileStatus,
+  isActiveProfileStatus,
   profiles,
   runWithCapGate,
-  statusCountsAgainstAdminCap,
-  statusCountsAgainstMemberCap,
 } from "@playa-os/db";
 import { lockProfilesForDelete } from "@playa-os/portal-data/members/profile-delete-lock";
 import { and, eq } from "drizzle-orm";
@@ -68,7 +68,7 @@ export async function inviteAdminAction(orgId: string, input: InviteAdminInput):
     if (!org) return { success: false, error: "You don't have access to this organization." };
 
     // invite_sent profiles do NOT consume the member/admin cap by design:
-    // MEMBER_CAP_STATUSES / ADMIN_CAP_STATUSES are ["approved","active"] only, so a
+    // ACTIVE_PROFILE_STATUSES is ["approved","active"] only, so a
     // pending invite holds no slot until activation. Both predicates are therefore
     // false for "invite_sent" and limitNames is empty; runWithCapGate is still used
     // for its per-org lock (serialises the email dup-check below). The admin cap MUST be
@@ -78,8 +78,8 @@ export async function inviteAdminAction(orgId: string, input: InviteAdminInput):
     // (the PR #158 member-cap-bypass class). The predicate calls are kept verbatim so the
     // accounting stays in lockstep with @playa-os/db if a counted status is ever used.
     const limitNames: LimitName[] = [];
-    if (statusCountsAgainstMemberCap("invite_sent")) limitNames.push("members");
-    if (statusCountsAgainstAdminCap("invite_sent")) limitNames.push("admins");
+    if (isActiveProfileStatus("invite_sent")) limitNames.push("members");
+    if (isActiveAdminProfileStatus("invite_sent")) limitNames.push("admins");
 
     let profileId = crypto.randomUUID();
     // When we reuse a pre-existing pre-activation profile (rather than inserting a
@@ -103,9 +103,9 @@ export async function inviteAdminAction(orgId: string, input: InviteAdminInput):
         // A profile in a cap-consuming status (approved/active) is a real conflict:
         // that person already has a live membership in this org, so making them an
         // admin is a role change (changeAdminRole), not a fresh invite. Reuse the
-        // cap predicates so this stays in lockstep with @playa-os/db's status sets.
+        // active-status predicates so this stays in lockstep with @playa-os/db/profile-status.
         const existingStatus = existing.status ?? "";
-        if (statusCountsAgainstMemberCap(existingStatus) || statusCountsAgainstAdminCap(existingStatus)) {
+        if (isActiveProfileStatus(existingStatus) || isActiveAdminProfileStatus(existingStatus)) {
           throw new Error("A user with this email already exists in this organization");
         }
         // Otherwise the existing row is pre-activation — an orphaned invite whose

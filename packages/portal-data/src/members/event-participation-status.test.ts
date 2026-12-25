@@ -79,7 +79,7 @@ vi.mock("@playa-os/db/client", () => {
   };
 });
 
-vi.mock("@playa-os/db/plan-limits", async () => {
+vi.mock("@playa-os/db/org-lock", async () => {
   const { dbAdmin } = await import("@playa-os/db/client");
   return {
     runWithOrgLock: (orgId: string, fn: Parameters<typeof dbAdmin.transaction>[0]) => {

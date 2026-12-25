@@ -1,8 +1,8 @@
 import { sql } from "drizzle-orm";
 
 import { dbAdmin } from "../../client";
-import type { Tx } from "../../plan-limits";
 import { packingTemplateItems } from "../../schema/packing-template";
+import type { Tx } from "../../tx";
 import { generateTemplateRows } from "./generator";
 
 export type { CommunityPackingCategory, CommunityPackingItem } from "./community-source";

@@ -76,8 +76,8 @@ vi.mock("@playa-os/db", () => ({
   profiles: { id: "id", email: "email", orgId: "orgId", status: "status", supabaseUserId: "supabaseUserId" },
   runWithCapGate: async (_org: string, _limits: unknown, cb: (t: typeof tx) => Promise<void>) => cb(tx),
   // Mirror @playa-os/db: only approved/active consume a cap (and count as a live membership).
-  statusCountsAgainstMemberCap: (s: string) => s === "approved" || s === "active",
-  statusCountsAgainstAdminCap: (s: string) => s === "approved" || s === "active",
+  isActiveProfileStatus: (s: string) => s === "approved" || s === "active",
+  isActiveAdminProfileStatus: (s: string) => s === "approved" || s === "active",
 }));
 
 import { changeAdminRoleAction, inviteAdminAction, removeAdminAction } from "./actions";

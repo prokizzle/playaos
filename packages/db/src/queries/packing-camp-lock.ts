@@ -1,7 +1,7 @@
 import { and, eq, isNull, sql } from "drizzle-orm";
 
-import type { Tx } from "../plan-limits";
 import { packingListItems } from "../schema/packing";
+import type { Tx } from "../tx";
 
 const CAMP_PREFIX = "camp:";
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
