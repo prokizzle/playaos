@@ -6,8 +6,8 @@ import { CAMP_REQUEST_MAILTO } from "@/lib/marketing/camp-request";
 import { marketingMetadata } from "@/lib/marketing/metadata";
 
 export const metadata = marketingMetadata(
-  "Free Camp Management Software for Burning Man Theme Camps",
-  "PlayaOS is free camp management software for Burning Man theme camps. Manage rosters, applications, dues, shelters, shifts, and kitchen operations in one branded portal. Every feature is free for camps of any size.",
+  "Open-Source Camp Management Software for Burning Man Theme Camps",
+  "PlayaOS is open-source camp management software for Burning Man theme camps. Manage rosters, applications, dues, shelters, shifts, and kitchen operations in one branded portal. Every feature is available to camps of any size.",
 );
 
 interface FreeTool {
@@ -47,11 +47,11 @@ export default function MarketingHomePage() {
         <div className="home-shell home-split home-hero-grid">
           <div className="home-copy">
             <p className="home-kicker">Made for Burning Man theme camp leads</p>
-            <h1 className="home-title">Run your camp in one free portal.</h1>
+            <h1 className="home-title">Run your camp in one portal.</h1>
             <p className="home-lede">
-              PlayaOS is free camp management software for Burning Man theme camps. Manage rosters, applications, dues,
-              shelter assignments, shifts, and kitchen operations in one branded portal. Every feature is included for
-              camps of any size, with no paid tiers or member caps.
+              PlayaOS is open-source camp management software for Burning Man theme camps. Manage rosters, applications,
+              dues, shelter assignments, shifts, and kitchen operations in one branded portal. Every feature is included
+              for camps of any size, with no member caps.
             </p>
             <div className="home-actions">
               <a className="home-button home-button-primary" href={CAMP_REQUEST_MAILTO}>
@@ -84,8 +84,8 @@ export default function MarketingHomePage() {
               spreadsheet, a Venmo thread, and a 400-message group chat.
             </p>
             <p className="home-body home-secondary-copy">
-              Every feature, for camps of any size, at no cost — no member cap, no per-person charge, no paid tier
-              waiting behind it.
+              Every feature, for camps of any size, with no member cap. PlayaOS is open source (AGPL-3.0) and
+              self-hostable.
             </p>
             <a className="home-button home-button-dark" href={CAMP_REQUEST_MAILTO}>
               Request your camp&apos;s portal

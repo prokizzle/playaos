@@ -8,7 +8,7 @@ import { marketingMetadata } from "@/lib/marketing/metadata";
 
 export const metadata = marketingMetadata(
   "PlayaOS AI beta — ChatGPT and Claude",
-  "Bring the playa into your AI assistant. The PlayaOS beta connects ChatGPT, Claude, and any MCP client to Burning Man events, art, the packing list, the marketplace, and your camps — free.",
+  "Bring the playa into your AI assistant. The PlayaOS beta connects ChatGPT, Claude, and any MCP client to Burning Man events, art, the packing list, the marketplace, and your camps.",
 );
 
 const MCP_URL = HOSTED_MCP_URL;
@@ -69,7 +69,7 @@ export default function AiBetaPage() {
           <p className="mx-auto mt-5 max-w-2xl text-[var(--playa-alkali)]/75 text-lg leading-relaxed">
             PlayaOS is an MCP server — the open protocol assistants use to reach real tools. Connect it to ChatGPT or
             Claude and your assistant can search events and art, run your packing list, browse the marketplace, and
-            answer questions about your camps. Free, like the rest of the gift.
+            answer questions about your camps. Open source, like the rest of the gift.
           </p>
           <div className="mt-10 flex flex-col items-center justify-center gap-4 sm:flex-row">
             <a

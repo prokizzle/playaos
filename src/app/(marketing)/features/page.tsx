@@ -6,7 +6,7 @@ import { marketingMetadata } from "@/lib/marketing/metadata";
 
 export const metadata = marketingMetadata(
   "Burning Man Theme Camp Management Features",
-  "Explore the full PlayaOS feature set: camp rosters, applications, dues, site planning, shifts, kitchen operations, packing, playa tools, AI, and developer APIs — free for every camp.",
+  "Explore the full PlayaOS feature set: camp rosters, applications, dues, site planning, shifts, kitchen operations, packing, playa tools, AI, and developer APIs — open source (AGPL-3.0) and self-hostable.",
 );
 
 const FEATURE_INVENTORY = [
@@ -110,9 +110,9 @@ export default function FeaturesPage() {
             From the first application to the final MOOP sweep
           </h1>
           <p className="mx-auto mt-5 max-w-2xl text-[var(--playa-alkali)]/75 text-lg">
-            PlayaOS is free camp management software for Burning Man theme camps. Manage member rosters, applications,
-            dues, shelter assignments, shifts, and kitchen operations in one branded portal. Every feature is included
-            for camps of any size, with no paid tiers or member caps.
+            PlayaOS is open-source camp management software for Burning Man theme camps. Manage member rosters,
+            applications, dues, shelter assignments, shifts, and kitchen operations in one branded portal. Every feature
+            is included for camps of any size, with no member caps.
           </p>
         </div>
       </section>
@@ -228,7 +228,7 @@ export default function FeaturesPage() {
       <section className="playa-band-sand px-4 pb-20 lg:px-8 lg:pb-28">
         <div className="mx-auto max-w-3xl text-center">
           <h2 className="playa-display font-semibold text-2xl text-[var(--playa-night)] sm:text-3xl">
-            Questions about fit, pricing, or how it works?
+            Questions about fit or how it works?
           </h2>
           <p className="mt-3 text-[var(--playa-night)]/70">
             The FAQ explains what PlayaOS covers, where it differs from chat and expense-splitting tools, and how camps

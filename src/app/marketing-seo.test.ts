@@ -17,7 +17,6 @@ const REQUIRED_MARKETING_PATHS = [
   "/ai",
   "/developers",
   "/agents",
-  "/pricing",
   "/packing",
   "/marketplace",
   "/directory",
@@ -48,6 +47,11 @@ describe("marketing sitemap", () => {
     const urls = (await sitemap()).map((entry) => entry.url);
     expect(urls).not.toContain("https://playaos.app/events");
     expect(urls).not.toContain("https://playaos.app/art");
+  });
+
+  it("does not advertise the retired pricing page", async () => {
+    const urls = (await sitemap()).map((entry) => entry.url);
+    expect(urls).not.toContain("https://playaos.app/pricing");
   });
 
   it("never uses the platform console origin — sitemap base must be marketing-only", async () => {

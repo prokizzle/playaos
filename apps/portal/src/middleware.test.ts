@@ -96,8 +96,8 @@ describe("portal middleware", () => {
     expect(mockGetSession).not.toHaveBeenCalled();
   });
 
-  it("passes Stripe webhooks without checking Supabase auth", async () => {
-    const req = makeRequest("/api/webhooks/stripe", "my-camp.playaos.app");
+  it("passes webhooks without checking Supabase auth", async () => {
+    const req = makeRequest("/api/webhooks/givebutter", "my-camp.playaos.app");
     const res = await middleware(req);
 
     expect(mockGetSession).not.toHaveBeenCalled();

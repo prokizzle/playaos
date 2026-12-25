@@ -105,7 +105,6 @@
     "drizzle-orm": "^0.45.3",
     "next-axiom": "^1.10.0",
     "server-only": "^0.0.1",
-    "stripe": "^23.0.0",
     "svix": "^2.6.1"
   },
   "peerDependencies": {

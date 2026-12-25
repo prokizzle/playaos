@@ -37,9 +37,9 @@ beforeEach(() => {
 });
 
 describe("getOrgSettings", () => {
-  it("returns identity/branding/plan/domain fields for the org", async () => {
-    orgRow.mockResolvedValue([{ name: "Camp Foo", slug: "camp-foo", plan: "free", customDomain: "foo.example" }]);
-    await expect(getOrgSettings(ORG)).resolves.toMatchObject({ name: "Camp Foo", plan: "free" });
+  it("returns identity/branding/domain fields for the org", async () => {
+    orgRow.mockResolvedValue([{ name: "Camp Foo", slug: "camp-foo", customDomain: "foo.example" }]);
+    await expect(getOrgSettings(ORG)).resolves.toMatchObject({ name: "Camp Foo", customDomain: "foo.example" });
   });
 
   it("returns null for an unknown org", async () => {

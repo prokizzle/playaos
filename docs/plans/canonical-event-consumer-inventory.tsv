@@ -119,7 +119,7 @@ apps/platform/src/app/orgs/[orgId]/audit/data.test.ts	apps/platform	tests	owned:
 apps/platform/src/app/orgs/[orgId]/audit/data.ts	apps/platform	source-candidate	owned:playa-0i3qp.11.2	playa-0i3qp.11.2	platform org creation, defaults and migration import follow the camp route cutover
 apps/platform/src/app/orgs/[orgId]/audit/page.test.tsx	apps/platform	tests	owned:playa-0i3qp.11.2	playa-0i3qp.11.2	platform org creation, defaults and migration import follow the camp route cutover
 apps/platform/src/app/orgs/[orgId]/audit/page.tsx	apps/platform	source-candidate	owned:playa-0i3qp.11.2	playa-0i3qp.11.2	platform org creation, defaults and migration import follow the camp route cutover
-apps/platform/src/app/orgs/[orgId]/billing/page.tsx	apps/platform	source-candidate	owned:playa-0i3qp.11.2	playa-0i3qp.11.2	platform org creation, defaults and migration import follow the camp route cutover
+apps/platform/src/app/orgs/[orgId]/billing/page.tsx	apps/platform	source-candidate	removed	-	file deleted or no longer matches a discovery signal
 apps/platform/src/app/orgs/[orgId]/developer/actions.test.ts	apps/platform	tests	owned:playa-0i3qp.11.2	playa-0i3qp.11.2	platform org creation, defaults and migration import follow the camp route cutover
 apps/platform/src/app/orgs/[orgId]/developer/api-keys-panel.test.tsx	apps/platform	tests	owned:playa-0i3qp.11.2	playa-0i3qp.11.2	platform org creation, defaults and migration import follow the camp route cutover
 apps/platform/src/app/orgs/[orgId]/integrations/webhooks-actions.test.ts	apps/platform	tests	owned:playa-0i3qp.11.2	playa-0i3qp.11.2	platform org creation, defaults and migration import follow the camp route cutover
@@ -710,8 +710,8 @@ apps/portal/src/app/api/webhooks/givebutter/route.test.ts	apps/portal	tests	not-
 apps/portal/src/app/api/webhooks/givebutter/route.ts	apps/portal	source-candidate	not-annual	-	no legacy-context word, year predicate, clock year or active-year/camp-years import
 apps/portal/src/app/api/webhooks/resend/route.test.ts	apps/portal	tests	owned:playa-0i3qp.11.2	playa-0i3qp.11.2	portal API routes follow the camp route cutover
 apps/portal/src/app/api/webhooks/resend/route.ts	apps/portal	source-candidate	owned:playa-0i3qp.11.2	playa-0i3qp.11.2	portal API routes follow the camp route cutover
-apps/portal/src/app/api/webhooks/stripe/route.test.ts	apps/portal	tests	owned:playa-0i3qp.11.2	playa-0i3qp.11.2	portal API routes follow the camp route cutover
-apps/portal/src/app/api/webhooks/stripe/route.ts	apps/portal	source-candidate	owned:playa-0i3qp.11.2	playa-0i3qp.11.2	portal API routes follow the camp route cutover
+apps/portal/src/app/api/webhooks/stripe/route.test.ts	apps/portal	tests	removed	-	file deleted or no longer matches a discovery signal
+apps/portal/src/app/api/webhooks/stripe/route.ts	apps/portal	source-candidate	removed	-	file deleted or no longer matches a discovery signal
 apps/portal/src/app/confirm/shelter/[token]/actions.test.ts	apps/portal	tests	owned:playa-0i3qp.11.2	playa-0i3qp.11.2	portal route and onboarding cutover to explicit event context
 apps/portal/src/app/confirm/shelter/[token]/actions.ts	apps/portal	source-candidate	owned:playa-0i3qp.11.2	playa-0i3qp.11.2	portal route and onboarding cutover to explicit event context
 apps/portal/src/app/confirm/shelter/[token]/page.tsx	apps/portal	source-candidate	owned:playa-0i3qp.11.2	playa-0i3qp.11.2	portal route and onboarding cutover to explicit event context
@@ -2016,6 +2016,7 @@ packages/db/src/__tests__/member-dues-status-logged-in.integration.test.ts	packa
 packages/db/src/__tests__/member-inbox.integration.test.ts	packages/db	tests	not-annual	-	no legacy-context word, year predicate, clock year or active-year/camp-years import
 packages/db/src/__tests__/member-list-event-wizard.integration.test.ts	packages/db	tests	reviewed-exception	ADR-132	integration fixture seeds the annual compatibility mirror through withLegacyAnnualSeed
 packages/db/src/__tests__/migration-runs.integration.test.ts	packages/db	tests	not-annual	-	no legacy-context word, year predicate, clock year or active-year/camp-years import
+packages/db/src/__tests__/org-claim-grants.test.ts	packages/db	tests	not-annual	-	no legacy-context word, year predicate, clock year or active-year/camp-years import
 packages/db/src/__tests__/packing-per-year.integration.test.ts	packages/db	tests	reviewed-exception	ADR-132	year-keyed table with no event_id: the year is the row's whole scope. seeds and reads packing_item_status by (user, year); the table has no event_id (ADR-071 per-year packing season).
 packages/db/src/__tests__/packing-shelter-scope.integration.test.ts	packages/db	tests	not-annual	-	no legacy-context word, year predicate, clock year or active-year/camp-years import
 packages/db/src/__tests__/packing-template-rls.integration.test.ts	packages/db	tests	not-annual	-	no legacy-context word, year predicate, clock year or active-year/camp-years import
@@ -2047,7 +2048,7 @@ packages/db/src/event-send-ledgers-schema.test.ts	packages/db	tests	not-annual	-
 packages/db/src/kitchen-schema.test.ts	packages/db	tests	not-annual	-	no legacy-context word, year predicate, clock year or active-year/camp-years import
 packages/db/src/legacy-mirror.ts	packages/db	source-candidate	not-annual	-	no legacy-context word, year predicate, clock year or active-year/camp-years import
 packages/db/src/payment-status-functions.integration.test.ts	packages/db	tests	not-annual	-	no legacy-context word, year predicate, clock year or active-year/camp-years import
-packages/db/src/plan-limits.ts	packages/db	source-candidate	not-annual	-	no legacy-context word, year predicate, clock year or active-year/camp-years import
+packages/db/src/plan-limits.ts	packages/db	source-candidate	removed	-	file deleted or no longer matches a discovery signal
 packages/db/src/plans.ts	packages/db	source-candidate	not-annual	-	no legacy-context word, year predicate, clock year or active-year/camp-years import
 packages/db/src/queries/admin-teams.test.ts	packages/db	tests	not-annual	-	no legacy-context word, year predicate, clock year or active-year/camp-years import
 packages/db/src/queries/admin-teams.ts	packages/db	source-candidate	reviewed-exception	ADR-132	legacy event-less rows of a year, read on an event path only by the year's sole camp-year mapping (ADR-128 provenance, soleMappedEventSql); goes with the annual fallback (ADR-132 Retirement of the annual fallback). adminTeamScopeCondition is the one admin-team scope rule (playa-0i3qp.11.2.66): the event arm is eventOrSoleMappedYearRows(teams), the event's teams plus the year's event-less teams only when the event is the year's sole mapping (playa-0i3qp.11.101); `event_id is null and year = Y` is the annual arm.
@@ -3232,7 +3233,7 @@ src/app/(marketing)/faq/page.tsx	src	source-candidate	not-annual	-	no legacy-con
 src/app/(marketing)/features/page.tsx	src	source-candidate	not-annual	-	no legacy-context word, year predicate, clock year or active-year/camp-years import
 src/app/(marketing)/layout.tsx	src	source-candidate	not-annual	-	no legacy-context word, year predicate, clock year or active-year/camp-years import
 src/app/(marketing)/page.tsx	src	source-candidate	not-annual	-	no legacy-context word, year predicate, clock year or active-year/camp-years import
-src/app/(marketing)/pricing/page.tsx	src	source-candidate	not-annual	-	no legacy-context word, year predicate, clock year or active-year/camp-years import
+src/app/(marketing)/pricing/page.tsx	src	source-candidate	removed	-	file deleted or no longer matches a discovery signal
 src/components/marketing/features-content.ts	src	source-candidate	not-annual	-	no legacy-context word, year predicate, clock year or active-year/camp-years import
 src/components/marketing/marketing-footer.tsx	src	source-candidate	reviewed-exception	ADR-132	display-only year: shown or offered as an editable default, never scopes a query. the copyright notice shows the clock year.
 src/components/member/directory-profile-card.tsx	src	source-candidate	annual-exception	ADR-132	ADR-132 annual-only: directory yearsAttended

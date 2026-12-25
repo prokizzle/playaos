@@ -49,7 +49,7 @@ const PUBLIC_ROUTES = [
   "/api/webhooks",
   "/api/calendar",
 ];
-const PLATFORM_ROUTES = ["/dashboard", "/billing", "/orgs", "/settings", "/team"];
+const PLATFORM_ROUTES = ["/dashboard", "/orgs", "/settings", "/team"];
 
 function isRoute(pathname: string, route: string): boolean {
   return pathname === route || pathname.startsWith(`${route}/`);
