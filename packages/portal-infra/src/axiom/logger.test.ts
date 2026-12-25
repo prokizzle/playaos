@@ -104,6 +104,30 @@ describe("createAxiomLogger", () => {
       expect(axiomCtor).toHaveBeenCalledWith(expect.objectContaining({ token: "xaat-test" }));
     });
 
+    it("routes ingest to the edge domain when one is configured", () => {
+      createAxiomLogger({
+        runtime: "server",
+        server: {
+          enabled: true,
+          token: "xaat-test",
+          dataset: "playa-os",
+          edge: "us-east-1.aws.edge.axiom.co",
+          logLevel: "info",
+        },
+      });
+
+      expect(axiomCtor).toHaveBeenCalledWith(expect.objectContaining({ edge: "us-east-1.aws.edge.axiom.co" }));
+    });
+
+    it("leaves the default endpoint alone without an edge domain", () => {
+      createAxiomLogger({
+        runtime: "server",
+        server: { enabled: true, token: "xaat-test", dataset: "playa-os", logLevel: "info" },
+      });
+
+      expect(axiomCtor.mock.calls[0]?.[0]).not.toHaveProperty("edge");
+    });
+
     it("maps message, level and fields onto the event and redacts secrets", () => {
       const { events, transport } = recordingTransport();
       const { logger } = createAxiomLogger({

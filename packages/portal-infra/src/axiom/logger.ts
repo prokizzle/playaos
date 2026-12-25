@@ -112,7 +112,11 @@ function withLevelFilter(transport: Transport, threshold: AxiomLogLevel): Transp
 }
 
 function serverTransport(config: AxiomServerConfig): Transport {
-  const axiom = new AxiomWithoutBatching({ token: config.token ?? "", onError: reportIngestFailure });
+  const axiom = new AxiomWithoutBatching({
+    token: config.token ?? "",
+    ...(config.edge && { edge: config.edge }),
+    onError: reportIngestFailure,
+  });
   return new AxiomJSTransport({ axiom, dataset: config.dataset ?? "", logLevel: config.logLevel });
 }
 
