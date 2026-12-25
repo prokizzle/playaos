@@ -138,10 +138,7 @@ export default async function Page({ searchParams }: Props) {
             PlayaOS
           </a>{" "}
           ·{" "}
-          <a
-            href="https://github.com/feeling-mindful/playa-os/tree/main/examples/sdk-consumer"
-            style={{ color: "#2563eb" }}
-          >
+          <a href="https://github.com/prokizzle/playa-os/tree/main/examples/sdk-consumer" style={{ color: "#2563eb" }}>
             View source
           </a>
         </p>

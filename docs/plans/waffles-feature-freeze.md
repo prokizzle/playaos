@@ -1,7 +1,7 @@
 # Waffles ↔ PlayaOS feature freeze
 
 **Status**: frozen 2026-09-11 · PLA-1176
-**Sources**: `feeling-mindful/waffles-admin` @ `cada2f3` (origin/main) · playa-os @ `6342bce` — enumerated with `git ls-tree -r origin/main`, not by hand
+**Sources**: `prokizzle/waffles-admin` @ `cada2f3` (origin/main) · playa-os @ `6342bce` — enumerated with `git ls-tree -r origin/main`, not by hand
 
 This is the row-per-route freeze that later phases execute against. The domain-level
 analysis lives in [`waffles-api-coverage.md`](waffles-api-coverage.md) (PLA-1194); this file is

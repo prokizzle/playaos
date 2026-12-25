@@ -370,7 +370,7 @@ This step cannot be automated via CLI from a subdirectory monorepo. Connect each
 - [ ] **Step 1: Connect `playa-os-portal` to GitHub**
 
   1. Go to [vercel.com/<team>/playa-os-portal/settings/git](https://vercel.com/<team>/playa-os-portal/settings/git)
-  2. Connect to GitHub → `feeling-mindful/playa-os`
+  2. Connect to GitHub → `prokizzle/playa-os`
   3. Set **Root Directory** to `apps/portal`
   4. Set **Build Command** to `cd ../.. && pnpm turbo run build --filter=@playa-os/portal`
   5. Set **Install Command** to `pnpm install --frozen-lockfile`
@@ -379,7 +379,7 @@ This step cannot be automated via CLI from a subdirectory monorepo. Connect each
 - [ ] **Step 2: Connect `playa-os-platform` to GitHub**
 
   1. Go to [vercel.com/<team>/playa-os-platform/settings/git](https://vercel.com/<team>/playa-os-platform/settings/git)
-  2. Connect to GitHub → `feeling-mindful/playa-os`
+  2. Connect to GitHub → `prokizzle/playa-os`
   3. Set **Root Directory** to `apps/platform`
   4. Set **Build Command** to `cd ../.. && pnpm turbo run build --filter=@playa-os/platform`
   5. Set **Install Command** to `pnpm install --frozen-lockfile`
@@ -388,7 +388,7 @@ This step cannot be automated via CLI from a subdirectory monorepo. Connect each
 - [ ] **Step 3: Connect `playa-os-marketing` to GitHub**
 
   1. Go to [vercel.com/<team>/playa-os-marketing/settings/git](https://vercel.com/<team>/playa-os-marketing/settings/git)
-  2. Connect to GitHub → `feeling-mindful/playa-os`
+  2. Connect to GitHub → `prokizzle/playa-os`
   3. Set **Root Directory** to `apps/marketing`
   4. Set **Install Command** to `pnpm install --frozen-lockfile`
   5. Save

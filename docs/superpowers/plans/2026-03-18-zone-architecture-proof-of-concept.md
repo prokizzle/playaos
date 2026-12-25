@@ -653,7 +653,7 @@ Each zone is a separate Vercel project linked to the same GitHub repo with its o
 - [ ] **Step 2: Connect to GitHub in Vercel dashboard**
 
   1. Go to `vercel.com/<team>/playa-os-portal-admin-members/settings/git`
-  2. Connect to `feeling-mindful/playa-os`
+  2. Connect to `prokizzle/playa-os`
   3. Root Directory: `apps/portal-admin-members`
   4. Build Command: `cd ../.. && pnpm turbo run build --filter=@playa-os/portal-admin-members`
   5. Install Command: `pnpm install --frozen-lockfile`

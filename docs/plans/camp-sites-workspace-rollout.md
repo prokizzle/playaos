@@ -16,7 +16,7 @@ Each `source-import.json` records the original bytes and exclusions. Workspace a
 3. Open one ready PR for the import and compatibility adjustments. Resolve CI/reviews before merge.
 4. Record existing Vercel Git link, root/build/install settings, project IDs and production deployment IDs outside Git; do not export secret values into the repository.
 5. Build preview deployments against the imported app and existing project environment. Check public pages, login/callback paths and member/admin navigation. Never submit interest forms, send email, sign documents or trigger payment/jobs during passive smoke checks.
-6. Reconnect each existing Vercel project to feeling-mindful/playa-os, with the root above and workspace access enabled. Build command: `pnpm run build:dependencies && pnpm run build`. Retain environment variables, cron configuration and domains. Verify the resulting deployment before promotion.
+6. Reconnect each existing Vercel project to prokizzle/playa-os, with the root above and workspace access enabled. Build command: `pnpm run build:dependencies && pnpm run build`. Retain environment variables, cron configuration and domains. Verify the resulting deployment before promotion.
 7. Confirm production aliases and routes. Keep the old repository and prior deployment available; do not archive or purge legacy data as part of this migration.
 
 ## Captured production baseline

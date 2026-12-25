@@ -1,7 +1,7 @@
 # Waffles ↔ PlayaOS API coverage
 
 **Status**: measured 2026-09-10 · PLA-1194 (with the inventory half of PLA-1176)
-**Sources**: `feeling-mindful/waffles-admin` @ `cada2f3` · playa-os @ `2ff27bc` (`apps/docs/openapi.json`, `services/api/src/routes/{v1,embed}`)
+**Sources**: `prokizzle/waffles-admin` @ `cada2f3` · playa-os @ `2ff27bc` (`apps/docs/openapi.json`, `services/api/src/routes/{v1,embed}`)
 
 Under [ADR-085](../decisions/085-waffles-consumes-the-public-api.md) waffles-admin gets no database
 connection, so "PlayaOS has this feature" stopped being the question. The question is whether the
