@@ -82,9 +82,9 @@ describe("server.json ↔ package.json", () => {
   });
 
   it("the registry name is in the namespace GitHub auth can actually claim", () => {
-    // `mcp-publisher login github` can only publish names under the authenticated org, so a
-    // name outside io.github.feeling-mindful/ would be rejected at publish time.
-    expect(server.name).toMatch(/^io\.github\.feeling-mindful\//);
+    // `mcp-publisher login github` can only publish names under the authenticated GitHub account, so a
+    // name outside io.github.prokizzle/ would be rejected at publish time.
+    expect(server.name).toMatch(/^io\.github\.prokizzle\//);
   });
 
   it("the npm identifier is this package", () => {

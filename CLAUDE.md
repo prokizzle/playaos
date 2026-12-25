@@ -175,7 +175,7 @@ gh pr merge <num> --auto --squash
 
 Repo settings: `allow_auto_merge: true`; squash and rebase allowed, merge commits disabled.
 
-**Merge queue (ADR-131).** First check which mode `main` is in: `gh api repos/feeling-mindful/playa-os/rules/branches/main --jq '[.[].type]'`.
+**Merge queue (ADR-131).** First check which mode `main` is in: `gh api repos/prokizzle/playa-os/rules/branches/main --jq '[.[].type]'`.
 
 - **The output includes `merge_queue`:** once the PR's checks pass, `gh pr merge --auto --squash` enqueues it. The queue re-runs the full `ci.yml` suite against the queued `main` (`merge_group` event) before merging. `strict` is off then, so **do not run `gh pr update-branch` just because a PR is BEHIND**.
 - **It does not include `merge_queue`:** strict up-to-date checks are still on, so update a BEHIND PR with `gh pr update-branch <num>` and let CI re-run.

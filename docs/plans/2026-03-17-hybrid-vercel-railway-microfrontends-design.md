@@ -224,7 +224,7 @@ Vercel auto-detects Turborepo, enables remote caching, and only rebuilds changed
 
 ## Repo + Project Setup
 
-- **1 GitHub repo** — `feeling-mindful/playa-os` (monorepo)
+- **1 GitHub repo** — `prokizzle/playa-os` (monorepo)
 - **~28 Vercel projects** — each linked to the same repo with a different "Root Directory"
 - **Vercel Pro plan** ($20/mo) includes unlimited projects
 - **Turborepo remote caching** — Vercel auto-detects changes, only builds affected projects

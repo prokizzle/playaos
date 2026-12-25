@@ -5,7 +5,7 @@
 **Inputs**: [ADR-085](../decisions/085-waffles-consumes-the-public-api.md), [ADR-086](../decisions/086-api-member-token-alongside-org-key.md), [ADR-087](../decisions/087-authenticated-writes-move-to-api-v1.md), [ADR-095](../decisions/095-waffles-playaos-facade.md), [waffles-api-coverage.md](waffles-api-coverage.md), [waffles-phase-1-closure.md](waffles-phase-1-closure.md)
 
 Phase 2 builds waffles-admin's PlayaOS backend facade and swaps the app off its Supabase client,
-domain by domain. The work lives in the **`feeling-mindful/waffles-admin`** repo — this doc is the
+domain by domain. The work lives in the **`prokizzle/waffles-admin`** repo — this doc is the
 plan for that repo, kept here with the rest of the migration planning.
 
 ## Preconditions (all green)
