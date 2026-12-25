@@ -1,13 +1,13 @@
 import { and, eq, type SQL, sql } from "drizzle-orm";
 
 import { dbAdmin } from "../client";
-import type { Tx } from "../plan-limits";
 import {
   checklistCategories,
   checklistItems,
   memberChecklistProgress,
   memberCustomChecklistItems,
 } from "../schema/checklists";
+import type { Tx } from "../tx";
 import { excludeDraftEventRows, yearOrEventRows } from "./annual-rows";
 
 type ChecklistItemFilters = {

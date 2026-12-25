@@ -3,7 +3,7 @@ import type postgres from "postgres";
 
 import type { dbAdmin } from "../client";
 import { LEGACY_MIRROR_SETTING } from "../legacy-mirror";
-import type { Tx } from "../plan-limits";
+import type { Tx } from "../tx";
 
 /**
  * The only way an integration test may write `member_camp_years` or `camp_years` directly

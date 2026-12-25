@@ -1,6 +1,6 @@
 import { getAnnualPaymentStatus, getEventUserPaymentStatus, listEventDuesPayments } from "@playa-os/db";
 import { dbAdmin } from "@playa-os/db/client";
-import { statusCountsAgainstMemberCap } from "@playa-os/db/plan-limits";
+import { isActiveProfileStatus } from "@playa-os/db/profile-status";
 import {
   bikeRentals,
   campYears,
@@ -67,7 +67,7 @@ export async function requireFinanceProfile(orgId: string, profileId: string) {
   });
   if (
     !profile ||
-    !statusCountsAgainstMemberCap(profile.status ?? "") ||
+    !isActiveProfileStatus(profile.status ?? "") ||
     !(
       profileHasExplicitAdminRole(profile, "finance") ||
       (Array.isArray(profile.adminRoles) && profile.adminRoles.includes("super_admin"))

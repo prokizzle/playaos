@@ -1,6 +1,8 @@
 import type { NextRequest } from "next/server";
 
 import { dbAdmin } from "@playa-os/db/client";
+import { runWithOrgLock } from "@playa-os/db/org-lock";
+import { isActiveAdminProfileStatus, isActiveProfileStatus } from "@playa-os/db/profile-status";
 import { escapeLikePattern, memberNameSearch } from "@playa-os/db/queries";
 import { profiles } from "@playa-os/db/schema";
 import { requireAdminContext, requireFullAdminContext } from "@playa-os/portal-auth/context";
@@ -11,12 +13,7 @@ import {
   PROFILE_STATUS,
   PROFILE_STATUSES,
 } from "@playa-os/portal-data/contracts/profile-status";
-import {
-  checkPlanLimit,
-  runWithOrgLock,
-  statusCountsAgainstAdminCap,
-  statusCountsAgainstMemberCap,
-} from "@playa-os/portal-data/gates/plan-limits";
+import { checkPlanLimit } from "@playa-os/portal-data/gates/plan-limits";
 import { decodeMemberCursor, encodeMemberCursor } from "@playa-os/portal-data/members/list-cursor";
 import { apiError, apiSuccess } from "@playa-os/portal-infra/api/auth";
 import { PlanLimitError } from "@playa-os/portal-infra/errors";
@@ -336,10 +333,10 @@ export async function POST(request: NextRequest) {
     let newProfile: { id: string };
     try {
       newProfile = await runWithOrgLock(orgId, async (tx) => {
-        if (statusCountsAgainstMemberCap(finalStatus)) {
+        if (isActiveProfileStatus(finalStatus)) {
           await checkPlanLimit(orgId, "members", tx);
         }
-        if (isAdminRole(requestedRole) && statusCountsAgainstAdminCap(finalStatus)) {
+        if (isAdminRole(requestedRole) && isActiveAdminProfileStatus(finalStatus)) {
           await checkPlanLimit(orgId, "admins", tx);
         }
         const [row] = await tx

@@ -1,4 +1,5 @@
 import type { DbSchema } from "@playa-os/db/client";
+import { isActiveAdminProfileStatus, isActiveProfileStatus } from "@playa-os/db/profile-status";
 import { profiles } from "@playa-os/db/schema";
 import {
   assertValidProfileStatus,
@@ -11,12 +12,7 @@ import {
   type ProfileRole,
   type ProfileStatus,
 } from "@playa-os/portal-data/contracts";
-import {
-  checkPlanLimit,
-  PlanLimitError,
-  statusCountsAgainstAdminCap,
-  statusCountsAgainstMemberCap,
-} from "@playa-os/portal-data/gates/plan-limits";
+import { checkPlanLimit, PlanLimitError } from "@playa-os/portal-data/gates/plan-limits";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import { buildSupabaseUserMetadata, isDuplicateSupabaseUserError } from "@playa-os/portal-infra/supabase/admin";
 import { createServiceClient } from "@playa-os/portal-infra/supabase/server";
@@ -119,10 +115,10 @@ export async function createMemberForOrg(input: CreateMemberInput): Promise<Memb
 
   try {
     // Fail-closed against plan caps before any external auth write.
-    if (statusCountsAgainstMemberCap(status)) {
+    if (isActiveProfileStatus(status)) {
       await checkPlanLimit(orgId, "members");
     }
-    if (isAdminRole(role) && statusCountsAgainstAdminCap(status)) {
+    if (isAdminRole(role) && isActiveAdminProfileStatus(status)) {
       await checkPlanLimit(orgId, "admins");
     }
 

@@ -1,11 +1,8 @@
 import type { Tx } from "@playa-os/db";
 import { dbAdmin } from "@playa-os/db/client";
-import {
-  checkPlanLimit,
-  runWithOrgLock,
-  statusCountsAgainstAdminCap,
-  statusCountsAgainstMemberCap,
-} from "@playa-os/db/plan-limits";
+import { runWithOrgLock } from "@playa-os/db/org-lock";
+import { checkPlanLimit } from "@playa-os/db/plan-limits";
+import { isActiveAdminProfileStatus, isActiveProfileStatus } from "@playa-os/db/profile-status";
 import { campYears, profileEditLogs, profiles, summerCampRsvps } from "@playa-os/db/schema";
 import { ConflictError } from "@playa-os/portal-infra/errors/errors";
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
@@ -254,12 +251,12 @@ export async function runAdminMemberOperation(
       if (input.action === "status") assertAdminMemberTransition(target.status, input.status);
       const status = "status" in update ? update.status : target.status;
       const role = "role" in update ? update.role : target.role;
-      if (statusCountsAgainstMemberCap(status ?? "") && !statusCountsAgainstMemberCap(target.status ?? ""))
+      if (isActiveProfileStatus(status ?? "") && !isActiveProfileStatus(target.status ?? ""))
         await checkPlanLimit(actor.orgId, "members", tx);
       if (
         adminRole(role ?? null) &&
-        statusCountsAgainstAdminCap(status ?? "") &&
-        !(adminRole(target.role) && statusCountsAgainstAdminCap(target.status ?? ""))
+        isActiveAdminProfileStatus(status ?? "") &&
+        !(adminRole(target.role) && isActiveAdminProfileStatus(target.status ?? ""))
       )
         await checkPlanLimit(actor.orgId, "admins", tx);
       await tx

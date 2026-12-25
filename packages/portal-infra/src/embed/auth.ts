@@ -7,7 +7,7 @@ import {
   verifyPlayaOSToken,
   verifySupabaseJwt,
 } from "@playa-os/auth";
-import { profileInOrgWhere, statusCountsAgainstMemberCap } from "@playa-os/db";
+import { isActiveProfileStatus, profileInOrgWhere } from "@playa-os/db";
 import { dbAdmin } from "@playa-os/db/client";
 import { profiles } from "@playa-os/db/schema/profiles";
 import { and, eq } from "drizzle-orm";
@@ -211,7 +211,7 @@ export async function authenticateEmbedAdminRequest(request: NextRequest): Promi
   }
   // Only an active/approved membership may act as admin: the token hook ignores status, so
   // a pending or waitlisted admin-role profile still receives admin-claim tokens (API-03).
-  if (!statusCountsAgainstMemberCap(profile.status ?? "")) {
+  if (!isActiveProfileStatus(profile.status ?? "")) {
     return failure("This membership is no longer active", 401);
   }
   // The single authorization gate: the DB role, never the JWT claim, which can be up to an

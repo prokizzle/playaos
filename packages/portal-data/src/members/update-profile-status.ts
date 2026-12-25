@@ -5,22 +5,19 @@
  */
 
 import { dbAdmin } from "@playa-os/db/client";
+import { runWithOrgLock } from "@playa-os/db/org-lock";
+import { isActiveAdminProfileStatus, isActiveProfileStatus } from "@playa-os/db/profile-status";
 import { profiles } from "@playa-os/db/schema";
 import { NotFoundError } from "@playa-os/portal-infra/errors";
 import { and, eq } from "drizzle-orm";
 
 import { assertValidProfileStatus, assertValidProfileTransition, isAdminRole, type ProfileStatus } from "../contracts";
-import {
-  checkPlanLimit,
-  runWithOrgLock,
-  statusCountsAgainstAdminCap,
-  statusCountsAgainstMemberCap,
-} from "../gates/plan-limits";
+import { checkPlanLimit } from "../gates/plan-limits";
 
 export async function updateOrgProfileStatus(orgId: string, profileId: string, status: string): Promise<void> {
   assertValidProfileStatus(status);
 
-  if (statusCountsAgainstMemberCap(status)) {
+  if (isActiveProfileStatus(status)) {
     // Target status consumes the member cap — lock org + re-read the
     // profile inside the lock to prevent TOCTOU on the wasCount check.
     await runWithOrgLock(orgId, async (tx) => {
@@ -32,13 +29,13 @@ export async function updateOrgProfileStatus(orgId: string, profileId: string, s
       assertValidProfileTransition(fresh.status as ProfileStatus, status);
       // Gate only on transitions where the count goes UP — skip if the
       // source status already counts (approved → active stays flat).
-      if (!statusCountsAgainstMemberCap(fresh.status ?? "")) {
+      if (!isActiveProfileStatus(fresh.status ?? "")) {
         await checkPlanLimit(orgId, "members", tx);
       }
       // Also gate admin cap when an admin-role profile enters a counted
       // status — mirrors countUsage("admins") which filters by both role
       // and status so only this path can bypass it.
-      if (isAdminRole(fresh.role) && !statusCountsAgainstAdminCap(fresh.status ?? "")) {
+      if (isAdminRole(fresh.role) && !isActiveAdminProfileStatus(fresh.status ?? "")) {
         await checkPlanLimit(orgId, "admins", tx);
       }
       await tx

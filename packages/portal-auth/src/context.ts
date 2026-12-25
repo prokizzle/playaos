@@ -1,6 +1,6 @@
 import { normalizeAdminRoles } from "@playa-os/auth";
 import { dbAdmin } from "@playa-os/db/client";
-import { statusCountsAgainstMemberCap } from "@playa-os/db/plan-limits";
+import { isActiveProfileStatus } from "@playa-os/db/profile-status";
 import { organizations, profiles } from "@playa-os/db/schema/tenancy";
 import { ForbiddenError } from "@playa-os/portal-infra/errors/errors";
 import { isAdminRole } from "@playa-os/shared";
@@ -29,7 +29,7 @@ export async function requireAdminContext() {
     columns: { adminRoles: true, isDeveloper: true, status: true },
   });
 
-  if (!profile || !statusCountsAgainstMemberCap(profile.status ?? "")) {
+  if (!profile || !isActiveProfileStatus(profile.status ?? "")) {
     throw new ForbiddenError();
   }
   if (isAdminRole(ctx.role)) return ctx;

@@ -1,4 +1,4 @@
-import { statusCountsAgainstMemberCap } from "@playa-os/db/plan-limits";
+import { isActiveProfileStatus } from "@playa-os/db/profile-status";
 import type { Context } from "hono";
 
 import { ForbiddenError } from "../lib/errors";
@@ -15,7 +15,7 @@ import { isAdminMember, type MemberContext, requireMember } from "./member-auth"
 export function requireAdminMember(c: Context): MemberContext {
   const member = requireMember(c);
   if (!isAdminMember(member)) throw new ForbiddenError("Admin role required");
-  if (!statusCountsAgainstMemberCap(member.status ?? "")) {
+  if (!isActiveProfileStatus(member.status ?? "")) {
     throw new ForbiddenError("Admin profile is not active");
   }
   return member;

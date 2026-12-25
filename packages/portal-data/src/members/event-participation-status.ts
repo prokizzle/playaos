@@ -1,6 +1,6 @@
 import type { Tx } from "@playa-os/db";
 import { dbAdmin } from "@playa-os/db/client";
-import { runWithOrgLock } from "@playa-os/db/plan-limits";
+import { runWithOrgLock } from "@playa-os/db/org-lock";
 import { eventParticipations, events, profileEditLogs, profiles } from "@playa-os/db/schema";
 import { isDeadlockDetected } from "@playa-os/portal-infra/db/errors";
 import { ConflictError, EventFullError, NotFoundError } from "@playa-os/portal-infra/errors/errors";

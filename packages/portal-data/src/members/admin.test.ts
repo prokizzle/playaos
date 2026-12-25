@@ -17,10 +17,12 @@ vi.mock("@playa-os/portal-data/gates/plan-limits", () => {
   return {
     checkPlanLimit: (...a: unknown[]) => planLimit.check(...a),
     PlanLimitError,
-    statusCountsAgainstMemberCap: () => true,
-    statusCountsAgainstAdminCap: () => true,
   };
 });
+vi.mock("@playa-os/db/profile-status", () => ({
+  isActiveProfileStatus: () => true,
+  isActiveAdminProfileStatus: () => true,
+}));
 
 import { PlanLimitError } from "@playa-os/portal-data/gates/plan-limits";
 

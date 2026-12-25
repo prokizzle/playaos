@@ -2,7 +2,6 @@ import { and, asc, desc, eq, inArray, isNull, type SQL } from "drizzle-orm";
 import { QueryBuilder } from "drizzle-orm/pg-core";
 
 import { dbAdmin } from "../client";
-import type { Tx } from "../plan-limits";
 import {
   eventParticipations,
   events,
@@ -13,6 +12,7 @@ import {
   shelters,
   shelterTypeDistribution,
 } from "../schema/schema";
+import type { Tx } from "../tx";
 import { annualRows } from "./annual-rows";
 
 // Mirrors the shelters_shelter_type_check CHECK constraint (schema.ts).

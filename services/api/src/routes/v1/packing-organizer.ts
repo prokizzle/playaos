@@ -9,7 +9,7 @@ import {
   unpackPackingItem,
   updateContainer,
 } from "@playa-os/db";
-import { statusCountsAgainstMemberCap } from "@playa-os/db/plan-limits";
+import { isActiveProfileStatus } from "@playa-os/db/profile-status";
 import { isKnownPackingSlug } from "@playa-os/portal-data/queries/packing";
 import type { Context } from "hono";
 
@@ -80,7 +80,7 @@ const common = {
 function actor(c: Context, write: boolean) {
   const { orgId } = requireApiScope(c, write ? "members:write" : "members:read");
   const member = requireMember(c);
-  if (!statusCountsAgainstMemberCap(member.status ?? "")) throw new ForbiddenError("Active membership required");
+  if (!isActiveProfileStatus(member.status ?? "")) throw new ForbiddenError("Active membership required");
   return { orgId, supabaseUserId: member.supabaseUserId };
 }
 
