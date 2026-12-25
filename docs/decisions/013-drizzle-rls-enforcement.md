@@ -114,9 +114,9 @@ Anything that legitimately bypasses RLS — webhooks (`/api/webhooks/*`), cron h
 
 - **This PR (PLA-326)**: vendor `createDrizzle`, expose `dbAdmin` / `dbRls` / `buildRlsToken`, RLS policies on 4 pilot tables, migrate 1 pilot query helper (`getProfileByIdRls`) to prove the wiring end-to-end, cross-org integration test, ADR. Remaining helper migrations for the other 3 pilot tables roll out in PLA-475 alongside the rest of the codebase.
 - **[PLA-475](https://linear.app/feelingmindful/issue/PLA-475)**: migrate remaining authenticated query call sites; add policies on all remaining tenant-scoped tables; flip `db` to issue runtime warnings.
-  - Sub-PR 1 ([#247](https://github.com/feeling-mindful/playa-os/pull/247), shipped) — `getApplicationByIdRls` helper + integration test.
-  - Sub-PR 2 ([#248](https://github.com/feeling-mindful/playa-os/pull/248), shipped) — `getPaymentByIdRls` + `listPaymentsRls` helpers; preemptive dead-duplicate-file cleanup.
-  - Sub-PR 3 ([#249](https://github.com/feeling-mindful/playa-os/pull/249), shipped) — `listDuesPaymentsRls` helper with eager-loaded `payment` relation.
+  - Sub-PR 1 ([#247](https://github.com/prokizzle/playa-os/pull/247), shipped) — `getApplicationByIdRls` helper + integration test.
+  - Sub-PR 2 ([#248](https://github.com/prokizzle/playa-os/pull/248), shipped) — `getPaymentByIdRls` + `listPaymentsRls` helpers; preemptive dead-duplicate-file cleanup.
+  - Sub-PR 3 ([#249](https://github.com/prokizzle/playa-os/pull/249), shipped) — `listDuesPaymentsRls` helper with eager-loaded `payment` relation.
   - Sub-PR 4 (this work, in flight): **SELECT-only policy sweep** across ~80 remaining tenant tables (`org_id uuid NOT NULL`, no existing policy). Pattern: `ALTER TABLE ... ENABLE ROW LEVEL SECURITY` + `CREATE POLICY ... FOR SELECT TO authenticated USING (org_id = public.current_org_id())`. **No write policies** — writes from `authenticated` are denied; production writes continue via `dbAdmin` (service_role). Excludes nullable-`org_id` tables (`org_integrations`, `waiver_templates`) and the intentional-deny-all `rate_limits` table, all of which need bespoke handling.
   - **Residual scope** (not yet started): migrate authenticated call sites in server actions / pages / MCP tools to use `dbRls`. The DB side is now ready.
 - **[PLA-476](https://linear.app/feelingmindful/issue/PLA-476)**: remove legacy `db` export (shipped) — `dbAdmin` is the sole privileged client; `grep "dbAdmin"` audits bypass paths.

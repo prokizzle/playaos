@@ -1,6 +1,6 @@
 # Black Rock City Pickleball Club app
 
-This app preserves the public BRC site and its existing portal/integration foundation from `feeling-mindful/brcpickleballclub-com`. Read root `CLAUDE.md`, `context/intent/feature-camp-websites.md` and ADR-120 first. Original architecture and project-specific rules are retained in `docs/imported-guidance/CLAUDE.md`; root Git/workspace guidance supersedes its standalone/Graphite instructions.
+This app preserves the public BRC site and its existing portal/integration foundation from `prokizzle/brcpickleballclub-com`. Read root `CLAUDE.md`, `context/intent/feature-camp-websites.md` and ADR-120 first. Original architecture and project-specific rules are retained in `docs/imported-guidance/CLAUDE.md`; root Git/workspace guidance supersedes its standalone/Graphite instructions.
 
 ## Commands
 - Install from workspace root: `pnpm install`.

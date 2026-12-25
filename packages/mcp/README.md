@@ -178,8 +178,8 @@ Resources are read-only contextual snapshots AI clients can fetch without a tool
 
 `server.json` in this directory is the manifest for the [official MCP
 registry](https://registry.modelcontextprotocol.io), reserving the name
-`io.github.feeling-mindful/playaos-mcp`. **The submission has not been made yet** — publishing
-requires an interactive `mcp-publisher login github` against the `feeling-mindful` org, so the
+`io.github.prokizzle/playaos-mcp`. **The submission has not been made yet** — publishing
+requires an interactive `mcp-publisher login github` against the `prokizzle` GitHub account, so the
 server does not appear in registry search today.
 
 It declares both ways to reach PlayaOS:
@@ -198,7 +198,7 @@ Invariants the registry enforces, all checked in `src/server-json.test.ts`:
 - the remote's `type` must be exactly `streamable-http` and its `url` must match the schema's
   URL pattern.
 
-Publishing a new version to the registry (requires GitHub auth for the `io.github.feeling-mindful`
+Publishing a new version to the registry (requires GitHub auth for the `io.github.prokizzle`
 namespace):
 
 ```bash

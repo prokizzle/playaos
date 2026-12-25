@@ -1,6 +1,6 @@
 {
   "name": "@playaos/mcp",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "MCP server for PlayaOS \u2014 AI agents can manage camp data via natural language",
   "type": "module",
   "main": "./dist/index.js",
@@ -57,5 +57,5 @@
   },
   "homepage": "https://playaos.app",
   "author": "PlayaOS",
-  "mcpName": "io.github.feeling-mindful/playaos-mcp"
+  "mcpName": "io.github.prokizzle/playaos-mcp"
 }

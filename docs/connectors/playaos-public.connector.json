@@ -24,7 +24,7 @@
   "rateLimit": "60 requests / 60 seconds per IP",
   "categories": ["productivity", "events", "community"],
   "homepage": "https://playaos.app",
-  "documentation": "https://github.com/feeling-mindful/playa-os/blob/main/docs/connectors/claude.md",
+  "documentation": "https://github.com/prokizzle/playa-os/blob/main/docs/connectors/claude.md",
   "iconUrl": "https://playaos.app/icon-512.png",
   "privacyPolicyUrl": "https://playaos.app/privacy",
   "tools": [

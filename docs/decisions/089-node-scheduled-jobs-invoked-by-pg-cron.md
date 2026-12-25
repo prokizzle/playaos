@@ -157,7 +157,7 @@ function, and `/api/webhooks/db` route were removed rather than re-armed onto Va
 
 ## Mapping of record: waffles-admin's 16 scheduled jobs
 
-**Waffles sources**, all read at waffles-admin `origin/main` [`cada2f3c`](https://github.com/feeling-mindful/waffles-admin/commit/cada2f3c):
+**Waffles sources**, all read at waffles-admin `origin/main` [`cada2f3c`](https://github.com/prokizzle/waffles-admin/commit/cada2f3c):
 
 - 12 Vercel Cron routes (`vercel.json:2-51`);
 - pg_cron migrations `00248`/`00251` (burn data), `00249` (email drain) and `00258` (photo export);

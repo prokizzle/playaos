@@ -3,7 +3,7 @@
 **Status:** Draft for review
 **Date:** 2026-08-07
 **Decision record:** [ADR 008](../../../context/decisions/008-admin-action-authorization.md)
-**Shipped already:** [#579](https://github.com/feeling-mindful/waffles-admin/pull/579) (admin member actions), [#580](https://github.com/feeling-mindful/waffles-admin/pull/580) (three RLS policies)
+**Shipped already:** [#579](https://github.com/prokizzle/waffles-admin/pull/579) (admin member actions), [#580](https://github.com/prokizzle/waffles-admin/pull/580) (three RLS policies)
 
 ## 1. Problem
 

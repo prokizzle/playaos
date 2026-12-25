@@ -6,7 +6,7 @@
 
 ## Decision
 
-Import the tracked deployable source, tests and project documentation of `feeling-mindful/waffles-admin` and `feeling-mindful/brcpickleballclub-com` into `apps/wafflecamp` and `apps/brc-pickleball-club`. Record source commit and file provenance. Keep original repositories and deployed rollback artifacts; do not archive/delete them as part of import. Exclude local secrets, agent runtime configuration, generated coverage/build output, operational spreadsheets and unrelated archives.
+Import the tracked deployable source, tests and project documentation of `prokizzle/waffles-admin` and `prokizzle/brcpickleballclub-com` into `apps/wafflecamp` and `apps/brc-pickleball-club`. Record source commit and file provenance. Keep original repositories and deployed rollback artifacts; do not archive/delete them as part of import. Exclude local secrets, agent runtime configuration, generated coverage/build output, operational spreadsheets and unrelated archives.
 
 Use private workspace app names `@playa-os/wafflecamp` and `@playa-os/brc-pickleball-club`. Consume the published-scope API client and UI packages through `workspace:*`; data still crosses authenticated REST and OAuth contracts. Do not introduce imports of internal DB/domain packages. This supersedes only ADR-085's separate-repository and npm-install-location choices; ADR-085's API boundary and ADR-086's member authorization remain in force.
 

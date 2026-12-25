@@ -1,6 +1,6 @@
 # Wafflecamp app
 
-This is the maintained Wafflecamp website and member/admin experience, imported from `feeling-mindful/waffles-admin`. Read root `CLAUDE.md`, root `context/intent/feature-camp-websites.md` and ADR-120 before changing shared contracts. App-specific context lives in `context/`; original guidance is retained as historical reference under `docs/imported-guidance/`.
+This is the maintained Wafflecamp website and member/admin experience, imported from `prokizzle/waffles-admin`. Read root `CLAUDE.md`, root `context/intent/feature-camp-websites.md` and ADR-120 before changing shared contracts. App-specific context lives in `context/`; original guidance is retained as historical reference under `docs/imported-guidance/`.
 
 ## Commands
 - Install dependencies from the workspace root: `pnpm install`.
