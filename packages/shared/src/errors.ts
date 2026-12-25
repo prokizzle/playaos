@@ -4,8 +4,7 @@
 //
 // Duck-type compatible with withErrorHandling's categorizeError: these
 // carry a `code` field matching a known ErrorCode without extending the
-// portal-only ActionError class. Same pattern as PlanLimitError in
-// @playa-os/db. See ADR-016.
+// portal-only ActionError class. See ADR-016.
 
 export class ForbiddenError extends Error {
   readonly code = "FORBIDDEN" as const;

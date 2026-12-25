@@ -83,10 +83,6 @@ vi.mock("@playa-os/portal-infra/errors/logger", () => ({
   logWarning: vi.fn(),
 }));
 
-vi.mock("@playa-os/portal-data/gates/plan-limits", () => ({
-  runWithCapGate: vi.fn(),
-}));
-
 export const mockTransition = vi.fn();
 vi.mock("@playa-os/portal-data/applications/transition", () => ({
   transitionApplicationForOrg: (...args: unknown[]) => mockTransition(...args),

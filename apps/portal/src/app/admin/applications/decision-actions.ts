@@ -35,9 +35,9 @@ export async function approveApplication(applicationId: string) {
   const { orgId, orgSlug, userId: actorUserId } = await requireAdminContext();
   const memberPayDuesLink = `${orgOrigin(orgSlug)}/member/pay-dues`;
 
-  // Both capacity gates (soft CAMP_CAPACITY + the members plan limit) run inside
-  // transitionApplicationForOrg under the org row lock, so concurrent approvals
-  // can't race past the cap. Both surface here as code === "capacity".
+  // The CAMP_CAPACITY gate runs inside transitionApplicationForOrg under the org
+  // row lock, so concurrent approvals can't race past it. It surfaces here as
+  // code === "capacity".
   const result = await transitionApplicationForOrg({
     db: dbAdmin,
     orgId,

@@ -1,6 +1,6 @@
 {
   "name": "@playaos/ui-default",
-  "version": "0.2.0",
+  "version": "1.0.0",
   "description": "Shadcn-style vanilla Tailwind wrappers for @playaos/ui components",
   "type": "module",
   "main": "./dist/index.cjs",

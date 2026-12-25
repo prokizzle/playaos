@@ -27,7 +27,7 @@ import "@playaos/ui-kit/style.css";
 Then use components:
 
 ```tsx
-import { PlanLimitAlert, DataTable, DirectoryProfileCard } from "@playaos/ui-kit";
+import { DataTable, DirectoryProfileCard } from "@playaos/ui-kit";
 ```
 
 ## Design tokens
@@ -75,7 +75,6 @@ All components from `@playaos/ui-default` are re-exported. The following receive
 
 | Component | Override |
 |-----------|---------|
-| `PlanLimitAlert` | Brand accent background |
 | `DirectoryProfileCard` | Brand border, link, and badge colors |
 | `DataTable` | Brand muted header and selected row |
 

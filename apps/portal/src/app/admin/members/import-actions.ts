@@ -1,15 +1,11 @@
 "use server";
 
 import { dbAdmin } from "@playa-os/db/client";
-import { isActiveAdminProfileStatus, isActiveProfileStatus } from "@playa-os/db/profile-status";
 import { getSupabaseUserIdByEmail } from "@playa-os/db/queries";
 import { profiles } from "@playa-os/db/schema";
 import { requireAdminContext } from "@playa-os/portal-auth/context";
-import { isAdminRole } from "@playa-os/portal-data/contracts";
-import { checkPlanLimit } from "@playa-os/portal-data/gates/plan-limits";
 import { invalidate } from "@playa-os/portal-infra/cache";
 import { EMAIL_REGEX, type ImportRow } from "@playa-os/portal-infra/csv/parse";
-import { PlanLimitError } from "@playa-os/portal-infra/errors";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import { buildSupabaseUserMetadata, isDuplicateSupabaseUserError } from "@playa-os/portal-infra/supabase/admin";
 import { createServiceClient } from "@playa-os/portal-infra/supabase/server";
@@ -50,39 +46,6 @@ export async function bulkCreateUsers(
     // Use first_name/last_name from CSV when available; fall back to splitting combined name
     const firstName = row.first_name ?? (row.name ?? "").trim().split(/\s+/)[0] ?? "";
     const lastName = row.last_name ?? (row.name ?? "").trim().split(/\s+/).slice(1).join(" ");
-
-    // Gate per-row before any external auth writes: a cap-rejected row must never
-    // create an orphaned Supabase user. Re-checking after each successful insert
-    // lets a 50-row import stop partway through cleanly rather than
-    // all-or-nothing precounting (which is also racy under concurrent imports).
-    // On exceed: log + skip the row, don't abort the whole batch.
-    if (isActiveProfileStatus(row.status)) {
-      try {
-        await checkPlanLimit(orgId, "members");
-      } catch (err) {
-        if (err instanceof PlanLimitError) {
-          failed++;
-          errors.push(`${row.email}: plan member cap reached (${err.message})`);
-          continue;
-        }
-        throw err;
-      }
-    }
-
-    // Admins/super_admins consume a separate plan cap — gate it here too, mirroring
-    // inviteUser. Without this, a CSV with role=admin bypasses the admin cap entirely.
-    if (isAdminRole(row.role) && isActiveAdminProfileStatus(row.status)) {
-      try {
-        await checkPlanLimit(orgId, "admins");
-      } catch (err) {
-        if (err instanceof PlanLimitError) {
-          failed++;
-          errors.push(`${row.email}: plan admin cap reached (${err.message})`);
-          continue;
-        }
-        throw err;
-      }
-    }
 
     let supabaseUserId: string;
     let wasNewlyCreated = false;

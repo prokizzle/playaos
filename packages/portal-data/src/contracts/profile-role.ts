@@ -5,9 +5,9 @@
  * sub-roles (finance / operations / membership / scholarship), which live in
  * `@playa-os/portal-auth` and gate individual admin features.
  *
- * `member` < `admin` < `super_admin`. The member plan cap counts every
- * approved/active profile regardless of role, so admins/super_admins consume a
- * member slot too; they additionally consume an admin-cap slot.
+ * `member` < `admin` < `super_admin`. Every approved/active profile counts as
+ * an active member regardless of role; `admin` and `super_admin` profiles
+ * additionally count as admins.
  */
 
 import { ADMIN_ROLES, isAdminRole } from "@playa-os/shared";

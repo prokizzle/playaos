@@ -20,8 +20,8 @@ export const metadata = marketingMetadata(
  * notion of, while the signed-in billing page told the same user everything was included at no
  * cost.
  *
- * Keep this list in step with `packages/db/src/plans.ts`. A real paid tier needs feature gates
- * in `plan-limits.ts` before it is advertised here.
+ * Keep this list in step with `packages/db/src/plans.ts`. A real paid tier would need new feature
+ * gating before it is advertised here.
  */
 const INCLUDED = [
   "Unlimited members, admins, and camps",

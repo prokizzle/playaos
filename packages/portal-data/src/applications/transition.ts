@@ -19,7 +19,6 @@ import {
   canSendInterviewInvite,
   type ProfileStatus,
 } from "@playa-os/portal-data/contracts";
-import { checkPlanLimit, PlanLimitError } from "@playa-os/portal-data/gates/plan-limits";
 import { ConflictError, EventFullError, EventReadOnlyError, NotFoundError } from "@playa-os/portal-infra/errors/errors";
 import { logError } from "@playa-os/portal-infra/errors/logger";
 import { and, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
@@ -38,7 +37,7 @@ import { getApplicationCapacity, getApprovedApplicationCount, getCampCapacity } 
 import { selectNextInterviewer } from "./next-interviewer";
 import { lockApplicationProfiles } from "./profile-write-lock";
 
-/** Soft env-configured CAMP_CAPACITY was reached; distinct from the plan limit. */
+/** Soft env-configured CAMP_CAPACITY was reached. */
 class CampCapacityError extends Error {}
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -163,8 +162,8 @@ export async function transitionApplicationForOrg(input: {
         if (!approval.allowed) {
           throw new ContractError(approval.reason ?? "Cannot approve application", "precondition");
         }
-        // Capacity gate: serialize on the org row, then enforce both limits while
-        // holding it. The soft CAMP_CAPACITY count MUST run inside this lock —
+        // Capacity gate: serialize on the org row, then enforce the camp's capacity
+        // while holding it. The soft CAMP_CAPACITY count MUST run inside this lock —
         // as a pre-check outside the transaction, concurrent approvals both read
         // the same count and commit past the cap.
         await tx.execute(sql`SELECT id FROM ${organizations} WHERE id = ${orgId} FOR UPDATE`);
@@ -182,7 +181,6 @@ export async function transitionApplicationForOrg(input: {
             );
           }
         }
-        await checkPlanLimit(orgId, "members", tx as Parameters<typeof checkPlanLimit>[2]);
       }
       if (to === "invite_sent") {
         const canInvite = canSendInterviewInvite(currentStatus);
@@ -380,7 +378,7 @@ export async function transitionApplicationForOrg(input: {
       // The application was deleted between the unlocked read and the profile-first lock.
       return { ok: false, code: "not_found", error: "Application not found" };
     }
-    if (err instanceof PlanLimitError || err instanceof CampCapacityError) {
+    if (err instanceof CampCapacityError) {
       return { ok: false, code: "capacity", error: err.message };
     }
     if (err instanceof ContractError) {

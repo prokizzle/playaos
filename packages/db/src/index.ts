@@ -6,9 +6,6 @@ export { assertDemoEnvironment, configuredSupabaseProjectRef } from "./demo-envi
 export * from "./hashids";
 export * from "./legacy-mirror";
 export * from "./org-lock";
-export * from "./plan-limit-error";
-export * from "./plan-limit-nouns";
-export * from "./plan-limits";
 export * from "./plans";
 export * from "./pool-retry";
 export * from "./profile-status";

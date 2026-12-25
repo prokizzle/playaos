@@ -15,7 +15,7 @@ vi.mock("@playa-os/portal-data/settings/reminder-settings", async () => {
 });
 vi.mock("@playa-os/portal-infra/cache", () => ({ invalidate: { settingsCron } }));
 
-const USER_SAFE_CODES = new Set(["AUTH_REQUIRED", "FORBIDDEN", "NOT_FOUND", "VALIDATION", "CONFLICT", "PLAN_LIMIT"]);
+const USER_SAFE_CODES = new Set(["AUTH_REQUIRED", "FORBIDDEN", "NOT_FOUND", "VALIDATION", "CONFLICT"]);
 const GENERIC_ERROR_MESSAGE = "Something went wrong. Please try again.";
 vi.mock("@playa-os/portal-infra/errors/handler", () => ({
   withErrorHandling: async (fn: () => Promise<void>) => {

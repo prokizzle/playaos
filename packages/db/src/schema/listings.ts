@@ -79,7 +79,7 @@ export const listings = pgTable(
     replyEmail: citext("reply_email").notNull(),
     status: text().default("active").notNull(),
     // Camp-scoped marketplace (PLA-873): "public" listings are world-readable; "camp"
-    // listings belong to orgId and are members-only (RLS). Gated by campScopedMarketplace.
+    // listings belong to orgId and are members-only (RLS).
     scope: text().default("public").notNull(),
     orgId: uuid("org_id").references(() => organizations.id, { onDelete: "cascade" }),
     createdAt: timestamp("created_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),

@@ -176,18 +176,6 @@
       "types": "./src/plans.ts",
       "default": "./dist/plans.js"
     },
-    "./plan-limit-nouns": {
-      "types": "./src/plan-limit-nouns.ts",
-      "default": "./dist/plan-limit-nouns.js"
-    },
-    "./plan-limit-error": {
-      "types": "./src/plan-limit-error.ts",
-      "default": "./dist/plan-limit-error.js"
-    },
-    "./plan-limits": {
-      "types": "./src/plan-limits.ts",
-      "default": "./dist/plan-limits.js"
-    },
     "./tx": {
       "types": "./src/tx.ts",
       "default": "./dist/tx.js"

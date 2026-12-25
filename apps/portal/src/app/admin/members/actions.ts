@@ -2,7 +2,6 @@
 
 import { dbAdmin } from "@playa-os/db/client";
 import { runWithOrgLock } from "@playa-os/db/org-lock";
-import { isActiveAdminProfileStatus, isActiveProfileStatus } from "@playa-os/db/profile-status";
 import { escapeLikePattern, memberNameSearch } from "@playa-os/db/queries";
 import { profileEditLogs, profiles } from "@playa-os/db/schema";
 import type { EventAccessActor } from "@playa-os/portal-auth";
@@ -11,7 +10,6 @@ import { normalizeAdminRoles } from "@playa-os/portal-auth/roles";
 import { EVENTS, identifyFromDb, track } from "@playa-os/portal-data/analytics";
 import { isAdminRole, isValidProfileRole, PROFILE_ROLES } from "@playa-os/portal-data/contracts";
 import { isValidAttendanceResponse } from "@playa-os/portal-data/contracts/attendance";
-import { checkPlanLimit } from "@playa-os/portal-data/gates/plan-limits";
 import { writeAdminFullProfile } from "@playa-os/portal-data/members/admin-full-profile-write";
 import { deleteOrgProfile } from "@playa-os/portal-data/members/delete-profile";
 import { updateOrgProfileStatus } from "@playa-os/portal-data/members/update-profile-status";
@@ -193,22 +191,14 @@ export async function updateProfileRole(profileId: string, role: string) {
       });
 
       if (isAdminRole(role)) {
-        // Lock the org row + re-read the profile inside the lock to prevent
-        // TOCTOU — isAdminPromotion must be computed from fresh data so a
-        // concurrent demotion between a pre-lock read and the write can't skip
-        // a now-required cap check.
+        // Lock the org row + re-read the profile inside the lock so admin
+        // promotions are serialized per org.
         await runWithOrgLock(orgId, async (tx) => {
           const fresh = await tx.query.profiles.findFirst({
             where: and(eq(profiles.id, profileId), eq(profiles.orgId, orgId)),
-            columns: { role: true, status: true },
+            columns: { id: true },
           });
           if (!fresh) throw new NotFoundError("Profile", profileId);
-          // Gate only on actual promotions that consume a slot: admin ↔ super_admin
-          // swaps don't change the count. Also skip when the profile's status
-          // wouldn't count against the cap (pending promotions don't consume slots).
-          if (!isAdminRole(fresh.role) && isActiveAdminProfileStatus(fresh.status ?? "")) {
-            await checkPlanLimit(orgId, "admins", tx);
-          }
           await tx
             .update(profiles)
             .set({ role })
@@ -366,16 +356,6 @@ export async function inviteUser(scopeToken: unknown, formData: FormData) {
       }
 
       const attendanceYear = attending ? await annualAttendanceYear(ctx, scopeToken) : null;
-
-      // Gate before any external auth writes — fail-closed if the org is at
-      // its plan caps. Only approved/active inviteUser calls consume a slot;
-      // both predicates mirror countUsage so the gates can never drift.
-      if (isActiveProfileStatus(status)) {
-        await checkPlanLimit(orgId, "members");
-      }
-      if (isAdminRole(role) && isActiveAdminProfileStatus(status)) {
-        await checkPlanLimit(orgId, "admins");
-      }
 
       const supabaseUserId = await createSupabaseUser(email, firstName, lastName);
 

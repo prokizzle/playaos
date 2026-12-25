@@ -82,8 +82,6 @@ vi.mock("./providers/resolve", () => ({ getOrgEmailSender }));
 vi.mock("./circuit-breaker", () => breaker);
 vi.mock("./suppression", () => ({ isSuppressed }));
 
-import { PlanLimitError } from "@playa-os/db/plan-limit-error";
-
 import { RETRY_AUTO_WINDOW_MS, RETRY_CLAIM_TIMEOUT_MS, RETRY_SEND_TIMEOUT_MS } from "./retry-config";
 import { PER_ORG_BATCH_CAP, processDueRetries } from "./retry-executor";
 
@@ -485,19 +483,5 @@ describe("processDueRetries", () => {
     expect(sendEmail).not.toHaveBeenCalled();
     expect(finalWrites()).toEqual([expect.objectContaining({ status: "suppressed" })]);
     expect(result.attempted).toBe(0);
-  });
-
-  it("marks a row dead without tripping the breaker when the provider reports a plan limit", async () => {
-    chain.limit.mockResolvedValueOnce([row()]);
-    sendEmail.mockRejectedValueOnce(
-      new PlanLimitError({ limitName: "email", currentCount: 0, maxAllowed: 0, planName: "free" }),
-    );
-
-    await processDueRetries();
-
-    expect(sendEmail).toHaveBeenCalledTimes(1);
-    expect(finalWrites()).toEqual([expect.objectContaining({ status: "dead" })]);
-    expect(breaker.recordFailure).not.toHaveBeenCalled();
-    expect(breaker.recordSuccess).not.toHaveBeenCalled();
   });
 });

@@ -5,7 +5,6 @@
  * here as a compat shim.
  *
  * Adding a new tier? Update PLANS, then audit:
- *   - packages/db/src/plan-limits.ts (limit lookups)
  *   - packages/db/src/rate-limits.ts PER_PLAN_LIMIT (per-tier API quotas)
  *   - supabase/migrations seed of canonical fee_tiers (if needed)
  */

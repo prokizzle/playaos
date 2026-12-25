@@ -199,7 +199,7 @@ describe("ApplicationActions — toast feedback", () => {
 
   it("shows error toast when approval fails", async () => {
     const { approveApplication } = await import("../actions");
-    vi.mocked(approveApplication).mockResolvedValue({ error: "Plan limit reached" });
+    vi.mocked(approveApplication).mockResolvedValue({ error: "Camp is at capacity" });
 
     renderActions({ status: "interviewed" }, true);
     await act(async () => {
@@ -207,7 +207,7 @@ describe("ApplicationActions — toast feedback", () => {
     });
     await confirmDecision(/approve application/i);
 
-    expect(await screen.findByText(/plan limit reached/i)).toBeInTheDocument();
+    expect(await screen.findByText(/camp is at capacity/i)).toBeInTheDocument();
   });
 
   // playa-0i3qp.11.59: an approval refused with EVENT_FULL offers the event waitlist.

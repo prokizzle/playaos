@@ -63,11 +63,6 @@ vi.mock("@playa-os/portal-infra/errors/logger", () => ({
   logError: vi.fn(),
 }));
 
-// PLA-390: gate added to POST. Default to no-op so existing happy-path
-// tests pass; per-test overrides simulate the at-cap rejection.
-vi.mock("@playa-os/portal-data/gates/plan-limits", () => ({
-  checkPlanLimit: vi.fn().mockResolvedValue(undefined),
-}));
 vi.mock("@playa-os/db/org-lock", () => ({
   // Runs the callback with a tx stand-in that reuses mockInsert, so existing
   // insert-shape assertions keep working under the transaction wrapper.
@@ -873,7 +868,7 @@ describe("POST /api/admin/members", () => {
     expect(res.status).toBe(201);
   });
 
-  it("checks the admin cap (not just the member cap) when creating an active admin profile", async () => {
+  it("creates an active admin profile when a super_admin asks", async () => {
     mockRequireAdminContext.mockResolvedValueOnce({
       orgId: "org-1",
       userId: "sa-1",
@@ -882,9 +877,6 @@ describe("POST /api/admin/members", () => {
       email: "sa@example.com",
     });
     mockQueryProfilesFindFirst.mockResolvedValue(null);
-    const { checkPlanLimit } = await import("@playa-os/portal-data/gates/plan-limits");
-    vi.mocked(checkPlanLimit).mockClear();
-
     const returningMock = vi.fn().mockResolvedValue([{ id: "new-user-admin-cap" }]);
     mockInsert.mockReturnValue({ values: vi.fn().mockReturnValue({ returning: returningMock }) });
 
@@ -899,41 +891,6 @@ describe("POST /api/admin/members", () => {
     );
 
     expect(res.status).toBe(201);
-    expect(checkPlanLimit).toHaveBeenCalledWith("org-1", "members", expect.anything());
-    expect(checkPlanLimit).toHaveBeenCalledWith("org-1", "admins", expect.anything());
-  });
-
-  it("returns 402 and does not insert when the admin cap (not member cap) rejects", async () => {
-    mockRequireAdminContext.mockResolvedValueOnce({
-      orgId: "org-1",
-      userId: "sa-1",
-      profileId: "sa-1",
-      role: "super_admin",
-      email: "sa@example.com",
-    });
-    mockQueryProfilesFindFirst.mockResolvedValue(null);
-    const { PlanLimitError } = await import("@playa-os/portal-infra/errors");
-    const { checkPlanLimit } = await import("@playa-os/portal-data/gates/plan-limits");
-    vi.mocked(checkPlanLimit).mockImplementation(async (_orgId, limitName) => {
-      if (limitName === "admins") {
-        throw new PlanLimitError({ limitName: "admins", currentCount: 3, maxAllowed: 3, planName: "Free" });
-      }
-    });
-
-    const res = await POST(
-      makePostRequest({
-        firstName: "Over",
-        lastName: "AdminCap",
-        email: "over-admin-cap@example.com",
-        role: "admin",
-        status: "active",
-      }),
-    );
-
-    expect(res.status).toBe(402);
-    expect(mockInsert).not.toHaveBeenCalled();
-    const body = (await res.json()) as { error: string };
-    expect(body.error).toContain("Free plan allows 3 admin users");
   });
 
   it("rejects applicant role creation from members API", async () => {
@@ -994,41 +951,6 @@ describe("POST /api/admin/members", () => {
     mockAdminAuth();
     const res = await POST(makePostRequest({ lastName: "User", email: "test@example.com" }));
     expect(res.status).toBe(400);
-  });
-
-  it("returns 402 + propagates the upgrade message when checkPlanLimit throws (PLA-390 gate)", async () => {
-    mockAdminAuth();
-    mockQueryProfilesFindFirst.mockResolvedValue(null);
-    const { PlanLimitError } = await import("@playa-os/portal-infra/errors");
-    const { checkPlanLimit } = await import("@playa-os/portal-data/gates/plan-limits");
-    vi.mocked(checkPlanLimit).mockRejectedValueOnce(
-      new PlanLimitError({ limitName: "members", currentCount: 10, maxAllowed: 10, planName: "Free" }),
-    );
-
-    const res = await POST(makePostRequest({ firstName: "Over", lastName: "Cap", email: "over@example.com" }));
-
-    expect(res.status).toBe(402);
-    expect(mockInsert).not.toHaveBeenCalled();
-    // The user-facing upgrade message must reach the client — clients drive
-    // the upgrade prompt off this string.
-    const body = (await res.json()) as { error: string };
-    expect(body.error).toContain("Free plan allows 10 members");
-  });
-
-  it("skips checkPlanLimit when status is 'inactive' (PLA-390 gate)", async () => {
-    mockAdminAuth();
-    mockQueryProfilesFindFirst.mockResolvedValue(null);
-    const { checkPlanLimit } = await import("@playa-os/portal-data/gates/plan-limits");
-    vi.mocked(checkPlanLimit).mockClear();
-
-    const returningMock = vi.fn().mockResolvedValue([{ id: "new-user-2" }]);
-    mockInsert.mockReturnValue({ values: vi.fn().mockReturnValue({ returning: returningMock }) });
-
-    await POST(
-      makePostRequest({ firstName: "Test", lastName: "User", email: "inactive@example.com", status: "inactive" }),
-    );
-
-    expect(checkPlanLimit).not.toHaveBeenCalled();
   });
 
   it("allows super_admin to create members", async () => {

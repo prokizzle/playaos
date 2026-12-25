@@ -29,7 +29,7 @@ vi.mock("@playa-os/portal-infra/cache", () => ({
 
 // Mock contracts. Allowlist mirrors PROFILE_STATUSES in @playa-os/portal-data/contracts.
 // so tests exercising real production transitions (e.g. pending → approved)
-// don't short-circuit at the validation step before reaching the cap-gate logic.
+// don't short-circuit at the validation step before reaching the org-lock / create logic.
 vi.mock("@playa-os/portal-data/contracts", () => ({
   assertValidProfileStatus: vi.fn((status: string) => {
     const valid = [
@@ -130,11 +130,6 @@ vi.mock("@playa-os/portal-data/settings/camp-year-lifecycle-reads", () => ({
   getActiveYear: vi.fn().mockResolvedValue({ year: 0 }),
 }));
 
-// Mock plan limits
-vi.mock("@playa-os/portal-data/gates/plan-limits", () => ({
-  checkPlanLimit: vi.fn(),
-  runWithCapGate: vi.fn(),
-}));
 vi.mock("@playa-os/db/org-lock", () => ({ runWithOrgLock: vi.fn() }));
 
 // Mock requireOrgContext / requireFullAdminContext (PLA-1057 uses full-admin for this file)
@@ -342,19 +337,7 @@ describe("updateProfileRole", () => {
     if (!result.success) expect(result.error).toContain("Update failed");
   });
 
-  it("rejects admin role assignment when plan limit reached", async () => {
-    const { PlanLimitError } = await import("@playa-os/portal-infra/errors");
-    const { checkPlanLimit } = await import("@playa-os/portal-data/gates/plan-limits");
-    vi.mocked(checkPlanLimit).mockRejectedValueOnce(
-      new PlanLimitError({ limitName: "admins", currentCount: 1, maxAllowed: 1, planName: "Free" }),
-    );
-
-    const result = await updateProfileRole("profile-1", "admin");
-    expect(result.success).toBe(false);
-    if (!result.success) expect(result.error).toContain("Free plan allows 1 admin user");
-  });
-
-  it("skips plan check when demoting to member", async () => {
+  it("does not take the org lock when demoting to member", async () => {
     const { runWithOrgLock } = await import("@playa-os/db/org-lock");
 
     const result = await updateProfileRole("profile-1", "member");
@@ -369,57 +352,6 @@ describe("updateProfileRole", () => {
 
     expect(result.success).toBe(false);
     if (!result.success) expect(result.error).toContain("not found");
-  });
-
-  it("skips admin-cap gate on admin → super_admin swap (count unchanged)", async () => {
-    // Privilege check + lock read both need the current admin-tier row.
-    mockFindFirst
-      .mockResolvedValueOnce({ role: "admin", status: "active", isDeveloper: false })
-      .mockResolvedValueOnce({ role: "admin", status: "active", isDeveloper: false });
-    const { checkPlanLimit } = await import("@playa-os/portal-data/gates/plan-limits");
-
-    const result = await updateProfileRole("profile-1", "super_admin");
-
-    // runWithOrgLock is still called (target is admin-tier) but checkPlanLimit
-    // must not fire because the profile is already in the admin tier.
-    expect(checkPlanLimit).not.toHaveBeenCalled();
-    expect(result.success).toBe(true);
-  });
-
-  it("skips admin-cap gate on super_admin → admin swap (count unchanged)", async () => {
-    mockFindFirst
-      .mockResolvedValueOnce({ role: "super_admin", status: "active", isDeveloper: false })
-      .mockResolvedValueOnce({ role: "super_admin", status: "active", isDeveloper: false });
-    const { checkPlanLimit } = await import("@playa-os/portal-data/gates/plan-limits");
-
-    const result = await updateProfileRole("profile-1", "admin");
-
-    expect(checkPlanLimit).not.toHaveBeenCalled();
-    expect(result.success).toBe(true);
-  });
-
-  it("fires admin-cap gate on member → admin (actual promotion)", async () => {
-    // mockFindFirst returns { role: "member", status: "active" } from beforeEach
-    const { checkPlanLimit } = await import("@playa-os/portal-data/gates/plan-limits");
-
-    await updateProfileRole("profile-1", "admin");
-
-    expect(checkPlanLimit).toHaveBeenCalledWith("org-1", "admins", mockTx);
-  });
-
-  it("skips admin-cap gate on pending member → admin (status doesn't count)", async () => {
-    // Promoting a pending member to admin doesn't consume an admin slot —
-    // countUsage("admins") filters by ACTIVE_PROFILE_STATUSES, so pending is excluded.
-    // Privilege check + lock both see pending member.
-    mockFindFirst
-      .mockResolvedValueOnce({ role: "member", status: "pending", isDeveloper: false })
-      .mockResolvedValueOnce({ role: "member", status: "pending", isDeveloper: false });
-    const { checkPlanLimit } = await import("@playa-os/portal-data/gates/plan-limits");
-
-    const result = await updateProfileRole("profile-1", "admin");
-
-    expect(checkPlanLimit).not.toHaveBeenCalled();
-    expect(result.success).toBe(true);
   });
 
   it("blocks a plain admin from granting an admin role", async () => {
@@ -523,42 +455,22 @@ describe("updateProfileStatus", () => {
     if (!result.success) expect(result.error).toContain("Invalid transition from suspended to active");
   });
 
-  it("fires member-cap gate on transitions where the count goes UP", async () => {
-    // pending → approved: was-not-counted → now-counted, gate must fire.
-    // (pending → active is not a valid production transition; pending must
-    // go through approved first per PROFILE_TRANSITIONS.)
+  it("runs a transition into an active status under the org lock", async () => {
+    // pending → approved (pending → active is not a valid production transition;
+    // pending must go through approved first per PROFILE_TRANSITIONS).
     mockFindFirst.mockResolvedValue({ status: "pending" });
     mockUpdate.mockReturnValue({
       set: vi.fn().mockReturnValue({ where: vi.fn().mockResolvedValue(undefined) }),
     });
-    const { checkPlanLimit } = await import("@playa-os/portal-data/gates/plan-limits");
+    const { runWithOrgLock } = await import("@playa-os/db/org-lock");
 
     const result = await updateProfileStatus("profile-1", "approved");
 
     expect(result.success).toBe(true);
-    expect(checkPlanLimit).toHaveBeenCalledWith("org-1", "members", expect.anything());
+    expect(runWithOrgLock).toHaveBeenCalledWith("org-1", expect.any(Function));
   });
 
-  it("skips member-cap gate when source status already counts (active → approved)", async () => {
-    // active → approved: both count, total is unchanged. Gate must NOT fire.
-    // Asserts on result.success too so the test can't pass vacuously by
-    // having the validator reject "approved" before the gate-skip branch runs.
-    mockFindFirst.mockResolvedValue({ status: "active" });
-    mockUpdate.mockReturnValue({
-      set: vi.fn().mockReturnValue({ where: vi.fn().mockResolvedValue(undefined) }),
-    });
-    const { checkPlanLimit } = await import("@playa-os/portal-data/gates/plan-limits");
-
-    const result = await updateProfileStatus("profile-1", "approved");
-
-    expect(result.success).toBe(true);
-    // runWithOrgLock is called (target status counts) but checkPlanLimit
-    // must not fire because the source also counts — count is unchanged.
-    expect(checkPlanLimit).not.toHaveBeenCalled();
-  });
-
-  it("skips member-cap gate on demotion (active → inactive)", async () => {
-    // Was counted, now isn't — count goes DOWN. Gate must NOT fire.
+  it("does not take the org lock on demotion (active → inactive)", async () => {
     mockFindFirst.mockResolvedValue({ status: "active" });
     mockUpdate.mockReturnValue({
       set: vi.fn().mockReturnValue({ where: vi.fn().mockResolvedValue(undefined) }),
@@ -568,55 +480,8 @@ describe("updateProfileStatus", () => {
     const result = await updateProfileStatus("profile-1", "inactive");
 
     expect(result.success).toBe(true);
-    // Target doesn't count → outer guard skips the lock entirely.
+    // Target status is not active → the lock is skipped entirely.
     expect(runWithOrgLock).not.toHaveBeenCalled();
-  });
-
-  it("rejects status promotion when member cap reached", async () => {
-    // Closes the bypass: pending profile + cap-full org → invite skipped
-    // the gate, this transition must catch it. Use pending → approved
-    // since that's the real production transition path.
-    mockFindFirst.mockResolvedValue({ status: "pending" });
-    const { PlanLimitError } = await import("@playa-os/portal-infra/errors");
-    const { checkPlanLimit } = await import("@playa-os/portal-data/gates/plan-limits");
-    vi.mocked(checkPlanLimit).mockRejectedValueOnce(
-      new PlanLimitError({ limitName: "members", currentCount: 10, maxAllowed: 10, planName: "Free" }),
-    );
-
-    const result = await updateProfileStatus("profile-1", "approved");
-
-    expect(result.success).toBe(false);
-    if (!result.success) expect(result.error).toContain("Free plan allows 10 members");
-  });
-
-  it("fires admin-cap gate when admin-role profile transitions into a counted status", async () => {
-    // Closes the portal bypass: invite admin with pending status (no cap),
-    // then approve via portal — without this gate the admin cap is never checked.
-    mockFindFirst.mockResolvedValue({ status: "pending", role: "admin" });
-    mockUpdate.mockReturnValue({
-      set: vi.fn().mockReturnValue({ where: vi.fn().mockResolvedValue(undefined) }),
-    });
-    const { checkPlanLimit } = await import("@playa-os/portal-data/gates/plan-limits");
-
-    const result = await updateProfileStatus("profile-1", "approved");
-
-    expect(result.success).toBe(true);
-    expect(checkPlanLimit).toHaveBeenCalledWith("org-1", "members", expect.anything());
-    expect(checkPlanLimit).toHaveBeenCalledWith("org-1", "admins", expect.anything());
-  });
-
-  it("skips admin-cap gate when admin-role source status already counts", async () => {
-    // active → approved: both counted, admin count is unchanged. Gate must not fire.
-    mockFindFirst.mockResolvedValue({ status: "active", role: "admin" });
-    mockUpdate.mockReturnValue({
-      set: vi.fn().mockReturnValue({ where: vi.fn().mockResolvedValue(undefined) }),
-    });
-    const { checkPlanLimit } = await import("@playa-os/portal-data/gates/plan-limits");
-
-    const result = await updateProfileStatus("profile-1", "approved");
-
-    expect(result.success).toBe(true);
-    expect(checkPlanLimit).not.toHaveBeenCalledWith("org-1", "admins", expect.anything());
   });
 });
 
@@ -931,41 +796,6 @@ describe("inviteUser", () => {
 
     expect(result.success).toBe(false);
     if (!result.success) expect(result.error).toContain("Service unavailable");
-  });
-
-  it("calls checkPlanLimit('members') before Supabase write when status is active (PLA-390 gate)", async () => {
-    const { checkPlanLimit } = await import("@playa-os/portal-data/gates/plan-limits");
-    mockCreateUser.mockResolvedValueOnce(supabaseUser("u-1"));
-    mockProfileInsert();
-
-    await inviteUser(ANNUAL_TOKEN, makeFormData({ status: "active" }));
-
-    expect(checkPlanLimit).toHaveBeenCalledWith(expect.any(String), "members");
-  });
-
-  it("skips checkPlanLimit when status is applicant (PLA-390 gate)", async () => {
-    const { checkPlanLimit } = await import("@playa-os/portal-data/gates/plan-limits");
-    vi.mocked(checkPlanLimit).mockClear();
-    mockCreateUser.mockResolvedValueOnce(supabaseUser("u-2"));
-    mockProfileInsert();
-
-    await inviteUser(ANNUAL_TOKEN, makeFormData({ status: "applicant" }));
-
-    expect(checkPlanLimit).not.toHaveBeenCalled();
-  });
-
-  it("returns error and does not create Supabase user when at member cap (PLA-390 gate)", async () => {
-    const { checkPlanLimit } = await import("@playa-os/portal-data/gates/plan-limits");
-    const { PlanLimitError } = await import("@playa-os/portal-infra/errors");
-    vi.mocked(checkPlanLimit).mockRejectedValueOnce(
-      new PlanLimitError({ limitName: "members", currentCount: 10, maxAllowed: 10, planName: "Free" }),
-    );
-
-    const result = await inviteUser(ANNUAL_TOKEN, makeFormData({ status: "active" }));
-
-    expect(result.success).toBe(false);
-    if (!result.success) expect(result.error).toContain("Free plan allows 10 members");
-    expect(mockCreateUser).not.toHaveBeenCalled();
   });
 
   it("upserts attendanceResponse when attending field is set", async () => {
@@ -1476,14 +1306,6 @@ describe("getProfiles — additional branches", () => {
 describe("updateProfileRole — additional branches", () => {
   beforeEach(async () => {
     await setupRoleUpdateMocks();
-  });
-
-  it("checks plan limit for super_admin role", async () => {
-    const { checkPlanLimit } = await import("@playa-os/portal-data/gates/plan-limits");
-
-    await updateProfileRole("profile-1", "super_admin");
-
-    expect(checkPlanLimit).toHaveBeenCalledWith("org-1", "admins", mockTx);
   });
 
   it("rejects applicant role assignment from members admin", async () => {

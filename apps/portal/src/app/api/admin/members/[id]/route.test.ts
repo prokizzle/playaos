@@ -101,7 +101,6 @@ beforeEach(() => {
 
 const { getAuthenticatedUser } = await import("@playa-os/portal-infra/api/auth");
 const { ConflictError, EventReadOnlyError, NotFoundError } = await import("@playa-os/portal-infra/errors/errors");
-const { PlanLimitError } = await import("@playa-os/portal-infra/errors");
 const { ContractError } = await import("@playa-os/portal-data/contracts");
 const { GET, PATCH, DELETE } = await import("./route");
 
@@ -500,19 +499,6 @@ describe("PATCH /api/admin/members/:id", () => {
     expect(body.action).toBe("update_status");
     expect(mockUpdateOrgProfileStatus).toHaveBeenCalledWith("org-1", MEMBER_ID, "inactive");
     expect(mockUpdate).not.toHaveBeenCalled();
-  });
-
-  it("returns 402 when activating would exceed the plan cap (PORTAL-03)", async () => {
-    mockAdminAuth();
-    mockQueryProfilesFindFirst.mockResolvedValue({ id: MEMBER_ID, role: "member", status: "pending" });
-    mockUpdateOrgProfileStatus.mockRejectedValue(
-      new PlanLimitError({ limitName: "members", currentCount: 50, maxAllowed: 50, planName: "Free" }),
-    );
-
-    const res = await PATCH(makeRequest("PATCH", { action: "update_status", status: "active" }), {
-      params: promiseParams,
-    });
-    expect(res.status).toBe(402);
   });
 
   it("returns 400 for a disallowed status transition (PORTAL-03)", async () => {

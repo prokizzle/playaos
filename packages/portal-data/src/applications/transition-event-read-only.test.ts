@@ -33,14 +33,10 @@ vi.mock("./approval-participation", () => ({
   writeApprovalParticipation: vi.fn(async () => ({ annualYear: null, event: { status: "skipped" } })),
 }));
 
-const h = vi.hoisted(() => ({ assertEventWritable: vi.fn(), checkPlanLimit: vi.fn() }));
+const h = vi.hoisted(() => ({ assertEventWritable: vi.fn() }));
 vi.mock("../org/event-writable", () => ({
   assertEventWritable: (...a: unknown[]) => h.assertEventWritable(...a),
 }));
-vi.mock("@playa-os/portal-data/gates/plan-limits", () => {
-  class PlanLimitError extends Error {}
-  return { checkPlanLimit: (...a: unknown[]) => h.checkPlanLimit(...a), PlanLimitError };
-});
 
 import { transitionApplicationForOrg } from "./transition";
 
@@ -109,7 +105,6 @@ beforeEach(() => {
   h.assertEventWritable.mockReset().mockImplementation(async (tx: { writes: string[] }) => {
     tx.writes.push("event");
   });
-  h.checkPlanLimit.mockReset().mockResolvedValue(undefined);
 });
 
 describe("transitionApplicationForOrg on an archived event (ADR-128/132)", () => {

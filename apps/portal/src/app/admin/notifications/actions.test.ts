@@ -96,38 +96,17 @@ vi.mock("@playa-os/portal-data/notifications/broadcast", () => ({
   getLinkForCategory: vi.fn(() => "/admin/dashboard"),
 }));
 
-// Mock plan limits
-const mockCheckPlanLimit = vi.hoisted(() => vi.fn());
-vi.mock("@playa-os/portal-data/gates/plan-limits", () => ({
-  checkPlanLimit: mockCheckPlanLimit,
-}));
-
 import { getNotificationHistory, sendPushNotification } from "./actions";
 
 describe("sendPushNotification", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mockCheckPlanLimit.mockResolvedValue(undefined);
     mockFindFirst.mockResolvedValue({ role: "admin" });
     mockFindMany.mockResolvedValue([{ id: "u1" }, { id: "u2" }]);
     mockBroadcast.mockResolvedValue(undefined);
     mockInsert.mockReturnValue({ values: vi.fn().mockResolvedValue(undefined) });
   });
-  it("rejects when monthly broadcast limit reached", async () => {
-    const { PlanLimitError } = await import("@playa-os/portal-infra/errors/errors");
-    mockCheckPlanLimit.mockRejectedValueOnce(
-      new PlanLimitError({ limitName: "broadcasts", currentCount: 100, maxAllowed: 100, planName: "Free" }),
-    );
-    mockFindFirst.mockResolvedValue({ role: "admin" });
-
-    const result = await sendPushNotification({ audience: "member", title: "Test", body: "Test" });
-    expect(result.success).toBe(false);
-    if (!result.success) {
-      expect(result.error).toContain("Free plan allows 100 monthly broadcasts");
-    }
-  });
-
-  it("sends notification when under broadcast limit", async () => {
+  it("sends notification", async () => {
     const result = await sendPushNotification({ audience: "member", title: "Test", body: "Test body" });
     expect(result.success).toBe(true);
   });
