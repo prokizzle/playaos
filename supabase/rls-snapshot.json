@@ -104,6 +104,12 @@
       ]
     },
     {
+      "table": "api_key_rate_limits",
+      "rls_enabled": true,
+      "realtime_published": false,
+      "policies": []
+    },
+    {
       "table": "api_keys",
       "rls_enabled": true,
       "realtime_published": false,
