@@ -16,7 +16,7 @@ export async function GET(request: NextRequest) {
       const dates = await auth.domains.mobileImportantDates.list({ year });
       return apiSuccess({ year, dates });
     } catch (error) {
-      if (error instanceof ApiClientError) return apiError(error.message, error.status);
+      if (error instanceof ApiClientError) return apiError(error.message, error.status, error);
       logError(error, { action: "member/important-dates" });
       return apiError("Failed to fetch camp dates", 500);
     }

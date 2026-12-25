@@ -143,7 +143,7 @@ beforeEach(() => {
   dashboard.mockReset().mockResolvedValue(dashboardBody);
   mobile.mockReset().mockResolvedValue(mobileBody());
   asMember();
-  validateApiKey.mockResolvedValue({ orgId: ORG_ID, scopes: ["members:read"], keyId: "key-1", plan: "free" });
+  validateApiKey.mockResolvedValue({ orgId: ORG_ID, scopes: ["members:read"], keyId: "key-1" });
   activeYear.mockReset().mockResolvedValue({ year: 2026 });
   resolveScope.mockReset().mockImplementation(async ({ year }: { year?: number }) => ({ status: "annual", year }));
   bootstrap.mockResolvedValue({

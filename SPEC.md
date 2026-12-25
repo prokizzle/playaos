@@ -45,7 +45,7 @@ Phase 3 (after T66/T67 prod gate): Astro marketing → Next.js in root `src/`, r
 - V9: `getDefaultOrgId()` ⊥ used in tenant-scoped paths. logError on fallback.
 - V10: `packages/portal-auth/src/clerk.ts` `requireAdminContext` ! filter empty-string `adminRoles` before `length > 0`
 - V11: middleware forward `x-org-host` = hostname (no port). `*.${BASE_DOMAIN}` → full hostname. localhost → `${DEV_ORG_SLUG}.${BASE_DOMAIN}`.
-- V12: `ResolvedOrg.plan` non-null. default `"free"` when null.
+- V12: ~~`ResolvedOrg.plan` non-null~~ → removed with the plan model (2026-12-25)
 - V13: open-redirect allowlist entries ! normalize via `new URL(value).origin`. protocol-strip regex ! anchored `/^https:/`.
 - V14: each new slice PR → typecheck + root tests + apps/portal build all clean before merge
 

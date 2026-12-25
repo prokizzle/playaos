@@ -76,7 +76,7 @@ function call(router: typeof givebutterCatalogAdminRouter, path: string, body?: 
 beforeEach(() => {
   vi.clearAllMocks();
   asAdmin();
-  validate.mockResolvedValue({ orgId: ORG, keyId: "key", scopes: ["dues:read", "dues:write"], plan: "free" });
+  validate.mockResolvedValue({ orgId: ORG, keyId: "key", scopes: ["dues:read", "dues:write"] });
   requireFinance.mockResolvedValue(undefined);
   activeYear.mockResolvedValue({ year: 2030 });
   resolveScope.mockImplementation(async ({ year }: { year?: number }) => ({ status: "annual", year }));
@@ -108,7 +108,7 @@ describe("Givebutter catalog admin routes", () => {
     asMember();
     expect((await call(givebutterCatalogAdminRouter, "/admin/givebutter-catalog")).status).toBe(403);
     asAdmin();
-    validate.mockResolvedValue({ orgId: ORG, keyId: "key", scopes: ["dues:read"], plan: "free" });
+    validate.mockResolvedValue({ orgId: ORG, keyId: "key", scopes: ["dues:read"] });
     expect((await call(givebutterCatalogAdminRouter, "/admin/givebutter-catalog", { action: "sync" })).status).toBe(
       403,
     );

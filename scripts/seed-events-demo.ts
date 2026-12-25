@@ -280,7 +280,6 @@ async function main() {
           slug: org.slug,
           preset: org.preset,
           features,
-          plan: "free",
           ownerSupabaseUserId: authUsers.organizer,
           contactEmail: requiredEnv("PLAYAOS_DEMO_ORGANIZER_EMAIL"),
         })
@@ -290,7 +289,6 @@ async function main() {
             name: org.name,
             preset: org.preset,
             features,
-            plan: "free",
             ownerSupabaseUserId: authUsers.organizer,
             contactEmail: requiredEnv("PLAYAOS_DEMO_ORGANIZER_EMAIL"),
           },

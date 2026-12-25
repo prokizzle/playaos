@@ -98,7 +98,6 @@ beforeEach(() => {
     orgId: ORG,
     keyId: "22222222-2222-2222-2222-222222222222",
     scopes: ["members:read", "members:write"],
-    plan: "free",
   });
 });
 
@@ -751,7 +750,6 @@ describe("POST /packing/unpack-all (playa-0i3qp.11.64)", () => {
       orgId: ORG,
       keyId: "22222222-2222-2222-2222-222222222222",
       scopes: ["members:read"],
-      plan: "free",
     });
     expect((await unpack({ year: 2026 })).status).toBe(403);
     expect(unpackAllForYearMock).not.toHaveBeenCalled();

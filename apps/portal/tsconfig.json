@@ -28,7 +28,6 @@
       "@playa-os/db/client": ["../../packages/db/src/client.ts"],
       "@playa-os/db/schemas": ["../../packages/db/src/schemas/index.ts"],
       "@playa-os/db/queries": ["../../packages/db/src/queries/index.ts"],
-      "@playa-os/db/plans": ["../../packages/db/src/plans.ts"],
       "@playa-os/portal-auth": ["../../packages/portal-auth/src"],
       "@playa-os/portal-auth/*": ["../../packages/portal-auth/src/*"],
       "@playa-os/portal-data": ["../../packages/portal-data/src"],

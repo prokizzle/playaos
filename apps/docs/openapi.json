@@ -2657,10 +2657,6 @@
               "nullable": true
             }
           },
-          "plan": {
-            "type": "string",
-            "nullable": true
-          },
           "logoUrl": {
             "type": "string",
             "nullable": true
@@ -2698,7 +2694,6 @@
           "customDomain",
           "settings",
           "features",
-          "plan",
           "logoUrl",
           "tagline",
           "description",

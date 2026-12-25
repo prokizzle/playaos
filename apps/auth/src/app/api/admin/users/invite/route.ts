@@ -2,27 +2,14 @@ import { NextResponse } from "next/server";
 
 import { z } from "zod";
 
+import { hasValidAdminToken } from "../../../../../lib/admin-token";
 import { inviteSupabaseUser } from "../../../../../lib/supabase/user-admin";
-import { timingSafeEqual } from "node:crypto";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const noStoreHeaders = { "Cache-Control": "no-store", Pragma: "no-cache" };
 const inviteUserSchema = z.object({ email: z.string().email(), redirectTo: z.string().url().optional() });
-
-function hasValidAdminToken(request: Request): boolean {
-  const expected = process.env.AUTH_ADMIN_API_TOKEN;
-  if (!expected) return false;
-  const actual = request.headers.get("authorization");
-  if (!actual) return false;
-  // Compare byte lengths, not string lengths: equal-length strings can differ in UTF-8
-  // byte length, and timingSafeEqual throws RangeError on mismatched buffer sizes.
-  const actualBuf = Buffer.from(actual);
-  const expectedBuf = Buffer.from(`Bearer ${expected}`);
-  if (actualBuf.length !== expectedBuf.length) return false;
-  return timingSafeEqual(actualBuf, expectedBuf);
-}
 
 function json(data: unknown, init: ResponseInit) {
   return NextResponse.json(data, { ...init, headers: { ...noStoreHeaders, ...init.headers } });

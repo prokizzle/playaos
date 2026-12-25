@@ -47,7 +47,7 @@ export async function DELETE(request: NextRequest, { params }: { params: Promise
 
     return apiSuccess({ cancelled: true });
   } catch (error) {
-    if (error instanceof ApiClientError) return apiError(error.message, error.status);
+    if (error instanceof ApiClientError) return apiError(error.message, error.status, error);
     logError(error, { action: "member/bikes" });
     return apiError("Failed to cancel reservation", 500);
   }

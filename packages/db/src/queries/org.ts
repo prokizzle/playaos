@@ -19,7 +19,6 @@ export async function getOrgConfig(orgId: string) {
       customDomain: true,
       settings: true,
       features: true,
-      plan: true,
       logoUrl: true,
       tagline: true,
       description: true,

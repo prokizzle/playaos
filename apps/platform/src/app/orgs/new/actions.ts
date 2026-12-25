@@ -94,7 +94,6 @@ export async function createOrg(
           slug,
           preset,
           features,
-          plan: "free",
           ownerSupabaseUserId: user.id,
         })
         .returning();

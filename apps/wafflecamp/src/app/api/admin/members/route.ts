@@ -42,7 +42,7 @@ export async function GET(request: NextRequest) {
         }),
       );
     } catch (error) {
-      if (error instanceof ApiClientError) return apiError(error.message, error.status);
+      if (error instanceof ApiClientError) return apiError(error.message, error.status, error);
       logError(error, { action: "GET /api/admin/members" });
       return apiError("Failed to fetch members", 500);
     }

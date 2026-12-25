@@ -35,7 +35,6 @@ beforeEach(() => {
     orgId: ORG,
     keyId: "22222222-2222-2222-2222-222222222222",
     scopes: ["reports:read"],
-    plan: "free",
   });
 });
 
@@ -67,7 +66,7 @@ describe("GET /reports/dashboard", () => {
   });
 
   it("returns 403 when the key lacks reports:read", async () => {
-    validateApiKeyMock.mockResolvedValueOnce({ orgId: ORG, keyId: "k", scopes: [], plan: "free" });
+    validateApiKeyMock.mockResolvedValueOnce({ orgId: ORG, keyId: "k", scopes: [] });
     const res = await reportsRouter.request("/reports/dashboard?year=2026&asOf=2026-08-17", { headers: AUTH_HEADER });
     expect(res.status).toBe(403);
     expect(getDashboardMetricsMock).not.toHaveBeenCalled();
@@ -101,7 +100,7 @@ describe("GET /reports/build-strike (PLA-1343)", () => {
   });
 
   it("returns 403 without the reports:read scope", async () => {
-    validateApiKeyMock.mockResolvedValueOnce({ orgId: ORG, keyId: "k", scopes: [], plan: "free" });
+    validateApiKeyMock.mockResolvedValueOnce({ orgId: ORG, keyId: "k", scopes: [] });
     const res = await reportsRouter.request("/reports/build-strike?year=2026", { headers: AUTH_HEADER });
     expect(res.status).toBe(403);
     expect(getBuildStrikeReportMock).not.toHaveBeenCalled();

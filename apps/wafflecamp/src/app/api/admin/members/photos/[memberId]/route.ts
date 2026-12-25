@@ -41,7 +41,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
       },
     });
   } catch (err) {
-    if (err instanceof ApiClientError) return apiError(err.message, err.status);
+    if (err instanceof ApiClientError) return apiError(err.message, err.status, err);
     if (err instanceof ActionError && err.code === "FORBIDDEN") return apiError(err.message, 403);
     if (err instanceof ActionError && err.code === "NOT_FOUND") return apiError(err.message, 404);
     logError(err, { action: "GET /api/admin/members/photos/[memberId]" });

@@ -32,7 +32,7 @@ export const POST = async (request: NextRequest) => {
         return apiError("Invalid file path", 400);
       return apiSuccess(await auth.domains.documents.sourceDownloadUrl(filePath));
     } catch (error) {
-      if (error instanceof ApiClientError) return apiError(error.message, error.status);
+      if (error instanceof ApiClientError) return apiError(error.message, error.status, error);
       if (error instanceof SyntaxError) return apiError("Invalid JSON body", 400);
       logError(error, { action: "member/documents/download-url" });
       return apiError("Request failed", 500);

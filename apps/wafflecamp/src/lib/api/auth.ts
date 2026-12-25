@@ -46,10 +46,18 @@ export async function getAuthenticatedUser(request: NextRequest) {
 }
 
 /**
- * Standard error response for API routes
+ * Standard error response for API routes.
+ *
+ * Pass the upstream error as `source` when proxying a PlayaOS API error: on a 429 its `retryAfter`
+ * (parsed from the API's Retry-After header) goes out as Retry-After, so the browser and mobile
+ * clients can back off instead of keeping the org over its rate limit.
  */
-export function apiError(message: string, status: number) {
-  return NextResponse.json({ error: message }, { status });
+export function apiError(message: string, status: number, source?: { retryAfter?: number }) {
+  const retryAfter = status === 429 ? source?.retryAfter : undefined;
+  return NextResponse.json(
+    { error: message },
+    { status, ...(retryAfter === undefined ? {} : { headers: { "Retry-After": String(retryAfter) } }) },
+  );
 }
 
 /**

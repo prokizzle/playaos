@@ -86,7 +86,9 @@ export function memberAuth(): MiddlewareHandler {
     // Throws UnauthenticatedError if apiKeyAuth has not run — the ordering guard.
     const { orgId } = getApiKey(c);
 
-    const result = await verifySupabaseJwt(raw);
+    // rateLimitByKey may already have verified this token to pick its bucket.
+    const cached = c.get("memberTokenVerification");
+    const result = cached?.token === raw ? cached.result : await verifySupabaseJwt(raw);
     if (!result.ok) {
       throw new UnauthenticatedError(`Member token invalid: ${result.reason}`);
     }

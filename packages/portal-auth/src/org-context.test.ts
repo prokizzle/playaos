@@ -42,7 +42,6 @@ const ORG_ROW = {
   customDomain: null,
   features: null,
   preset: null,
-  plan: null,
   logoUrl: null,
   heroUrl: null,
   tagline: null,
@@ -84,17 +83,17 @@ describe("resolveOrgFromHost", () => {
     expect(mockFindFirst).not.toHaveBeenCalled();
   });
 
-  it("looks up by slug for a subdomain host and defaults plan to 'free'", async () => {
-    mockFindFirst.mockResolvedValueOnce({ ...ORG_ROW, plan: null });
+  it("looks up by slug for a subdomain host and defaults features to {}", async () => {
+    mockFindFirst.mockResolvedValueOnce(ORG_ROW);
     const org = await resolveOrgFromHost("camp.playaos.app");
     expect(org?.id).toBe("org-1");
-    expect(org?.plan).toBe("free");
+    expect(org?.features).toEqual({});
   });
 
   it("retries once for transient database connection failures", async () => {
     mockFindFirst
       .mockRejectedValueOnce(new Error("Failed to connect to database: {:error, :db_connection_closed_in_auth}"))
-      .mockResolvedValueOnce({ ...ORG_ROW, plan: null });
+      .mockResolvedValueOnce(ORG_ROW);
 
     const org = await resolveOrgFromHost("camp.playaos.app");
 
@@ -103,9 +102,8 @@ describe("resolveOrgFromHost", () => {
   });
 
   it("looks up by customDomain for a non-base hostname", async () => {
-    mockFindFirst.mockResolvedValueOnce({ ...ORG_ROW, customDomain: "other.example.com", plan: "pro" });
+    mockFindFirst.mockResolvedValueOnce({ ...ORG_ROW, customDomain: "other.example.com" });
     const org = await resolveOrgFromHost("other.example.com");
     expect(org?.customDomain).toBe("other.example.com");
-    expect(org?.plan).toBe("pro");
   });
 });

@@ -160,7 +160,6 @@ beforeEach(() => {
     orgId: ORG_ID,
     keyId: "22222222-2222-2222-2222-222222222222",
     scopes: ["documents:read", "documents:write"],
-    plan: "free",
   });
 });
 
@@ -192,7 +191,6 @@ describe("GET /documents (admin list)", () => {
       orgId: ORG_ID,
       keyId: "22222222-2222-2222-2222-222222222222",
       scopes: ["members:read"],
-      plan: "free",
     });
     const res = await documentsRouter.request("/documents", { headers: AUTH_HEADER });
     expect(res.status).toBe(403);
@@ -286,7 +284,6 @@ describe("POST /documents (create)", () => {
       orgId: ORG_ID,
       keyId: "22222222-2222-2222-2222-222222222222",
       scopes: ["documents:read"],
-      plan: "free",
     });
     const res = await documentsRouter.request("/documents", {
       method: "POST",
@@ -392,7 +389,6 @@ describe("GET /members/documents (member-visible list)", () => {
       orgId: ORG_ID,
       keyId: "22222222-2222-2222-2222-222222222222",
       scopes: ["documents:read"],
-      plan: "free",
     });
     listPublishedDocumentsMock.mockResolvedValue([]);
     const res = await documentsRouter.request("/members/documents", { headers: AUTH_HEADER });

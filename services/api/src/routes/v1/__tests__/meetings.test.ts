@@ -99,7 +99,6 @@ beforeEach(() => {
     orgId: ORG,
     keyId: "22222222-2222-2222-2222-222222222222",
     scopes: ["meetings:read", "meetings:write"],
-    plan: "free",
   });
 });
 
@@ -124,7 +123,7 @@ describe("GET /meetings", () => {
   });
 
   it("returns 403 when the key lacks meetings:read", async () => {
-    validateApiKeyMock.mockResolvedValueOnce({ orgId: ORG, keyId: "k", scopes: [], plan: "free" });
+    validateApiKeyMock.mockResolvedValueOnce({ orgId: ORG, keyId: "k", scopes: [] });
     const res = await meetingsRouter.request("/meetings", { headers: AUTH_HEADER });
     expect(res.status).toBe(403);
   });

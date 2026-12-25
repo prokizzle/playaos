@@ -92,7 +92,6 @@ beforeEach(() => {
     orgId: ORG,
     keyId: "22222222-2222-2222-2222-222222222222",
     scopes: ["tickets:read"],
-    plan: "free",
   });
 });
 
@@ -141,7 +140,7 @@ describe("GET /tickets", () => {
   });
 
   it("returns 403 when the key lacks tickets:read", async () => {
-    validateApiKeyMock.mockResolvedValueOnce({ orgId: ORG, keyId: "k", scopes: [], plan: "free" });
+    validateApiKeyMock.mockResolvedValueOnce({ orgId: ORG, keyId: "k", scopes: [] });
     const res = await ticketsRouter.request("/tickets", { headers: AUTH_HEADER });
     expect(res.status).toBe(403);
   });
@@ -153,7 +152,6 @@ describe("GET /tickets/admin", () => {
       orgId: ORG,
       keyId: "k",
       scopes: ["tickets:read", "vehicle-passes:read", "members:read"],
-      plan: "free",
     });
     listAdminTicketRowsMock.mockResolvedValueOnce([
       {
@@ -192,7 +190,6 @@ describe("GET /tickets/admin", () => {
       orgId: ORG,
       keyId: "k",
       scopes: ["tickets:read", "vehicle-passes:read", "members:read"],
-      plan: "free",
     });
     const res = await ticketsRouter.request("/tickets/admin", { headers: { ...ORG_KEY_ONLY, ...asMember() } });
     expect(res.status).toBe(403);
@@ -269,7 +266,6 @@ describe("PATCH /tickets/{id} (PLA-1266)", () => {
       orgId: ORG,
       keyId: "k",
       scopes: ["tickets:read", "tickets:write"],
-      plan: "free",
     });
     writeYearTicketFieldsMock.mockResolvedValue(undefined);
   });
@@ -319,7 +315,7 @@ describe("PATCH /tickets/{id} (PLA-1266)", () => {
 
 describe("PUT member/year tickets", () => {
   beforeEach(() => {
-    validateApiKeyMock.mockResolvedValue({ orgId: ORG, keyId: "key", scopes: ["tickets:write"], plan: "free" });
+    validateApiKeyMock.mockResolvedValue({ orgId: ORG, keyId: "key", scopes: ["tickets:write"] });
   });
   it("upserts by member and year, preserving omitted fields and accepting null", async () => {
     writeYearTicketFieldsMock.mockResolvedValue(ticketRow());
@@ -401,7 +397,6 @@ describe("event scope (ADR-132)", () => {
       orgId: ORG,
       keyId: "key",
       scopes: ["tickets:read", "tickets:write"],
-      plan: "free",
     });
     listEventTicketRowsMock.mockResolvedValue([eventRow]);
     writeParticipationMock.mockResolvedValue({
@@ -434,7 +429,6 @@ describe("event scope (ADR-132)", () => {
       orgId: ORG,
       keyId: "key",
       scopes: ["tickets:read", "vehicle-passes:read", "members:read"],
-      plan: "free",
     });
     resolveEventScopeMock.mockResolvedValue({ status: "event", event: eventA });
     const res = await ticketsRouter.request(`/tickets/admin?eventId=${EVENT_A}`, { headers: AUTH_HEADER });

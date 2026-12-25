@@ -712,7 +712,6 @@ export interface OrgConfig {
   customDomain: string | null;
   settings: Record<string, unknown> | null;
   features: Record<string, unknown> | null;
-  plan: string | null;
   logoUrl: string | null;
 }
 

@@ -26,7 +26,7 @@ vi.mock("@playa-os/db", () => ({
 }));
 vi.mock("@playa-os/auth", () => ({ verifySupabaseJwt: mocks.verify }));
 vi.mock("../../middleware/rate-limit", () => ({
-  rateLimitByPlan: () => async (_c: unknown, next: () => Promise<void>) => next(),
+  rateLimitByKey: () => async (_c: unknown, next: () => Promise<void>) => next(),
 }));
 
 import { SheetdbError, SheetdbNotEnabledError } from "@playa-os/portal-data/sheetdb/errors";
@@ -45,7 +45,7 @@ function request(token = true, query = "") {
 }
 beforeEach(() => {
   vi.resetAllMocks();
-  mocks.key.mockResolvedValue({ orgId: "camp-a", scopes: ["members:write"], keyId: "key", plan: "free" });
+  mocks.key.mockResolvedValue({ orgId: "camp-a", scopes: ["members:write"], keyId: "key" });
   mocks.verify.mockResolvedValue({ ok: true, claims: { sub: "11111111-1111-4111-8111-111111111111" } });
   mocks.profile.mockResolvedValue({ id: "profile", role: "admin", status: "active" });
   mocks.resolve.mockImplementation(async ({ year }: { year?: number }) => ({ status: "annual", year }));
@@ -76,7 +76,7 @@ it("rejects inactive admin and missing write scope", async () => {
   mocks.profile.mockResolvedValue({ id: "profile", role: "admin", status: "inactive" });
   expect((await request()).status).toBe(403);
   mocks.profile.mockResolvedValue({ id: "profile", role: "admin", status: "active" });
-  mocks.key.mockResolvedValue({ orgId: "camp-a", scopes: ["members:read"], keyId: "key", plan: "free" });
+  mocks.key.mockResolvedValue({ orgId: "camp-a", scopes: ["members:read"], keyId: "key" });
   expect((await request()).status).toBe(403);
   expect(mocks.sync).not.toHaveBeenCalled();
 });

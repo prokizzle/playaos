@@ -60,7 +60,7 @@ export async function POST(request: NextRequest) {
     const domains = playaosAuth?.domains ?? getPlayaos(request.headers.get("authorization")?.slice(7) ?? "");
     return apiSuccess(await domains.photos.uploadMobile(file, originalFile, user.id));
   } catch (err) {
-    if (err instanceof ApiClientError) return apiError(err.message, err.status);
+    if (err instanceof ApiClientError) return apiError(err.message, err.status, err);
     logError(err, { action: "member/profile/photo" });
     const message = err instanceof Error ? err.message : "Failed to upload photo";
     return apiError(message, 500);
@@ -86,7 +86,7 @@ export async function DELETE(request: NextRequest) {
     await domains.photos.delete(user.id);
     return apiSuccess({ success: true });
   } catch (err) {
-    if (err instanceof ApiClientError) return apiError(err.message, err.status);
+    if (err instanceof ApiClientError) return apiError(err.message, err.status, err);
     logError(err, { action: "member/profile/photo" });
     const message = err instanceof Error ? err.message : "Failed to delete photo";
     return apiError(message, 500);

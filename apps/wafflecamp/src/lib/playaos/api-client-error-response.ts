@@ -33,6 +33,12 @@ export function apiClientErrorResponse(error: ApiClientError) {
       code: error.code,
       ...(error.details === undefined ? {} : { details: error.details }),
     },
-    { status: error.status },
+    {
+      status: error.status,
+      // On a 429, pass the API's Retry-After on so the client can back off.
+      ...(error.status === 429 && error.retryAfter !== undefined
+        ? { headers: { "Retry-After": String(error.retryAfter) } }
+        : {}),
+    },
   );
 }

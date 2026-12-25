@@ -39,7 +39,6 @@ beforeEach(() => {
     orgId: ORG_ID,
     keyId: "22222222-2222-4222-8222-222222222222",
     scopes: ["members:read", "members:write"],
-    plan: "free",
   });
   requireOrgGroupMock.mockResolvedValue({ id: GROUP_ID });
 });

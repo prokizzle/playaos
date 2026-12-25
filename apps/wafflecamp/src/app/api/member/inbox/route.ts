@@ -78,7 +78,7 @@ export async function GET(request: NextRequest) {
       receiptContext: { profileId: legacy.user.id, backend: "legacy", writeVersion: 1 },
     });
   } catch (error) {
-    if (error instanceof ApiClientError) return apiError(error.message, error.status);
+    if (error instanceof ApiClientError) return apiError(error.message, error.status, error);
     logError(error, { action: "member/inbox" });
     return apiError("Failed to fetch inbox", 500);
   }
@@ -120,7 +120,7 @@ export async function PUT(request: NextRequest) {
     }
     return apiSuccess({ success: true });
   } catch (error) {
-    if (error instanceof ApiClientError) return apiError(error.message, error.status);
+    if (error instanceof ApiClientError) return apiError(error.message, error.status, error);
     logError(error, { action: "member/inbox.read" });
     return apiError("Failed to acknowledge inbox", 500);
   }

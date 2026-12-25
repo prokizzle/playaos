@@ -52,7 +52,7 @@ const request = (payload = body, requestHeaders = headers) =>
 beforeEach(() => {
   vi.clearAllMocks();
   asAdmin();
-  validateApiKeyMock.mockResolvedValue({ orgId, keyId: "key", scopes: ["members:write"], plan: "free" });
+  validateApiKeyMock.mockResolvedValue({ orgId, keyId: "key", scopes: ["members:write"] });
   updateMock.mockResolvedValue({ success: true });
   resolveEventScopeMock.mockReset();
   resolveEventScopeMock.mockImplementation(async ({ year }: { year?: number }) => ({ status: "annual", year }));
@@ -70,7 +70,7 @@ describe("admin shelter operations", () => {
     expect(updateMock).not.toHaveBeenCalled();
   });
   it("requires write scope", async () => {
-    validateApiKeyMock.mockResolvedValue({ orgId, keyId: "key", scopes: ["members:read"], plan: "free" });
+    validateApiKeyMock.mockResolvedValue({ orgId, keyId: "key", scopes: ["members:read"] });
     expect((await request()).status).toBe(403);
     expect(updateMock).not.toHaveBeenCalled();
   });

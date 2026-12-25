@@ -66,7 +66,6 @@ beforeEach(() => {
     orgId: ORG,
     keyId: "22222222-2222-2222-2222-222222222222",
     scopes: ["kitchen:read"],
-    plan: "free",
   });
 });
 
@@ -84,7 +83,7 @@ describe("GET /kitchen/menu-items", () => {
   });
 
   it("returns 403 when the key lacks kitchen:read", async () => {
-    validateApiKeyMock.mockResolvedValueOnce({ orgId: ORG, keyId: "k", scopes: [], plan: "free" });
+    validateApiKeyMock.mockResolvedValueOnce({ orgId: ORG, keyId: "k", scopes: [] });
     const res = await kitchenRouter.request("/kitchen/menu-items", { headers: AUTH_HEADER });
     expect(res.status).toBe(403);
     expect(listMenuItemsMock).not.toHaveBeenCalled();

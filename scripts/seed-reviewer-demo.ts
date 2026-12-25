@@ -168,7 +168,6 @@ async function main(): Promise<void> {
           slug: ORG_SLUG,
           preset: PRESET,
           features,
-          plan: "free",
           ownerSupabaseUserId: reviewerUserId,
           contactEmail: REVIEWER_EMAIL,
         })

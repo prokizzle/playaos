@@ -82,7 +82,6 @@ beforeEach(() => {
     orgId: ORG_ID,
     scopes: ["shifts:read", "shifts:write"],
     keyId: "key-1",
-    plan: "free",
   });
   m.activeYear.mockReset();
   m.activeYear.mockResolvedValue({ year: 2027 });
@@ -224,7 +223,7 @@ describe.each(routes)("$name event scope", ({ router, url, read, scopeOf }) => {
   });
 
   it("requires the shifts read scope before resolving", async () => {
-    m.validateApiKey.mockResolvedValue({ orgId: ORG_ID, scopes: [], keyId: "key-1", plan: "free" });
+    m.validateApiKey.mockResolvedValue({ orgId: ORG_ID, scopes: [], keyId: "key-1" });
     const response = await router.request(url(`eventId=${EVENT_A}`), { headers });
     expect(response.status).toBe(403);
     expect(m.resolveScope).not.toHaveBeenCalled();

@@ -206,8 +206,12 @@ export const apiKeys = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
     createdByUserId: uuid("created_by_user_id"),
     revokedAt: timestamp("revoked_at", { withTimezone: true, mode: "string" }),
+    // Per-key abuse limit, requests per 1-minute window. NULL = the default
+    // (DEFAULT_KEY_REQUESTS_PER_MINUTE in rate-limits.ts). ADR-136.
+    rateLimitPerMinute: integer("rate_limit_per_minute"),
   },
   (table) => [
+    check("api_keys_rate_limit_per_minute_range", sql`${table.rateLimitPerMinute} BETWEEN 1 AND 10000`),
     index("api_keys_key_hash_idx")
       .using("btree", table.keyHash.asc().nullsLast().op("text_ops"))
       .where(sql`(revoked_at IS NULL)`),
@@ -291,6 +295,32 @@ export const publicApiKeys = pgTable(
   ],
 );
 
+/**
+ * Per-API-key request counters in fixed 1-minute windows (ADR-136). Written only
+ * by checkRateLimit (rate-limits.ts) through dbAdmin; RLS on with no policy.
+ * Purged every minute by the `cron-api-key-rate-limits-cleanup` pg_cron job.
+ */
+export const apiKeyRateLimits = pgTable(
+  "api_key_rate_limits",
+  {
+    keyId: uuid("key_id").notNull(),
+    bucket: text("bucket").notNull(),
+    windowStart: timestamp("window_start", { withTimezone: true, mode: "string" }).notNull(),
+    requestCount: integer("request_count").default(1).notNull(),
+  },
+  (table) => [
+    index("idx_api_key_rate_limits_window_start").using("btree", table.windowStart),
+    check("api_key_rate_limits_bucket_length", sql`char_length(${table.bucket}) BETWEEN 1 AND 64`),
+    foreignKey({
+      columns: [table.keyId],
+      foreignColumns: [apiKeys.id],
+      name: "api_key_rate_limits_key_id_fkey",
+    }).onDelete("cascade"),
+    primaryKey({ columns: [table.keyId, table.bucket, table.windowStart], name: "api_key_rate_limits_pkey" }),
+  ],
+);
+
+/** Retired per-org counters, unused since ADR-136. Dropped in the next PR. */
 export const rateLimits = pgTable(
   "rate_limits",
   {

@@ -54,7 +54,7 @@ export async function GET(request: NextRequest) {
   } catch (err) {
     logError(err, { action: "member/notifications" });
     if (err instanceof PushPreferencesNotFound) return apiError(err.message, 404);
-    if (err instanceof ApiClientError) return apiError(err.message, err.status);
+    if (err instanceof ApiClientError) return apiError(err.message, err.status, err);
     return apiError("Failed to fetch notification preferences", 500);
   }
 }
@@ -99,7 +99,7 @@ export async function PATCH(request: NextRequest) {
   } catch (err) {
     logError(err, { action: "member/notifications" });
     if (err instanceof PushPreferencesNotFound) return apiError(err.message, 404);
-    if (err instanceof ApiClientError) return apiError(err.message, err.status);
+    if (err instanceof ApiClientError) return apiError(err.message, err.status, err);
     const message = err instanceof Error ? err.message : "Failed to update notification preferences";
     return apiError(message, 500);
   }

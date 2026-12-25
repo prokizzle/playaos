@@ -28,7 +28,6 @@ beforeEach(() => {
     orgId: "11111111-1111-1111-1111-111111111111",
     keyId: "22222222-2222-2222-2222-222222222222",
     scopes: ["members:read", "dues:read", "applications:read", "shifts:read"],
-    plan: "free",
   });
 });
 
@@ -88,7 +87,6 @@ describe("GET /realtime/:channel", () => {
       orgId: "11111111-1111-1111-1111-111111111111",
       keyId: "22222222-2222-2222-2222-222222222222",
       scopes: ["members:read"],
-      plan: "free",
     });
     const res = await realtimeRouter.request("/realtime/dues.updates", { headers: AUTH_HEADER });
     expect(res.status).toBe(403);
@@ -99,7 +97,6 @@ describe("GET /realtime/:channel", () => {
       orgId: "11111111-1111-1111-1111-111111111111",
       keyId: "22222222-2222-2222-2222-222222222222",
       scopes: [],
-      plan: "free",
     });
     const res = await realtimeRouter.request("/realtime/heartbeat", { headers: AUTH_HEADER });
     expect(res.status).toBe(200);

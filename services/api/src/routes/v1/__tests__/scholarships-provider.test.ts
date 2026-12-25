@@ -91,7 +91,6 @@ beforeEach(() => {
     orgId: ORG,
     keyId: "key",
     scopes: ["scholarships:read", "scholarships:write"],
-    plan: "free",
   });
   m.requireFinance.mockResolvedValue(undefined);
   m.getById.mockResolvedValue(row);

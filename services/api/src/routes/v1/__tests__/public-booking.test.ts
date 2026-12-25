@@ -33,7 +33,6 @@ beforeEach(() => {
     orgId: "org-a",
     keyId: "key",
     scopes: ["applications:read", "applications:write"],
-    plan: "free",
   });
   details.mockResolvedValue({
     title: "Interview",

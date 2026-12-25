@@ -9,6 +9,7 @@
 // `.d.ts` files can't be runtime-imported and tsc only auto-loads ambient types
 // from packages declared in `compilerOptions.types`.
 
+import type { SupabaseVerifyResult } from "@playa-os/auth";
 import type { ApiKeyContext } from "@playa-os/db";
 
 import type { MemberContext } from "../middleware/member-auth";
@@ -22,9 +23,13 @@ declare module "hono" {
     // it as always-present would let handlers read it directly and get undefined
     // at runtime; optional forces them through getMember()/requireMember().
     member?: MemberContext;
-    // Set by rateLimitByPlan after the first count for this request (PLA-1207).
+    // Set by rateLimitByKey after the first count for this request (PLA-1207).
     // v1 sub-routers mount at "/" with use("*"), so without this flag every
     // preceding router's rate-limit middleware would increment again.
     rateLimitApplied?: boolean;
+    // Set by rateLimitByKey when it verified X-PlayaOS-Member-Token to pick the
+    // member's bucket; memberAuth reuses it for the same token instead of
+    // verifying twice.
+    memberTokenVerification?: { token: string; result: SupabaseVerifyResult };
   }
 }

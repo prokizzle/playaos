@@ -16,6 +16,7 @@ vi.mock("@playa-os/portal-data/org/event-scope", async (importOriginal) => ({
 }));
 vi.mock("@playa-os/portal-data/settings/camp-year-lifecycle-reads", () => ({ getActiveYear: mocks.activeYear }));
 vi.mock("@playa-os/db", async () => ({
+  ...(await (await import("./member-token-helpers")).actualRateLimitPolicy()),
   validateApiKey: mocks.key,
   checkRateLimit: vi.fn().mockResolvedValue({ allowed: true, count: 1, limit: 100, retryAfter: null }),
   isAccountDeletionPending: vi.fn().mockResolvedValue(false),
@@ -59,7 +60,6 @@ beforeEach(() => {
     orgId: "org-a",
     keyId: "key-a",
     scopes: ["members:write", "emails:write"],
-    plan: "free",
   });
   mocks.run.mockResolvedValue({ success: true });
 });
@@ -78,7 +78,7 @@ describe("admin bike operations", () => {
     expect(mocks.run).toHaveBeenCalledWith("org-a", SELF_PROFILE_ID, body);
   });
   it("rejects missing write scope", async () => {
-    mocks.key.mockResolvedValue({ orgId: "org-a", keyId: "key-a", scopes: ["members:read"], plan: "free" });
+    mocks.key.mockResolvedValue({ orgId: "org-a", keyId: "key-a", scopes: ["members:read"] });
     expect((await request()).status).toBe(403);
   });
   it("rejects arbitrary actor fields", async () => {
@@ -86,7 +86,7 @@ describe("admin bike operations", () => {
     expect(mocks.run).not.toHaveBeenCalled();
   });
   it("separately requires email scope for notification operations", async () => {
-    mocks.key.mockResolvedValue({ orgId: "org-a", keyId: "key-a", scopes: ["members:write"], plan: "free" });
+    mocks.key.mockResolvedValue({ orgId: "org-a", keyId: "key-a", scopes: ["members:write"] });
     const response = await adminBikesRouter.request("/admin/bikes/operations", {
       method: "POST",
       headers,
@@ -106,7 +106,6 @@ describe("admin bike operations", () => {
         orgId: "org-a",
         keyId: "key-a",
         scopes: ["members:write", "emails:write"],
-        plan: "free",
       });
       mocks.run.mockResolvedValue({ success: true, sent: 0, failed: 0 });
       mocks.resolve.mockReset().mockResolvedValue({ status: "event", event });

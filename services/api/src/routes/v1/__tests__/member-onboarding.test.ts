@@ -55,7 +55,6 @@ beforeEach(() => {
     orgId: ORG,
     keyId: "22222222-2222-2222-2222-222222222222",
     scopes: ["members:write"],
-    plan: "free",
   });
 });
 
@@ -181,7 +180,7 @@ describe("PATCH member onboarding", () => {
     ).toBe(401);
   });
   it("requires members write scope", async () => {
-    validateApiKeyMock.mockResolvedValue({ orgId: ORG, keyId: "k", scopes: ["members:read"], plan: "free" });
+    validateApiKeyMock.mockResolvedValue({ orgId: ORG, keyId: "k", scopes: ["members:read"] });
     expect(
       (
         await onboardingRouter.request(url, {

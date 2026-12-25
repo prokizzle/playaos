@@ -60,7 +60,6 @@ beforeEach(() => {
     orgId: ORG,
     keyId: "22222222-2222-2222-2222-222222222222",
     scopes: ["vendors:read"],
-    plan: "free",
   });
 });
 
@@ -75,7 +74,7 @@ describe("GET /vendors", () => {
   });
 
   it("returns 403 when the key lacks vendors:read", async () => {
-    validateApiKeyMock.mockResolvedValueOnce({ orgId: ORG, keyId: "k", scopes: [], plan: "free" });
+    validateApiKeyMock.mockResolvedValueOnce({ orgId: ORG, keyId: "k", scopes: [] });
     const res = await vendorsRouter.request("/vendors", { headers: AUTH_HEADER });
     expect(res.status).toBe(403);
     expect(listVendorsMock).not.toHaveBeenCalled();

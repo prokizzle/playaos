@@ -17,6 +17,7 @@ import { revalidatePath } from "next/cache";
 
 import {
   API_KEY_SCOPES,
+  ApiKeyLimitError,
   type ApiKeyScope,
   campKeys,
   createApiKey,
@@ -149,6 +150,10 @@ async function authorize(orgId: string): Promise<{ profileId: string | null }> {
 function errorMessage(err: unknown): string {
   if (err instanceof z.ZodError) {
     return err.issues[0]?.message ?? "Invalid input";
+  }
+  // The org is at MAX_ACTIVE_API_KEYS_PER_ORG; the message tells the admin what to do.
+  if (err instanceof ApiKeyLimitError) {
+    return err.message;
   }
   if (
     err instanceof Error &&

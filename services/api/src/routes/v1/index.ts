@@ -1,6 +1,7 @@
 import { swaggerUI } from "@hono/swagger-ui";
 import { OpenAPIHono } from "@hono/zod-openapi";
 
+import { publicRateLimit } from "../../middleware/public-rate-limit";
 import { accountsRouter } from "./accounts";
 import { accountsAdminRouter } from "./accounts-admin";
 import { adminBikesRouter } from "./admin-bikes";
@@ -78,6 +79,7 @@ import { ticketsRouter } from "./tickets";
 import { vehiclePassesRouter } from "./vehicle-passes";
 import { vendorsRouter } from "./vendors";
 import { webhookAdminRouter } from "./webhook-admin";
+import { createHash } from "node:crypto";
 
 export const v1Router = new OpenAPIHono();
 
@@ -99,6 +101,68 @@ v1Router.openAPIRegistry.registerComponent("securitySchemes", "memberToken", {
   description:
     "Supabase session JWT of the acting member. Required by member-scoped endpoints; pairs with the org API key.",
 });
+
+// OpenAPI document metadata — single source of truth shared by the live
+// `/openapi.json` route and scripts/export-openapi.ts so the two never drift.
+export const openApiDocConfig = {
+  openapi: "3.0.0" as const,
+  info: {
+    title: "PlayaOS API",
+    version: "1.0.0",
+    description:
+      "REST API for PlayaOS — authenticate with an API key (pk_live_*) via Bearer token. " +
+      "Camp documents (the content editor) are under Documents. Google Drive is not available: " +
+      "Drive access is bound to a specific admin's personal Google account, and API keys " +
+      "identify a camp, not a person. The org-level Google connection is camp-calendar only.",
+  },
+  // Mutable array: Hono's OpenAPIObjectConfig types `tags` as TagObject[], not readonly.
+  tags: [
+    {
+      name: "Drive",
+      description:
+        "Not exposed. Google Drive in the portal is a per-admin personal OAuth connection " +
+        "(drive.readonly / drive.file on that admin's account). Org API keys resolve " +
+        "{orgId, scopes, keyId} with no user identity, so there is no safe token to use. " +
+        "The org Google connection requests calendar scopes only (ADR-027). Use Documents " +
+        "for camp-owned content. An org-level Drive connection would be a separate product decision.",
+    },
+  ],
+};
+
+// OpenAPI spec + Swagger UI — public, no API key (ADR-136). Registered BEFORE
+// the domain routers on purpose: each of them mounts at "/" with
+// use("*", ...withApiKey()), and Hono runs handlers in registration order, so
+// a route registered after any mount sits behind that mount's key check. These
+// two handlers answer without calling next(), so no later key middleware runs
+// for them. Do not register anything else here.
+//
+// Anonymous, so they get the per-IP limit of /api/public/* (one limiter, shared
+// by both paths). The spec (~1.7 MB, built from ~70 routers) is built once per
+// instance, on the first request, when every router below is already mounted,
+// and served with Cache-Control and an ETag.
+const SPEC_CACHE_CONTROL = "public, max-age=300";
+const publicSpecRateLimit = publicRateLimit();
+
+let cachedSpec: { body: string; etag: string } | undefined;
+
+function publicSpec(): { body: string; etag: string } {
+  if (!cachedSpec) {
+    const body = JSON.stringify(v1Router.getOpenAPIDocument(openApiDocConfig));
+    cachedSpec = { body, etag: `"${createHash("sha256").update(body).digest("base64url")}"` };
+  }
+  return cachedSpec;
+}
+
+v1Router.get("/openapi.json", publicSpecRateLimit, (c) => {
+  const { body, etag } = publicSpec();
+  c.header("Cache-Control", SPEC_CACHE_CONTROL);
+  c.header("ETag", etag);
+  if (c.req.header("if-none-match") === etag) return c.body(null, 304);
+  c.header("Content-Type", "application/json; charset=UTF-8");
+  return c.body(body);
+});
+
+v1Router.get("/docs", publicSpecRateLimit, swaggerUI({ url: "/api/v1/openapi.json" }));
 
 // Mount domain routers.
 // membersRouter is mounted LAST so its `/members/{id}` param route does not
@@ -163,38 +227,6 @@ v1Router.route("/", shelterSelfRouter);
 v1Router.route("/", memberBikesRouter);
 v1Router.route("/", membersAdminOperationsRouter);
 v1Router.route("/", membersRouter);
-
-// OpenAPI document metadata — single source of truth shared by the live
-// `/openapi.json` route and scripts/export-openapi.ts so the two never drift.
-export const openApiDocConfig = {
-  openapi: "3.0.0" as const,
-  info: {
-    title: "PlayaOS API",
-    version: "1.0.0",
-    description:
-      "REST API for PlayaOS — authenticate with an API key (pk_live_*) via Bearer token. " +
-      "Camp documents (the content editor) are under Documents. Google Drive is not available: " +
-      "Drive access is bound to a specific admin's personal Google account, and API keys " +
-      "identify a camp, not a person. The org-level Google connection is camp-calendar only.",
-  },
-  // Mutable array: Hono's OpenAPIObjectConfig types `tags` as TagObject[], not readonly.
-  tags: [
-    {
-      name: "Drive",
-      description:
-        "Not exposed. Google Drive in the portal is a per-admin personal OAuth connection " +
-        "(drive.readonly / drive.file on that admin's account). Org API keys resolve " +
-        "{orgId, scopes, keyId} with no user identity, so there is no safe token to use. " +
-        "The org Google connection requests calendar scopes only (ADR-027). Use Documents " +
-        "for camp-owned content. An org-level Drive connection would be a separate product decision.",
-    },
-  ],
-};
-
-// OpenAPI spec + Swagger UI
-v1Router.doc("/openapi.json", openApiDocConfig);
-
-v1Router.get("/docs", swaggerUI({ url: "/api/v1/openapi.json" }));
 
 v1Router.route("/", memberOnboardingRouter);
 v1Router.route("/", applicationMessagingRouter);

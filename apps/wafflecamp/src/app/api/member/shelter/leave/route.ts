@@ -56,7 +56,7 @@ export async function POST(request: NextRequest) {
 
     return apiSuccess({ success: true });
   } catch (err) {
-    if (err instanceof ApiClientError) return apiError(err.message, err.status);
+    if (err instanceof ApiClientError) return apiError(err.message, err.status, err);
     logError(err, { action: "member/shelter/leave" });
     const message = err instanceof Error ? err.message : "Failed to leave shelter";
     return apiError(message, 500);

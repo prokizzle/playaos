@@ -30,7 +30,7 @@ const communicationPrefsSchema = z.object({
 function preferencesError(error: unknown) {
   logError(error, { action: "member/preferences" });
   if (error instanceof PreferencesError || error instanceof ApiClientError) {
-    return apiError(error.message, error.status);
+    return apiError(error.message, error.status, error instanceof ApiClientError ? error : undefined);
   }
   return apiError("Internal server error", 500);
 }

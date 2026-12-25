@@ -110,7 +110,6 @@ describe("registerResources", () => {
         id: "org-1",
         name: "Waffle Camp",
         slug: "waffle",
-        plan: "pro",
         preset: "burning-man",
         customDomain: null,
         logoUrl: null,
@@ -125,18 +124,17 @@ describe("registerResources", () => {
       expect(content.mimeType).toBe("text/markdown");
       expect(content.text).toContain("# Waffle Camp");
       expect(content.text).toContain("**Slug:** `waffle`");
-      expect(content.text).toContain("**Plan:** pro");
+      expect(content.text).not.toContain("Plan:");
       expect(content.text).toContain('"memberTerm": "Waffler"');
       expect(content.text).toContain('"dues": true');
     });
 
-    it("uses defaults when plan, preset, domain, logo, settings, and features are absent", async () => {
+    it("uses defaults when preset, domain, logo, settings, and features are absent", async () => {
       mockValidate.mockResolvedValueOnce({ orgId: "org-1", scopes: FULL_SCOPES, keyId: "k1" });
       mockGetOrgConfig.mockResolvedValueOnce({
         id: "org-1",
         name: "Minimal Org",
         slug: "min",
-        plan: null,
         preset: null,
         customDomain: null,
         logoUrl: null,
@@ -147,7 +145,6 @@ describe("registerResources", () => {
       const result = await callResource(server, "playaos://org");
       const text = firstResourceText(result);
 
-      expect(text).toContain("**Plan:** free");
       expect(text).toContain("**Preset:** _(none)_");
       expect(text).toContain("**Custom domain:** _(none)_");
       expect(text).toContain("**Logo URL:** _(none)_");

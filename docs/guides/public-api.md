@@ -39,7 +39,7 @@ Related decisions:
 | `/api/public/*` | Anonymous public/gift-layer reads | No org API key; IP-rate limited |
 
 The live OpenAPI document is available at `/api/v1/openapi.json`, with Swagger UI
-at `/api/v1/docs`. Do not use this guide as the endpoint inventory; it documents
+at `/api/v1/docs`; both are public and need no API key (ADR-136). Do not use this guide as the endpoint inventory; it documents
 the conventions that keep the inventory correct.
 
 ## Authentication model

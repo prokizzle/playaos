@@ -29,7 +29,6 @@ export type ResolvedOrg = {
   customDomain: string | null;
   features: Record<string, unknown>;
   preset: string | null;
-  plan: string;
   logoUrl: string | null;
   heroUrl: string | null;
   tagline: string | null;
@@ -44,7 +43,6 @@ const ORG_COLUMNS = {
   customDomain: true,
   features: true,
   preset: true,
-  plan: true,
   logoUrl: true,
   heroUrl: true,
   tagline: true,
@@ -53,7 +51,7 @@ const ORG_COLUMNS = {
 
 /**
  * Load a single org row using the shared projection and normalize the nullable
- * jsonb `features` + nullable `plan` fields so callers can rely on a stable shape.
+ * jsonb `features` field so callers can rely on a stable shape.
  */
 async function loadOrg(where: SQL): Promise<ResolvedOrg | null> {
   const row = await withTransientDbRetry(() => dbAdmin.query.organizations.findFirst({ where, columns: ORG_COLUMNS }));
@@ -61,7 +59,6 @@ async function loadOrg(where: SQL): Promise<ResolvedOrg | null> {
   return {
     ...row,
     features: (row.features as Record<string, unknown> | null) ?? {},
-    plan: row.plan ?? "free",
   };
 }
 

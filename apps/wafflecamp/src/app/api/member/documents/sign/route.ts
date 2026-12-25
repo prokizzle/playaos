@@ -63,7 +63,7 @@ export async function POST(request: NextRequest) {
       );
       return apiSuccess({ success: true, signatureId }, 201);
     } catch (error) {
-      if (error instanceof ApiClientError) return apiError(error.message, error.status);
+      if (error instanceof ApiClientError) return apiError(error.message, error.status, error);
       if (error instanceof SyntaxError) return apiError("Invalid JSON body", 400);
       logError(error, { action: "member/documents/sign" });
       return apiError("Request failed", 500);

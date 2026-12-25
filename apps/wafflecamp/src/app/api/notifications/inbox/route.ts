@@ -13,7 +13,7 @@ export async function GET() {
     return apiSuccess(await domains.communications.listInbox(member.id));
   } catch (error) {
     if (error instanceof AuthError) return apiError("Unauthorized", 401);
-    if (error instanceof ApiClientError) return apiError(error.message, error.status);
+    if (error instanceof ApiClientError) return apiError(error.message, error.status, error);
     return apiError("Failed to refresh notifications", 500);
   }
 }

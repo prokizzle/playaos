@@ -4,7 +4,7 @@ import { apiError } from "@/lib/api/auth";
 import { ActionError } from "@/lib/errors/errors";
 
 export function photoApiError(error: unknown) {
-  if (error instanceof ApiClientError) return apiError(error.message, error.status);
+  if (error instanceof ApiClientError) return apiError(error.message, error.status, error);
   if (error instanceof ActionError) {
     if (error.code === "VALIDATION") return apiError(error.message, 400);
     if (error.code === "FORBIDDEN") return apiError(error.message, 403);

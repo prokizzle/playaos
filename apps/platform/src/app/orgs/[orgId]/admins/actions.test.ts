@@ -145,9 +145,9 @@ describe("inviteAdminAction", () => {
 
   it("rolls back the profile when existing-user activation fails", async () => {
     inviteAuthAppUser.mockResolvedValue({ userId: "supa-existing", existed: true });
-    activateAdminInvitesForSupabaseUser.mockRejectedValue(new Error("Your Free plan allows 5 admin users"));
+    activateAdminInvitesForSupabaseUser.mockRejectedValue(new Error("Invite activation failed"));
     const result = await inviteAdminAction(ORG, INVITE);
-    expect(result).toEqual({ success: false, error: "Your Free plan allows 5 admin users" });
+    expect(result).toEqual({ success: false, error: "Invite activation failed" });
     expect(dbCalls).toContain("delete");
   });
 

@@ -30,8 +30,6 @@ export const organizations = pgTable(
     /** Non-null only after Vercel verifies DNS/SSL for customDomain (ADR-090). */
     customDomainVerifiedAt: timestamp("custom_domain_verified_at", { withTimezone: true, mode: "string" }),
     features: jsonb().default({}),
-    plan: text().default("free"),
-    planExpiresAt: timestamp("plan_expires_at", { withTimezone: true, mode: "string" }),
     ownerSupabaseUserId: uuid("owner_supabase_user_id"),
     onboardingDismissed: boolean("onboarding_dismissed").default(false),
     logoUrl: text("logo_url"),
@@ -39,11 +37,6 @@ export const organizations = pgTable(
     tagline: text(),
     description: text(),
     contactEmail: text("contact_email"),
-    stripeCustomerId: text("stripe_customer_id"),
-    stripeSubscriptionId: text("stripe_subscription_id"),
-    // `created` time of the last Stripe event applied to this org's plan — the
-    // monotonic guard against re-applying a redelivered older event (PLA-888).
-    lastStripeEventAt: timestamp("last_stripe_event_at", { withTimezone: true, mode: "string" }),
     crowdedOrgId: text("crowded_org_id"),
     crowdedChapterId: text("crowded_chapter_id"),
     financialProvider: text("financial_provider"),

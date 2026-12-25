@@ -178,7 +178,6 @@ beforeEach(() => {
     orgId: ORG_ID,
     keyId: "22222222-2222-2222-2222-222222222222",
     scopes: ["members:read", "members:write"],
-    plan: "free",
   });
   // Default: owner/member belongs to the org (cross-tenant guard passes).
   getProfileByIdMock.mockResolvedValue({ id: MEMBER_ID, orgId: ORG_ID });
@@ -200,7 +199,7 @@ describe("GET /shelters", () => {
   });
 
   it("returns 403 when the key lacks members:read", async () => {
-    validateApiKeyMock.mockResolvedValueOnce({ orgId: ORG_ID, keyId: "k", scopes: [], plan: "free" });
+    validateApiKeyMock.mockResolvedValueOnce({ orgId: ORG_ID, keyId: "k", scopes: [] });
     const res = await sheltersRouter.request("/shelters", { headers: AUTH_HEADER });
     expect(res.status).toBe(403);
   });
@@ -255,7 +254,7 @@ describe("GET /shelters/admin", () => {
   });
 
   it("requires members:read and an active admin member token", async () => {
-    validateApiKeyMock.mockResolvedValueOnce({ orgId: ORG_ID, keyId: "k", scopes: [], plan: "free" });
+    validateApiKeyMock.mockResolvedValueOnce({ orgId: ORG_ID, keyId: "k", scopes: [] });
     const missingScope = await sheltersRouter.request("/shelters/admin?year=2026", { headers: AUTH_HEADER });
     expect(missingScope.status).toBe(403);
 
@@ -321,7 +320,7 @@ describe("POST /shelters", () => {
   });
 
   it("returns 403 when the key lacks members:write", async () => {
-    validateApiKeyMock.mockResolvedValueOnce({ orgId: ORG_ID, keyId: "k", scopes: ["members:read"], plan: "free" });
+    validateApiKeyMock.mockResolvedValueOnce({ orgId: ORG_ID, keyId: "k", scopes: ["members:read"] });
     const res = await sheltersRouter.request("/shelters", {
       method: "POST",
       headers: AUTH_HEADER,
@@ -589,7 +588,6 @@ describe("shelter social flow (PLA-1260)", () => {
       orgId: "org-1",
       keyId: "k",
       scopes: ["members:read", "members:write"],
-      plan: "free",
     });
     joinShelterMock.mockResolvedValue({ ok: true, value: { id: ASSIGNMENT_ID } });
     inviteToShelterMock.mockResolvedValue({ ok: true, value: { id: ASSIGNMENT_ID } });

@@ -82,9 +82,9 @@ const SEED_SQL = `
   INSERT INTO public.webhook_logs (org_id, provider, event_type, payload, processing_status, created_at) VALUES
     ('${CAMP_A}', 'givebutter', 'test', '{}', 'failed', now() - interval '1 hour'),
     ('${CAMP_A}', 'givebutter', 'test', '{}', 'failed', now() - interval '2 hours'),
-    ('${CAMP_A}', 'stripe', 'test', '{}', 'failed', now() - interval '1 hour'),
-    ('${CAMP_B}', 'stripe', 'test', '{}', 'failed', now() - interval '1 hour'),
-    ('${CAMP_B}', 'stripe', 'test', '{}', 'failed', now() - interval '7 hours'),
+    ('${CAMP_A}', 'calcom', 'test', '{}', 'failed', now() - interval '1 hour'),
+    ('${CAMP_B}', 'calcom', 'test', '{}', 'failed', now() - interval '1 hour'),
+    ('${CAMP_B}', 'calcom', 'test', '{}', 'failed', now() - interval '7 hours'),
     ('${CAMP_B}', 'givebutter', 'test', '{}', 'processed', now() - interval '1 hour');
 `;
 
@@ -94,9 +94,9 @@ const EXPECTED_AUDIT = [
 ];
 
 const EXPECTED_WEBHOOKS = [
+  `cron:webhook-alerts: camp pla1185-it-camp-a (org ${CAMP_A}): 1 calcom webhook failures in last 6h`,
   `cron:webhook-alerts: camp pla1185-it-camp-a (org ${CAMP_A}): 2 givebutter webhook failures in last 6h`,
-  `cron:webhook-alerts: camp pla1185-it-camp-a (org ${CAMP_A}): 1 stripe webhook failures in last 6h`,
-  `cron:webhook-alerts: camp pla1185-it-camp-b (org ${CAMP_B}): 1 stripe webhook failures in last 6h`,
+  `cron:webhook-alerts: camp pla1185-it-camp-b (org ${CAMP_B}): 1 calcom webhook failures in last 6h`,
 ];
 
 /** Other local data can produce warnings too; keep only the camps this suite seeded. */

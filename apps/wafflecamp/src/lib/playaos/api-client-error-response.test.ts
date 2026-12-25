@@ -36,4 +36,19 @@ describe("apiClientErrorResponse (playa-0i3qp.11.83)", () => {
     const other = apiClientErrorResponse(new ApiClientError(404, "NOT_FOUND", "Event not found in this organization"));
     expect(await other.json()).toEqual({ error: "Event not found in this organization", code: "NOT_FOUND" });
   });
+
+  it("passes the API's Retry-After on with a 429", () => {
+    const response = apiClientErrorResponse(new ApiClientError(429, "RATE_LIMIT", "Too Many Requests", 23));
+    expect(response.status).toBe(429);
+    expect(response.headers.get("Retry-After")).toBe("23");
+  });
+
+  it("sends no Retry-After on a 429 without one, or on other statuses", () => {
+    expect(
+      apiClientErrorResponse(new ApiClientError(429, "RATE_LIMIT", "Too Many Requests")).headers.get("Retry-After"),
+    ).toBeNull();
+    expect(
+      apiClientErrorResponse(new ApiClientError(503, "UNAVAILABLE", "Unavailable", 5)).headers.get("Retry-After"),
+    ).toBeNull();
+  });
 });

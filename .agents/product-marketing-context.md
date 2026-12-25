@@ -7,7 +7,7 @@
 **What it does:** PlayaOS is a multi-tenant SaaS platform that replaces the spreadsheets, Google Forms, and group chats that camp leads use to run a Burning Man theme camp. It handles the full member lifecycle — applications, approvals, dues collection, shift scheduling, logistics, documents, and real-time check-in.
 **Product category:** Camp management software / community membership platform
 **Product type:** SaaS, self-serve
-**Business model:** Free. `PLANS` in `packages/db/src/plans.ts` defines three tier ids (`free`, `camp`, `network`) but they are identical — every one is `priceMonthly: 0` with `POSITIVE_INFINITY` members/admins/camps/broadcasts and the same feature flags. The product became free in #1424. There is no paid tier, no member cap, and no payment flow; do not describe one in copy. (The tiers named here previously — Pro, Scale, and a 25-member free cap — never matched the code.)
+**Business model:** Free, open source (AGPL-3.0). There is no plan model, no tiers, no member cap and no payment flow for camps (the plan model was removed before the AGPL release); do not describe any in copy.
 
 ## Target Audience
 **Target companies:** Burning Man theme camps — volunteer-run communities of 20–200+ people that camp together at Burning Man each year.

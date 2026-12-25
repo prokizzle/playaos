@@ -94,7 +94,6 @@ beforeEach(() => {
     orgId: ORG,
     keyId: "22222222-2222-2222-2222-222222222222",
     scopes: ["members:read"],
-    plan: "free",
   });
   findOrganizationMock.mockResolvedValue({ financialProvider: "givebutter" });
   getProfileByIdMock.mockResolvedValue({ id: MEMBER_ID });
@@ -208,7 +207,7 @@ describe("POST /payments/page", () => {
   });
 
   it("returns 403 without external lookups when the key lacks members:read", async () => {
-    validateApiKeyMock.mockResolvedValueOnce({ orgId: ORG, keyId: "k", scopes: ["org:read"], plan: "free" });
+    validateApiKeyMock.mockResolvedValueOnce({ orgId: ORG, keyId: "k", scopes: ["org:read"] });
 
     const res = await paymentsRouter.request("/payments/page", {
       method: "POST",
@@ -313,7 +312,7 @@ describe("GET /payments", () => {
   });
 
   it("returns 403 when the key lacks members:read", async () => {
-    validateApiKeyMock.mockResolvedValueOnce({ orgId: ORG, keyId: "k", scopes: ["org:read"], plan: "free" });
+    validateApiKeyMock.mockResolvedValueOnce({ orgId: ORG, keyId: "k", scopes: ["org:read"] });
     const res = await paymentsRouter.request("/payments", { headers: AUTH_HEADER });
     expect(res.status).toBe(403);
     expect(listPaymentLedgerMock).not.toHaveBeenCalled();
@@ -356,7 +355,7 @@ describe("GET /payments/:id", () => {
   });
 
   it("returns 403 when the key lacks members:read", async () => {
-    validateApiKeyMock.mockResolvedValueOnce({ orgId: ORG, keyId: "k", scopes: ["org:read"], plan: "free" });
+    validateApiKeyMock.mockResolvedValueOnce({ orgId: ORG, keyId: "k", scopes: ["org:read"] });
     const res = await paymentsRouter.request(`/payments/${PAYMENT_ID}`, { headers: AUTH_HEADER });
     expect(res.status).toBe(403);
     expect(getPaymentByIdMock).not.toHaveBeenCalled();

@@ -82,6 +82,7 @@ export { memberPhotoExportJobs } from "./member-photo-export-jobs";
 export { memberGroupMembers, memberGroups, memberTagAssignments, memberTags } from "./member-tags-groups";
 export { notificationReads } from "./notification-reads";
 export {
+  apiKeyRateLimits,
   apiKeys,
   exchangeCodes,
   oauthClients,

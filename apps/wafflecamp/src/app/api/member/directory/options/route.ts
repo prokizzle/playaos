@@ -16,7 +16,7 @@ export async function GET(request: NextRequest) {
     try {
       return apiSuccess(await readMobileDirectoryOptions(request.headers.get("authorization")?.slice(7).trim() ?? ""));
     } catch (error) {
-      if (error instanceof ApiClientError) return apiError(error.message, error.status);
+      if (error instanceof ApiClientError) return apiError(error.message, error.status, error);
       logError(error, { action: "member/directory/options" });
       return apiError("Failed to fetch directory options", 500);
     }

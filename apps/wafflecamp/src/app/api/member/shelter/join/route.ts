@@ -75,7 +75,7 @@ export async function POST(request: NextRequest) {
 
     return apiSuccess({ success: true }, 201);
   } catch (err) {
-    if (err instanceof ApiClientError) return apiError(err.message, err.status);
+    if (err instanceof ApiClientError) return apiError(err.message, err.status, err);
     logError(err, { action: "member/shelter/join" });
     const message = err instanceof Error ? err.message : "Failed to join shelter";
     return apiError(message, 500);

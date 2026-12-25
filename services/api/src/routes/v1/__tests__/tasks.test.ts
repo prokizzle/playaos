@@ -67,7 +67,6 @@ beforeEach(() => {
     orgId: ORG,
     keyId: "22222222-2222-2222-2222-222222222222",
     scopes: ["tasks:read"],
-    plan: "free",
   });
 });
 
@@ -85,7 +84,7 @@ describe("GET /tasks", () => {
   });
 
   it("returns 403 when the key lacks tasks:read", async () => {
-    validateApiKeyMock.mockResolvedValueOnce({ orgId: ORG, keyId: "k", scopes: [], plan: "free" });
+    validateApiKeyMock.mockResolvedValueOnce({ orgId: ORG, keyId: "k", scopes: [] });
     const res = await tasksRouter.request("/tasks", { headers: AUTH_HEADER });
     expect(res.status).toBe(403);
     expect(listTasksMock).not.toHaveBeenCalled();

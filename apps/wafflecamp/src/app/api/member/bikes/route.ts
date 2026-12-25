@@ -92,7 +92,7 @@ export async function GET(request: NextRequest) {
 
     return apiSuccess({ bikeTypes, rental, hasSignedWaiver, year });
   } catch (error) {
-    if (error instanceof ApiClientError) return apiError(error.message, error.status);
+    if (error instanceof ApiClientError) return apiError(error.message, error.status, error);
     logError(error, { action: "member/bikes" });
     return apiError("Failed to fetch bike data", 500);
   }
@@ -206,7 +206,7 @@ export async function POST(request: NextRequest) {
       201,
     );
   } catch (error) {
-    if (error instanceof ApiClientError) return apiError(error.message, error.status);
+    if (error instanceof ApiClientError) return apiError(error.message, error.status, error);
     logError(error, { action: "member/bikes" });
     return apiError("Failed to reserve bike", 500);
   }

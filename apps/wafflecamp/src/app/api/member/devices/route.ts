@@ -38,7 +38,7 @@ export async function GET(request: NextRequest) {
     return apiSuccess({ devices });
   } catch (err) {
     logError(err, { action: "member/devices" });
-    if (err instanceof ApiClientError) return apiError(err.message, err.status);
+    if (err instanceof ApiClientError) return apiError(err.message, err.status, err);
     return apiError("Failed to fetch devices", 500);
   }
 }
@@ -67,7 +67,7 @@ export async function POST(request: NextRequest) {
     return apiSuccess(result, 201);
   } catch (err) {
     logError(err, { action: "member/devices" });
-    if (err instanceof ApiClientError) return apiError(err.message, err.status);
+    if (err instanceof ApiClientError) return apiError(err.message, err.status, err);
     const message = err instanceof Error ? err.message : "Failed to register device";
     return apiError(message, 500);
   }
@@ -97,7 +97,7 @@ export async function DELETE(request: NextRequest) {
     return apiSuccess(result);
   } catch (err) {
     logError(err, { action: "member/devices" });
-    if (err instanceof ApiClientError) return apiError(err.message, err.status);
+    if (err instanceof ApiClientError) return apiError(err.message, err.status, err);
     const message = err instanceof Error ? err.message : "Failed to unregister device";
     return apiError(message, 500);
   }

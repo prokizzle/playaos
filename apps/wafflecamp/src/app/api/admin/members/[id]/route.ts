@@ -181,7 +181,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
       createdAt: member.created_at,
     });
   } catch (err) {
-    if (err instanceof ApiClientError) return apiError(err.message, err.status);
+    if (err instanceof ApiClientError) return apiError(err.message, err.status, err);
     logError(err, { action: "admin/members/[id]" });
     return apiError("Failed to fetch member", 500);
   }
@@ -351,7 +351,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
       }
     }
   } catch (err) {
-    if (err instanceof ApiClientError) return apiError(err.message, err.status);
+    if (err instanceof ApiClientError) return apiError(err.message, err.status, err);
     logError(err, { action: "admin/members/[id]" });
     const message = err instanceof Error ? err.message : "Failed to update member";
     return apiError(message, 500);
@@ -406,7 +406,7 @@ export async function DELETE(request: NextRequest, { params }: { params: Promise
 
     return apiSuccess({ success: true });
   } catch (err) {
-    if (err instanceof ApiClientError) return apiError(err.message, err.status);
+    if (err instanceof ApiClientError) return apiError(err.message, err.status, err);
     logError(err, { action: "admin/members/[id]" });
     const message = err instanceof Error ? err.message : "Failed to delete member";
     return apiError(message, 500);

@@ -23,7 +23,7 @@ export async function GET(request: NextRequest) {
         await auth.domains.mobileDashboard.read(query.data.dateFrom ?? new Date().toISOString().slice(0, 10)),
       );
     } catch (error) {
-      if (error instanceof ApiClientError) return apiError(error.message, error.status);
+      if (error instanceof ApiClientError) return apiError(error.message, error.status, error);
       logError(error, { action: "member/dashboard" });
       return apiError("Failed to fetch dashboard data", 500);
     }

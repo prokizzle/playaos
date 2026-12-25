@@ -2,17 +2,17 @@ import type { MiddlewareHandler } from "hono";
 
 import { apiKeyAuth } from "./api-key-auth";
 import { memberAuth } from "./member-auth";
-import { rateLimitByPlan } from "./rate-limit";
+import { rateLimitByKey } from "./rate-limit";
 
 /**
- * Bundle apiKeyAuth + rateLimitByPlan into a single ordered pair so each v1
+ * Bundle apiKeyAuth + rateLimitByKey into a single ordered pair so each v1
  * sub-router applies them with one `.use("*", ...withApiKey())` call. The
- * order is load-bearing: apiKeyAuth must run first so rateLimitByPlan can
- * read the resolved org and plan from the Hono context.
+ * order is load-bearing: apiKeyAuth must run first so rateLimitByKey can
+ * read the resolved key from the Hono context.
  *
  * Mounting every domain router at `v1Router.route("/", …)` means each
  * router's `use("*")` also matches every other router's paths (PLA-1207).
- * apiKeyAuth / rateLimitByPlan / memberAuth are idempotent per request so
+ * apiKeyAuth / rateLimitByKey / memberAuth are idempotent per request so
  * the stack does not re-validate or re-count.
  *
  * Lives in its own file (not in api-key-auth.ts) so api-key-auth.ts and
@@ -21,7 +21,7 @@ import { rateLimitByPlan } from "./rate-limit";
  * api-key-auth also imports from rate-limit.
  */
 export function withApiKey(): MiddlewareHandler[] {
-  return [apiKeyAuth(), rateLimitByPlan()];
+  return [apiKeyAuth(), rateLimitByKey()];
 }
 
 /**
@@ -32,5 +32,5 @@ export function withApiKey(): MiddlewareHandler[] {
  * handler, so a router can mix org-level and member-scoped endpoints.
  */
 export function withApiKeyAndMember(): MiddlewareHandler[] {
-  return [apiKeyAuth(), rateLimitByPlan(), memberAuth()];
+  return [apiKeyAuth(), rateLimitByKey(), memberAuth()];
 }

@@ -36,7 +36,6 @@ beforeEach(() => {
     orgId: ORG,
     keyId: "22222222-2222-2222-2222-222222222222",
     scopes: ["org:read"],
-    plan: "free",
   });
 });
 
@@ -50,7 +49,6 @@ describe("GET /org (PLA-1109 settings confirm)", () => {
       customDomain: null,
       settings: { timezone: "America/Los_Angeles" },
       features: { packing: true },
-      plan: "pro",
       logoUrl: null,
       tagline: "Canonical tagline",
       description: "Canonical description",
@@ -82,7 +80,6 @@ describe("GET /org (PLA-1109 settings confirm)", () => {
       customDomain: null,
       settings: null,
       features: null,
-      plan: "free",
       logoUrl: null,
     });
     getActiveYearMock.mockResolvedValueOnce(null);
@@ -104,7 +101,6 @@ describe("GET /org (PLA-1109 settings confirm)", () => {
       customDomain: null,
       settings: { tagline: "Old tagline", description: "Old description" },
       features: null,
-      plan: "free",
       logoUrl: null,
       tagline: null,
       description: null,
@@ -115,7 +111,7 @@ describe("GET /org (PLA-1109 settings confirm)", () => {
   });
 
   it("returns 403 when the key lacks org:read", async () => {
-    validateApiKeyMock.mockResolvedValueOnce({ orgId: ORG, keyId: "k", scopes: [], plan: "free" });
+    validateApiKeyMock.mockResolvedValueOnce({ orgId: ORG, keyId: "k", scopes: [] });
     const res = await orgRouter.request("/org", { headers: AUTH_HEADER });
     expect(res.status).toBe(403);
     expect(getOrgConfigMock).not.toHaveBeenCalled();
@@ -130,7 +126,6 @@ describe("GET /org (PLA-1109 settings confirm)", () => {
       customDomain: null,
       settings: null,
       features: null,
-      plan: null,
       logoUrl: null,
     });
     const regional = {

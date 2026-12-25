@@ -76,6 +76,17 @@ describe("apiError", () => {
     const response = apiError("Not found", 404);
     expect(response).toBeInstanceOf(NextResponse);
   });
+
+  it("passes an upstream Retry-After on with a 429", () => {
+    const response = apiError("Too Many Requests", 429, { retryAfter: 23 });
+    expect(response.status).toBe(429);
+    expect(response.headers.get("Retry-After")).toBe("23");
+  });
+
+  it("sends no Retry-After when the source has none or the status is not 429", () => {
+    expect(apiError("Too Many Requests", 429, {}).headers.get("Retry-After")).toBeNull();
+    expect(apiError("Unavailable", 503, { retryAfter: 5 }).headers.get("Retry-After")).toBeNull();
+  });
 });
 
 describe("apiSuccess", () => {
