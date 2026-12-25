@@ -51,6 +51,15 @@ describe("platform middleware", () => {
     expect(response.status).toBe(200);
   });
 
+  it("lets a signed-out browser log batch reach the Axiom proxy without a session lookup", async () => {
+    const request = new NextRequest("https://app.playaos.app/api/axiom", { method: "POST", body: "[]" });
+    const response = await middleware(request);
+
+    expect(mockGetUser).not.toHaveBeenCalled();
+    expect(response.status).toBe(200);
+    expect(response.headers.get("location")).toBeNull();
+  });
+
   it("redirects protected routes to login with the original query string", async () => {
     const response = await middleware(makeRequest("/orgs/new?step=2"));
 

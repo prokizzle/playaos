@@ -1,7 +1,6 @@
 import { withSentryConfig } from "@sentry/nextjs/config";
 import createWithVercelToolbar from "@vercel/toolbar/plugins/next";
 import { createMDX } from "fumadocs-mdx/next";
-import { withAxiom } from "next-axiom";
 
 // Pin next/image to THIS Supabase project's public storage path so the
 // optimizer can't be abused as an open image proxy for arbitrary Supabase
@@ -67,7 +66,7 @@ const withVercelToolbar = createWithVercelToolbar();
 const withMDX = createMDX();
 
 export default withMDX(
-  withSentryConfig(withAxiom(withVercelToolbar(nextConfig)), {
+  withSentryConfig(withVercelToolbar(nextConfig), {
     // For all available options, see:
     // https://www.npmjs.com/package/@sentry/webpack-plugin#options
 
