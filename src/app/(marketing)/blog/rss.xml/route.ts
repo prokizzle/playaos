@@ -41,7 +41,7 @@ export async function GET() {
   <channel>
     <title>The Build Log | PlayaOS</title>
     <link>${siteUrl}/blog</link>
-    <description>Engineering notes from building PlayaOS — a free camp operating system for Burning Man theme camps.</description>
+    <description>Engineering notes from building PlayaOS — an open-source camp operating system for Burning Man theme camps.</description>
     <language>en-us</language>
     <atom:link href="${siteUrl}/blog/rss.xml" rel="self" type="application/rss+xml" />
 ${items}

@@ -191,7 +191,7 @@ export const DOMAIN_PRICING = {
 | `SQUARESPACE_CLIENT_ID` | Squarespace Connect OAuth app ID |
 | `SQUARESPACE_CLIENT_SECRET` | Squarespace Connect OAuth secret |
 | `VERCEL_API_TOKEN` | Persistent token for domain management |
-| `STRIPE_SECRET_KEY` | Already exists |
+| `STRIPE_SECRET_KEY` | Already exists (removed 2026-12-25 with platform billing) |
 
 ## Error Handling
 

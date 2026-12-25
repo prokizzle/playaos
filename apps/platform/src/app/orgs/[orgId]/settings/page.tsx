@@ -15,7 +15,6 @@ import { BrandingForm } from "./branding-form";
 import { CustomDomainForm } from "./custom-domain-form";
 import { getCustomDomainState, getOrgSettings, getSignInOptions } from "./data";
 import { GeneralForm } from "./general-form";
-import { PlanCard } from "./plan-card";
 import { SignInToggles } from "./sign-in-toggles";
 
 export const dynamic = "force-dynamic";
@@ -98,10 +97,6 @@ export default async function OrgSettingsPage({ params }: OrgSettingsProps) {
             }}
             actions={{ updateBranding: updateBranding.bind(null, orgId) }}
           />
-        </Card>
-
-        <Card title="Plan" className="shadow-sm">
-          <PlanCard plan={settings.plan} planExpiresAt={settings.planExpiresAt} />
         </Card>
 
         <Card title="Custom Domain" className="shadow-sm">

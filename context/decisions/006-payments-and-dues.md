@@ -10,8 +10,8 @@ disproportionate to a small team, and most camps already use an existing fundrai
 Use external payment providers rather than integrating card processing directly. **Givebutter**
 is the per-org direct dues/donation path, with the embedded dues widget wrapping Givebutter rather
 than Stripe Elements (ADR-040). **Crowded** is supported for banking-enabled orgs through hosted
-checkout URLs and payment webhooks. **Stripe** is used separately for org-level platform billing
-(ADR-046).
+checkout URLs and payment webhooks. Stripe org-level platform billing (ADR-046) was removed on
+2026-12-25: camps do not pay PlayaOS, which is open source (AGPL-3.0).
 
 ## Rationale
 
@@ -29,9 +29,10 @@ payment credentials were not viable — camps require funds to land in their own
 
 ## Outcomes
 
-Three distinct payment paths now exist: Givebutter for direct member dues/donations, Crowded for
-banking-enabled member checkout, and Stripe for platform billing. This split is deliberate but a
-known source of confusion when reading the code.
+Two payment paths exist: Givebutter for direct member dues/donations and Crowded for
+banking-enabled member checkout. A third path, Stripe for platform billing, was removed on
+2026-12-25. The `organizations` plan and `stripe_*` columns stay in the schema until a later
+cleanup, but no code reads or writes the Stripe columns.
 
 ## Related
 
@@ -44,5 +45,6 @@ known source of confusion when reading the code.
 ## Status
 - **Created**: 2026-07-29 (Phase: Intent)
 - **Updated**: 2026-08-31 (document Crowded as the banking-enabled member checkout path)
+- **Updated**: 2026-12-25 (Stripe platform billing removed)
 - **Status**: Accepted
 - **Note**: Documented from existing implementation.

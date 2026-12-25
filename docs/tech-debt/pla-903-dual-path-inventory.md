@@ -167,7 +167,7 @@ Pages that embed `"use server"` blocks are included (e.g. settings pages with in
 | 105 | `apps/platform/src/lib/migration-mapping-types.ts` |
 | 103 | `apps/platform/src/app/orgs/[orgId]/integrations/webhooks-actions.ts` |
 | 102 | `apps/portal/src/app/admin/documents/[id]/page.tsx` |
-| 94 | `apps/platform/src/app/orgs/[orgId]/billing/actions.ts` |
+| 94 | `apps/platform/src/app/orgs/[orgId]/billing/actions.ts` (removed 2026-12-25, platform billing deleted) |
 | 73 | `apps/portal/src/app/admin/settings/givebutter-widgets/widget-form.tsx` |
 | 68 | `apps/portal/src/app/member/settings/account/actions.ts` |
 | 65 | `apps/platform/src/lib/migration-types.ts` |

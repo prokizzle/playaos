@@ -80,7 +80,7 @@
   );
 }
 
-/* Dusk panel gradient for the CTA + featured pricing card. The burnt end stop is
+/* Dusk panel gradient for the CTA panel. The burnt end stop is
    darkened so light text on it clears WCAG AA. */
 .playa-dusk-panel {
   background: linear-gradient(

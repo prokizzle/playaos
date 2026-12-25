@@ -6,7 +6,7 @@ import { marketingMetadata } from "@/lib/marketing/metadata";
 
 export const metadata = marketingMetadata(
   "Build your own camp portal",
-  "The third PlayaOS gift: a typed REST API, SDKs, UI kit, and embeddable widgets for building a custom camp portal on your own domain — while PlayaOS runs the servers and manages the database. Free, with a kickoff prompt for AI coding agents.",
+  "The third PlayaOS gift: a typed REST API, SDKs, UI kit, and embeddable widgets for building a custom camp portal on your own domain — while PlayaOS runs the servers and manages the database. Open source (AGPL-3.0), with a kickoff prompt for AI coding agents.",
 );
 
 const DOCS_URL = "https://playaos.app/docs";
@@ -59,7 +59,7 @@ export default function DevelopersPage() {
           <p className="mx-auto mt-5 max-w-2xl text-[var(--playa-alkali)]/75 text-lg leading-relaxed">
             The third gift is the platform itself. Build — or vibe-code — a portal that's exactly your camp, on your own
             domain, with our typed API, SDKs, UI kit, and embeddable widgets. We absorb the infrastructure and manage
-            the database; you never touch a server. Free, like everything else here.
+            the database; you never touch a server. Open source (AGPL-3.0), like everything else here.
           </p>
           <div className="mt-10 flex flex-col items-center justify-center gap-4 sm:flex-row">
             <a

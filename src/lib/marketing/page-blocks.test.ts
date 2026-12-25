@@ -79,6 +79,6 @@ describe("loadPageBlocks", () => {
   it("returns null when fetch responds with an error status", async () => {
     globalThis.fetch = vi.fn().mockResolvedValue({ ok: false, status: 500 });
 
-    await expect(loadPageBlocks("pricing")).resolves.toBeNull();
+    await expect(loadPageBlocks("features")).resolves.toBeNull();
   });
 });

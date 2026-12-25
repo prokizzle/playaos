@@ -25,8 +25,6 @@ export interface OrgSettings {
   contactEmail: string | null;
   logoUrl: string | null;
   heroUrl: string | null;
-  plan: string | null;
-  planExpiresAt: string | null;
   customDomain: string | null;
   authCustomDomain: string | null;
   customDomainVerifiedAt: string | null;
@@ -52,7 +50,7 @@ export interface UpdateOrgSettingsFields {
   emailFromName?: string;
 }
 
-/** Read identity/branding/plan/domain fields for an org. Authz is enforced by the caller. */
+/** Read identity/branding/domain fields for an org. Authz is enforced by the caller. */
 export async function getOrgSettings(orgId: string): Promise<OrgSettings | null> {
   const [org] = await dbAdmin
     .select({
@@ -63,8 +61,6 @@ export async function getOrgSettings(orgId: string): Promise<OrgSettings | null>
       contactEmail: organizations.contactEmail,
       logoUrl: organizations.logoUrl,
       heroUrl: organizations.heroUrl,
-      plan: organizations.plan,
-      planExpiresAt: organizations.planExpiresAt,
       customDomain: organizations.customDomain,
       authCustomDomain: organizations.authCustomDomain,
       customDomainVerifiedAt: organizations.customDomainVerifiedAt,

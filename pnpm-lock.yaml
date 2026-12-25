@@ -716,9 +716,6 @@ importers:
       react-dom:
         specifier: 19.3.0
         version: 19.3.0(react@19.3.0)
-      stripe:
-        specifier: ^23.0.0
-        version: 23.0.0(@types/node@26.6.2)
       tailwind-merge:
         specifier: ^3.7.0
         version: 3.7.0
@@ -888,9 +885,6 @@ importers:
       resend:
         specifier: ^6.32.0
         version: 6.32.0(@react-email/render@2.1.0(react-dom@19.3.0(react@19.3.0))(react@19.3.0))
-      stripe:
-        specifier: ^23.0.0
-        version: 23.0.0(@types/node@26.6.2)
       tailwind-merge:
         specifier: ^3.7.0
         version: 3.7.0
@@ -1903,9 +1897,6 @@ importers:
       server-only:
         specifier: ^0.0.1
         version: 0.0.1
-      stripe:
-        specifier: ^23.0.0
-        version: 23.0.0(@types/node@26.6.2)
       svix:
         specifier: ^2.6.1
         version: 2.6.1
@@ -16599,15 +16590,6 @@ packages:
   strip-json-comments@3.1.1:
     resolution: {integrity: sha512-6fPc+R4ihwqP6N/aIv2f1gMH8lOVtWQHoqC4yK6oSDVVocumAsfCqjkXnqiYMhmMwS/mEHLp7Vehlt3ql6lEig==}
     engines: {node: '>=8'}
-
-  stripe@23.0.0:
-    resolution: {integrity: sha512-MDE2A5ZVVluYURORaZEVghSmnLJc3w6aHAlZSxDQMsOjOb3V0O6ro/CiaeFlJS4N7uIVmsg98ocRsPmUK6YfyA==}
-    engines: {node: '>=20'}
-    peerDependencies:
-      '@types/node': 26.6.2
-    peerDependenciesMeta:
-      '@types/node':
-        optional: true
 
   structured-headers@0.4.1:
     resolution: {integrity: sha512-0MP/Cxx5SzeeZ10p/bZI0S6MpgD+yxAhi1BOQ34jgnMXsCq3j1t6tQnZu+KdlL7dvJTLT3g9xN8tl10TqgFMcg==}
@@ -35039,10 +35021,6 @@ snapshots:
     optional: true
 
   strip-json-comments@3.1.1: {}
-
-  stripe@23.0.0(@types/node@26.6.2):
-    optionalDependencies:
-      '@types/node': 26.6.2
 
   structured-headers@0.4.1: {}
 

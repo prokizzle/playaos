@@ -8,7 +8,7 @@ export const dynamic = "force-static";
 
 export const metadata = marketingMetadata(
   "The Build Log",
-  "Engineering notes from building PlayaOS — a free camp operating system for Burning Man theme camps. Decisions, trade-offs, and the things we had to redo.",
+  "Engineering notes from building PlayaOS — an open-source camp operating system for Burning Man theme camps. Decisions, trade-offs, and the things we had to redo.",
 );
 
 function formatDate(date: string): string {

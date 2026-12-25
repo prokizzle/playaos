@@ -3,14 +3,14 @@
   "name": "io.github.prokizzle/playaos-mcp",
   "title": "PlayaOS",
   "description": "Hosted personal MCP via OAuth or pk_user_*; local camp integrations via scoped org keys.",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "websiteUrl": "https://playaos.app",
   "packages": [
     {
       "registryType": "npm",
       "registryBaseUrl": "https://registry.npmjs.org",
       "identifier": "@playaos/mcp",
-      "version": "0.3.1",
+      "version": "0.3.2",
       "transport": {
         "type": "stdio"
       },
