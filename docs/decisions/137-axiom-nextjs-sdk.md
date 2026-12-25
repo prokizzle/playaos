@@ -128,3 +128,10 @@ the new variables are set.
 - [ADR-034](034-auth-app-sentry-instrumentation.md) — Sentry in apps/auth, unchanged
 - [ADR-120](120-camp-sites-in-the-workspace.md) — camp websites consume only public contracts
 - [Context decision 073](../../context/decisions/073-axiom-nextjs-sdk.md)
+
+## Update 2026-12-25: edge ingest
+
+The PlayaOS Axiom org runs on the `us-east-1` edge deployment and rejects ingest sent to
+`api.axiom.co` with HTTP 400. `@axiomhq/js` has an `edge` client option but no env fallback, so
+`readServerConfig` now reads an optional `AXIOM_EDGE` (for example `us-east-1.aws.edge.axiom.co`)
+and both loggers pass it to `AxiomWithoutBatching`. Unset keeps the default endpoint.

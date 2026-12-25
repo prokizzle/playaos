@@ -44,6 +44,20 @@ describe("readServerConfig", () => {
     expect(config).toEqual({ enabled: true, token: "xaat-test", dataset: "playa-os", logLevel: "warn" });
   });
 
+  it("passes AXIOM_EDGE through when set, trimmed", () => {
+    const config = readServerConfig({
+      AXIOM_TOKEN: "xaat-test",
+      AXIOM_DATASET: "playa-os",
+      AXIOM_EDGE: " us-east-1.aws.edge.axiom.co ",
+    });
+    expect(config.edge).toBe("us-east-1.aws.edge.axiom.co");
+  });
+
+  it("omits edge when AXIOM_EDGE is blank", () => {
+    const config = readServerConfig({ AXIOM_TOKEN: "xaat-test", AXIOM_DATASET: "playa-os", AXIOM_EDGE: "  " });
+    expect(config).not.toHaveProperty("edge");
+  });
+
   it("never reads a NEXT_PUBLIC_ token", () => {
     const config = readServerConfig({ NEXT_PUBLIC_AXIOM_TOKEN: "xaat-public", AXIOM_DATASET: "playa-os" });
     expect(config.enabled).toBe(false);

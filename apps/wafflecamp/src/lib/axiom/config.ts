@@ -23,6 +23,11 @@ export interface AxiomServerConfig {
   enabled: boolean;
   token?: string;
   dataset?: string;
+  /**
+   * Axiom edge domain for ingest, e.g. `us-east-1.aws.edge.axiom.co`. Orgs on an edge deployment
+   * reject ingest sent to api.axiom.co (HTTP 400), so set `AXIOM_EDGE` for them.
+   */
+  edge?: string;
   logLevel: AxiomLogLevel;
 }
 
@@ -48,13 +53,17 @@ function nonBlank(value: string | undefined): string | undefined {
   return trimmed ? trimmed : undefined;
 }
 
-/** Server config. Enabled only when both `AXIOM_TOKEN` and `AXIOM_DATASET` are set. */
+/**
+ * Server config. Enabled only when both `AXIOM_TOKEN` and `AXIOM_DATASET` are set. `AXIOM_EDGE` is
+ * optional and routes ingest to the org's edge deployment.
+ */
 export function readServerConfig(env: Env = process.env): AxiomServerConfig {
   const token = nonBlank(env.AXIOM_TOKEN);
   const dataset = nonBlank(env.AXIOM_DATASET);
   const logLevel = parseLogLevel(env.NEXT_PUBLIC_AXIOM_LOG_LEVEL);
   if (!token || !dataset) return { enabled: false, logLevel };
-  return { enabled: true, token, dataset, logLevel };
+  const edge = nonBlank(env.AXIOM_EDGE);
+  return { enabled: true, token, dataset, logLevel, ...(edge && { edge }) };
 }
 
 /**
