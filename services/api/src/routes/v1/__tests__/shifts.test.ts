@@ -137,7 +137,6 @@ beforeEach(() => {
     orgId: ORG_ID,
     keyId: "22222222-2222-2222-2222-222222222222",
     scopes: ["shifts:read", "shifts:write", "members:read"],
-    plan: "free",
   });
   // Default: the assigned member belongs to the org (cross-tenant guard passes).
   getProfileByIdMock.mockResolvedValue({ id: MEMBER_ID, orgId: ORG_ID });
@@ -217,7 +216,6 @@ function withScopes(scopes: string[]) {
     orgId: ORG_ID,
     keyId: "22222222-2222-2222-2222-222222222222",
     scopes,
-    plan: "free",
   });
 }
 

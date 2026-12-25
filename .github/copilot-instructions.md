@@ -46,7 +46,7 @@ Never call `revalidatePath()` directly. Use the `invalidate` helper for the app 
 - **Drizzle ORM** against Supabase Postgres. All field names are camelCase.
 - `db` (alias `dbAdmin`) bypasses RLS — use for system jobs, webhooks, migrations.
 - `dbRls` enforces row-level security — use for user-scoped reads/writes with `.rls(buildRlsToken(...), async (tx) => ...)`.
-- Sub-path imports: `@playa-os/db/schema`, `@playa-os/db/client`, `@playa-os/db/queries`, `@playa-os/db/schemas`, `@playa-os/db/plans`.
+- Sub-path imports: `@playa-os/db/schema`, `@playa-os/db/client`, `@playa-os/db/queries`, `@playa-os/db/schemas`.
 
 ## Code style
 

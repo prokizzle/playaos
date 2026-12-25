@@ -1,5 +1,6 @@
 import type { Context, MiddlewareHandler } from "hono";
 
+import { clientIpBucketFromHeaders } from "../lib/client-ip";
 import { TooManyRequestsError } from "../lib/errors";
 
 interface Bucket {
@@ -13,7 +14,7 @@ const CLEANUP_THRESHOLD = 10_000;
 
 /**
  * IP-based fixed-window rate limit for the anonymous /api/public/* surface
- * (PLA-843). The api-key limiter (rateLimitByPlan) keys off org + plan and so
+ * (PLA-843). The api-key limiter (rateLimitByKey) keys off the API key and so
  * can't gate anonymous traffic — public endpoints need their own guard.
  *
  * In-memory + per-instance (Fluid Compute reuses instances): a pragmatic abuse
@@ -58,11 +59,7 @@ export function publicRateLimit(options: { limit?: number; windowMs?: number } =
   };
 }
 
-/** Resolve the client IP from proxy headers (Vercel sets x-forwarded-for). */
+/** The client's IP bucket from Vercel's platform-set headers, IPv6 reduced to /64 (see lib/client-ip.ts). */
 function clientIp(c: Context): string {
-  const forwarded = c.req.header("x-forwarded-for");
-  if (forwarded) {
-    return forwarded.split(",")[0]?.trim() || "unknown";
-  }
-  return c.req.header("x-real-ip")?.trim() || "unknown";
+  return clientIpBucketFromHeaders((name) => c.req.header(name));
 }

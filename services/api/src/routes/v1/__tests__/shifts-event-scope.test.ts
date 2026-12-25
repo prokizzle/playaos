@@ -128,8 +128,7 @@ function shiftRow(overrides: Record<string, unknown> = {}) {
 const get = (path: string) => shiftsRouter.request(path, { headers });
 const send = (method: string, path: string, body: unknown) =>
   shiftsRouter.request(path, { method, headers, body: JSON.stringify(body) });
-const withScopes = (scopes: string[]) =>
-  validateApiKeyMock.mockResolvedValue({ orgId: ORG_ID, keyId: "key", scopes, plan: "free" });
+const withScopes = (scopes: string[]) => validateApiKeyMock.mockResolvedValue({ orgId: ORG_ID, keyId: "key", scopes });
 const eventRequired = () =>
   resolveScopeMock.mockResolvedValue({ status: "event_required", year: 2027, candidates: [event, otherEvent] });
 /** Resolve each eventId to its own event, as the real resolver does. */

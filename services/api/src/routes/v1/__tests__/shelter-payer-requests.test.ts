@@ -71,7 +71,6 @@ beforeEach(() => {
     orgId: ORG,
     keyId: "22222222-2222-2222-2222-222222222222",
     scopes: ["members:read", "members:write"],
-    plan: "free",
   });
 });
 
@@ -122,7 +121,7 @@ describe("payer request endpoints", () => {
     expect((await onboardingRouter.request("/shelters/payer-requests", { headers: ORG_KEY_ONLY })).status).toBe(401);
   });
   it("requires member write scope", async () => {
-    validateApiKeyMock.mockResolvedValue({ orgId: ORG, keyId: "k", scopes: ["members:read"], plan: "free" });
+    validateApiKeyMock.mockResolvedValue({ orgId: ORG, keyId: "k", scopes: ["members:read"] });
     expect(
       (
         await onboardingRouter.request("/shelters/payer-requests", {

@@ -18,6 +18,26 @@ import { vi } from "vitest";
  *   getMemberProfileForSupabaseUser: (await import("./member-token-helpers")).getMemberProfileForSupabaseUserMock,
  */
 export const verifySupabaseJwtMock = vi.fn();
+
+/**
+ * The real rate-limit policy exports `rateLimitByKey()` reads from `@playa-os/db`
+ * (default limits and bucket names). Spread into a partial `@playa-os/db` mock
+ * whose suite sends member tokens, so the limiter picks real buckets instead of
+ * hitting a missing mock export:
+ *
+ *   ...(await (await import("./member-token-helpers")).actualRateLimitPolicy()),
+ */
+export async function actualRateLimitPolicy() {
+  const db = await vi.importActual<typeof import("@playa-os/db")>("@playa-os/db");
+  return {
+    DEFAULT_KEY_REQUESTS_PER_MINUTE: db.DEFAULT_KEY_REQUESTS_PER_MINUTE,
+    DEFAULT_MEMBER_REQUESTS_PER_MINUTE: db.DEFAULT_MEMBER_REQUESTS_PER_MINUTE,
+    MEMBERS_CEILING_MULTIPLIER: db.MEMBERS_CEILING_MULTIPLIER,
+    KEY_BUCKET: db.KEY_BUCKET,
+    MEMBERS_BUCKET: db.MEMBERS_BUCKET,
+    memberBucket: db.memberBucket,
+  };
+}
 export const getMemberProfileForSupabaseUserMock = vi.fn();
 
 export const MEMBER_TOKEN_HEADER = "X-PlayaOS-Member-Token";

@@ -71,7 +71,6 @@ beforeEach(() => {
     orgId: ORG_ID,
     keyId: KEY_ID,
     scopes: ["members:read", "members:write"],
-    plan: "free",
   });
 });
 
@@ -128,7 +127,7 @@ describe("POST /members/referrals", () => {
   });
 
   it("returns 403 when the key lacks members:write", async () => {
-    validateApiKeyMock.mockResolvedValueOnce({ orgId: ORG_ID, keyId: KEY_ID, scopes: ["members:read"], plan: "free" });
+    validateApiKeyMock.mockResolvedValueOnce({ orgId: ORG_ID, keyId: KEY_ID, scopes: ["members:read"] });
     const res = await referralsRouter.request("/members/referrals", {
       method: "POST",
       headers: JSON_HEADER,
@@ -159,7 +158,7 @@ describe("GET /referrals", () => {
   });
 
   it("returns 403 when the key lacks members:read (admin-gate)", async () => {
-    validateApiKeyMock.mockResolvedValueOnce({ orgId: ORG_ID, keyId: KEY_ID, scopes: ["dues:read"], plan: "free" });
+    validateApiKeyMock.mockResolvedValueOnce({ orgId: ORG_ID, keyId: KEY_ID, scopes: ["dues:read"] });
     const res = await referralsRouter.request("/referrals", { headers: AUTH_HEADER });
     expect(res.status).toBe(403);
     expect(listReferralsMock).not.toHaveBeenCalled();
@@ -187,7 +186,7 @@ describe("GET /referrals/:id", () => {
   });
 
   it("returns 403 when the key lacks members:read (admin-gate)", async () => {
-    validateApiKeyMock.mockResolvedValueOnce({ orgId: ORG_ID, keyId: KEY_ID, scopes: ["dues:read"], plan: "free" });
+    validateApiKeyMock.mockResolvedValueOnce({ orgId: ORG_ID, keyId: KEY_ID, scopes: ["dues:read"] });
     const res = await referralsRouter.request(`/referrals/${REFERRAL_ID}`, { headers: AUTH_HEADER });
     expect(res.status).toBe(403);
     expect(getReferralByIdMock).not.toHaveBeenCalled();

@@ -34,7 +34,7 @@ beforeEach(() => {
   m.activeYear.mockReset().mockResolvedValue({ year: 2030 });
   m.resolveScope.mockReset().mockImplementation(async ({ year }: { year?: number }) => ({ status: "annual", year }));
   asMember();
-  m.key.mockResolvedValue({ orgId: "org", scopes: ["members:read"], keyId: "key", plan: "free" });
+  m.key.mockResolvedValue({ orgId: "org", scopes: ["members:read"], keyId: "key" });
   m.options.mockResolvedValue({
     year: 2030,
     myShelterId: null,
@@ -72,7 +72,7 @@ it("rejects an account without a profile in the API key camp", async () => {
   expect(m.options).not.toHaveBeenCalled();
 });
 it("requires members read scope", async () => {
-  m.key.mockResolvedValue({ orgId: "org", scopes: ["shifts:read"], keyId: "key", plan: "free" });
+  m.key.mockResolvedValue({ orgId: "org", scopes: ["shifts:read"], keyId: "key" });
   expect((await router.request("/members/me/directory-options", { headers })).status).toBe(403);
   expect(m.options).not.toHaveBeenCalled();
 });

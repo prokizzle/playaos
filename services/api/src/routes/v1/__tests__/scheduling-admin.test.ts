@@ -18,6 +18,7 @@ vi.mock("@playa-os/portal-data/org/event-scope", () => ({
 }));
 vi.mock("@playa-os/portal-data/settings/camp-year-lifecycle-reads", () => ({ getActiveYear: m.activeYear }));
 vi.mock("@playa-os/db", async () => ({
+  ...(await (await import("./member-token-helpers")).actualRateLimitPolicy()),
   validateApiKey: m.key,
   checkRateLimit: vi.fn().mockResolvedValue({ allowed: true, count: 1, limit: 100, retryAfter: null }),
   isAccountDeletionPending: vi.fn().mockResolvedValue(false),
@@ -48,7 +49,6 @@ beforeEach(() => {
     orgId: "org-a",
     keyId: "key",
     scopes: ["applications:read", "applications:write"],
-    plan: "free",
   });
   m.write.mockResolvedValue({ token: TOKEN });
   m.activeYear.mockResolvedValue({ year: 2026 });

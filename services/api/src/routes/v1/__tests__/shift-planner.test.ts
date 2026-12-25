@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
   resolveScope: vi.fn(),
 }));
 vi.mock("@playa-os/db", async () => ({
+  ...(await (await import("./member-token-helpers")).actualRateLimitPolicy()),
   validateApiKey: mocks.key,
   checkRateLimit: vi.fn().mockResolvedValue({ allowed: true, count: 1, limit: 100, retryAfter: null }),
   isAccountDeletionPending: vi.fn().mockResolvedValue(false),
@@ -40,7 +41,7 @@ const get = (query = "") => router.request(`/admin/shifts/planner${query}`, { he
 beforeEach(() => {
   vi.clearAllMocks();
   asAdmin();
-  mocks.key.mockResolvedValue({ orgId: ORG_ID, keyId: "key-a", scopes: ["shifts:read", "members:read"], plan: "free" });
+  mocks.key.mockResolvedValue({ orgId: ORG_ID, keyId: "key-a", scopes: ["shifts:read", "members:read"] });
   mocks.activeYear.mockReset();
   mocks.activeYear.mockResolvedValue({ year: 2027 });
   mocks.resolveScope.mockReset();

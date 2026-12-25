@@ -46,7 +46,7 @@ function post() {
 beforeEach(() => {
   vi.clearAllMocks();
   asAdmin();
-  mock.key.mockResolvedValue({ orgId: ORG, keyId: "key", scopes: ["applications:write"], plan: "free" });
+  mock.key.mockResolvedValue({ orgId: ORG, keyId: "key", scopes: ["applications:write"] });
   mock.eventCheck.mockResolvedValue(undefined);
   mock.create.mockResolvedValue({ id: "t-1", token: "abc" });
 });

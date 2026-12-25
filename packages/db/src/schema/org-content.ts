@@ -100,7 +100,6 @@ export const orgConfigs = pgTable(
   "org_configs",
   {
     orgId: uuid("org_id").primaryKey().notNull(),
-    planTier: text("plan_tier"),
     featureFlags: jsonb("feature_flags").default({}).notNull(),
     syncedAt: timestamp("synced_at", { withTimezone: true, mode: "string" }).defaultNow().notNull(),
   },

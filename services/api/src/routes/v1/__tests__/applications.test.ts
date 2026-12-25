@@ -67,7 +67,6 @@ beforeEach(() => {
     orgId: ORG_ID,
     keyId: "22222222-2222-4222-8222-222222222222",
     scopes: ["applications:read"],
-    plan: "free",
   });
 });
 
@@ -100,7 +99,7 @@ describe("GET /applications (member scoping, PLA-1195)", () => {
   });
 
   it("returns 403 without the applications:read scope", async () => {
-    validateApiKeyMock.mockResolvedValueOnce({ orgId: ORG_ID, keyId: "k", scopes: [], plan: "free" });
+    validateApiKeyMock.mockResolvedValueOnce({ orgId: ORG_ID, keyId: "k", scopes: [] });
     const res = await applicationsRouter.request("/applications", { headers: ADMIN_HEADER });
     expect(res.status).toBe(403);
   });

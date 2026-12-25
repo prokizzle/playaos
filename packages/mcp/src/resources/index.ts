@@ -144,7 +144,7 @@ export function registerResources(server: McpServer): void {
     {
       title: "Camp configuration",
       description:
-        "Camp identity, plan, terminology overrides (settings), feature flags, and branding. Read this first to understand which camp the agent is operating on and what features are available.",
+        "Camp identity, terminology overrides (settings), feature flags, and branding. Read this first to understand which camp the agent is operating on and what features are available.",
       mimeType: "text/markdown",
     },
     async (uri) =>
@@ -156,7 +156,6 @@ export function registerResources(server: McpServer): void {
             `# ${org.name}`,
             ``,
             `- **Slug:** \`${org.slug}\``,
-            `- **Plan:** ${org.plan ?? "free"}`,
             `- **Preset:** ${org.preset ?? "_(none)_"}`,
             `- **Custom domain:** ${org.customDomain ?? "_(none)_"}`,
             `- **Logo URL:** ${org.logoUrl ?? "_(none)_"}`,

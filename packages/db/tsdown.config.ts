@@ -47,7 +47,6 @@ export default defineConfig({
     "src/schema/views.ts",
     "src/schema/relations.ts",
     "src/queries/index.ts",
-    "src/plans.ts",
     "src/tx.ts",
     "src/org-lock.ts",
     "src/profile-status.ts",

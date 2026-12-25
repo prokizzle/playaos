@@ -53,7 +53,6 @@ beforeEach(() => {
     orgId: ORG_ID,
     keyId: "33333333-3333-4333-8333-333333333333",
     scopes: ["members:read", "members:write"],
-    plan: "free",
   });
   dispatchAdminPushMock.mockResolvedValue({ queued: true, recipientCount: 2 });
   adminPushHistoryMock.mockResolvedValue({ notifications: [], total: 0 });

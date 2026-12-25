@@ -70,7 +70,7 @@ const apiCtx = (overrides: Partial<ApiKeyContext> = {}): ApiKeyContext => ({
   orgId: "org-1",
   scopes: ["members:read"],
   keyId: "key-1",
-  plan: "camp",
+  rateLimitPerMinute: null,
   ...overrides,
 });
 

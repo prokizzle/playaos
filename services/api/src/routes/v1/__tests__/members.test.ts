@@ -117,7 +117,6 @@ beforeEach(() => {
     orgId: ORG_ID,
     keyId: "22222222-2222-4222-8222-222222222222",
     scopes: ["members:read"],
-    plan: "free",
   });
 });
 
@@ -416,7 +415,6 @@ describe("POST /members + PATCH /members/:id (admin writes, PLA-1203)", () => {
       orgId: ORG_ID,
       keyId: "22222222-2222-4222-8222-222222222222",
       scopes: ["members:read", "members:write"],
-      plan: "free",
     });
   });
 
@@ -531,7 +529,6 @@ describe("PUT /members/me (self-update, PLA-1203)", () => {
       orgId: ORG_ID,
       keyId: "22222222-2222-4222-8222-222222222222",
       scopes: ["members:read", "members:write"],
-      plan: "free",
     });
   });
 
@@ -585,7 +582,6 @@ describe("GET/PATCH /members/me/preferences (PLA-1262)", () => {
       orgId: ORG_ID,
       keyId: "k",
       scopes: ["members:read", "members:write"],
-      plan: "free",
     });
     updateMemberPreferencesMock.mockResolvedValue({ ok: true, value: { emailMarketingOptIn: false } });
     const res = await membersRouter.request("/members/me/preferences", {
@@ -602,7 +598,6 @@ describe("GET/PATCH /members/me/preferences (PLA-1262)", () => {
       orgId: ORG_ID,
       keyId: "k",
       scopes: ["members:read", "members:write"],
-      plan: "free",
     });
     updateMemberPreferencesMock.mockResolvedValue({ ok: false, code: "forbidden", error: "nope" });
     const res = await membersRouter.request("/members/me/preferences", {
@@ -653,7 +648,6 @@ describe("GET/POST/DELETE /members/devices (PLA-1261)", () => {
       orgId: ORG_ID,
       keyId: "k",
       scopes: ["members:read", "members:write"],
-      plan: "free",
     });
     registerMemberDeviceMock.mockResolvedValue({ ok: true, value: { id: "d1" } });
     const res = await membersRouter.request("/members/devices", {
@@ -669,7 +663,6 @@ describe("GET/POST/DELETE /members/devices (PLA-1261)", () => {
       orgId: ORG_ID,
       keyId: "k",
       scopes: ["members:read", "members:write"],
-      plan: "free",
     });
     deleteMemberDeviceMock.mockResolvedValue({ ok: true, value: { unregistered: true } });
     const res = await membersRouter.request("/members/devices", {
@@ -702,7 +695,6 @@ describe("profile photo (PLA-1263)", () => {
       orgId: ORG_ID,
       keyId: "k",
       scopes: ["members:read", "members:write"],
-      plan: "free",
     });
   });
 
@@ -745,7 +737,7 @@ describe("profile photo (PLA-1263)", () => {
 
 describe("partial preference contract", () => {
   beforeEach(() => {
-    validateApiKeyMock.mockResolvedValue({ orgId: ORG_ID, keyId: "k", scopes: ["members:write"], plan: "free" });
+    validateApiKeyMock.mockResolvedValue({ orgId: ORG_ID, keyId: "k", scopes: ["members:write"] });
   });
 
   it("accepts coverage-only patch without marketing consent", async () => {
@@ -786,7 +778,6 @@ describe("admin member photo cutover", () => {
       orgId: ORG_ID,
       keyId: "k",
       scopes: ["members:read", "members:write"],
-      plan: "free",
     }),
   );
   it("forbids ordinary members from replacing another member's photo", async () => {
@@ -907,9 +898,7 @@ describe("member-safe directory mode", () => {
 });
 
 describe("original-only photo writes", () => {
-  beforeEach(() =>
-    validateApiKeyMock.mockResolvedValue({ orgId: ORG_ID, keyId: "k", scopes: ["members:write"], plan: "free" }),
-  );
+  beforeEach(() => validateApiKeyMock.mockResolvedValue({ orgId: ORG_ID, keyId: "k", scopes: ["members:write"] }));
   it("commits an original for the authenticated member without an avatar key", async () => {
     setProfilePhotoMock.mockResolvedValue({ ok: true, value: { avatarUrl: "avatar", originalUrl: "original" } });
     const res = await membersRouter.request("/members/me/photo", {
@@ -1003,7 +992,7 @@ describe("self original photo download", () => {
   });
 
   it("requires members:read scope", async () => {
-    validateApiKeyMock.mockResolvedValue({ orgId: ORG_ID, keyId: "k", scopes: ["members:write"], plan: "free" });
+    validateApiKeyMock.mockResolvedValue({ orgId: ORG_ID, keyId: "k", scopes: ["members:write"] });
     const response = await membersRouter.request("/members/me/photo/download-url", {
       headers: { ...ORG_KEY_ONLY, ...asMember() },
     });

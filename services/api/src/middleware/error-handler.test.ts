@@ -214,7 +214,7 @@ describe("errorHandler", () => {
     const ctx = createContext({
       variables: {
         requestId: "req_rl",
-        apiKey: { keyId: "key_x", orgId: "org_y", scopes: [], plan: "free" },
+        apiKey: { keyId: "key_x", orgId: "org_y", scopes: [] },
       },
     });
 
@@ -238,7 +238,7 @@ describe("errorHandler", () => {
         path,
         variables: {
           requestId: "req_ro",
-          apiKey: { keyId: "key_x", orgId: "org_y", scopes: [], plan: "free" },
+          apiKey: { keyId: "key_x", orgId: "org_y", scopes: [] },
         },
       });
 

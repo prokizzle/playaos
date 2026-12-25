@@ -69,7 +69,6 @@ beforeEach(() => {
     orgId: ORG_ID,
     keyId: "22222222-2222-2222-2222-222222222222",
     scopes: ["members:read", "members:write"],
-    plan: "free",
   });
 });
 
@@ -108,7 +107,6 @@ describe("GET /notifications", () => {
       orgId: OTHER_ORG_ID,
       keyId: "22222222-2222-2222-2222-222222222222",
       scopes: ["members:read"],
-      plan: "free",
     });
     listNotificationsMock.mockResolvedValue([]);
     await notificationsRouter.request("/notifications", { headers: AUTH_HEADER });
@@ -120,7 +118,6 @@ describe("GET /notifications", () => {
       orgId: ORG_ID,
       keyId: "22222222-2222-2222-2222-222222222222",
       scopes: ["dues:read"],
-      plan: "free",
     });
     const res = await notificationsRouter.request("/notifications", { headers: AUTH_HEADER });
     expect(res.status).toBe(403);
@@ -184,7 +181,6 @@ describe("POST /notifications", () => {
       orgId: ORG_ID,
       keyId: "22222222-2222-2222-2222-222222222222",
       scopes: ["members:read"],
-      plan: "free",
     });
     const res = await notificationsRouter.request("/notifications", {
       method: "POST",
@@ -298,7 +294,6 @@ describe("PUT /notifications/seen (PLA-1261)", () => {
       orgId: ORG_ID,
       keyId: "k",
       scopes: ["members:read", "members:write"],
-      plan: "free",
     });
     getNotificationsLastSeenAtMock.mockResolvedValue("2026-09-26T00:00:00.000Z");
     const res = await notificationsRouter.request("/notifications/seen", { method: "PUT", headers: AUTH_HEADER });
@@ -408,7 +403,7 @@ describe("member inbox contract", () => {
   });
 
   it("requires write scope to acknowledge", async () => {
-    validateApiKeyMock.mockResolvedValue({ orgId: ORG_ID, keyId: id, scopes: ["members:read"], plan: "free" });
+    validateApiKeyMock.mockResolvedValue({ orgId: ORG_ID, keyId: id, scopes: ["members:read"] });
     const res = await notificationsRouter.request("/notifications/inbox/read", {
       method: "PUT",
       headers: { ...AUTH_HEADER, "Content-Type": "application/json" },

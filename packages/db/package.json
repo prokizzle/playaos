@@ -172,10 +172,6 @@
       "types": "./src/queries/index.ts",
       "default": "./dist/queries/index.js"
     },
-    "./plans": {
-      "types": "./src/plans.ts",
-      "default": "./dist/plans.js"
-    },
     "./tx": {
       "types": "./src/tx.ts",
       "default": "./dist/tx.js"

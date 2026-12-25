@@ -37,7 +37,7 @@ function request(query = "") {
   const app = new OpenAPIHono();
   app.onError(errorHandler);
   app.use("*", async (c, next) => {
-    c.set("apiKey", { orgId: "camp-a", scopes: [scope], keyId: "key", plan: "free" });
+    c.set("apiKey", { orgId: "camp-a", scopes: [scope], keyId: "key", rateLimitPerMinute: null });
     if (member) c.set("member", { role, status, profileId: "profile", supabaseUserId: "sub", email: null });
     await next();
   });

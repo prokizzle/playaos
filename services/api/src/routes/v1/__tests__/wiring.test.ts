@@ -1,7 +1,7 @@
 /**
  * Wiring guard: every v1 sub-router must apply `withApiKey()` (or its
  * member-aware superset `withApiKeyAndMember()`, PLA-1195) so the
- * apiKeyAuth + rateLimitByPlan middleware pair runs together. A future
+ * apiKeyAuth + rateLimitByKey middleware pair runs together. A future
  * router copy-paste that uses bare `apiKeyAuth()` would silently exempt
  * itself from rate limiting — this test catches that at lint time.
  *

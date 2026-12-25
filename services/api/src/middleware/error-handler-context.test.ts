@@ -22,7 +22,7 @@ describe("error-handler context helpers", () => {
   });
 
   it("reads API key context", () => {
-    const apiKey = { keyId: "key_1", orgId: "org_1", scopes: [], plan: "free" };
+    const apiKey = { keyId: "key_1", orgId: "org_1", scopes: [] };
     expect(readApiKeyContext(createContext({}, { apiKey }))).toBe(apiKey);
   });
 });

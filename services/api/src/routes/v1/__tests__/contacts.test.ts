@@ -38,7 +38,6 @@ beforeEach(() => {
     orgId: ORG_ID,
     keyId: "22222222-2222-2222-2222-222222222222",
     scopes: ["members:read"],
-    plan: "free",
   });
   // Drizzle returns rows as a plain array.
   listContactsMock.mockResolvedValue([CONTACT_ROW]);
@@ -108,7 +107,6 @@ describe("GET /contacts", () => {
       orgId: ORG_ID,
       keyId: "22222222-2222-2222-2222-222222222222",
       scopes: [],
-      plan: "free",
     });
     const res = await contactsRouter.request("/contacts", { headers: AUTH_HEADER });
     expect(res.status).toBe(403);
@@ -121,7 +119,6 @@ describe("GET /contacts", () => {
       orgId: otherOrg,
       keyId: "22222222-2222-2222-2222-222222222222",
       scopes: ["members:read"],
-      plan: "free",
     });
     const res = await contactsRouter.request("/contacts", { headers: AUTH_HEADER });
     expect(res.status).toBe(200);

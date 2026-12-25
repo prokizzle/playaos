@@ -144,7 +144,6 @@ beforeEach(() => {
     orgId: ORG,
     keyId: "22222222-2222-2222-2222-222222222222",
     scopes: ["onboarding:read", "onboarding:write"],
-    plan: "free",
   });
 });
 
@@ -171,7 +170,7 @@ describe("GET /onboarding/checklist", () => {
   });
 
   it("returns 403 when the key lacks onboarding:read", async () => {
-    validateApiKeyMock.mockResolvedValueOnce({ orgId: ORG, keyId: "k", scopes: [], plan: "free" });
+    validateApiKeyMock.mockResolvedValueOnce({ orgId: ORG, keyId: "k", scopes: [] });
     const res = await onboardingRouter.request("/onboarding/checklist", { headers: AUTH_HEADER });
     expect(res.status).toBe(403);
   });
@@ -194,7 +193,7 @@ describe("GET /onboarding/progress", () => {
   });
 
   it("returns 403 when the key lacks onboarding:read", async () => {
-    validateApiKeyMock.mockResolvedValueOnce({ orgId: ORG, keyId: "k", scopes: [], plan: "free" });
+    validateApiKeyMock.mockResolvedValueOnce({ orgId: ORG, keyId: "k", scopes: [] });
     const res = await onboardingRouter.request("/onboarding/progress", { headers: AUTH_HEADER });
     expect(res.status).toBe(403);
   });
@@ -476,7 +475,7 @@ describe("PUT /onboarding/progress/{itemId} (PLA-1259)", () => {
   });
 
   it("returns 403 when the key lacks onboarding:write", async () => {
-    validateApiKeyMock.mockResolvedValueOnce({ orgId: ORG, keyId: "k", scopes: ["onboarding:read"], plan: "free" });
+    validateApiKeyMock.mockResolvedValueOnce({ orgId: ORG, keyId: "k", scopes: ["onboarding:read"] });
     const res = await onboardingRouter.request(`/onboarding/progress/${ITEM}`, {
       method: "PUT",
       headers: { ...AUTH_HEADER, "Content-Type": "application/json" },
@@ -744,7 +743,7 @@ describe("custom checklist writes", () => {
       ...(method !== "DELETE" ? { body: JSON.stringify(body) } : {}),
     };
     expect((await onboardingRouter.request(url, request)).status).toBe(401);
-    validateApiKeyMock.mockResolvedValue({ orgId: ORG, keyId: "k", scopes: ["onboarding:read"], plan: "free" });
+    validateApiKeyMock.mockResolvedValue({ orgId: ORG, keyId: "k", scopes: ["onboarding:read"] });
     expect((await onboardingRouter.request(url, { ...request, headers })).status).toBe(403);
   });
 });

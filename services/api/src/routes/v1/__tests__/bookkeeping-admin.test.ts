@@ -16,7 +16,7 @@ const ORG = "11111111-1111-4111-8111-111111111111";
 vi.mock("../../../middleware/with-api-key", () => ({
   withApiKeyAndMember: (): MiddlewareHandler[] => [
     async (c, next) => {
-      c.set("apiKey", { orgId: ORG, keyId: "key-1", scopes: ["dues:write"], plan: "free" });
+      c.set("apiKey", { orgId: ORG, keyId: "key-1", scopes: ["dues:write"], rateLimitPerMinute: null });
       const member: MemberContext = {
         profileId: "33333333-3333-4333-8333-333333333333",
         supabaseUserId: "sb-1",

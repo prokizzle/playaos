@@ -2049,7 +2049,7 @@ packages/db/src/kitchen-schema.test.ts	packages/db	tests	not-annual	-	no legacy-
 packages/db/src/legacy-mirror.ts	packages/db	source-candidate	not-annual	-	no legacy-context word, year predicate, clock year or active-year/camp-years import
 packages/db/src/payment-status-functions.integration.test.ts	packages/db	tests	not-annual	-	no legacy-context word, year predicate, clock year or active-year/camp-years import
 packages/db/src/plan-limits.ts	packages/db	source-candidate	removed	-	file deleted or no longer matches a discovery signal
-packages/db/src/plans.ts	packages/db	source-candidate	not-annual	-	no legacy-context word, year predicate, clock year or active-year/camp-years import
+packages/db/src/plans.ts	packages/db	source-candidate	removed	-	file deleted or no longer matches a discovery signal
 packages/db/src/queries/admin-teams.test.ts	packages/db	tests	not-annual	-	no legacy-context word, year predicate, clock year or active-year/camp-years import
 packages/db/src/queries/admin-teams.ts	packages/db	source-candidate	reviewed-exception	ADR-132	legacy event-less rows of a year, read on an event path only by the year's sole camp-year mapping (ADR-128 provenance, soleMappedEventSql); goes with the annual fallback (ADR-132 Retirement of the annual fallback). adminTeamScopeCondition is the one admin-team scope rule (playa-0i3qp.11.2.66): the event arm is eventOrSoleMappedYearRows(teams), the event's teams plus the year's event-less teams only when the event is the year's sole mapping (playa-0i3qp.11.101); `event_id is null and year = Y` is the annual arm.
 packages/db/src/queries/admin-ticket-tag-writes.test.ts	packages/db	tests	not-annual	-	no legacy-context word, year predicate, clock year or active-year/camp-years import
@@ -3031,6 +3031,7 @@ services/api/src/jobs/registry.test.ts	services/api	tests	owned:playa-0i3qp.11.3
 services/api/src/jobs/registry.ts	services/api	source-candidate	owned:playa-0i3qp.11.3	playa-0i3qp.11.3	published REST contract accepts eventId under ADR-132
 services/api/src/lib/application-event-writable.test.ts	services/api	tests	owned:playa-0i3qp.11.3	playa-0i3qp.11.3	published REST contract accepts eventId under ADR-132
 services/api/src/lib/application-event-writable.ts	services/api	source-candidate	owned:playa-0i3qp.11.3	playa-0i3qp.11.3	published REST contract accepts eventId under ADR-132
+services/api/src/lib/client-ip.ts	services/api	source-candidate	owned:playa-0i3qp.11.3	playa-0i3qp.11.3	published REST contract accepts eventId under ADR-132
 services/api/src/lib/errors.ts	services/api	source-candidate	owned:playa-0i3qp.11.3	playa-0i3qp.11.3	published REST contract accepts eventId under ADR-132
 services/api/src/lib/event-scope-mcp-parity.test.ts	services/api	tests	owned:playa-0i3qp.11.3	playa-0i3qp.11.3	published REST contract accepts eventId under ADR-132
 services/api/src/lib/event-scope.test.ts	services/api	tests	owned:playa-0i3qp.11.3	playa-0i3qp.11.3	published REST contract accepts eventId under ADR-132

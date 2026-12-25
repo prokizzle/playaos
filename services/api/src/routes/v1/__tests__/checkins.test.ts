@@ -66,7 +66,6 @@ beforeEach(() => {
     orgId: ORG,
     keyId: "22222222-2222-2222-2222-222222222222",
     scopes: ["checkins:read", "checkins:write"],
-    plan: "free",
   });
   getProfileByIdMock.mockResolvedValue({ id: MEMBER_ID, orgId: ORG });
   // Default: the check-in row exists and belongs to MEMBER_ID (ownership guard on checkout).
@@ -87,7 +86,7 @@ describe("GET /checkins", () => {
   });
 
   it("returns 403 when the key lacks checkins:read", async () => {
-    validateApiKeyMock.mockResolvedValueOnce({ orgId: ORG, keyId: "k", scopes: [], plan: "free" });
+    validateApiKeyMock.mockResolvedValueOnce({ orgId: ORG, keyId: "k", scopes: [] });
     const res = await checkinsRouter.request("/checkins", { headers: AUTH_HEADER });
     expect(res.status).toBe(403);
     expect(listCheckinsMock).not.toHaveBeenCalled();
@@ -118,7 +117,7 @@ describe("POST /checkins", () => {
   });
 
   it("returns 403 when the key lacks checkins:write", async () => {
-    validateApiKeyMock.mockResolvedValueOnce({ orgId: ORG, keyId: "k", scopes: ["checkins:read"], plan: "free" });
+    validateApiKeyMock.mockResolvedValueOnce({ orgId: ORG, keyId: "k", scopes: ["checkins:read"] });
     const res = await checkinsRouter.request("/checkins", {
       method: "POST",
       headers: JSON_HEADER,

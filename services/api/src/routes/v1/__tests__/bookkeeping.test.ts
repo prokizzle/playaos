@@ -44,7 +44,6 @@ beforeEach(() => {
     orgId: ORG,
     keyId: "22222222-2222-2222-2222-222222222222",
     scopes: ["bookkeeping:read"],
-    plan: "free",
   });
 });
 
@@ -70,7 +69,7 @@ describe("GET /bookkeeping/summary", () => {
   });
 
   it("returns 403 when the key lacks bookkeeping:read", async () => {
-    validateApiKeyMock.mockResolvedValueOnce({ orgId: ORG, keyId: "k", scopes: [], plan: "free" });
+    validateApiKeyMock.mockResolvedValueOnce({ orgId: ORG, keyId: "k", scopes: [] });
     const res = await bookkeepingRouter.request("/bookkeeping/summary?year=2026", { headers: AUTH_HEADER });
     expect(res.status).toBe(403);
     expect(getAnnualYearFinanceSummaryMock).not.toHaveBeenCalled();

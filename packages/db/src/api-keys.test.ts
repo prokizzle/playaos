@@ -25,13 +25,17 @@ vi.mock("./client", () => ({
 }));
 
 import {
+  __resetApiKeyColumnProbe,
   type ApiKeyContext,
+  ApiKeyLimitError,
   createApiKey,
   generateApiKey,
   hashApiKey,
   InsufficientScopeError,
   InvalidApiKeyError,
+  isActiveKeyLimitError,
   listApiKeys,
+  MAX_ACTIVE_API_KEYS_PER_ORG,
   requireScope,
   revokeApiKey,
   validateApiKey,
@@ -70,6 +74,7 @@ describe("validateApiKey", () => {
     mockUpdateWhere.mockReset();
     mockInsertReturning.mockReset();
     mockUpdateWhere.mockResolvedValue([]);
+    __resetApiKeyColumnProbe();
   });
 
   it("rejects malformed keys (missing prefix)", async () => {
@@ -94,7 +99,6 @@ describe("validateApiKey", () => {
       orgId: "org-1",
       scopes: ["members:read", "dues:read"],
       lastUsedAt: new Date().toISOString(),
-      organization: { plan: "camp" },
     });
 
     const ctx = await validateApiKey("pk_live_abc123");
@@ -103,39 +107,61 @@ describe("validateApiKey", () => {
       orgId: "org-1",
       scopes: ["members:read", "dues:read"],
       keyId: "key-1",
-      plan: "camp",
+      rateLimitPerMinute: null,
     });
   });
 
-  it("falls back to 'free' and warns when organization.plan is an unrecognized value", async () => {
-    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+  it("returns the key's per-minute rate limit override when one is set", async () => {
     mockFindFirst.mockResolvedValueOnce({
       id: "key-1",
       orgId: "org-1",
       scopes: [],
       lastUsedAt: new Date().toISOString(),
-      organization: { plan: "enterprise-future-tier" },
+      rateLimitPerMinute: 3000,
     });
 
     const ctx = await validateApiKey("pk_live_abc123");
 
-    expect(ctx.plan).toBe("free");
-    expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining("enterprise-future-tier"));
-    warnSpy.mockRestore();
+    expect(ctx.rateLimitPerMinute).toBe(3000);
+    expect(mockFindFirst.mock.calls[0]?.[0]?.columns).toMatchObject({ rateLimitPerMinute: true });
   });
 
-  it("falls back to 'free' when organization is null (no org row joined)", async () => {
-    mockFindFirst.mockResolvedValueOnce({
-      id: "key-1",
-      orgId: "org-1",
-      scopes: [],
-      lastUsedAt: new Date().toISOString(),
-      organization: null,
+  describe("before the rate_limit_per_minute migration is applied", () => {
+    // Drizzle wraps the driver error; the SQLSTATE is on the cause.
+    function missingColumnError(): Error {
+      const cause = Object.assign(new Error("column api_keys.rate_limit_per_minute does not exist"), {
+        code: "42703",
+      });
+      return Object.assign(new Error("Failed query: select ..."), { cause });
+    }
+    const keyRow = { id: "key-1", orgId: "org-1", scopes: [], lastUsedAt: new Date().toISOString() };
+
+    it("retries without the column and returns the default limit (null)", async () => {
+      mockFindFirst.mockRejectedValueOnce(missingColumnError()).mockResolvedValueOnce(keyRow);
+
+      const ctx = await validateApiKey("pk_live_abc123");
+
+      expect(ctx).toEqual({ orgId: "org-1", scopes: [], keyId: "key-1", rateLimitPerMinute: null });
+      expect(mockFindFirst.mock.calls[1]?.[0]?.columns).not.toHaveProperty("rateLimitPerMinute");
     });
 
-    const ctx = await validateApiKey("pk_live_abc123");
+    it("skips the column on later requests instead of failing twice per request", async () => {
+      mockFindFirst.mockRejectedValueOnce(missingColumnError()).mockResolvedValue(keyRow);
 
-    expect(ctx.plan).toBe("free");
+      await validateApiKey("pk_live_abc123");
+      await validateApiKey("pk_live_abc123");
+
+      expect(mockFindFirst).toHaveBeenCalledTimes(3);
+      expect(mockFindFirst.mock.calls[2]?.[0]?.columns).not.toHaveProperty("rateLimitPerMinute");
+    });
+
+    it("rethrows any other database error", async () => {
+      const err = Object.assign(new Error("column api_keys.other does not exist"), { code: "42703" });
+      mockFindFirst.mockRejectedValueOnce(err);
+
+      await expect(validateApiKey("pk_live_abc123")).rejects.toBe(err);
+      expect(mockFindFirst).toHaveBeenCalledTimes(1);
+    });
   });
 
   it("throttles last_used_at writes (skips update if recent)", async () => {
@@ -146,7 +172,6 @@ describe("validateApiKey", () => {
       orgId: "org-1",
       scopes: [],
       lastUsedAt: oneMinuteAgo.toISOString(),
-      organization: { plan: "free" },
     });
 
     await validateApiKey("pk_live_abc123");
@@ -162,7 +187,6 @@ describe("validateApiKey", () => {
       orgId: "org-1",
       scopes: [],
       lastUsedAt: tenMinutesAgo.toISOString(),
-      organization: { plan: "free" },
     });
 
     await validateApiKey("pk_live_abc123");
@@ -176,7 +200,6 @@ describe("validateApiKey", () => {
       orgId: "org-1",
       scopes: [],
       lastUsedAt: null,
-      organization: { plan: "free" },
     });
 
     await validateApiKey("pk_live_abc123");
@@ -187,17 +210,22 @@ describe("validateApiKey", () => {
 
 describe("requireScope", () => {
   it("returns silently when the scope is present", () => {
-    const ctx: ApiKeyContext = { orgId: "org-1", scopes: ["members:read", "dues:write"], keyId: "key-1", plan: "free" };
+    const ctx: ApiKeyContext = {
+      orgId: "org-1",
+      scopes: ["members:read", "dues:write"],
+      keyId: "key-1",
+      rateLimitPerMinute: null,
+    };
     expect(() => requireScope(ctx, "members:read")).not.toThrow();
   });
 
   it("throws InsufficientScopeError when the scope is missing", () => {
-    const ctx: ApiKeyContext = { orgId: "org-1", scopes: ["members:read"], keyId: "key-1", plan: "free" };
+    const ctx: ApiKeyContext = { orgId: "org-1", scopes: ["members:read"], keyId: "key-1", rateLimitPerMinute: null };
     expect(() => requireScope(ctx, "dues:write")).toThrow(InsufficientScopeError);
   });
 
   it("error message includes the missing scope name", () => {
-    const ctx: ApiKeyContext = { orgId: "org-1", scopes: [], keyId: "key-1", plan: "free" };
+    const ctx: ApiKeyContext = { orgId: "org-1", scopes: [], keyId: "key-1", rateLimitPerMinute: null };
     expect(() => requireScope(ctx, "shifts:write")).toThrow(/shifts:write/);
   });
 });
@@ -230,6 +258,39 @@ describe("createApiKey", () => {
     await expect(createApiKey({ orgId: "org-1", name: "x", scopes: ["org:read"], expiresAt: null })).rejects.toThrow(
       "Failed to create API key",
     );
+  });
+
+  it("maps the active-key trigger's check_violation to ApiKeyLimitError", async () => {
+    const pgError = Object.assign(new Error("api key limit reached"), {
+      code: "23514",
+      constraint_name: "api_keys_active_key_limit",
+    });
+    // Drizzle wraps driver errors; the Postgres error is the cause.
+    mockInsertReturning.mockRejectedValue(Object.assign(new Error("Failed query"), { cause: pgError }));
+
+    const err = await createApiKey({ orgId: "org-1", name: "x", scopes: ["org:read"] }).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(ApiKeyLimitError);
+    expect((err as Error).message).toBe("You can have at most 10 active API keys. Revoke one first.");
+  });
+
+  it("rethrows other database errors unchanged", async () => {
+    const other = Object.assign(new Error("check failed"), { code: "23514", constraint_name: "some_other_check" });
+    mockInsertReturning.mockRejectedValue(other);
+
+    await expect(createApiKey({ orgId: "org-1", name: "x", scopes: ["org:read"] })).rejects.toBe(other);
+  });
+});
+
+describe("isActiveKeyLimitError", () => {
+  it("matches only 23514 on the api_keys_active_key_limit constraint", () => {
+    expect(isActiveKeyLimitError({ code: "23514", constraint_name: "api_keys_active_key_limit" })).toBe(true);
+    expect(isActiveKeyLimitError({ code: "P0001", constraint_name: "api_keys_active_key_limit" })).toBe(false);
+    expect(isActiveKeyLimitError({ code: "23514" })).toBe(false);
+    expect(isActiveKeyLimitError(null)).toBe(false);
+  });
+
+  it("keeps the cap at 10, matching the database trigger", () => {
+    expect(MAX_ACTIVE_API_KEYS_PER_ORG).toBe(10);
   });
 });
 

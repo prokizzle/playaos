@@ -95,7 +95,6 @@ beforeEach(() => {
     orgId: ORG,
     keyId: "22222222-2222-2222-2222-222222222222",
     scopes: ["sap:read", "sap:write"],
-    plan: "free",
   });
 });
 
@@ -534,7 +533,6 @@ describe("SAP event scope (ADR-132)", () => {
       orgId: ORG,
       keyId: "22222222-2222-2222-2222-222222222222",
       scopes: ["sap:read", "members:read"],
-      plan: "free",
     });
     resolveEventScopeMock.mockResolvedValue({ status: "event", event });
     getSapRosterMock.mockResolvedValue([]);

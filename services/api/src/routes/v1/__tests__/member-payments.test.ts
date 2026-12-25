@@ -53,7 +53,7 @@ beforeEach(() => {
   activeYear.mockResolvedValue({ year: 2027 });
   resolveScope.mockReset();
   resolveScope.mockImplementation(async ({ year }: { year?: number }) => ({ status: "annual", year }));
-  validateApiKey.mockResolvedValue({ orgId: ORG_ID, scopes: ["members:read"], keyId: "key-1", plan: "free" });
+  validateApiKey.mockResolvedValue({ orgId: ORG_ID, scopes: ["members:read"], keyId: "key-1" });
   readPage.mockResolvedValue({
     year: 2027,
     eventId: null,
@@ -149,7 +149,7 @@ describe("member payment overview", () => {
     expect(readPage).not.toHaveBeenCalled();
   });
   it("requires the camp read scope", async () => {
-    validateApiKey.mockResolvedValue({ orgId: ORG_ID, scopes: [], keyId: "key-1", plan: "free" });
+    validateApiKey.mockResolvedValue({ orgId: ORG_ID, scopes: [], keyId: "key-1" });
     const response = await memberPaymentsRouter.request("/members/me/payment-overview", { headers });
     expect(response.status).toBe(403);
     expect(readPage).not.toHaveBeenCalled();

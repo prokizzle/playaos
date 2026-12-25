@@ -89,7 +89,6 @@ beforeEach(() => {
     orgId: ORG_ID,
     keyId: "22222222-2222-2222-2222-222222222222",
     scopes: ["dues:read"],
-    plan: "free",
   });
 });
 
@@ -149,7 +148,6 @@ describe("GET /dues", () => {
       orgId: ORG_ID,
       keyId: "22222222-2222-2222-2222-222222222222",
       scopes: [],
-      plan: "free",
     });
     const res = await duesRouter.request("/dues", { headers: AUTH_HEADER });
     expect(res.status).toBe(403);

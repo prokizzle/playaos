@@ -47,7 +47,6 @@ beforeEach(() => {
     orgId: ORG,
     keyId: "22222222-2222-2222-2222-222222222222",
     scopes: ["audit:read"],
-    plan: "free",
   });
 });
 
@@ -63,7 +62,7 @@ describe("GET /audit/application-logs", () => {
   });
 
   it("returns 403 when the key lacks audit:read", async () => {
-    validateApiKeyMock.mockResolvedValueOnce({ orgId: ORG, keyId: "k", scopes: [], plan: "free" });
+    validateApiKeyMock.mockResolvedValueOnce({ orgId: ORG, keyId: "k", scopes: [] });
     const res = await auditRouter.request("/audit/application-logs", { headers: AUTH_HEADER });
     expect(res.status).toBe(403);
     expect(listApplicationAuditLogsMock).not.toHaveBeenCalled();

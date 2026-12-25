@@ -33,7 +33,7 @@ const headers = { Authorization: "Bearer pk_live_test", ...MEMBER_HEADER, "Conte
 beforeEach(() => {
   vi.clearAllMocks();
   asAdmin();
-  validate.mockResolvedValue({ orgId: ORG, keyId: "key", scopes: ["audit:read", "dues:write"], plan: "free" });
+  validate.mockResolvedValue({ orgId: ORG, keyId: "key", scopes: ["audit:read", "dues:write"] });
   operations.getAdminWebhooks.mockResolvedValue({ logs: [], queueStatus: [] });
   operations.retryWebhook.mockResolvedValue({ queued: true });
   operations.matchFailedWebhook.mockResolvedValue({ queued: true });

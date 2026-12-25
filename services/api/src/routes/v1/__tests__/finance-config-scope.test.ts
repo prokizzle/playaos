@@ -25,6 +25,7 @@ vi.mock("@playa-os/db/client", () => ({
   dbAdmin: { select: () => ({ from: () => ({ where: () => ({ limit: m.widgetRows }) }) }) },
 }));
 vi.mock("@playa-os/db", async () => ({
+  ...(await (await import("./member-token-helpers")).actualRateLimitPolicy()),
   validateApiKey: m.key,
   checkRateLimit: vi.fn().mockResolvedValue({ allowed: true, count: 1, limit: 100, retryAfter: null }),
   isAccountDeletionPending: vi.fn().mockResolvedValue(false),
@@ -121,7 +122,6 @@ beforeEach(() => {
     orgId,
     keyId: "key",
     scopes: ["org:read", "members:write", "dues:read", "dues:write"],
-    plan: "free",
   });
   m.activeYear.mockResolvedValue({ year: 2030 });
   m.resolve.mockReset();

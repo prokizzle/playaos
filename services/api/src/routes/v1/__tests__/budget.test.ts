@@ -57,7 +57,6 @@ beforeEach(() => {
     orgId: ORG,
     keyId: "22222222-2222-2222-2222-222222222222",
     scopes: ["budget:read"],
-    plan: "free",
   });
 });
 
@@ -75,7 +74,7 @@ describe("GET /budget/items", () => {
   });
 
   it("returns 403 when the key lacks budget:read", async () => {
-    validateApiKeyMock.mockResolvedValueOnce({ orgId: ORG, keyId: "k", scopes: [], plan: "free" });
+    validateApiKeyMock.mockResolvedValueOnce({ orgId: ORG, keyId: "k", scopes: [] });
     const res = await budgetRouter.request("/budget/items", { headers: AUTH_HEADER });
     expect(res.status).toBe(403);
     expect(listBudgetItemsMock).not.toHaveBeenCalled();

@@ -100,7 +100,6 @@ beforeEach(() => {
     orgId: ORG_ID,
     keyId: KEY_ID,
     scopes: ["members:read", "members:write"],
-    plan: "free",
   });
 });
 
@@ -114,7 +113,7 @@ describe("GET /tags", () => {
   });
 
   it("returns 403 when the key lacks members:read", async () => {
-    validateApiKeyMock.mockResolvedValueOnce({ orgId: ORG_ID, keyId: KEY_ID, scopes: ["dues:read"], plan: "free" });
+    validateApiKeyMock.mockResolvedValueOnce({ orgId: ORG_ID, keyId: KEY_ID, scopes: ["dues:read"] });
     const res = await tagsRouter.request("/tags", { headers: AUTH_HEADER });
     expect(res.status).toBe(403);
     expect(listMemberTagsWithMemberCountMock).not.toHaveBeenCalled();
@@ -151,7 +150,7 @@ describe("GET /tags/assignments", () => {
   });
 
   it("requires members:read scope", async () => {
-    validateApiKeyMock.mockResolvedValueOnce({ orgId: ORG_ID, keyId: KEY_ID, scopes: ["dues:read"], plan: "free" });
+    validateApiKeyMock.mockResolvedValueOnce({ orgId: ORG_ID, keyId: KEY_ID, scopes: ["dues:read"] });
     const res = await tagsRouter.request("/tags/assignments", { headers: AUTH_HEADER });
     expect(res.status).toBe(403);
     expect(listMemberTagAssignmentsMock).not.toHaveBeenCalled();
@@ -182,7 +181,7 @@ describe("POST /tags", () => {
   });
 
   it("returns 403 when the key lacks members:write", async () => {
-    validateApiKeyMock.mockResolvedValueOnce({ orgId: ORG_ID, keyId: KEY_ID, scopes: ["members:read"], plan: "free" });
+    validateApiKeyMock.mockResolvedValueOnce({ orgId: ORG_ID, keyId: KEY_ID, scopes: ["members:read"] });
     const res = await tagsRouter.request("/tags", {
       method: "POST",
       headers: JSON_HEADER,
@@ -223,7 +222,7 @@ describe("PATCH /tags/:id", () => {
   });
 
   it("returns 403 when the key lacks members:write", async () => {
-    validateApiKeyMock.mockResolvedValueOnce({ orgId: ORG_ID, keyId: KEY_ID, scopes: ["members:read"], plan: "free" });
+    validateApiKeyMock.mockResolvedValueOnce({ orgId: ORG_ID, keyId: KEY_ID, scopes: ["members:read"] });
     const res = await tagsRouter.request(`/tags/${TAG_ID}`, {
       method: "PATCH",
       headers: JSON_HEADER,
@@ -250,7 +249,7 @@ describe("DELETE /tags/:id", () => {
   });
 
   it("returns 403 when the key lacks members:write", async () => {
-    validateApiKeyMock.mockResolvedValueOnce({ orgId: ORG_ID, keyId: KEY_ID, scopes: ["members:read"], plan: "free" });
+    validateApiKeyMock.mockResolvedValueOnce({ orgId: ORG_ID, keyId: KEY_ID, scopes: ["members:read"] });
     const res = await tagsRouter.request(`/tags/${TAG_ID}`, { method: "DELETE", headers: AUTH_HEADER });
     expect(res.status).toBe(403);
     expect(deleteMemberTagMock).not.toHaveBeenCalled();
@@ -267,7 +266,7 @@ describe("GET /members/:memberId/tags", () => {
   });
 
   it("returns 403 when the key lacks members:read", async () => {
-    validateApiKeyMock.mockResolvedValueOnce({ orgId: ORG_ID, keyId: KEY_ID, scopes: ["dues:read"], plan: "free" });
+    validateApiKeyMock.mockResolvedValueOnce({ orgId: ORG_ID, keyId: KEY_ID, scopes: ["dues:read"] });
     const res = await tagsRouter.request(`/members/${MEMBER_ID}/tags`, { headers: AUTH_HEADER });
     expect(res.status).toBe(403);
     expect(getMemberTagsMock).not.toHaveBeenCalled();
@@ -340,7 +339,7 @@ describe("PUT /members/:memberId/tags", () => {
   });
 
   it("returns 403 when the key lacks members:write", async () => {
-    validateApiKeyMock.mockResolvedValueOnce({ orgId: ORG_ID, keyId: KEY_ID, scopes: ["members:read"], plan: "free" });
+    validateApiKeyMock.mockResolvedValueOnce({ orgId: ORG_ID, keyId: KEY_ID, scopes: ["members:read"] });
     const res = await tagsRouter.request(`/members/${MEMBER_ID}/tags`, {
       method: "PUT",
       headers: JSON_HEADER,

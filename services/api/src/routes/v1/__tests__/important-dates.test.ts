@@ -35,7 +35,6 @@ beforeEach(() => {
     orgId: ORG,
     keyId: "22222222-2222-4222-8222-222222222222",
     scopes: ["org:read"],
-    plan: "free",
   });
 });
 
@@ -71,7 +70,7 @@ describe("GET /important-dates (PLA-1268)", () => {
   });
 
   it("returns 403 when the key lacks org:read", async () => {
-    validateApiKeyMock.mockResolvedValueOnce({ orgId: ORG, keyId: "k", scopes: [], plan: "free" });
+    validateApiKeyMock.mockResolvedValueOnce({ orgId: ORG, keyId: "k", scopes: [] });
     const res = await importantDatesRouter.request("/important-dates", { headers: AUTH_HEADER });
     expect(res.status).toBe(403);
     expect(listImportantDatesMock).not.toHaveBeenCalled();

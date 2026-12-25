@@ -78,3 +78,27 @@ The `organizations.plan`, `plan_expires_at`, `stripe_customer_id`, `stripe_subsc
 Stripe columns or `plan_expires_at`. A later migration drops them. Ops: disable the webhook
 endpoint in the Stripe dashboard and remove `STRIPE_*` from the `playa-os-portal` and
 `playa-os-platform` Vercel projects.
+
+## Update 2026-12-25 (plan model removed)
+
+The plan model is gone from code, API, SDK and MCP. Deleted: the `PLANS` catalog
+(`packages/db/src/plans.ts`, the `@playa-os/db/plans` export and its tsconfig aliases, the portal
+`src/config/plans.ts` shim), `ApiKeyContext.plan`, `ResolvedOrg.plan`, `plan` from `getOrgConfig`,
+from `GET /api/v1/org` and from `@playaos/api-client`'s `OrgConfig` (a breaking change, released
+as `@playaos/api-client` 1.0.0), and the `Plan:` line of the MCP `playaos://org` resource
+(`@playaos/mcp` 0.4.0). API rate limiting no longer varies by plan. It is now per API key
+([ADR-136](./136-api-abuse-controls.md)): `checkRateLimit(keyId, limit)` counts into
+`api_key_rate_limits`, with a limit of `api_keys.rate_limit_per_minute` or, when that is NULL,
+`DEFAULT_KEY_REQUESTS_PER_MINUTE` = 600 requests per minute (chosen 2026-12-25). Enforcement is
+now live. Previously every plan an org was actually on was unlimited (every production org was on
+`free`), so no org had ever been limited; request 601 in a minute window on one key now gets a 429
+with `Retry-After`. There is no unlimited setting. The `rate_limits` table and its cleanup cron are
+unused and are dropped in the next PR. The services/api middleware is renamed `rateLimitByPlan` to
+`rateLimitByKey`.
+
+The Drizzle schema no longer declares `organizations.plan`, `plan_expires_at`,
+`stripe_customer_id`, `stripe_subscription_id`, `last_stripe_event_at` or `org_configs.plan_tier`,
+and its `webhook_logs_provider_check` no longer lists `stripe`. The database columns and constraint
+still exist; they are nullable or defaulted, so inserts and selects stay safe. A follow-up
+migration drops them. Deploy this change to every Vercel project (portal, platform, api, auth)
+before that migration runs.

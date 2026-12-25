@@ -26,6 +26,7 @@ vi.mock("@playa-os/portal-data/org/event-scope", () => ({
 }));
 vi.mock("@playa-os/portal-data/settings/camp-year-lifecycle-reads", () => ({ getActiveYear: m.activeYear }));
 vi.mock("@playa-os/db", async () => ({
+  ...(await (await import("./member-token-helpers")).actualRateLimitPolicy()),
   validateApiKey: m.key,
   checkRateLimit: vi.fn().mockResolvedValue({ allowed: true, count: 1, limit: 100, retryAfter: null }),
   isAccountDeletionPending: vi.fn().mockResolvedValue(false),
@@ -58,7 +59,6 @@ beforeEach(() => {
     orgId: "org-a",
     keyId: "key",
     scopes: ["org:read", "members:write", "dues:write", "emails:write", "documents:write"],
-    plan: "free",
   });
   m.update.mockResolvedValue({ success: true });
   m.dateWrite.mockResolvedValue({ success: true });
@@ -102,7 +102,7 @@ it("rejects a negative fee and unknown settings keys", async () => {
   expect(m.update).not.toHaveBeenCalled();
 });
 it("requires write scope for dates", async () => {
-  m.key.mockResolvedValue({ orgId: "org-a", keyId: "key", scopes: ["org:read"], plan: "free" });
+  m.key.mockResolvedValue({ orgId: "org-a", keyId: "key", scopes: ["org:read"] });
   expect(
     (
       await importantDatesAdminRouter.request("/admin/important-dates", {

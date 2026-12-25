@@ -72,7 +72,6 @@ const ORG: OrgConfig = {
   customDomain: null,
   settings: null,
   features: null,
-  plan: "free",
   logoUrl: null,
 };
 

@@ -123,7 +123,7 @@ These tools are available on the npm stdio server and require the scoped `PLAYAO
 | `playaos_list_dues` | `dues:read` | List dues payments and per-member payment status, for one event (`eventId`) or camp year |
 | `playaos_list_applications` | `applications:read` | List applications with optional status and event/year filters |
 | `playaos_list_shifts` | `shifts:read` | List shifts and signups with optional date/type and event/year filters |
-| `playaos_get_org` | `org:read` | Get camp name, slug, plan, feature flags, events, and `activeEventId` |
+| `playaos_get_org` | `org:read` | Get camp name, slug, feature flags, events, and `activeEventId` |
 
 ### Event scope
 
@@ -169,7 +169,7 @@ Resources are read-only contextual snapshots AI clients can fetch without a tool
 
 | URI | Scope | Description |
 |-----|-------|-------------|
-| `playaos://org` | `org:read` | Camp name, slug, plan |
+| `playaos://org` | `org:read` | Camp name, slug, terminology, feature flags, branding |
 | `playaos://members` | `members:read` | Member counts by role and status |
 | `playaos://applications` | `applications:read` | Application counts by status and year |
 | `playaos://dues` | `dues:read` | Payment status counts and total balances, annual and per event |
