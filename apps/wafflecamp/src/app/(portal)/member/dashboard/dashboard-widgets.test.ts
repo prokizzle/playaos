@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { checkAllGates } from "@/lib/gates";
 import type { MemberPortalDomain } from "@/lib/playaos";
@@ -35,6 +35,19 @@ function dashboard(): Awaited<ReturnType<MemberPortalDomain["getDashboard"]>> {
 }
 
 describe("Wafflecamp dashboard widget adapter", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it("links the Camp List suggestion to NEXT_PUBLIC_CAMP_LIST_URL and omits it when unset", () => {
+    vi.stubEnv("NEXT_PUBLIC_CAMP_LIST_URL", "https://camp-list.example.com");
+    const suggestion = () =>
+      dashboardWidgets(dashboard()).gettingStarted?.suggestions?.find((i) => i.id === "browse_camp_list");
+    expect(suggestion()).toMatchObject({ href: "https://camp-list.example.com", external: true });
+    vi.stubEnv("NEXT_PUBLIC_CAMP_LIST_URL", undefined);
+    expect(suggestion()).toBeUndefined();
+  });
+
   it("preserves host checklist statuses, optional RV dues and document destinations", () => {
     const data = dashboard();
     let items = dashboardWidgets(data).gettingStarted?.items;

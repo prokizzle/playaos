@@ -9,6 +9,8 @@
  * Use these constants and helpers so redirect targets stay consistent and validatable.
  */
 
+import { getCampListUrl } from "@/lib/camp-list/config";
+
 import { requires } from "./index";
 
 // ---------------------------------------------------------------------------
@@ -180,15 +182,20 @@ export function isAllowedInternalRelativePath(url: string): boolean {
 /**
  * Allowed origins for external redirect (e.g. camp-list). Prevents open redirect.
  * Add origins that may send users to login with ?redirect=<their URL>.
+ * The Camp List origin comes from `NEXT_PUBLIC_CAMP_LIST_URL` (see `allowedExternalOrigins`).
  */
 const ALLOWED_EXTERNAL_ORIGINS = [
   "https://wafflecamp.com",
-  "https://camp-list.example.com",
   "https://app.wafflecamp.com",
   "https://preview.wafflecamp.com",
   "http://localhost:3000",
   "https://local.wafflecamp.com",
 ];
+
+function allowedExternalOrigins(): string[] {
+  const campListUrl = getCampListUrl();
+  return campListUrl ? [...ALLOWED_EXTERNAL_ORIGINS, new URL(campListUrl).origin] : ALLOWED_EXTERNAL_ORIGINS;
+}
 
 /**
  * Check if a URL is from an allowed origin for external redirect.
@@ -197,7 +204,7 @@ export function isAllowedExternalRedirectUrl(url: string): boolean {
   try {
     const u = new URL(url);
     const origin = u.origin;
-    return ALLOWED_EXTERNAL_ORIGINS.some(
+    return allowedExternalOrigins().some(
       (allowed) => origin === allowed || origin === allowed.replace("https", "http"),
     );
   } catch {

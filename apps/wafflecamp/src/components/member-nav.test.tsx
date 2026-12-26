@@ -1,5 +1,5 @@
 import { render, screen } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("next/navigation", () => ({ usePathname: () => "/member/dashboard", useRouter: () => ({ refresh: vi.fn() }) }));
 
@@ -7,6 +7,10 @@ import { ShellScopeProvider } from "./member/shell-scope";
 import { MemberNav } from "./member-nav";
 
 describe("MemberNav", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
   it("legacy: links Payments and Pack Organizer in-app", () => {
     render(<MemberNav />);
 
@@ -26,6 +30,7 @@ describe("MemberNav", () => {
 
   // Links from a shell rendered for an event carry that event (#2509 review, r4559518328).
   it("pins in-app links to the shell's event and leaves external ones alone", () => {
+    vi.stubEnv("NEXT_PUBLIC_CAMP_LIST_URL", "https://camp-list.example.com");
     const eventId = "11111111-1111-4111-8111-111111111111";
     render(
       <ShellScopeProvider scope={{ eventId, year: 2031 }}>
@@ -41,5 +46,12 @@ describe("MemberNav", () => {
       `/member/shelter?eventId=${eventId}&year=2031`,
     );
     expect(screen.getByRole("link", { name: /Camp List/ })).toHaveAttribute("href", "https://camp-list.example.com");
+  });
+
+  it("hides the Camp List link when NEXT_PUBLIC_CAMP_LIST_URL is unset", () => {
+    vi.stubEnv("NEXT_PUBLIC_CAMP_LIST_URL", undefined);
+    render(<MemberNav />);
+
+    expect(screen.queryByRole("link", { name: /Camp List/ })).toBeNull();
   });
 });

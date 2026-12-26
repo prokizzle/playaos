@@ -1,5 +1,6 @@
 import { Link, Section, Text } from "@react-email/components";
 
+import { getCampListUrl } from "@/lib/camp-list/config";
 import { renderCmsBody } from "@/lib/email/render-cms-body";
 import type { EmailBaseContent, EmailTemplateContent } from "@/lib/storyblok/email-content";
 import { interpolateVariables } from "@/lib/storyblok/email-content";
@@ -120,6 +121,7 @@ export function ApplicationStatusEmail({
   const vars: Record<string, string> = { firstName };
   if (interviewLink) vars.interviewLink = interviewLink;
   if (paymentLink) vars.paymentLink = paymentLink;
+  const campListUrl = getCampListUrl();
 
   return (
     <BaseTemplate preview={interpolateVariables(c.previewText || c.subject, vars)} baseContent={baseContent}>
@@ -214,14 +216,16 @@ export function ApplicationStatusEmail({
             </Text>
           )}
 
-          <Text style={styles.paragraph}>
-            Also, check out{" "}
-            <Link href="https://camp-list.example.com" style={{ color: "#4F46E5" }}>
-              Camp List
-            </Link>
-            , our community classifieds board. It&apos;s the place to find rideshares, gear swaps, and other camp
-            resources.
-          </Text>
+          {campListUrl && (
+            <Text style={styles.paragraph}>
+              Also, check out{" "}
+              <Link href={campListUrl} style={{ color: "#4F46E5" }}>
+                Camp List
+              </Link>
+              , our community classifieds board. It&apos;s the place to find rideshares, gear swaps, and other camp
+              resources.
+            </Text>
+          )}
         </>
       )}
 

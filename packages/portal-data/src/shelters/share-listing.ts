@@ -4,14 +4,31 @@ import { listings } from "@playa-os/db/schema";
 
 import { randomUUID } from "node:crypto";
 
-/** Optional public housing listing: the authenticated global account owns it, not the camp profile. */
+/** Camp List base URL from `CAMP_LIST_URL`, without a trailing slash; null when unset or not an http(s) URL. */
+function campListBaseUrl(): string | null {
+  const raw = process.env.CAMP_LIST_URL?.trim();
+  if (!raw) return null;
+  try {
+    const url = new URL(raw);
+    return url.protocol === "https:" || url.protocol === "http:" ? raw.replace(/\/+$/, "") : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Optional public housing listing: the authenticated global account owns it, not the camp profile.
+ * Returns the listing's Camp List share URL, or null (no listing created) when `CAMP_LIST_URL` is unset.
+ */
 export async function createShelterShareListing(input: {
   supabaseUserId: string;
   shelterType: string;
   name: string;
   maxOccupants: number;
   askingPrice?: number | null;
-}) {
+}): Promise<string | null> {
+  const baseUrl = campListBaseUrl();
+  if (!baseUrl) return null;
   const id = randomUUID();
   const subcategories: Record<string, string> = {
     tent: "tent_space",
@@ -32,10 +49,9 @@ export async function createShelterShareListing(input: {
       body: `${input.name} — up to ${input.maxOccupants} occupants`,
       // listings.price is whole dollars (the marketplace card renders it as `$${price}`), not cents.
       price: input.askingPrice == null ? null : Math.round(input.askingPrice),
-      replyEmail: `reply-${id}@camp-list.example.com`,
+      replyEmail: `reply-${id}@${new URL(baseUrl).hostname}`,
       status: "active",
     }),
   );
-  const baseUrl = process.env.CAMP_LIST_URL ?? "https://camp-list.example.com";
-  return `${baseUrl.replace(/\/$/, "")}/housing/${id}`;
+  return `${baseUrl}/housing/${id}`;
 }

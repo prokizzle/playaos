@@ -1,5 +1,5 @@
 import { render } from "@react-email/render";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { ApplicationReceivedEmail } from "./application-received";
 import { ApplicationStatusEmail } from "./application-status";
@@ -385,6 +385,16 @@ describe("ApplicationStatusEmail", () => {
     expect(html).toContain("Join WhatsApp Group");
     expect(html).toContain("Read the Meownual");
     expect(html).toContain("@wafflesandhouse");
+  });
+
+  it("mentions Camp List in the approved variant only when NEXT_PUBLIC_CAMP_LIST_URL is set", async () => {
+    vi.stubEnv("NEXT_PUBLIC_CAMP_LIST_URL", "https://camp-list.example.com");
+    expect(await render(<ApplicationStatusEmail firstName="Henry" status="approved" />)).toContain(
+      'href="https://camp-list.example.com"',
+    );
+    vi.stubEnv("NEXT_PUBLIC_CAMP_LIST_URL", undefined);
+    expect(await render(<ApplicationStatusEmail firstName="Henry" status="approved" />)).not.toContain("Camp List");
+    vi.unstubAllEnvs();
   });
 
   it("renders approved variant without optional links", async () => {
@@ -1285,6 +1295,19 @@ describe("OnboardingReminderEmail", () => {
 
 describe("PaymentConfirmationEmail", () => {
   const baseProps = { firstName: "Victor", amount: 250, portalUrl: "https://wafflecamp.com/member" };
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it("mentions Camp List only when NEXT_PUBLIC_CAMP_LIST_URL is set", async () => {
+    vi.stubEnv("NEXT_PUBLIC_CAMP_LIST_URL", "https://camp-list.example.com");
+    const withLink = await render(<PaymentConfirmationEmail {...baseProps} isFullyPaid />);
+    expect(withLink).toContain('href="https://camp-list.example.com"');
+    vi.stubEnv("NEXT_PUBLIC_CAMP_LIST_URL", undefined);
+    const without = await render(<PaymentConfirmationEmail {...baseProps} isFullyPaid />);
+    expect(without).not.toContain("Camp List");
+  });
 
   it("renders fully-paid variant", async () => {
     const html = await render(<PaymentConfirmationEmail {...baseProps} isFullyPaid />);

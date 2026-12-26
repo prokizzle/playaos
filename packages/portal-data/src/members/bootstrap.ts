@@ -347,10 +347,7 @@ export async function getMemberDashboard(context: MemberReadContext, scope: Reso
         columns: { meetingId: true },
       }),
       dbAdmin.query.campSettings.findMany({
-        where: and(
-          eq(campSettings.orgId, orgId),
-          inArray(campSettings.key, ["whatsapp_invite_url", "instagram_url", "camp_list_url"]),
-        ),
+        where: and(eq(campSettings.orgId, orgId), inArray(campSettings.key, ["whatsapp_invite_url", "instagram_url"])),
         columns: { key: true, value: true },
       }),
       dbAdmin.query.memberCampYears.findMany({

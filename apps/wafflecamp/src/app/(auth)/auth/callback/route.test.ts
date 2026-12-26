@@ -550,6 +550,14 @@ describe("Auth Callback Route", () => {
   });
 
   describe("external redirect (cross-app auth)", () => {
+    beforeEach(() => {
+      vi.stubEnv("NEXT_PUBLIC_CAMP_LIST_URL", "https://camp-list.example.com");
+    });
+
+    afterEach(() => {
+      vi.unstubAllEnvs();
+    });
+
     it("redirects to external URL from auth_redirect cookie after OAuth", async () => {
       mockExchangeCodeForSession.mockResolvedValue({
         data: { user: { id: "user-123", email: "member@example.com" } },

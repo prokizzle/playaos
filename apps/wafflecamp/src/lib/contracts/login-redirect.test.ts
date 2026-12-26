@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   AUTH_CALLBACK_PATH,
@@ -25,6 +25,14 @@ import {
 } from "./login-redirect";
 
 describe("login-redirect contract", () => {
+  beforeEach(() => {
+    vi.stubEnv("NEXT_PUBLIC_CAMP_LIST_URL", "https://camp-list.example.com");
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
   describe("constants", () => {
     it("exports expected cookie and path constants", () => {
       expect(AUTH_REDIRECT_COOKIE_NAME).toBe("auth_redirect");
@@ -134,6 +142,12 @@ describe("login-redirect contract", () => {
       expect(isAllowedExternalRedirectUrl("https://wafflecamp.com/dashboard")).toBe(true);
       expect(isAllowedExternalRedirectUrl("http://localhost:3000/")).toBe(true);
       expect(isAllowedExternalRedirectUrl("https://local.wafflecamp.com/")).toBe(true);
+    });
+
+    it("rejects the Camp List origin when NEXT_PUBLIC_CAMP_LIST_URL is unset", () => {
+      vi.stubEnv("NEXT_PUBLIC_CAMP_LIST_URL", undefined);
+      expect(isAllowedExternalRedirectUrl("https://camp-list.example.com/post")).toBe(false);
+      expect(isAllowedExternalRedirectUrl("https://wafflecamp.com/dashboard")).toBe(true);
     });
 
     it("rejects unknown origins", () => {

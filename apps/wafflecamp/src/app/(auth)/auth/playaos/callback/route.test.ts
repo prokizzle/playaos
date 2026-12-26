@@ -86,6 +86,7 @@ describe("GET /auth/playaos/callback", () => {
   });
 
   it("prefers a valid auth_redirect cookie over next, and clears it", async () => {
+    vi.stubEnv("NEXT_PUBLIC_CAMP_LIST_URL", "https://camp-list.example.com");
     exchangeCode.mockResolvedValue(SESSION);
     const redirect = `auth_redirect=${encodeURIComponent("https://camp-list.example.com/listings")}`;
 

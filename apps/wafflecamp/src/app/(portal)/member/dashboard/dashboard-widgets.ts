@@ -1,5 +1,6 @@
 import type { DashboardChecklistItem, DashboardChecklistSection, MemberDashboardProps } from "@playaos/ui-kit";
 
+import { getCampListUrl } from "@/lib/camp-list/config";
 import type { MemberPortalDomain } from "@/lib/playaos";
 import { type EventSelectionScope, hrefInScope } from "@/lib/playaos/event-selection";
 
@@ -131,7 +132,7 @@ export function dashboardWidgets(
       id: "browse_camp_list",
       label: "Browse Camp List",
       description: "Community classifieds — find gear, share resources, and connect with campmates.",
-      href: settings.camp_list_url,
+      href: getCampListUrl() ?? undefined,
       actionLabel: "Browse",
       external: true,
       status: "incomplete",

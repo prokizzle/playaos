@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/errors/logger", () => ({
   logError: vi.fn(),
@@ -37,12 +37,17 @@ const baseData = {
 
 describe("createCampListShelterListing", () => {
   beforeEach(() => {
+    vi.stubEnv("NEXT_PUBLIC_CAMP_LIST_URL", "https://camp-list.example.com");
     mockSingle.mockReset();
     mockUpdate.mockReset();
     mockEq.mockReset();
     mockEq.mockResolvedValue({ error: null });
     mockUpdate.mockReturnValue({ eq: mockEq });
     mockSingle.mockResolvedValue({ data: { id: "real-listing-id" }, error: null });
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
   });
 
   it("inserts a listing and returns listingId and shareUrl", async () => {
@@ -125,11 +130,18 @@ describe("createCampListShelterListing", () => {
     expect(mockInsert).toHaveBeenCalledWith(expect.objectContaining({ price: null }));
   });
 
-  it("uses default base URL in shareUrl when env var is not set", async () => {
+  it("builds shareUrl from NEXT_PUBLIC_CAMP_LIST_URL", async () => {
     const result = await createCampListShelterListing(baseData);
 
-    expect(result.shareUrl).toMatch(/^https?:\/\//);
-    expect(result.shareUrl).toContain("real-listing-id");
+    expect(result.shareUrl).toBe("https://camp-list.example.com/housing/real-listing-id");
+  });
+
+  it("throws before inserting when NEXT_PUBLIC_CAMP_LIST_URL is not set", async () => {
+    vi.stubEnv("NEXT_PUBLIC_CAMP_LIST_URL", undefined);
+    mockInsert.mockClear();
+
+    await expect(createCampListShelterListing(baseData)).rejects.toThrow("Camp List is not configured");
+    expect(mockInsert).not.toHaveBeenCalled();
   });
 
   it("throws when the insert returns an error", async () => {

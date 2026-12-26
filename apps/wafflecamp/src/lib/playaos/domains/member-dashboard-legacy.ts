@@ -18,7 +18,6 @@ interface OnboardingStatus {
 interface CampSettings {
   whatsapp_invite_url?: string;
   instagram_url?: string;
-  camp_list_url?: string;
 }
 
 interface PendingDocument {

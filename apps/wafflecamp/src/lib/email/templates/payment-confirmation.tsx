@@ -1,5 +1,6 @@
 import { Link, Section, Text } from "@react-email/components";
 
+import { getCampListUrl } from "@/lib/camp-list/config";
 import { renderCmsBody } from "@/lib/email/render-cms-body";
 import type { EmailBaseContent, EmailTemplateContent } from "@/lib/storyblok/email-content";
 import { interpolateVariables } from "@/lib/storyblok/email-content";
@@ -52,6 +53,7 @@ export function PaymentConfirmationEmail({
   });
   const vars = { firstName, amount: formattedAmount, portalUrl };
   const c = content ?? (isFullyPaid ? FULL_DEFAULTS : PARTIAL_DEFAULTS);
+  const campListUrl = getCampListUrl();
 
   if (content) {
     return (
@@ -104,13 +106,17 @@ export function PaymentConfirmationEmail({
               <br />
               <strong>3. Start planning!</strong> — Check out the member portal for packing lists, travel coordination,
               and all the details you need.
-              <br />
-              <br />
-              <strong>4. Browse &amp; post on Camp List</strong> — You now have posting access to{" "}
-              <Link href="https://camp-list.example.com" style={{ color: "#4F46E5" }}>
-                Camp List
-              </Link>
-              , our community classifieds. Find rideshares, gear swaps, and more.
+              {campListUrl && (
+                <>
+                  <br />
+                  <br />
+                  <strong>4. Browse &amp; post on Camp List</strong> — You now have posting access to{" "}
+                  <Link href={campListUrl} style={{ color: "#4F46E5" }}>
+                    Camp List
+                  </Link>
+                  , our community classifieds. Find rideshares, gear swaps, and more.
+                </>
+              )}
             </Text>
           </Section>
 

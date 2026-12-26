@@ -137,9 +137,7 @@ describe("hrefInScope", () => {
   });
 
   it("leaves links outside the member shell alone", () => {
-    expect(hrefInScope("https://camp-list.example.com", { eventId: EVENT_A })).toBe(
-      "https://camp-list.example.com",
-    );
+    expect(hrefInScope("https://camp-list.example.com", { eventId: EVENT_A })).toBe("https://camp-list.example.com");
     expect(hrefInScope("/admin/dashboard", { eventId: EVENT_A })).toBe("/admin/dashboard");
     expect(hrefInScope("/membership?x=1", { eventId: EVENT_A })).toBe("/membership?x=1");
   });

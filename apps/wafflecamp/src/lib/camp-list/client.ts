@@ -1,6 +1,8 @@
 import { logError } from "@/lib/errors/logger";
 import { createClient, createServiceClient } from "@/lib/supabase/server";
 
+import { getCampListUrl } from "./config";
+
 export interface ShelterListingData {
   shelterType: string;
   shelterName: string;
@@ -28,8 +30,12 @@ const SHELTER_TYPE_TO_SUBCATEGORY: Record<string, string> = {
 /**
  * Inserts a housing listing into the shared Camp List `listings` table
  * and returns the new listing ID and its public share URL.
+ * Throws when `NEXT_PUBLIC_CAMP_LIST_URL` is not configured; callers treat listing creation as best-effort.
  */
 export async function createCampListShelterListing(data: ShelterListingData): Promise<ShelterListingResult> {
+  const baseUrl = getCampListUrl();
+  if (!baseUrl) throw new Error("Camp List is not configured (NEXT_PUBLIC_CAMP_LIST_URL is unset)");
+  const replyHost = new URL(baseUrl).hostname;
   const supabase = await createClient();
 
   const body = data.notes?.trim() || `${data.shelterName} — up to ${data.maxOccupants} occupants`;
@@ -44,7 +50,7 @@ export async function createCampListShelterListing(data: ShelterListingData): Pr
       title: data.shelterName,
       body,
       price: data.askingPrice != null ? Math.round(data.askingPrice * 100) : null,
-      reply_email: "reply-placeholder@camp-list.example.com",
+      reply_email: `reply-placeholder@${replyHost}`,
       status: "active",
     })
     .select("id")
@@ -56,7 +62,7 @@ export async function createCampListShelterListing(data: ShelterListingData): Pr
   const serviceClient = createServiceClient();
   const { error: replyEmailError } = await serviceClient
     .from("listings")
-    .update({ reply_email: `reply-${listing.id}@camp-list.example.com` })
+    .update({ reply_email: `reply-${listing.id}@${replyHost}` })
     .eq("id", listing.id);
 
   if (replyEmailError) {
@@ -69,7 +75,6 @@ export async function createCampListShelterListing(data: ShelterListingData): Pr
     );
   }
 
-  const baseUrl = process.env.NEXT_PUBLIC_CAMP_LIST_URL ?? "https://camp-list.example.com";
   return {
     listingId: listing.id,
     shareUrl: `${baseUrl}/housing/${listing.id}`,
