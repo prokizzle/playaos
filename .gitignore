@@ -178,3 +178,18 @@ content/docs/api-reference/*
 # Paid third-party UI kits: never commit (license forbids redistribution)
 catalyst-ui-kit*
 *.ui-kit.zip
+
+# Local tool output and private working files: never commit (open-source release prep)
+.claude/lighthouse/
+.claude/cache/
+.hallmark/
+/photos/
+/Screenshot_*.png
+*.xlsx
+docs/*.pdf
+
+# Agent review scratch output
+apps/wafflecamp-mobile/scratch/
+
+# Personal IDE config
+.idea/

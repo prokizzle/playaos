@@ -3,6 +3,7 @@
   "description": "Burning Man camp membership portal",
   "version": "0.1.0",
   "private": true,
+  "license": "AGPL-3.0-only",
   "packageManager": "pnpm@10.28.0",
   "scripts": {
     "check:env": "node scripts/check-local-env.mjs",

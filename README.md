@@ -65,6 +65,38 @@ AWS_PROFILE=bedrock pnpm run generate:placeholders
 
 This writes `icon.webp`, `icon-512.webp`, `apple-icon.webp`, `hero-playa.webp`, and `summer-camp-hero-default.webp` into `public/`. They are used by default for generic camp content (layout, login, landing, summer camp events without a custom hero). The CLI script generates only the landing hero (pickleball court on the playa, no cacti) using Amazon Nova Canvas.
 
+## Self-hosting
+
+PlayaOS runs on a Supabase project (Postgres, Auth, Storage, Realtime) plus several Next.js apps. Production
+uses Vercel, but each app is a standard Next.js build (`pnpm --filter <package> run build`).
+
+1. **Supabase.** Create a project, then `supabase link` and `supabase db push` to apply `supabase/migrations/`.
+   Enable the access-token hook (see *Supabase Auth Hook Configuration* above). Deploy the edge functions in
+   `supabase/functions/` with `supabase functions deploy`.
+2. **Apps.** Deploy one project per app: `apps/auth` (sign-in), `apps/portal` (per-camp portal on
+   `{slug}.<domain>`), `apps/platform` (camp management on `app.<domain>`) and `services/api` (REST API). The root
+   `src/` app is the marketing site and is optional.
+3. **Environment.** Start from `apps/auth/.env.example`, `apps/portal/.env.example`,
+   `apps/platform/.env.example` and `services/api/.env.example`. Every app needs:
+   - `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, pointing at the same Supabase project.
+   - `SUPABASE_SECRET_KEY` (server-only).
+   - `DATABASE_URL` (privileged role) and `DATABASE_URL_RLS` (the `rls_client` role).
+   - `NEXT_PUBLIC_BASE_DOMAIN`, set to your domain so the auth cookie is shared across subdomains.
+
+   Integrations (email, payments, Sentry, Axiom) are optional and listed in each file. The root `.env.example`
+   is a superset kept for the root app and is partly out of date.
+4. **DNS.** Point `auth.`, `app.` and a wildcard `*.` record for camp subdomains at the matching apps, and add
+   the auth app's callback URLs to the Supabase redirect allowlist.
+
+## License
+
+PlayaOS is licensed under the [GNU Affero General Public License v3.0 only](LICENSE) (`AGPL-3.0-only`), unless a
+package states otherwise.
+
+These published npm packages are MIT-licensed instead, and each ships its own `LICENSE` file: `@playaos/api-client`,
+`@playaos/mcp`, `@playaos/react`, `@playaos/sdk`, `@playaos/ui`, `@playaos/ui-default` and `@playaos/ui-kit`.
+`@playaos/embed-sdk` declares no license yet.
+
 ## Testing
 
 ```bash
