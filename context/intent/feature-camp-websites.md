@@ -37,6 +37,25 @@ Member dues presentation preserves each camp’s configured collection route and
 keeps unavailable balances distinct from paid or zero. Payment activation and
 authenticated staged rollout remain separately controlled. See [dues intent](feature-dues-and-payments.md).
 
+## Reference camp templates
+
+### What
+A camp that wants its own website or member app can start from two generic reference apps: a camp website and a camp mobile app. They show a camp's name and branding, its published events and dates, the apply form, member sign-in, and a signed-in member's dashboard for one event. They ship as a fictional "Example Camp" and are rebranded through configuration.
+
+### Why
+The open-source repository does not include the real camp apps. Camps and contributors still need a working example of a branded camp experience built only on the public PlayaOS contracts.
+
+### Acceptance Criteria
+- The templates use only the published PlayaOS API, embed and UI contracts, never internal data access.
+- They contain no real camp names, domains, photos or member data.
+- The mobile app never holds a camp's org API key or a client secret; it reads camp data through a deployed camp website with the member's own sign-in.
+- A member whose account belongs to another camp is refused; unavailable information is shown as unavailable, never as empty or complete.
+- When a member's camp runs several events, the member picks the event before seeing event data.
+- A missing configuration shows setup guidance instead of failing.
+- A checkout without any real camp app passes every check, and adding a camp app needs no CI change.
+
+See [registry and templates decision](../decisions/075-camp-consumer-registry.md).
+
 ## Native companion preservation
 
 Waffles members retain the native companion's existing identity, offline information, sign-in behavior and release channels during repository consolidation. Importing its source does not publish an update or switch account/data services. Native backend migration and real-device release acceptance remain separate.
@@ -59,6 +78,7 @@ See [mobile intent](../../apps/wafflecamp-mobile/context/intent/project-intent.m
 - [Anti-pattern: Unbounded local validation](../knowledge/anti-patterns/unbounded-local-validation.md)
 - [Project Intent](project-intent.md)
 - [Decision: Camp sites share the workspace](../decisions/046-camp-sites-workspace.md)
+- [Decision: Camp consumer registry and reference templates](../decisions/075-camp-consumer-registry.md)
 - [Feature: Public API and Embeds](feature-public-api-and-embeds.md)
 
 ## BRC member journeys

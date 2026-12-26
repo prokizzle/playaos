@@ -1,3 +1,4 @@
+import { discoverCampApps } from "./camp-apps.mjs";
 import { listScannerTests } from "./scanner-tests.mjs";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -24,8 +25,9 @@ test("selects guard tests that find their targets by scanning the tree", () => {
 
 test("leaves camp suites to their own jobs and selects only test files", () => {
   assert.ok(selected.length > 0);
+  const campDirs = discoverCampApps().map((app) => app.dir);
   for (const path of selected) {
-    assert.doesNotMatch(path, /^apps\/(?:wafflecamp|brc-pickleball-club|wafflecamp-mobile)\//);
+    for (const dir of campDirs) assert.ok(!path.startsWith(`${dir}/`), `${path} belongs to camp app ${dir}`);
     assert.match(path, /\.test\.(?:ts|tsx|mts)$/);
   }
 });
@@ -43,8 +45,24 @@ test("selects a test that reads files only through a scanning helper in __tests_
     write("src/__tests__/pure-helper.ts", "export const add = (a, b) => a + b;\n");
     write("src/__tests__/guard.test.ts", 'import { parse } from "./scan-helper";\n');
     write("src/__tests__/plain.test.ts", 'import { add } from "./pure-helper";\n');
+    // A camp app's own scanning test runs in its own suite; an unmarked app's runs here.
+    for (const [dir, marker] of [
+      ["apps/site", { scope: "site", kind: "web" }],
+      ["apps/portal", undefined],
+    ]) {
+      mkdirSync(join(repo, dir), { recursive: true });
+      write(
+        `${dir}/package.json`,
+        JSON.stringify({
+          name: `@playa-os/${dir.slice(5)}`,
+          private: true,
+          playaos: marker && { campConsumer: marker },
+        }),
+      );
+      write(`${dir}/scan.test.ts`, 'import { readFileSync } from "node:fs";\nreadFileSync("x");\n');
+    }
     execFileSync("git", ["add", "."], { cwd: repo });
-    assert.deepEqual(listScannerTests(repo), ["src/__tests__/guard.test.ts"]);
+    assert.deepEqual(listScannerTests(repo), ["apps/portal/scan.test.ts", "src/__tests__/guard.test.ts"]);
   } finally {
     rmSync(repo, { recursive: true, force: true });
   }

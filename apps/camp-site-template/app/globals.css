@@ -1,0 +1,58 @@
+@import "tailwindcss";
+
+/* The PlayaOS UI packages ship compiled class names; scan them so Tailwind emits their utilities. */
+@source "../node_modules/@playaos/ui-kit/dist";
+@source "../node_modules/@playaos/ui-default/dist";
+@source "../node_modules/@playaos/ui/dist";
+
+@plugin "daisyui" {
+  themes: camp --default;
+}
+
+/*
+ * The camp theme. The root layout overrides --color-primary and --color-primary-content with
+ * NEXT_PUBLIC_CAMP_ACCENT at request time; everything else is a warm neutral you can retune here.
+ */
+@plugin "daisyui/theme" {
+  name: "camp";
+  default: true;
+  color-scheme: light;
+  --color-base-100: #fffaf3;
+  --color-base-200: #f6eee2;
+  --color-base-300: #e9dccb;
+  --color-base-content: #2a211b;
+  --color-primary: #c2410c;
+  --color-primary-content: #ffffff;
+  --color-secondary: #3f3a52;
+  --color-secondary-content: #fffaf3;
+  --color-accent: #0f766e;
+  --color-accent-content: #ffffff;
+  --color-neutral: #2a211b;
+  --color-neutral-content: #fffaf3;
+  --color-info: #2563eb;
+  --color-success: #15803d;
+  --color-warning: #b45309;
+  --color-error: #b91c1c;
+  --radius-field: 0.5rem;
+  --radius-box: 0.875rem;
+  --border: 1px;
+}
+
+@theme {
+  --font-display: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, ui-serif, serif;
+  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+
+body {
+  font-family: var(--font-sans);
+  background:
+    radial-gradient(60rem 30rem at 85% -10%, color-mix(in oklab, var(--color-primary) 14%, transparent), transparent),
+    var(--color-base-100);
+}
+
+h1,
+h2,
+h3 {
+  font-family: var(--font-display);
+  letter-spacing: -0.01em;
+}

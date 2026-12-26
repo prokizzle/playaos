@@ -66,19 +66,21 @@ scope="$(
     const scope = selectScope(paths);
     const scan = selectsScannerTests(paths);
     const docsOnly = paths.length > 0 && !scan && paths.every((p) => /^docs\/|\.md$/.test(p));
-    for (const [k, v] of Object.entries({ ...scope, scan, docs_only: docsOnly })) console.log(`${k.toUpperCase()}=${v}`);
+    const out = { core: scope.core, camps: JSON.stringify(scope.camps), scan, docs_only: docsOnly };
+    for (const [k, v] of Object.entries(out)) console.log(`${k.toUpperCase()}=${v}`);
   ' 2>/dev/null
 )" || scope=""
-CORE=true WAFFLECAMP=true BRC=true MOBILE=true SCAN=true DOCS_ONLY=false
-# Parse rather than eval: accept only known keys with a literal true/false value.
+# CAMPS=ALL runs every camp app this checkout has (scripts/ci/camp-apps.mjs discovers them).
+CORE=true CAMPS=ALL SCAN=true DOCS_ONLY=false
+# Parse rather than eval: accept only known keys with a literal true/false value, and CAMPS only as
+# a JSON array of camp scopes.
+camps_pattern='^\[("[a-z][a-z0-9-]*"(,"[a-z][a-z0-9-]*")*)?\]$'
 while IFS='=' read -r key value; do
   case "$key=$value" in
     CORE=true | CORE=false) CORE="$value" ;;
-    WAFFLECAMP=true | WAFFLECAMP=false) WAFFLECAMP="$value" ;;
-    BRC=true | BRC=false) BRC="$value" ;;
-    MOBILE=true | MOBILE=false) MOBILE="$value" ;;
     SCAN=true | SCAN=false) SCAN="$value" ;;
     DOCS_ONLY=true | DOCS_ONLY=false) DOCS_ONLY="$value" ;;
+    CAMPS=*) [[ "$value" =~ $camps_pattern ]] && CAMPS="$value" ;;
   esac
 done <<<"$scope"
 
@@ -118,8 +120,11 @@ if [ "$CORE" = "true" ]; then
   run "build packages" pnpm build:packages
   run "openapi check" pnpm export-openapi --check
   run "generated docs check" pnpm generate:docs --check
-  run "typecheck packages" pnpm --filter '!@playa-os/wafflecamp' --filter '!@playa-os/brc-pickleball-club' \
-    --filter '!@playa-os/wafflecamp-mobile' -r typecheck
+  step="select camp exclusions"
+  # Captured first so a selector failure fails here instead of type-checking the camps with core.
+  camp_filters="$(node scripts/ci/camp-suites.mjs exclude-filters)"
+  # shellcheck disable=SC2086 # word splitting is intended: one argument per token
+  run "typecheck packages" pnpm $camp_filters -r typecheck
   run "typecheck root" pnpm run typecheck
   if [ -n "${LOCAL_VERIFY_FULL:-}" ]; then
     run "unit tests (full)" pnpm test --pool=forks --maxWorkers=2
@@ -149,27 +154,15 @@ if [ "$CORE" = "true" ]; then
   run "build ai" pnpm --filter @playa-os/ai exec tsc
 fi
 
-for camp in wafflecamp brc-pickleball-club; do
-  flag="WAFFLECAMP"
-  [ "$camp" = "brc-pickleball-club" ] && flag="BRC"
-  [ "${!flag}" = "true" ] || continue
-  if [ "$CORE" != "true" ]; then
-    run "$camp dependencies" pnpm --fail-if-no-match --filter "@playa-os/$camp" run build:dependencies
-  fi
-  run "$camp typecheck" pnpm --fail-if-no-match --filter "@playa-os/$camp" run typecheck
-  run "$camp test" pnpm --fail-if-no-match --filter "@playa-os/$camp" run test
-  run "$camp build" pnpm --fail-if-no-match --filter "@playa-os/$camp" run build
-done
-
-if [ "$MOBILE" = "true" ]; then
-  run "mobile typecheck" pnpm --fail-if-no-match --filter @playa-os/wafflecamp-mobile run typecheck
-  run "mobile test" pnpm --fail-if-no-match --filter @playa-os/wafflecamp-mobile run test --coverage --maxWorkers=2
-  run "mobile expo check" pnpm --fail-if-no-match --filter @playa-os/wafflecamp-mobile run check:expo
-  run "mobile bundle" pnpm --fail-if-no-match --filter @playa-os/wafflecamp-mobile run build
+# Each selected camp app's typecheck, tests and build (web apps build their own workspace
+# dependencies first when core did not; native apps add the Expo check). camp-suites.mjs prints the
+# failing app and script.
+if [ "$CAMPS" != "[]" ]; then
+  run "camp apps" env CAMPS="$CAMPS" CORE="$CORE" node scripts/ci/camp-suites.mjs all
 fi
 
 step=""
-selected="core=$CORE camps=$WAFFLECAMP/$BRC/$MOBILE"
+selected="core=$CORE camps=$CAMPS"
 [ -n "${LOCAL_VERIFY_FULL:-}" ] && selected="$selected full"
 post_status success "passed on $host (base $short_base, $selected)"
 echo

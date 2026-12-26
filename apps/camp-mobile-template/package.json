@@ -1,0 +1,61 @@
+{
+  "name": "@playa-os/camp-mobile-template",
+  "description": "Reference camp mobile app (Expo). Talks to a camp-site-template deployment; fork and rebrand it for your camp.",
+  "main": "expo-router/entry",
+  "version": "0.1.0",
+  "private": true,
+  "playaos": {
+    "campConsumer": {
+      "scope": "mobile-template",
+      "kind": "native"
+    }
+  },
+  "scripts": {
+    "start": "expo start",
+    "ios": "expo start --ios",
+    "android": "expo start --android",
+    "web": "expo start --web",
+    "lint": "biome check .",
+    "lint:fix": "biome check --write .",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "build": "expo export --platform all --max-workers 2",
+    "check:expo": "EXPO_OFFLINE=1 expo install --check"
+  },
+  "dependencies": {
+    "expo": "57.0.32",
+    "expo-constants": "57.0.23",
+    "expo-crypto": "57.0.4",
+    "expo-linking": "57.0.13",
+    "expo-router": "57.0.30",
+    "expo-secure-store": "57.0.4",
+    "expo-status-bar": "57.0.1",
+    "expo-web-browser": "57.0.3",
+    "react": "19.2.3",
+    "react-dom": "19.2.3",
+    "react-native": "0.86.3",
+    "react-native-safe-area-context": "5.7.0",
+    "react-native-screens": "4.26.2",
+    "react-native-web": "0.21.3",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.5.15",
+    "@types/node": "^26",
+    "@types/react": "19.2.14",
+    "@vitest/coverage-v8": "5.0.3",
+    "typescript": "7.0.2",
+    "vitest": "5.0.3"
+  },
+  "engines": {
+    "node": ">=20.19.4"
+  },
+  "expo": {
+    "install": {
+      "exclude": [
+        "typescript"
+      ]
+    }
+  }
+}

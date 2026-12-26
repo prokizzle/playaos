@@ -1,41 +1,52 @@
-import {
-  CAMP_FILE_CONSUMERS,
-  CAMP_PACKAGE_CONSUMERS,
-  SCANNER_DOC_INPUTS,
-  selectScope,
-  selectsScannerTests,
-} from "./camp-scope.mjs";
+import { campRegistry } from "./camp-apps.mjs";
+import { SCANNER_DOC_INPUTS, selectScope, selectsScannerTests } from "./camp-scope.mjs";
 import assert from "node:assert/strict";
-import { readdirSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 const here = dirname(fileURLToPath(import.meta.url));
 
-const all = { core: true, wafflecamp: true, brc: true, mobile: true };
+// A fixed registry, so classification is tested the same way whether or not this checkout has
+// any camp app. camp-apps.test.mjs covers how the real registry is discovered.
+const registry = {
+  apps: [
+    { scope: "mobile-app", kind: "native", dir: "apps/example-mobile", name: "@playa-os/example-mobile" },
+    { scope: "shop", kind: "web", dir: "apps/example-shop", name: "@playa-os/example-shop" },
+    { scope: "site", kind: "web", dir: "apps/example-site", name: "@playa-os/example-site" },
+  ],
+  packageConsumers: {
+    "api-client": ["shop", "site"],
+    react: ["site"],
+    ui: ["shop", "site"],
+  },
+  fileConsumers: {
+    "packages/portal-infra/src/__test-shims__/server-only.ts": ["site"],
+    "packages/shared/tsconfig": ["mobile-app"],
+  },
+};
+const select = (paths) => selectScope(paths, registry);
+const scans = (paths) => selectsScannerTests(paths, registry);
+const all = { core: true, camps: ["mobile-app", "shop", "site"] };
+const coreOnly = { core: true, camps: [] };
+
 test("camp edits select only their own app", () => {
-  assert.deepEqual(selectScope(["apps/wafflecamp/src/app/page.tsx"]), {
+  assert.deepEqual(select(["apps/example-site/app/page.tsx"]), { core: false, camps: ["site"] });
+  assert.deepEqual(select(["apps/example-shop/lib/cart.ts"]), { core: false, camps: ["shop"] });
+});
+
+test("mixed app edits select both camps, in registry order", () => {
+  assert.deepEqual(select(["apps/example-site/package.json", "apps/example-shop/lib/auth.ts"]), {
     core: false,
-    wafflecamp: true,
-    brc: false,
-    mobile: false,
-  });
-  assert.deepEqual(selectScope(["apps/brc-pickleball-club/app/page.tsx"]), {
-    core: false,
-    wafflecamp: false,
-    brc: true,
-    mobile: false,
+    camps: ["shop", "site"],
   });
 });
-test("mixed app edits select both camps", () => {
-  assert.deepEqual(selectScope(["apps/wafflecamp/package.json", "apps/brc-pickleball-club/lib/auth.ts"]), {
-    core: false,
-    wafflecamp: true,
-    brc: true,
-    mobile: false,
-  });
+
+test("an app directory sharing a camp's prefix is not that camp", () => {
+  assert.deepEqual(select(["apps/example-site-admin/app/page.tsx"]), coreOnly);
 });
+
 test("shared contracts, workspace config, CI and unknown paths select everything", () => {
   for (const path of [
     "services/api/src/index.ts",
@@ -50,7 +61,7 @@ test("shared contracts, workspace config, CI and unknown paths select everything
     "new-directory/file.ts",
     ".husky/pre-push",
   ]) {
-    assert.deepEqual(selectScope([path]), all, path);
+    assert.deepEqual(select([path]), all, path);
   }
 });
 
@@ -60,7 +71,6 @@ test("non-camp app, internal package and backend edits run only core", () => {
     "packages/db/src/queries/events.ts",
     "packages/portal-data/src/members/event-readiness.ts",
     "packages/mcp/src/index.ts",
-    "packages/sdk/src/index.ts",
     "packages/embed-sdk/src/index.ts",
     "services/ai/src/index.ts",
     "src/app/(marketing)/page.tsx",
@@ -70,188 +80,108 @@ test("non-camp app, internal package and backend edits run only core", () => {
     "packages/toString/src/index.ts",
     "packages/constructor/src/index.ts",
   ]) {
-    assert.deepEqual(selectScope([path]), { core: true, wafflecamp: false, brc: false, mobile: false }, path);
+    assert.deepEqual(select([path]), coreOnly, path);
   }
+});
+
+test("a path under a camp app this checkout does not have selects core (a PR that deletes it)", () => {
+  assert.deepEqual(select(["apps/retired-camp/app/page.tsx"]), coreOnly);
+  assert.deepEqual(selectScope(["apps/retired-camp/app/page.tsx"], { ...registry, apps: [] }), coreOnly);
 });
 
 test("published packages select core plus the camps that consume them", () => {
-  assert.deepEqual(selectScope(["packages/ui/src/button.tsx"]), {
-    core: true,
-    wafflecamp: true,
-    brc: true,
-    mobile: false,
-  });
-  assert.deepEqual(selectScope(["packages/react/src/index.ts"]), {
-    core: true,
-    wafflecamp: false,
-    brc: true,
-    mobile: false,
-  });
+  assert.deepEqual(select(["packages/ui/src/button.tsx"]), { core: true, camps: ["shop", "site"] });
+  assert.deepEqual(select(["packages/react/src/index.ts"]), { core: true, camps: ["site"] });
 });
 
-test("camp package consumers match the camps' package.json workspace dependencies", () => {
-  const root = resolve(here, "../..");
-  const workspaceDeps = (dir) => {
-    const manifest = JSON.parse(readFileSync(resolve(root, dir, "package.json"), "utf8"));
-    // Each section separately: a semver peer range must not hide the same package's workspace link.
-    const sections = ["dependencies", "devDependencies", "peerDependencies", "optionalDependencies"];
-    return [
-      ...new Set(
-        sections.flatMap((section) =>
-          Object.entries(manifest[section] ?? {})
-            .filter(([, version]) => String(version).startsWith("workspace:"))
-            .map(([name]) => name),
-        ),
-      ),
-    ];
-  };
-  const packageDirs = Object.fromEntries(
-    readdirSync(resolve(root, "packages"), { withFileTypes: true })
-      .filter((entry) => entry.isDirectory())
-      .flatMap((entry) => {
-        try {
-          const { name } = JSON.parse(readFileSync(resolve(root, "packages", entry.name, "package.json"), "utf8"));
-          return [[name, entry.name]];
-        } catch {
-          return [];
-        }
-      }),
-  );
-  const expected = {};
-  for (const [camp, dir] of [
-    ["wafflecamp", "apps/wafflecamp"],
-    ["brc", "apps/brc-pickleball-club"],
-    ["mobile", "apps/wafflecamp-mobile"],
-  ]) {
-    const pending = [...workspaceDeps(dir)];
-    const seen = new Set();
-    while (pending.length > 0) {
-      const name = pending.pop();
-      const pkg = packageDirs[name];
-      assert.ok(pkg, `${camp} depends on unknown workspace package ${name}`);
-      if (seen.has(pkg)) continue;
-      seen.add(pkg);
-      pending.push(...workspaceDeps(`packages/${pkg}`));
-    }
-    for (const pkg of seen) expected[pkg] = [...(expected[pkg] ?? []), camp];
-  }
-  const normalize = (map) =>
-    Object.fromEntries(
-      Object.entries(map)
-        .map(([pkg, camps]) => [pkg, [...camps].sort()])
-        .sort(([a], [b]) => a.localeCompare(b)),
-    );
-  assert.deepEqual(normalize(CAMP_PACKAGE_CONSUMERS), normalize(expected));
+test("files a camp's config reaches outside its own app select that camp", () => {
+  assert.deepEqual(select(["packages/portal-infra/src/__test-shims__/server-only.ts"]), {
+    core: true,
+    camps: ["site"],
+  });
+  // A directory reference covers the files under it.
+  assert.deepEqual(select(["packages/shared/tsconfig/base.json"]), { core: true, camps: ["mobile-app"] });
+  assert.deepEqual(select(["packages/portal-infra/src/errors/index.ts"]), coreOnly);
+  assert.deepEqual(select(["packages/shared/tsconfig-old/base.json"]), coreOnly);
 });
 
 test("renames preserve the previous path's scope", () => {
-  assert.deepEqual(selectScope(["apps/wafflecamp-mobile/src/new.ts", "packages/api-client/src/old.ts"]), {
+  assert.deepEqual(select(["apps/example-mobile/src/new.ts", "packages/api-client/src/old.ts"]), all);
+  assert.deepEqual(select(["apps/example-site/src/new.ts", "packages/db/src/old.ts"]), {
     core: true,
-    wafflecamp: true,
-    brc: true,
-    mobile: true,
-  });
-  assert.deepEqual(selectScope(["apps/wafflecamp/src/new.ts", "packages/db/src/old.ts"]), {
-    core: true,
-    wafflecamp: true,
-    brc: false,
-    mobile: false,
+    camps: ["site"],
   });
 });
-test("empty, malformed, or incomplete detection selects everything", () => {
-  for (const paths of [[], null, [null], ["../file"], ["/absolute"], [""]]) assert.deepEqual(selectScope(paths), all);
+
+test("empty, malformed, or incomplete detection selects everything present", () => {
+  for (const paths of [[], null, [null], ["../file"], ["/absolute"], [""]]) assert.deepEqual(select(paths), all);
   // Empty and "." segments would otherwise misclassify (packages//ui -> core only) and skip camp suites.
   for (const path of ["packages//ui/src/button.tsx", "packages/./ui/src/button.tsx", "apps/portal/", "./src/x.ts"])
-    assert.deepEqual(selectScope([path]), all, path);
+    assert.deepEqual(select([path]), all, path);
+  // With no camp app present, "everything" is core alone.
+  assert.deepEqual(selectScope([], { apps: [], packageConsumers: {}, fileConsumers: {} }), coreOnly);
 });
 
 test("root documentation updates do not broaden camp-only changes", () => {
   assert.deepEqual(
-    selectScope(["apps/wafflecamp/src/page.tsx", "context/evolution/changelog.md", "docs/plans/rollout.md"]),
-    { core: false, wafflecamp: true, brc: false, mobile: false },
+    select(["apps/example-site/src/page.tsx", "context/evolution/changelog.md", "docs/plans/rollout.md"]),
+    { core: false, camps: ["site"] },
   );
 });
 
-test("mobile-only edits stay isolated while shared contracts check mobile too", () => {
-  assert.deepEqual(selectScope(["apps/wafflecamp-mobile/app/index.tsx", "context/evolution/changelog.md"]), {
+test("native-only edits stay isolated while shared contracts check native apps too", () => {
+  assert.deepEqual(select(["apps/example-mobile/app/index.tsx", "context/evolution/changelog.md"]), {
     core: false,
-    wafflecamp: false,
-    brc: false,
-    mobile: true,
+    camps: ["mobile-app"],
   });
-  assert.deepEqual(selectScope(["apps/wafflecamp-mobile/app/index.tsx", "services/api/src/index.ts"]), all);
-  assert.deepEqual(selectScope(["docs/mobile.md", "apps/wafflecamp-mobile/lib/old.ts"]), {
+  assert.deepEqual(select(["apps/example-mobile/app/index.tsx", "services/api/src/index.ts"]), all);
+  assert.deepEqual(select(["docs/mobile.md", "apps/example-mobile/lib/old.ts"]), {
     core: false,
-    wafflecamp: false,
-    brc: false,
-    mobile: true,
+    camps: ["mobile-app"],
   });
 });
 
-test("files a camp's config reaches outside its own app select that camp", () => {
-  const root = resolve(here, "../..");
-  const camps = [
-    ["wafflecamp", "apps/wafflecamp"],
-    ["brc", "apps/brc-pickleball-club"],
-    ["mobile", "apps/wafflecamp-mobile"],
-  ];
-  for (const [camp, dir] of camps) {
-    const configs = readdirSync(resolve(root, dir)).filter((name) =>
-      /^(?:vitest|vite|next|metro|babel)\.config\.|^tsconfig.*\.json$/.test(name),
-    );
-    for (const config of configs) {
-      const text = readFileSync(resolve(root, dir, config), "utf8");
-      for (const [, path] of text.matchAll(/(?:\.\.\/)+((?:packages|services)\/[\w./@-]+)/g)) {
-        assert.ok(selectScope([path])[camp], `${dir}/${config} reaches ${path}, which must select ${camp}`);
-      }
-    }
+test("with no registry argument, selection uses the camp apps discovered in this checkout", () => {
+  const discovered = campRegistry().apps.map((app) => app.scope);
+  assert.deepEqual(selectScope([]), { core: true, camps: discovered });
+  assert.deepEqual(selectScope(["package.json"]), { core: true, camps: discovered });
+  assert.deepEqual(selectScope(["apps/portal/src/app/page.tsx"]), coreOnly);
+  for (const app of campRegistry().apps) {
+    assert.deepEqual(selectScope([`${app.dir}/README-not-docs.ts`]), { core: false, camps: [app.scope] }, app.dir);
   }
-  assert.ok(Object.hasOwn(CAMP_FILE_CONSUMERS, "packages/portal-infra/src/__test-shims__/server-only.ts"));
-  assert.deepEqual(selectScope(["packages/portal-infra/src/__test-shims__/server-only.ts"]), {
-    core: true,
-    wafflecamp: false,
-    brc: true,
-    mobile: false,
-  });
-  assert.deepEqual(selectScope(["packages/portal-infra/src/errors/index.ts"]), {
-    core: true,
-    wafflecamp: false,
-    brc: false,
-    mobile: false,
-  });
 });
 
 test("camp-only PRs still run the root source scanners, which read camp files (playa-0i3qp.11.135)", () => {
   for (const path of [
-    "apps/wafflecamp/src/app/(portal)/member/page.tsx",
-    "apps/brc-pickleball-club/app/page.tsx",
-    "apps/wafflecamp-mobile/app/index.tsx",
+    "apps/example-site/app/(portal)/member/page.tsx",
+    "apps/example-shop/app/page.tsx",
+    "apps/example-mobile/app/index.tsx",
   ]) {
-    assert.equal(selectScope([path]).core, false, path);
-    assert.equal(selectsScannerTests([path]), true, path);
+    assert.equal(select([path]).core, false, path);
+    assert.equal(scans([path]), true, path);
   }
-  assert.equal(selectsScannerTests(["apps/wafflecamp/src/page.tsx", "docs/plans/rollout.md"]), true);
+  assert.equal(scans(["apps/example-site/src/page.tsx", "docs/plans/rollout.md"]), true);
 });
 
 test("the scanners run whenever core runs, and on malformed or empty input", () => {
   for (const paths of [["apps/portal/src/app/page.tsx"], ["services/api/src/index.ts"], [], null, [null], ["../x"]]) {
-    assert.equal(selectsScannerTests(paths), true, JSON.stringify(paths));
+    assert.equal(scans(paths), true, JSON.stringify(paths));
   }
 });
 
 test("an edit to a scanner's documentation input selects the scanners; other documentation does not", () => {
   for (const path of SCANNER_DOC_INPUTS) {
-    assert.equal(selectScope([path]).core, false, path);
-    assert.equal(selectsScannerTests([path]), true, path);
+    assert.equal(select([path]).core, false, path);
+    assert.equal(scans([path]), true, path);
   }
   for (const paths of [
     ["docs/plans/rollout.md"],
     ["README.md", "context/evolution/changelog.d/x.md"],
     // Markdown inside a camp app is documentation too (#2523 review).
-    ["apps/wafflecamp/README.md"],
-    ["apps/brc-pickleball-club/docs/setup.md", "apps/wafflecamp-mobile/README.md"],
+    ["apps/example-site/README.md"],
+    ["apps/example-shop/docs/setup.md", "apps/example-mobile/README.md"],
   ]) {
-    assert.equal(selectsScannerTests(paths), false, JSON.stringify(paths));
+    assert.equal(scans(paths), false, JSON.stringify(paths));
   }
 });
 

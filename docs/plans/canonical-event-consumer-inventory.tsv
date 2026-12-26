@@ -114,6 +114,19 @@ apps/brc-pickleball-club/lib/reconciliation/plan.ts	apps/brc-pickleball-club	sou
 apps/brc-pickleball-club/lib/sentry-privacy.test.ts	apps/brc-pickleball-club	tests	owned:playa-0i3qp.11.3	playa-0i3qp.11.3	camp website consumes the published event-aware contracts
 apps/brc-pickleball-club/middleware-event-selection.test.ts	apps/brc-pickleball-club	tests	owned:playa-0i3qp.11.3	playa-0i3qp.11.3	camp website consumes the published event-aware contracts
 apps/brc-pickleball-club/middleware.ts	apps/brc-pickleball-club	source-candidate	owned:playa-0i3qp.11.3	playa-0i3qp.11.3	camp website consumes the published event-aware contracts
+apps/camp-mobile-template/app/(tabs)/profile.tsx	apps/camp-mobile-template	source-candidate	not-annual	-	no legacy-context word, year predicate, clock year or active-year/camp-years import
+apps/camp-mobile-template/lib/api.test.ts	apps/camp-mobile-template	tests	not-annual	-	no legacy-context word, year predicate, clock year or active-year/camp-years import
+apps/camp-mobile-template/lib/api.ts	apps/camp-mobile-template	source-candidate	not-annual	-	no legacy-context word, year predicate, clock year or active-year/camp-years import
+apps/camp-mobile-template/lib/schemas.ts	apps/camp-mobile-template	source-candidate	not-annual	-	no legacy-context word, year predicate, clock year or active-year/camp-years import
+apps/camp-site-template/app/api/app/v1/dashboard/route.ts	apps/camp-site-template	source-candidate	not-annual	-	no legacy-context word, year predicate, clock year or active-year/camp-years import
+apps/camp-site-template/app/api/app/v1/route-handlers.test.ts	apps/camp-site-template	tests	not-annual	-	no legacy-context word, year predicate, clock year or active-year/camp-years import
+apps/camp-site-template/app/member/page.tsx	apps/camp-site-template	source-candidate	not-annual	-	no legacy-context word, year predicate, clock year or active-year/camp-years import
+apps/camp-site-template/lib/camp.test.ts	apps/camp-site-template	tests	not-annual	-	no legacy-context word, year predicate, clock year or active-year/camp-years import
+apps/camp-site-template/lib/camp.ts	apps/camp-site-template	source-candidate	not-annual	-	no legacy-context word, year predicate, clock year or active-year/camp-years import
+apps/camp-site-template/lib/format.ts	apps/camp-site-template	source-candidate	not-annual	-	no legacy-context word, year predicate, clock year or active-year/camp-years import
+apps/camp-site-template/lib/member.test.ts	apps/camp-site-template	tests	not-annual	-	no legacy-context word, year predicate, clock year or active-year/camp-years import
+apps/camp-site-template/lib/member.ts	apps/camp-site-template	source-candidate	not-annual	-	no legacy-context word, year predicate, clock year or active-year/camp-years import
+apps/camp-site-template/test/fake-client.ts	apps/camp-site-template	tests	not-annual	-	no legacy-context word, year predicate, clock year or active-year/camp-years import
 apps/platform/src/app/api/orgs/[orgId]/migration/execute/route.test.ts	apps/platform	tests	owned:playa-0i3qp.11.2	playa-0i3qp.11.2	platform org creation, defaults and migration import follow the camp route cutover
 apps/platform/src/app/orgs/[orgId]/audit/data.test.ts	apps/platform	tests	owned:playa-0i3qp.11.2	playa-0i3qp.11.2	platform org creation, defaults and migration import follow the camp route cutover
 apps/platform/src/app/orgs/[orgId]/audit/data.ts	apps/platform	source-candidate	owned:playa-0i3qp.11.2	playa-0i3qp.11.2	platform org creation, defaults and migration import follow the camp route cutover

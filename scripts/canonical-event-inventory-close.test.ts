@@ -162,6 +162,26 @@ describe("stale reviewed exceptions", () => {
     );
   });
 
+  // Needs an apps/ entry in the real map; skipped once none is left.
+  const appEntry = [...REVIEWED_EXCEPTIONS.keys()].find((key) => key.startsWith("apps/"));
+  it.skipIf(appEntry === undefined)(
+    "warns, rather than fails, for an entry under an app this checkout does not have",
+    () => {
+      const entry = appEntry ?? "";
+      const appDir = entry.split("/").slice(0, 2).join("/");
+      const result = checkInventory([], [], new Set([path]));
+      expect(result.errors.filter((error) => error.startsWith(`${entry}:`))).toEqual([]);
+      expect(result.warnings).toContain(
+        `${entry}: REVIEWED_EXCEPTIONS entry is for ${appDir}/, which this checkout does not have`,
+      );
+      // With the app present but the file gone, the entry is stale as before.
+      const present = checkInventory([], [], new Set([path, `${appDir}/package.json`]));
+      expect(present.errors).toContain(
+        `${entry}: REVIEWED_EXCEPTIONS entry points to a missing or untracked file; drop it`,
+      );
+    },
+  );
+
   it("calls a tracked entry with no discovery signal not needed", () => {
     expect(checkInventory([], [], new Set([path])).errors).toContain(
       `${path}: REVIEWED_EXCEPTIONS entry is not needed (the file classifies without it); drop it`,

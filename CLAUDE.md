@@ -15,7 +15,7 @@ pnpm workspace with three package groups:
 
 | Directory | Packages | Purpose |
 |-----------|----------|---------|
-| `apps/` | `auth`, `platform`, `portal`, `status`, `wafflecamp`, `brc-pickleball-club`, `wafflecamp-mobile` | Deployable web apps and the independently released Expo companion — `apps/portal` is the live camp portal |
+| `apps/` | `auth`, `platform`, `portal`, `status`, `wafflecamp`, `brc-pickleball-club`, `wafflecamp-mobile`, `camp-site-template`, `camp-mobile-template` | Deployable web apps, the independently released Expo companion, and two reference camp templates — `apps/portal` is the live camp portal |
 | `packages/` | `api-client`, `auth`, `casl`, `db`, `embed-sdk`, `mcp`, `portal-auth`, `portal-data`, `portal-infra`, `portal-ui`, `queue`, `react`, `sdk`, `shared`, `ui`, `ui-default`, `ui-kit` | Shared libraries |
 | `services/` | `ai`, `api` | Backend services |
 
@@ -35,6 +35,8 @@ Note `@playaos/api-client` is the **no-hyphen** form — it is a common mis-impo
 Workspace commands: `pnpm build:packages`, `pnpm build:services`, `pnpm typecheck:all`.
 
 Camp website work lives in `apps/wafflecamp` and `apps/brc-pickleball-club`; load their scoped `AGENTS.md`. They consume `@playaos/*` public contracts, never internal DB/domain packages. Run their tests from their own package context; root Vitest deliberately excludes them. ADR-120 documents migration and independent deployment ownership.
+
+`apps/camp-site-template` (Next.js) and `apps/camp-mobile-template` (Expo) are generic, rebrandable "Example Camp" reference apps under the same boundary; they replace the real camp apps in the open-source repo, which a filter builds without `apps/wafflecamp*` and `apps/brc-pickleball-club`. They have no Vercel or EAS project and must contain no real camp names. Camp apps are **discovered, not listed** (ADR-139): each marks itself with `"playaos": {"campConsumer": {"scope", "kind"}}` in its `package.json`, and CI and `local-verify.sh` run them through `node scripts/ci/camp-suites.mjs <phase>` (`CAMPS=ALL` = every camp app on disk). Never name a camp app in `ci.yml`; a checkout without any of them must still pass.
 
 On the dev laptop, run heavy installs/builds/tests through `~/.local/bin/playa-validate`, one at a time. Use Vitest `--maxWorkers=2`; never overlap heavy validation jobs across worktrees. The wrapper enforces aggregate memory/CPU limits so the desktop stays responsive.
 
@@ -82,6 +84,8 @@ Full agent instructions: **[.cursor/rules/socraticode.mdc](./.cursor/rules/socra
 | `apps/portal/**` | `pnpm --filter @playa-os/portal run build` |
 | `apps/wafflecamp/**` | `pnpm --filter @playa-os/wafflecamp run build` |
 | `apps/brc-pickleball-club/**` | `pnpm --filter @playa-os/brc-pickleball-club run build` |
+| `apps/camp-site-template/**` | `pnpm --filter @playa-os/camp-site-template run build` |
+| `apps/camp-mobile-template/**` | `pnpm --filter @playa-os/camp-mobile-template run build` (`expo export`) |
 | `apps/platform/**` | `pnpm --filter @playa-os/platform run build` |
 | `src/app/(marketing)/**`, root marketing libs | `pnpm run build` |
 | `services/api/**` | `pnpm --filter @playa-os/api run build` |
@@ -97,6 +101,7 @@ Full agent instructions: **[.cursor/rules/socraticode.mdc](./.cursor/rules/socra
 | `services/api/` | `playa-os-api` |
 | `apps/wafflecamp/` | `waffles-admin` |
 | `apps/brc-pickleball-club/` | `brcpickleballclub-com` |
+| `apps/camp-site-template/`, `apps/camp-mobile-template/` | none (reference templates, CI-built only) |
 
 **App-URL env (gotcha):** `getAppUrl()` / `getMarketingAppUrl()` silently fall back to `VERCEL_URL` (the internal `*.vercel.app`) when `NEXT_PUBLIC_APP_URL` is unset — leaking internal URLs into links/redirects. **There are two independent copies of this fallback** — `src/lib/app-url.ts` and `packages/portal-data/src/config/app-url.ts` — so fixing one does not fix the other. Each prod project needs `NEXT_PUBLIC_BASE_DOMAIN=playaos.app`; the marketing project (`playa-os`) also needs `NEXT_PUBLIC_APP_URL=https://app.playaos.app` + `NEXT_PUBLIC_SITE_URL=https://playaos.app`. `NEXT_PUBLIC_*` are inlined at **build time** → redeploy after changing them.
 

@@ -33,6 +33,7 @@ Skipping mesh load and jumping to SocratiCode / `docs/decisions/` alone is a pro
 | tenancy / `orgId` / RLS / profiles | `feature-multi-tenancy.md`, `decisions/003-multi-tenancy-model.md`, `015-browser-session-rls.md` |
 | marketplace / directory / listings | `feature-marketplace-and-directory.md` |
 | `apps/wafflecamp/**`, `apps/brc-pickleball-club/**` | `feature-camp-websites.md`, `decisions/046-camp-sites-workspace.md`, scoped app `AGENTS.md` |
+| `apps/camp-site-template/**`, `apps/camp-mobile-template/**`, `scripts/ci/camp-*.mjs` | `feature-camp-websites.md`, `decisions/046-camp-sites-workspace.md`, `decisions/075-camp-consumer-registry.md`, scoped app `AGENTS.md` |
 | public API / embeds | `feature-public-api-and-embeds.md` |
 
 If nothing matches, still load `project-intent.md` and the closest feature; create a feature file when adding a new user-facing capability.

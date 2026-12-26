@@ -37,7 +37,7 @@ through GitHub Security Advisories (`SECURITY.md`); conduct follows Contributor 
 The README's Self-hosting section is the entry point for running your own instance. Fixtures, docs and seed
 data use fictional people only; real member data never belongs in the repo.
 
-The codebase is a pnpm monorepo with independently deployed apps, shared libraries and backend services. Wafflecamp and BRC camp websites, plus the independently released Waffles native companion, live alongside the platform for coordinated maintenance.
+The codebase is a pnpm monorepo with independently deployed apps, shared libraries and backend services. Wafflecamp and BRC camp websites, plus the independently released Waffles native companion, live alongside the platform for coordinated maintenance. Two generic reference apps, a camp site template and a camp mobile template, show how a camp builds its own branded website and member app on the public contracts; they replace the real camp apps in the open-source repository.
 
 Established and stable: multi-tenancy, authentication, the portal and platform surfaces, the
 REST API, background queues, the UI kit, and assistant access to official Burning Man reference data. Under active development: member groups, marketplace/gift layer, MCP SDK v2, schema domain extraction.

@@ -7,13 +7,12 @@
 // non-test module there that itself reads files, e.g. a `parse(path)` wrapper) is selected too.
 // Matching is a text heuristic: a test that reads files through another API is not selected
 // and first runs on main, where the full suite runs.
+import { discoverCampApps } from "./camp-apps.mjs";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
 const FS_READ_PATTERN = String.raw`readdirSync|globSync|readFileSync|statSync|import\.meta\.glob`;
 const TEST_FILES = ["*.test.ts", "*.test.tsx", "*.test.mts"];
-// Camp apps run their own suites in their own CI steps.
-const CAMP_APPS = ["apps/wafflecamp", "apps/brc-pickleball-club", "apps/wafflecamp-mobile"];
 
 function grepFiles(cwd, args) {
   try {
@@ -31,7 +30,6 @@ function grepFiles(cwd, args) {
 }
 
 const isTestFile = (file) => /\.test\.(?:ts|tsx|mts)$/.test(file);
-const outsideCampApps = (file) => !CAMP_APPS.some((dir) => file.startsWith(`${dir}/`));
 
 /** Non-test modules in a `__tests__` directory that read files: the shared scanning helpers. */
 function scanningHelpers(cwd) {
@@ -52,7 +50,10 @@ function helperImporters(cwd, helpers, pathspecs) {
 }
 
 export function listScannerTests(cwd = process.cwd()) {
-  const pathspecs = [...TEST_FILES, ...CAMP_APPS.map((dir) => `:(exclude,glob)${dir}/**`)];
+  // Camp apps run their own suites in their own CI step (scripts/ci/camp-suites.mjs).
+  const campDirs = discoverCampApps(cwd).map((app) => app.dir);
+  const outsideCampApps = (file) => !campDirs.some((dir) => file.startsWith(`${dir}/`));
+  const pathspecs = [...TEST_FILES, ...campDirs.map((dir) => `:(exclude,glob)${dir}/**`)];
   const direct = grepFiles(cwd, ["-E", FS_READ_PATTERN, "--", ...pathspecs]);
   const viaHelper = helperImporters(cwd, scanningHelpers(cwd), pathspecs);
   // Post-filter so correctness does not depend on Git's pathspec glob mode.

@@ -633,7 +633,9 @@ export function checkInventory(
     }
   }
   errors.push(...rowOrderErrors(rows));
-  errors.push(...staleReviewedExceptions(scans, tracked));
+  const stale = staleReviewedExceptions(scans, tracked);
+  errors.push(...stale.errors);
+  warnings.push(...stale.warnings);
   return { errors, warnings };
 }
 
@@ -644,22 +646,38 @@ export function checkInventory(
  * and an open owner takes precedence anyway). With the repo's tracked files, an entry that is no
  * longer discovered is stale too; a hand-built scan set (unit tests) checks only the entries it
  * scanned.
+ *
+ * An entry under an app this checkout does not have at all (a camp consumer app, which the public
+ * repository leaves out) is a warning, not an error: the entry is still right where the app exists.
  */
 const NO_REVIEWED_EXCEPTIONS: ReadonlyMap<string, string> = new Map();
 
-function staleReviewedExceptions(scans: readonly FileScan[], tracked?: ReadonlySet<string>): string[] {
+function absentAppDir(path: string, tracked: ReadonlySet<string>): string | undefined {
+  const appDir = /^apps\/[^/]+\//.exec(path)?.[0];
+  if (!appDir) return undefined;
+  for (const file of tracked) if (file.startsWith(appDir)) return undefined;
+  return appDir;
+}
+
+function staleReviewedExceptions(scans: readonly FileScan[], tracked?: ReadonlySet<string>): CheckResult {
   const byPath = new Map(scans.map((scan) => [scan.path, scan]));
   const errors: string[] = [];
+  const warnings: string[] = [];
   for (const path of REVIEWED_EXCEPTIONS.keys()) {
     const scan = byPath.get(path);
     if (scan ? classify(path, scan, NO_REVIEWED_EXCEPTIONS).disposition === "unclassified" : !tracked) continue;
+    const absentApp = !scan && tracked ? absentAppDir(path, tracked) : undefined;
+    if (absentApp) {
+      warnings.push(`${path}: REVIEWED_EXCEPTIONS entry is for ${absentApp}, which this checkout does not have`);
+      continue;
+    }
     errors.push(
       !scan && !tracked?.has(path)
         ? `${path}: REVIEWED_EXCEPTIONS entry points to a missing or untracked file; drop it`
         : `${path}: REVIEWED_EXCEPTIONS entry is not needed (the file classifies without it); drop it`,
     );
   }
-  return errors;
+  return { errors, warnings };
 }
 
 // ---------------------------------------------------------------------------

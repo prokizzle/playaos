@@ -39,6 +39,9 @@ export default defineConfig({
       "apps/wafflecamp-mobile/**",
       "scripts/ci/*.test.mjs",
       "apps/brc-pickleball-club/**",
+      // Camp consumer apps run their own suites (scripts/ci/camp-suites.mjs).
+      "apps/camp-site-template/**",
+      "apps/camp-mobile-template/**",
     ],
     coverage: {
       provider: "v8",

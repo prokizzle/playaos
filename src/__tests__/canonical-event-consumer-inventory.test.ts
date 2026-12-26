@@ -75,7 +75,11 @@ describe("canonical-event consumer inventory", () => {
   });
 
   it("fails when an already-classified file regresses to a different disposition", () => {
-    const migrated = rows.find((row) => row.kind === "source-candidate" && row.disposition === "migrated");
+    // A row this checkout discovers: rows for a camp app the checkout lacks have no scan to regress.
+    const discovered = new Set(scans.map((scan) => scan.path));
+    const migrated = rows.find(
+      (row) => row.kind === "source-candidate" && row.disposition === "migrated" && discovered.has(row.path),
+    );
     expect(migrated).toBeDefined();
     const regressed = scans.map((scan) =>
       scan.path === migrated?.path ? { ...scan, signals: { ...scan.signals, "legacy-operating-context": [1] } } : scan,

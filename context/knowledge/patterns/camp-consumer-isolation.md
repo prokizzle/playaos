@@ -4,14 +4,26 @@
 Camp websites share source context and public-contract packages without sharing privileged data access or app-specific test aliases.
 
 ## When to Use
-Maintain Wafflecamp or build the BRC portal alongside API/UI changes.
+Maintain Wafflecamp, build the BRC portal or change a reference camp template alongside API/UI changes, or add a new camp consumer app.
 
 ## Pattern
-Use published-scope workspace packages. Resolve each site's `@/` alias in its own runner. Root Vitest excludes both sites; CI invokes app scripts using pnpm filters. App-only changes, including accompanying documentation updates, run the selected app; other paths conservatively check all consumers, including HTTP contracts absent from package imports.
+Use published-scope workspace packages. Resolve each site's `@/` alias in its own runner. Root Vitest and Biome exclude every camp app; CI invokes app scripts through the camp runner, which uses pnpm filters. App-only changes, including accompanying documentation updates, run the selected app; other paths conservatively check all consumers, including HTTP contracts absent from package imports.
 
 Shared UI packages declare the table implementation used for local compilation as a development dependency as well as advertising consumer peer ranges. This prevents pnpm from auto-installing a second table minor whose recursive generic declarations are incompatible with the apps’ version.
 
 Repository-wide sweeps for privileged helpers must respect this ownership boundary: a frozen camp adapter named `sendPush` is not PlayaOS’s multi-tenant helper. Keep the canonical org-scoping guard on core sources and enforce the camp internal-import guard separately.
+
+## Registering a camp consumer app
+
+Camp apps are discovered, not listed. Each declares itself in its own `package.json`:
+
+```json
+"playaos": { "campConsumer": { "scope": "site-template", "kind": "web" } }
+```
+
+`scripts/ci/camp-apps.mjs` reads the markers under `apps/` and derives each app's workspace package and file consumers. `scripts/ci/camp-scope.mjs` selects only apps on disk, and `scripts/ci/camp-suites.mjs <phase>` runs their scripts in CI and in local verify (`kind: web` builds dependencies first on camp-only runs; `kind: native` adds coverage, `check:expo` and `build`). To add a camp app: create it under `apps/` as a private `@playa-os/*` package, add the marker and the app's own `lint`/`typecheck`/`test`/`build` scripts, and add its directory to root Vitest and Biome excludes (a boundary test checks this). No CI file changes. A checkout without a given camp app still passes every check. See [ADR-139](../../../docs/decisions/139-camp-consumer-registry-and-reference-templates.md).
+
+The reference templates (`apps/camp-site-template`, `apps/camp-mobile-template`) follow the same boundary and must stay free of real camp names. The mobile template reaches PlayaOS only through a deployed site template's `/api/app/v1/*` routes with the member's own token; never give a native app an org API key.
 
 ## Native companion
 
@@ -106,7 +118,10 @@ pnpm --filter @playa-os/wafflecamp run test
 ## Files Using This Pattern
 - [Wafflecamp manifest](../../../apps/wafflecamp/package.json) — public workspace contracts and independent app scripts.
 - [BRC manifest](../../../apps/brc-pickleball-club/package.json) — separate deployment with the same contract boundary.
-- [CI selector](../../../scripts/ci/camp-scope.mjs) — a camp suite runs only for its own app, the published `@playaos/*` packages it consumes (checked against `package.json` by test), the `services/api` and `apps/auth` HTTP contracts, root config, `.github/` and `scripts/ci/`. Unrecognised paths select everything.
+- [Camp app registry](../../../scripts/ci/camp-apps.mjs) — discovers marked camp apps and the packages and files each consumes.
+- [CI selector](../../../scripts/ci/camp-scope.mjs) — a camp suite runs only for its own app, the workspace packages and files it consumes (derived from its `package.json` and configs), the `services/api` and `apps/auth` HTTP contracts, root config, `.github/` and `scripts/ci/`. Unrecognised paths select every present camp app.
+- [Camp runner](../../../scripts/ci/camp-suites.mjs) — runs the selected camp apps' phase scripts in CI and local verify.
+- [Site template manifest](../../../apps/camp-site-template/package.json) and [mobile template manifest](../../../apps/camp-mobile-template/package.json) — reference camp consumers.
 - [Boundary guards](../../../scripts/ci/camp-boundaries.test.mjs) — prevent internal package imports.
 
 ## Related
@@ -116,6 +131,7 @@ pnpm --filter @playa-os/wafflecamp run test
 - [Decision: Shared portal components](../../decisions/058-shared-camp-portal-components.md)
 - [Decision: BRC identity](../../decisions/047-brc-api-identity.md)
 - [Decision: Camp sites share the workspace](../../decisions/046-camp-sites-workspace.md)
+- [Decision: Camp consumer registry and reference templates](../../decisions/075-camp-consumer-registry.md)
 - [Feature: Branded camp websites](../../intent/feature-camp-websites.md)
 
 ## BRC self-service adapters

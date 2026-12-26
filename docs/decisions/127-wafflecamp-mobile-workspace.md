@@ -40,6 +40,7 @@ The original repository and deployed releases remain the rollback path until a s
 ## Related
 
 - [Workspace decision](120-camp-sites-in-the-workspace.md)
+- [ADR-139: Camp consumer registry](139-camp-consumer-registry-and-reference-templates.md) — the mobile CI steps now run through the shared camp runner; the release workflows are unchanged
 - [Feature: Camp websites and native companion](../../context/intent/feature-camp-websites.md)
 - [Pattern: Camp consumer isolation](../../context/knowledge/patterns/camp-consumer-isolation.md)
 - [Decision index](../../context/decisions/064-wafflecamp-mobile-workspace.md)

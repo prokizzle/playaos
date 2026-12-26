@@ -49,8 +49,13 @@ Wafflecamp-only path. Core runs already build all workspace packages. Do not rel
 on a prior runner's ignored dist output or another job's build; clean jobs must
 resolve the same published entry points as production consumers.
 
+## Update — camp consumer registry (2026-12-26)
+
+[ADR-139](139-camp-consumer-registry-and-reference-templates.md) keeps these selection rules but discovers camp apps from a `package.json` marker instead of naming them in CI. An absent camp app selects nothing, and two reference templates (`apps/camp-site-template`, `apps/camp-mobile-template`) are camp consumers under the same boundary.
+
 ## Related
 
+- [ADR-139](139-camp-consumer-registry-and-reference-templates.md)
 - [ADR-085](085-waffles-consumes-the-public-api.md)
 - [ADR-086](086-api-member-token-alongside-org-key.md)
 - [Decision: Camp sites](../../context/decisions/046-camp-sites-workspace.md)

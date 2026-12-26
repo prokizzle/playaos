@@ -35,8 +35,11 @@ jobs:
   # scan the camp apps too (playa-0i3qp.11.135). A docs-only PR that edits a
   # scanner's documentation input (the event inventory TSVs) is not docs_only.
   # Shared/unknown paths, merge_group and push to main run everything.
+  # Camp apps are discovered from disk (scripts/ci/camp-apps.mjs): `camps` lists
+  # the selected camp scopes as a JSON array, and 'ALL' means every camp app this
+  # checkout has, so a checkout without a camp app never selects it.
   # Fail-safe: any detection error leaves docs_only unset → treated as false →
-  # full suite runs.
+  # full suite runs, and leaves camps unset → 'ALL'.
   ci_gate:
     name: CI gate
     permissions:
@@ -46,9 +49,7 @@ jobs:
     timeout-minutes: 2
     outputs:
       core: ${{ steps.docs_only.outputs.core != 'false' }}
-      wafflecamp: ${{ steps.docs_only.outputs.wafflecamp != 'false' }}
-      brc: ${{ steps.docs_only.outputs.brc != 'false' }}
-      mobile: ${{ steps.docs_only.outputs.mobile != 'false' }}
+      camps: ${{ steps.docs_only.outputs.camps || 'ALL' }}
       scan: ${{ steps.docs_only.outputs.scan != 'false' }}
       docs_only: ${{ github.event_name == 'pull_request' && steps.docs_only.outputs.docs_only == 'true' && 'true' || 'false' }}
     steps:
@@ -95,7 +96,9 @@ jobs:
               docsOnly = false;
               changedPaths.push(null);
             }
-            for (const [name, selected] of Object.entries(selectScope(changedPaths))) core.setOutput(name, selected);
+            const scope = selectScope(changedPaths);
+            core.setOutput("core", scope.core);
+            core.setOutput("camps", JSON.stringify(scope.camps));
             const scan = selectsScannerTests(changedPaths);
             core.setOutput("scan", scan);
             core.setOutput("docs_only", docsOnly && count > 0 && !scan);
@@ -108,9 +111,7 @@ jobs:
     env:
       DOCS_ONLY: ${{ needs.ci_gate.outputs.docs_only }}
       CORE: ${{ needs.ci_gate.outputs.core }}
-      WAFFLECAMP: ${{ needs.ci_gate.outputs.wafflecamp }}
-      BRC: ${{ needs.ci_gate.outputs.brc }}
-      MOBILE: ${{ needs.ci_gate.outputs.mobile }}
+      CAMPS: ${{ needs.ci_gate.outputs.camps }}
     steps:
       - name: Docs-only short-circuit
         if: env.DOCS_ONLY == 'true'
@@ -229,17 +230,10 @@ jobs:
         if: env.DOCS_ONLY != 'true'
         run: node --test scripts/ci/*.test.mjs
 
-      - name: Lint wafflecamp
-        if: env.DOCS_ONLY != 'true' && env.WAFFLECAMP == 'true'
-        run: pnpm --fail-if-no-match --filter @playa-os/wafflecamp run lint
-
-      - name: Lint brc-pickleball-club
-        if: env.DOCS_ONLY != 'true' && env.BRC == 'true'
-        run: pnpm --fail-if-no-match --filter @playa-os/brc-pickleball-club run lint
-
-      - name: Lint wafflecamp-mobile
-        if: env.DOCS_ONLY != 'true' && env.MOBILE == 'true'
-        run: pnpm --fail-if-no-match --filter @playa-os/wafflecamp-mobile run lint
+      # Each selected camp app's own linter (scripts/ci/camp-suites.mjs reads CAMPS).
+      - name: Lint camp apps
+        if: env.DOCS_ONLY != 'true' && env.CAMPS != '[]'
+        run: node scripts/ci/camp-suites.mjs lint
 
   typecheck:
     name: Type Check
@@ -252,9 +246,7 @@ jobs:
     env:
       DOCS_ONLY: ${{ needs.ci_gate.outputs.docs_only }}
       CORE: ${{ needs.ci_gate.outputs.core }}
-      WAFFLECAMP: ${{ needs.ci_gate.outputs.wafflecamp }}
-      BRC: ${{ needs.ci_gate.outputs.brc }}
-      MOBILE: ${{ needs.ci_gate.outputs.mobile }}
+      CAMPS: ${{ needs.ci_gate.outputs.camps }}
     steps:
       - name: Docs-only short-circuit
         if: env.DOCS_ONLY == 'true'
@@ -289,8 +281,9 @@ jobs:
         if: env.DOCS_ONLY != 'true' && env.CORE == 'true'
         run: pnpm build:packages
 
-      # `-r` covers every core workspace package. Camp apps run in selected
-      # dedicated steps below, with their own aliases and lint/test configuration.
+      # `-r` covers every core workspace package. Camp apps run in the selected
+      # camp step below, with their own aliases and lint/test configuration;
+      # camp-suites.mjs exclude-filters lists every camp app present.
       # The old list named 11 packages while 12 more declared a `typecheck`
       # script that never ran (PLA-1022) — including portal-ui and portal-data,
       # which hold the component tree and the domain logic. A stack of PRs each
@@ -308,7 +301,12 @@ jobs:
       #     "Namespace gotcha".
       - name: Type check workspace packages
         if: env.DOCS_ONLY != 'true' && env.CORE == 'true'
-        run: pnpm --filter '!@playa-os/wafflecamp' --filter '!@playa-os/brc-pickleball-club' --filter '!@playa-os/wafflecamp-mobile' -r typecheck
+        run: |
+          set -euo pipefail
+          # Captured first so a selector failure fails the step instead of type-checking the camps here.
+          filters="$(node scripts/ci/camp-suites.mjs exclude-filters)"
+          # shellcheck disable=SC2086 # word splitting is intended: one argument per token
+          pnpm $filters -r typecheck
 
       # Root src/ is playa-os (playaos.app apex) — marketing + camp-admin. It is
       # not a workspace package, so `-r` does not reach it. Its `typecheck`
@@ -317,25 +315,10 @@ jobs:
         if: env.DOCS_ONLY != 'true' && env.CORE == 'true'
         run: pnpm run typecheck
 
-      - name: Build wafflecamp dependencies
-        if: env.DOCS_ONLY != 'true' && env.WAFFLECAMP == 'true' && env.CORE != 'true'
-        run: pnpm --fail-if-no-match --filter @playa-os/wafflecamp run build:dependencies
-
-      - name: Typecheck wafflecamp
-        if: env.DOCS_ONLY != 'true' && env.WAFFLECAMP == 'true'
-        run: pnpm --fail-if-no-match --filter @playa-os/wafflecamp run typecheck
-
-      - name: Build brc-pickleball-club dependencies
-        if: env.DOCS_ONLY != 'true' && env.BRC == 'true' && env.CORE != 'true'
-        run: pnpm --fail-if-no-match --filter @playa-os/brc-pickleball-club run build:dependencies
-
-      - name: Typecheck brc-pickleball-club
-        if: env.DOCS_ONLY != 'true' && env.BRC == 'true'
-        run: pnpm --fail-if-no-match --filter @playa-os/brc-pickleball-club run typecheck
-
-      - name: Typecheck wafflecamp-mobile
-        if: env.DOCS_ONLY != 'true' && env.MOBILE == 'true'
-        run: pnpm --fail-if-no-match --filter @playa-os/wafflecamp-mobile run typecheck
+      # Web camps build their own workspace dependencies first when CORE did not.
+      - name: Typecheck camp apps
+        if: env.DOCS_ONLY != 'true' && env.CAMPS != '[]'
+        run: node scripts/ci/camp-suites.mjs typecheck
 
   test:
     name: Unit Tests
@@ -345,7 +328,7 @@ jobs:
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     # Workspace setup (Node setup alone can take 3+ min), coverage (~20 min) and the
-    # three camp suites (~6 min) now total ~31 min, so 30 cancelled passing runs.
+    # camp suites (~6 min for three apps) now total ~31 min, so 30 cancelled passing runs.
     # Keep a bounded margin so passing tests report success.
     # The weekly coverage run takes ~45+ minutes on a 2-core hosted runner; the nightly run without
     # coverage and workflow_dispatch fit well inside this.
@@ -353,9 +336,7 @@ jobs:
     env:
       DOCS_ONLY: ${{ needs.ci_gate.outputs.docs_only }}
       CORE: ${{ needs.ci_gate.outputs.core }}
-      WAFFLECAMP: ${{ needs.ci_gate.outputs.wafflecamp }}
-      BRC: ${{ needs.ci_gate.outputs.brc }}
-      MOBILE: ${{ needs.ci_gate.outputs.mobile }}
+      CAMPS: ${{ needs.ci_gate.outputs.camps }}
       SCAN: ${{ needs.ci_gate.outputs.scan }}
       EVENT_NAME: ${{ github.event_name }}
       # 'false' only on the Mon–Sat cron (see `on.schedule`); every other non-PR run keeps coverage.
@@ -450,25 +431,11 @@ jobs:
         if: env.DOCS_ONLY != 'true' && env.CORE == 'true'
         run: pnpm test:application-actions --pool=forks --maxWorkers=2
 
-      - name: Build wafflecamp dependencies
-        if: env.DOCS_ONLY != 'true' && env.WAFFLECAMP == 'true' && env.CORE != 'true'
-        run: pnpm --fail-if-no-match --filter @playa-os/wafflecamp run build:dependencies
-
-      - name: Test wafflecamp
-        if: env.DOCS_ONLY != 'true' && env.WAFFLECAMP == 'true'
-        run: pnpm --fail-if-no-match --filter @playa-os/wafflecamp run test
-
-      - name: Build brc-pickleball-club dependencies
-        if: env.DOCS_ONLY != 'true' && env.BRC == 'true' && env.CORE != 'true'
-        run: pnpm --fail-if-no-match --filter @playa-os/brc-pickleball-club run build:dependencies
-
-      - name: Test brc-pickleball-club
-        if: env.DOCS_ONLY != 'true' && env.BRC == 'true'
-        run: pnpm --fail-if-no-match --filter @playa-os/brc-pickleball-club run test
-
-      - name: Test wafflecamp-mobile
-        if: env.DOCS_ONLY != 'true' && env.MOBILE == 'true'
-        run: pnpm --fail-if-no-match --filter @playa-os/wafflecamp-mobile run test --coverage --maxWorkers=2
+      # Web camps build their own workspace dependencies first when CORE did not; native camps run
+      # with coverage and two workers.
+      - name: Test camp apps
+        if: env.DOCS_ONLY != 'true' && env.CAMPS != '[]'
+        run: node scripts/ci/camp-suites.mjs test
 
   build:
     name: Build
@@ -482,9 +449,7 @@ jobs:
     env:
       DOCS_ONLY: ${{ needs.ci_gate.outputs.docs_only }}
       CORE: ${{ needs.ci_gate.outputs.core }}
-      WAFFLECAMP: ${{ needs.ci_gate.outputs.wafflecamp }}
-      BRC: ${{ needs.ci_gate.outputs.brc }}
-      MOBILE: ${{ needs.ci_gate.outputs.mobile }}
+      CAMPS: ${{ needs.ci_gate.outputs.camps }}
     steps:
       - name: Docs-only short-circuit
         if: env.DOCS_ONLY == 'true'
@@ -566,26 +531,8 @@ jobs:
         if: env.DOCS_ONLY != 'true' && env.CORE == 'true'
         run: pnpm --filter @playa-os/ai exec tsc
 
-      - name: Build wafflecamp dependencies
-        if: env.DOCS_ONLY != 'true' && env.WAFFLECAMP == 'true' && env.CORE != 'true'
-        run: pnpm --fail-if-no-match --filter @playa-os/wafflecamp run build:dependencies
-
-      - name: Build wafflecamp
-        if: env.DOCS_ONLY != 'true' && env.WAFFLECAMP == 'true'
-        run: pnpm --fail-if-no-match --filter @playa-os/wafflecamp run build
-
-      - name: Build brc-pickleball-club dependencies
-        if: env.DOCS_ONLY != 'true' && env.BRC == 'true' && env.CORE != 'true'
-        run: pnpm --fail-if-no-match --filter @playa-os/brc-pickleball-club run build:dependencies
-
-      - name: Build brc-pickleball-club
-        if: env.DOCS_ONLY != 'true' && env.BRC == 'true'
-        run: pnpm --fail-if-no-match --filter @playa-os/brc-pickleball-club run build
-
-      - name: Verify mobile Expo dependency versions
-        if: env.DOCS_ONLY != 'true' && env.MOBILE == 'true'
-        run: pnpm --fail-if-no-match --filter @playa-os/wafflecamp-mobile run check:expo
-
-      - name: Bundle wafflecamp-mobile (no release publication)
-        if: env.DOCS_ONLY != 'true' && env.MOBILE == 'true'
-        run: pnpm --fail-if-no-match --filter @playa-os/wafflecamp-mobile run build
+      # Web camps: `next build`. Native camps: the Expo dependency check, then a bundle with no
+      # release publication.
+      - name: Build camp apps
+        if: env.DOCS_ONLY != 'true' && env.CAMPS != '[]'
+        run: node scripts/ci/camp-suites.mjs build

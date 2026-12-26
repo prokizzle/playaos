@@ -160,6 +160,12 @@ See [Shifts developer guide](guides/shifts.md) for workflow, API, and implementa
 | **Resend** | Transactional email service. All API calls go through the rate-limited `enqueueResend()` queue. |
 | **Crowded** | Banking-enabled dues/payment provider. See [Crowded integration developer guide](guides/crowded-integration.md). |
 | **Givebutter Widget** | Embedded payment form from Givebutter, used for dues collection. |
+| **Camp Consumer App** | A camp's own website or mobile app in `apps/`, built only on the published `@playaos/*` contracts and marked with `"playaos": {"campConsumer": …}` in its `package.json`. CI discovers these apps; see [ADR-139](decisions/139-camp-consumer-registry-and-reference-templates.md). |
+| **Camp Site Template** | `apps/camp-site-template`: a generic, rebrandable Next.js camp website ("Example Camp") that camps fork. Also serves the backend the Camp Mobile Template reads through. |
+| **Camp Mobile Template** | `apps/camp-mobile-template`: a generic, rebrandable Expo member app ("Example Camp"). Reads camp data through a deployed Camp Site Template with the member's own token. |
+| **Org API Key** | Server-only `pk_live_…` key that acts for a whole camp on `/api/v1`. Never in a browser or mobile bundle. |
+| **Camp Key** | Browser-safe `pk_live_…` key for the embed API and `<playaos-*>` elements, limited to its allowlisted origins. |
+| **Member Token** | A signed-in member's PlayaOS access token, sent with an org API key in `X-PlayaOS-Member-Token` so a request acts as that member. |
 
 ---
 
@@ -184,4 +190,4 @@ When multiple words could describe the same thing, use the canonical term:
 
 ---
 
-*Last updated: 2026-10-28. Update this file when new domain concepts are introduced or terminology decisions are made.*
+*Last updated: 2026-12-26. Update this file when new domain concepts are introduced or terminology decisions are made.*

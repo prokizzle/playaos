@@ -6,6 +6,7 @@ Import the independently released native companion with filtered history, preser
 
 - [Feature: Camp websites and native companion](../intent/feature-camp-websites.md)
 - [Pattern: Camp consumer isolation](../knowledge/patterns/camp-consumer-isolation.md)
+- [Decision: Camp consumer registry and reference templates](075-camp-consumer-registry.md)
 - [Mobile intent](../../apps/wafflecamp-mobile/context/intent/project-intent.md)
 
 - [Anti-pattern: Stale source checkout imports](../knowledge/anti-patterns/stale-source-checkout-import.md)

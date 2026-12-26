@@ -36,6 +36,8 @@
       "!!apps/wafflecamp",
       "!!apps/brc-pickleball-club",
       "!!apps/wafflecamp-mobile",
+      "!!apps/camp-site-template",
+      "!!apps/camp-mobile-template",
       "!.github",
       "!.husky",
       "!.claude",
