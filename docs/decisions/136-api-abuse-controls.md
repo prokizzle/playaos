@@ -73,7 +73,8 @@ Vercel Firewall rule there can throttle credential spraying or OTP guessing.
 - The first denial per bucket per window per instance sends one Sentry message,
   `api_key_rate_limited` (fingerprint `api-key-rate-limited`, tag `area:rate_limit`, extra
   `bucket` = `key` | `members` | `member`; never the member's id).
-- `rate_limits` is no longer used and is dropped in the next PR, with its cron job.
+- `rate_limits` is no longer used. It is dropped with its cron job by
+  `20261225190000_drop_plan_stripe_schema.sql` ([ADR-138](./138-drop-plan-and-stripe-schema.md)).
 
 ### 1b. At most 10 active API keys per org
 

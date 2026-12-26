@@ -91,7 +91,6 @@ import {
   pushLogs,
   pushQueue,
   pushSettings,
-  rateLimits,
   refreshTokens,
   sapAllocations,
   sapAssignments,
@@ -220,7 +219,6 @@ export const organizationsRelations = relations(organizations, ({ many }) => ({
   orgConfigs: many(orgConfigs),
   pageBlocks: many(pageBlocks),
   orgIntegrations: many(orgIntegrations),
-  rateLimits: many(rateLimits),
 }));
 
 export const exchangeCodesRelations = relations(exchangeCodes, ({ one }) => ({
@@ -1815,13 +1813,6 @@ export const pageBlocksRelations = relations(pageBlocks, ({ one }) => ({
 export const orgIntegrationsRelations = relations(orgIntegrations, ({ one }) => ({
   organization: one(organizations, {
     fields: [orgIntegrations.orgId],
-    references: [organizations.id],
-  }),
-}));
-
-export const rateLimitsRelations = relations(rateLimits, ({ one }) => ({
-  organization: one(organizations, {
-    fields: [rateLimits.orgId],
     references: [organizations.id],
   }),
 }));

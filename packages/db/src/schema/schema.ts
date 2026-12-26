@@ -87,7 +87,6 @@ export {
   exchangeCodes,
   oauthClients,
   publicApiKeys,
-  rateLimits,
   refreshTokens,
   securityEvents,
 } from "./oauth-security";
