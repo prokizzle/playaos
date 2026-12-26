@@ -2725,12 +2725,6 @@
       ]
     },
     {
-      "table": "rate_limits",
-      "rls_enabled": true,
-      "realtime_published": false,
-      "policies": []
-    },
-    {
       "table": "referrals",
       "rls_enabled": true,
       "realtime_published": false,

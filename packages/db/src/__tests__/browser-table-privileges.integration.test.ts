@@ -149,9 +149,19 @@ function tierTables(suffix: string): TierRow[] {
   }));
 }
 
+/**
+ * Tables a tier migration lists that a later migration dropped. The tier files are history and
+ * still name them, so the counts above stay as written; the privilege check skips them.
+ */
+const DROPPED_TABLES = new Set([
+  // 20261225190000_drop_plan_stripe_schema.sql (ADR-138): the per-org rate limiter.
+  "rate_limits",
+]);
+
 async function tierLeaks(tables: TierRow[]): Promise<string[]> {
   const leaks: string[] = [];
   for (const { table, anonSelect, authSelect, selectColumns } of tables) {
+    if (DROPPED_TABLES.has(table)) continue;
     const rel = `public.${table}`;
     const [row] = await dbAdmin.execute<
       {
