@@ -4,7 +4,7 @@ Date: 2026-07-01
 
 ## Status
 
-Accepted
+Superseded by [ADR-138](./138-drop-plan-and-stripe-schema.md) (billing removed; schema dropped 2026-12-25)
 
 ## Context
 
@@ -102,3 +102,13 @@ and its `webhook_logs_provider_check` no longer lists `stripe`. The database col
 still exist; they are nullable or defaulted, so inserts and selects stay safe. A follow-up
 migration drops them. Deploy this change to every Vercel project (portal, platform, api, auth)
 before that migration runs.
+
+## Update 2026-12-25 (schema dropped)
+
+Migration `20261225190000_drop_plan_stripe_schema.sql` drops `organizations.plan`,
+`plan_expires_at`, `stripe_customer_id`, `stripe_subscription_id`, `last_stripe_event_at`,
+`org_configs.plan_tier`, the Stripe FDW objects (`public.stripe_open_invoices`, foreign tables in schema `stripe`,
+server `stripe_server`; none existed in production), the per-org `rate_limits` table and its cron
+job, and removes `stripe` from `webhook_logs_provider_check`. Nothing of this ADR remains in the
+schema. See [ADR-138](./138-drop-plan-and-stripe-schema.md) for what was deleted and the manual
+post-deploy steps.

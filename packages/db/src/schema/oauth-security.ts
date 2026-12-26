@@ -319,22 +319,3 @@ export const apiKeyRateLimits = pgTable(
     primaryKey({ columns: [table.keyId, table.bucket, table.windowStart], name: "api_key_rate_limits_pkey" }),
   ],
 );
-
-/** Retired per-org counters, unused since ADR-136. Dropped in the next PR. */
-export const rateLimits = pgTable(
-  "rate_limits",
-  {
-    orgId: uuid("org_id").notNull(),
-    windowStart: timestamp("window_start", { withTimezone: true, mode: "string" }).notNull(),
-    requestCount: integer("request_count").default(1).notNull(),
-  },
-  (table) => [
-    index("idx_rate_limits_window_start").using("btree", table.windowStart.asc().nullsLast().op("timestamptz_ops")),
-    foreignKey({
-      columns: [table.orgId],
-      foreignColumns: [organizations.id],
-      name: "rate_limits_org_id_fkey",
-    }).onDelete("cascade"),
-    primaryKey({ columns: [table.orgId, table.windowStart], name: "rate_limits_pkey" }),
-  ],
-);

@@ -11748,20 +11748,17 @@ export type Database = {
         Row: {
           feature_flags: NonNullable<Json>;
           org_id: string;
-          plan_tier: string | null;
           synced_at: string;
         };
         ComputedFields: never;
         Insert: {
           feature_flags?: NonNullable<Json>;
           org_id: string;
-          plan_tier?: string | null;
           synced_at?: string;
         };
         Update: {
           feature_flags?: NonNullable<Json>;
           org_id?: string;
-          plan_tier?: string | null;
           synced_at?: string;
         };
         Relationships: [
@@ -12029,20 +12026,15 @@ export type Database = {
           financial_provider: string | null;
           hero_url: string | null;
           id: string;
-          last_stripe_event_at: string | null;
           logo_url: string | null;
           min_member_shifts: number;
           name: string;
           onboarding_dismissed: boolean | null;
           owner_supabase_user_id: string | null;
-          plan: string | null;
-          plan_expires_at: string | null;
           preset: string | null;
           public_profile_enabled: boolean;
           settings: Json | null;
           slug: string;
-          stripe_customer_id: string | null;
-          stripe_subscription_id: string | null;
           tagline: string | null;
           updated_at: string | null;
         };
@@ -12067,20 +12059,15 @@ export type Database = {
           financial_provider?: string | null;
           hero_url?: string | null;
           id?: string;
-          last_stripe_event_at?: string | null;
           logo_url?: string | null;
           min_member_shifts?: number;
           name: string;
           onboarding_dismissed?: boolean | null;
           owner_supabase_user_id?: string | null;
-          plan?: string | null;
-          plan_expires_at?: string | null;
           preset?: string | null;
           public_profile_enabled?: boolean;
           settings?: Json | null;
           slug: string;
-          stripe_customer_id?: string | null;
-          stripe_subscription_id?: string | null;
           tagline?: string | null;
           updated_at?: string | null;
         };
@@ -12104,20 +12091,15 @@ export type Database = {
           financial_provider?: string | null;
           hero_url?: string | null;
           id?: string;
-          last_stripe_event_at?: string | null;
           logo_url?: string | null;
           min_member_shifts?: number;
           name?: string;
           onboarding_dismissed?: boolean | null;
           owner_supabase_user_id?: string | null;
-          plan?: string | null;
-          plan_expires_at?: string | null;
           preset?: string | null;
           public_profile_enabled?: boolean;
           settings?: Json | null;
           slug?: string;
-          stripe_customer_id?: string | null;
-          stripe_subscription_id?: string | null;
           tagline?: string | null;
           updated_at?: string | null;
         };
@@ -14013,33 +13995,6 @@ export type Database = {
         Relationships: [
           {
             foreignKeyName: "push_settings_org_id_organizations_id_fk";
-            columns: ["org_id"];
-            isOneToOne: false;
-            referencedRelation: "organizations";
-            referencedColumns: ["id"];
-          },
-        ];
-      };
-      rate_limits: {
-        Row: {
-          org_id: string;
-          request_count: number;
-          window_start: string;
-        };
-        ComputedFields: never;
-        Insert: {
-          org_id: string;
-          request_count?: number;
-          window_start: string;
-        };
-        Update: {
-          org_id?: string;
-          request_count?: number;
-          window_start?: string;
-        };
-        Relationships: [
-          {
-            foreignKeyName: "rate_limits_org_id_fkey";
             columns: ["org_id"];
             isOneToOne: false;
             referencedRelation: "organizations";
@@ -18256,7 +18211,6 @@ export type Database = {
       cron_kitchen_briefing: { Args: Record<PropertyKey, never>; Returns: undefined };
       cron_member_reminders: { Args: Record<PropertyKey, never>; Returns: undefined };
       cron_profile_photo_sweep: { Args: Record<PropertyKey, never>; Returns: undefined };
-      cron_rate_limits_cleanup: { Args: Record<PropertyKey, never>; Returns: undefined };
       cron_scheduled_job_alerts: { Args: Record<PropertyKey, never>; Returns: undefined };
       cron_stale_bookings: { Args: Record<PropertyKey, never>; Returns: undefined };
       cron_webhook_alerts: { Args: Record<PropertyKey, never>; Returns: undefined };

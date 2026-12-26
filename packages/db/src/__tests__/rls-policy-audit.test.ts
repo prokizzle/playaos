@@ -159,7 +159,7 @@ const DENY_ALL_TABLES = new Set([
   // playa-0i3qp.11.5.13: the platform import lease; server-only (dbAdmin), every browser grant revoked.
   "migration_runs",
   // ADR-136: per-API-key request counters, written only by the services/api rate limiter through dbAdmin.
-  // Same deny-all posture as rate_limits: browser grants revoked, RLS on with no policy.
+  // Browser grants revoked, RLS on with no policy.
   "api_key_rate_limits",
   // Payer requests expose personal shelter intentions; API enforces actor + tenant scope.
   "shelter_payer_requests",
@@ -230,7 +230,7 @@ const PUBLIC_OK_TABLES = new Set([
 ]);
 
 /** Tables with NO org-scoping because they're global/shared. */
-const GLOBAL_TABLES = new Set(["global_accounts", "rate_limits"]);
+const GLOBAL_TABLES = new Set(["global_accounts"]);
 
 /** Tables that are lookup/reference data, not tenant-scoped. */
 const LOOKUP_TABLES = new Set(["fee_tiers"]);
