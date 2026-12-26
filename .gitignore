@@ -85,12 +85,7 @@ supabase/.env
 !.agents/product-marketing-context.md
 .augment/
 .codex/
-!.codex/
-!.codex/*
-!.codex/AGENTS.md
-!.codex/config.toml
-!.codex/agents/
-!.codex/agents/*.toml
+skills-lock.json
 .claude/data/
 .claude/*.local.md
 .cursor/
