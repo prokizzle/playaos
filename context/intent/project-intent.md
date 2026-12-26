@@ -32,6 +32,11 @@ their own application questions, onboarding questionnaires, dues tiers, and feat
 Actively developed and in production. Multi-tenant, with per-camp subdomains, an authentication
 app, a platform console, a REST API with a published SDK, and an MCP server.
 
+PlayaOS is open source under AGPL-3.0-only (root `LICENSE`, `package.json` `license`). Security reports go
+through GitHub Security Advisories (`SECURITY.md`); conduct follows Contributor Covenant 2.1 (`CODE_OF_CONDUCT.md`).
+The README's Self-hosting section is the entry point for running your own instance. Fixtures, docs and seed
+data use fictional people only; real member data never belongs in the repo.
+
 The codebase is a pnpm monorepo with independently deployed apps, shared libraries and backend services. Wafflecamp and BRC camp websites, plus the independently released Waffles native companion, live alongside the platform for coordinated maintenance.
 
 Established and stable: multi-tenancy, authentication, the portal and platform surfaces, the
