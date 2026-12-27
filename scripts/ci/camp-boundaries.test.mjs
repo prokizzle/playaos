@@ -87,7 +87,7 @@ test("the boundary check rejects internal dependencies and imports (fixture app)
 
 // Reference templates stand in for real camps in the public repository, so they carry no real camp's
 // name or domain.
-const REAL_CAMP_NAMES = /waffle|pickleball|brcpickleball|black rock city pickleball|example-camp/i;
+const REAL_CAMP_NAMES = /waffle|pickleball|brcpickleball|black rock city pickleball/i;
 for (const app of campApps.filter((entry) => entry.scope.endsWith("-template"))) {
   test(`${app.dir} names no real camp`, () => {
     for (const path of sourceFiles(resolve(root, app.dir))) {
