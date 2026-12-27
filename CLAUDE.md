@@ -29,6 +29,7 @@ So the question to ask is "is this package published?", not "is this UI or data?
 
 - `@playaos/*` (no hyphen): `api-client`, `embed-sdk`, `mcp`, `react`, `sdk`, `ui`, `ui-default`, `ui-kit`
 - `@playa-os/*` (hyphen): `auth`, `casl`, `db`, `portal-auth`, `portal-data`, `portal-infra`, `portal-ui`, `queue`, `shared`, plus every app and service (`@playa-os/portal`, `@playa-os/auth-app`, `@playa-os/api`, …)
+- `@prokizzle/*` libraries are **not** workspace packages. General-purpose code extracted from PlayaOS lives in its own repo (`github.com/prokizzle/<name>`), is MIT, publishes to npm from there, and PlayaOS depends on the published version like any third-party package ([ADR-140](docs/decisions/140-extracted-libraries-prokizzle-scope.md)). Change the library in its repo, release, then bump the dependency here.
 
 Note `@playaos/api-client` is the **no-hyphen** form — it is a common mis-import.
 

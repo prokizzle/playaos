@@ -1,0 +1,37 @@
+# ADR-140: Extracted open-source libraries live in their own repos
+
+**Status**: Accepted
+**Date**: 2026-12-27
+**Context**: PlayaOS contains infrastructure and document code that is useful outside a camp portal: an RLS policy snapshot and lint, a pg_cron-to-HTTP job runner with leases, a waiver/contract builder with signed-PDF output, and third-party API clients. The owner wants these published as standalone libraries to grow a personal open-source presence. The repo is AGPL-3.0, and the existing publishable packages are the PlayaOS-branded `@playaos/*` SDK and UI kit. A candidate review (54 candidates, checked for coupling and npm prior art) picked the libraries below.
+
+## Decision
+
+1. **Own repository.** Each extracted library lives in its own GitHub repository, `github.com/prokizzle/<name>`, with its own CI, issues, releases and README. It is not a workspace package in this monorepo. A library has to stand on its own to be credible to outside users, and a separate repo makes that true from the first commit rather than after a later split.
+2. **Scope.** Libraries publish to npm as `@prokizzle/<name>`. `prokizzle` is an npm org owned by the owner's npm account. `@playaos/*` stays for the PlayaOS SDK and UI surface.
+3. **License.** Every library is **MIT**, with its own `LICENSE`. AGPL would block adoption in commercial services, which is most of a library's audience. Code is relicensed only where the owner holds the copyright for every line moved.
+4. **How PlayaOS consumes a library.** As an ordinary npm dependency on a published version, added to the consuming package's `package.json`. PlayaOS-specific configuration (allowlists, table names, branding, domain types) stays in the consuming PlayaOS package and is passed in; the library knows nothing about PlayaOS. Adding each dependency follows the usual dependency review.
+5. **Extraction steps per library.**
+   1. Create the repo and move the code there, rewritten to the library's generic API, with its tests.
+   2. Publish a first version from that repo (npm trusted publishing with provenance).
+   3. In one PlayaOS PR, add the dependency, replace the in-repo code with calls to it, and delete the moved code.
+   History is not carried over: the moved files are rewritten to a new API, and the PlayaOS history stays in the AGPL repo.
+6. **Changes after extraction.** A fix lands in the library repo first, then PlayaOS bumps the version. PlayaOS does not patch a library in place; a temporary `pnpm patch` is allowed only with a linked upstream issue.
+
+### Planned libraries, in order
+
+| Library | Source in PlayaOS today |
+|---|---|
+| `pg-rls-snapshot` | `scripts/rls-snapshot.mjs`, the lint half of `packages/db/src/__tests__/rls-policy-audit.test.ts` |
+| `signable` (document/waiver kit) | `packages/portal-data/src/waivers/*`, `documents/contract-*`, `signatures/generate-pdf.ts`, the portal waiver builder (reducer, AI tools, system prompt), `waiver-renderer.tsx`, `signature-pad.tsx` |
+| `pg-cron-http-jobs` | `packages/db/src/scheduled-job-runs.ts`, `services/api/src/middleware/scheduled-job-key.ts`, `services/api/src/jobs/registry.ts`, the scheduled-job migrations as a SQL template |
+| `givebutter-sdk` | `packages/portal-data/src/givebutter/*`, after reconciling the `apps/wafflecamp` copy |
+| Burning Man API client (neutral name) | the reference-catalog client. The Burning Man Project API terms forbid "Burning Man" or "Black Rock City" in the name and require an unaffiliated disclaimer. |
+
+This table is a plan, not a commitment to ship all of them.
+
+## Consequences
+
+- A change that spans PlayaOS and a library takes two PRs and a release in between. That is the cost of a library that stands on its own.
+- The `@playaos/*` / `@playa-os/*` namespace rule and its test are unchanged: no `@prokizzle/*` package appears in this workspace.
+- Extracted code becomes MIT. Anyone, including competitors, can use it in closed products; the PlayaOS application code that consumes it stays AGPL.
+- Each library repo needs a trusted-publisher entry on npmjs.com before its first publish.
