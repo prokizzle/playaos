@@ -9,6 +9,7 @@ import { buildSignedGoogleAuthUrl } from "./oauth-state";
 beforeEach(() => {
   vi.stubEnv("GOOGLE_CLIENT_ID", "test-client-id");
   vi.stubEnv("GOOGLE_CLIENT_SECRET", "test-client-secret");
+  vi.stubEnv("GOOGLE_OAUTH_STATE_SECRET", "test-state-secret");
   vi.stubEnv("NEXT_PUBLIC_APP_URL", "https://app.example.com");
 });
 
@@ -95,6 +96,15 @@ describe("buildSignedGoogleAuthUrl", () => {
     ).toString("base64url");
 
     expect(verifyState(`${forgedPayload}.${signature}`)).toBeNull();
+  });
+
+  it("does not accept a state signed with the OAuth client secret", () => {
+    vi.stubEnv("GOOGLE_OAUTH_STATE_SECRET", "test-client-secret");
+    const signedWithClientSecret = stateFrom(
+      buildSignedGoogleAuthUrl("user-1", { scopes: ["https://www.googleapis.com/auth/calendar"], returnUrl: "/admin" }),
+    );
+    vi.stubEnv("GOOGLE_OAUTH_STATE_SECRET", "test-state-secret");
+    expect(verifyState(signedWithClientSecret)).toBeNull();
   });
 
   it("targets Google's authorization endpoint with the configured client and redirect", () => {

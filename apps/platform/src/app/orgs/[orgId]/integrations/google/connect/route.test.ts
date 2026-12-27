@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.stubEnv("GOOGLE_CLIENT_ID", "client-id");
 vi.stubEnv("GOOGLE_CLIENT_SECRET", "client-secret");
+vi.stubEnv("GOOGLE_OAUTH_STATE_SECRET", "state-secret");
 
 const requirePlatformUser = vi.fn();
 const requireOrgAccess = vi.fn();

@@ -32,11 +32,17 @@ function hmac(data: string, key: string): string {
   return createHmac("sha256", key).update(data).digest("base64url");
 }
 
+/** State HMAC key, kept separate from GOOGLE_CLIENT_SECRET (see apps/platform/src/lib/google-oauth-state.ts). */
+function stateSecret(): string {
+  const secret = process.env.GOOGLE_OAUTH_STATE_SECRET;
+  if (!secret) throw new Error("GOOGLE_OAUTH_STATE_SECRET is required");
+  return secret;
+}
+
 /** Sign an OAuth state payload so it can't be forged. */
 export function signState(payload: GoogleOAuthState): string {
-  const config = getGoogleOAuthConfig();
   const encoded = Buffer.from(JSON.stringify(payload)).toString("base64url");
-  const signature = hmac(encoded, config.clientSecret);
+  const signature = hmac(encoded, stateSecret());
   return `${encoded}.${signature}`;
 }
 
@@ -49,8 +55,7 @@ export function verifyState(token: string): GoogleOAuthState | null {
     const encoded = token.slice(0, dotIndex);
     const signature = token.slice(dotIndex + 1);
 
-    const config = getGoogleOAuthConfig();
-    const expected = hmac(encoded, config.clientSecret);
+    const expected = hmac(encoded, stateSecret());
 
     const sigBuf = Buffer.from(signature);
     const expBuf = Buffer.from(expected);

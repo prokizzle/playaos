@@ -13,9 +13,14 @@ interface SignedOrgGoogleOAuthState extends OrgGoogleOAuthState {
 /** Reject signed state older than this to limit replay (PLA-663 review). */
 const STATE_MAX_AGE_MS = 10 * 60 * 1000;
 
+/**
+ * HMAC key for the state token. Deliberately not GOOGLE_CLIENT_SECRET: the OAuth client secret is sent to
+ * Google on every token exchange, so reusing it as a signing key ties state forgery to any leak of that
+ * credential, and rotating one would silently rotate the other.
+ */
 function stateSecret(): string {
-  const secret = process.env.GOOGLE_CLIENT_SECRET;
-  if (!secret) throw new Error("GOOGLE_CLIENT_SECRET is required");
+  const secret = process.env.GOOGLE_OAUTH_STATE_SECRET;
+  if (!secret) throw new Error("GOOGLE_OAUTH_STATE_SECRET is required");
   return secret;
 }
 
