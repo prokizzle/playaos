@@ -5,7 +5,6 @@ export const QUEUE_NAMES = [
   "push",
   "webhook_side_effects",
   "admin_notification",
-  "analytics",
   "outbound_webhook",
   "givebutter_refund",
   "givebutter_replay",
@@ -104,15 +103,6 @@ export const adminNotificationPayloadSchema = z.object({
   retryCount: z.number(),
 });
 
-export const analyticsPayloadSchema = z.object({
-  type: z.literal("analytics"),
-  action: z.enum(["identify", "track"]),
-  userId: z.string(),
-  data: z.record(z.string(), z.unknown()).optional(),
-  event: z.string().optional(),
-  retryCount: z.number(),
-});
-
 export const outboundWebhookQueuePayloadSchema = z.object({
   type: z.literal("outbound_webhook"),
   /** outbound_webhook_deliveries.id — the pending delivery row to fulfill */
@@ -192,7 +182,6 @@ export type EmailQueuePayload = z.infer<typeof emailQueuePayloadSchema>;
 export type PushQueuePayload = z.infer<typeof pushQueuePayloadSchema>;
 export type WebhookSideEffectsPayload = z.infer<typeof webhookSideEffectsPayloadSchema>;
 export type AdminNotificationPayload = z.infer<typeof adminNotificationPayloadSchema>;
-export type AnalyticsPayload = z.infer<typeof analyticsPayloadSchema>;
 export type OutboundWebhookQueuePayload = z.infer<typeof outboundWebhookQueuePayloadSchema>;
 export type GivebutterRefundPayload = z.infer<typeof givebutterRefundPayloadSchema>;
 export type GivebutterReplayPayload = z.infer<typeof givebutterReplayPayloadSchema>;
@@ -205,7 +194,6 @@ export const queuePayloadSchema = z.discriminatedUnion("type", [
   pushQueuePayloadSchema,
   webhookSideEffectsPayloadSchema,
   adminNotificationPayloadSchema,
-  analyticsPayloadSchema,
   outboundWebhookQueuePayloadSchema,
   givebutterRefundPayloadSchema,
   givebutterReplayPayloadSchema,
@@ -227,7 +215,6 @@ export const QUEUE_PAYLOAD_SCHEMAS: Record<QueueName, z.ZodType<QueuePayload>> =
   push: pushQueuePayloadSchema,
   webhook_side_effects: webhookSideEffectsPayloadSchema,
   admin_notification: adminNotificationPayloadSchema,
-  analytics: analyticsPayloadSchema,
   outbound_webhook: outboundWebhookQueuePayloadSchema,
   givebutter_refund: givebutterRefundPayloadSchema,
   givebutter_replay: givebutterReplayPayloadSchema,

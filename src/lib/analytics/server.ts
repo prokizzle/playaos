@@ -1,6 +1,4 @@
 import { logError } from "@playa-os/portal-infra/errors/logger";
-import type { AnalyticsPayload } from "@playa-os/queue";
-import { enqueue, isQueueEnabled } from "@playa-os/queue";
 
 import { brevoDestination } from "./destinations/brevo";
 import { segmentDestination } from "./destinations/segment";
@@ -33,22 +31,6 @@ export function identify(userId: string, traits: Record<string, unknown>) {
  * Fire-and-forget — errors are logged per-destination but never thrown.
  */
 export function track(userId: string, event: string, properties?: Record<string, unknown>) {
-  // Queue path: enqueue track event
-  if (isQueueEnabled("analytics")) {
-    const payload: AnalyticsPayload = {
-      type: "analytics",
-      action: "track",
-      userId,
-      event,
-      data: properties,
-      retryCount: 0,
-    };
-    enqueue("analytics", payload).catch((e) => {
-      logError(e, { action: "track.enqueue", extra: { event } });
-    });
-    return;
-  }
-
   for (const dest of destinations) {
     if (!dest.track) continue;
     try {
