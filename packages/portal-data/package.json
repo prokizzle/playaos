@@ -264,6 +264,7 @@
     "@playa-os/portal-infra": "workspace:*",
     "@playa-os/queue": "workspace:*",
     "@playa-os/shared": "workspace:*",
+    "@prokizzle/givebutter-sdk": "^0.1.1",
     "@prokizzle/signable": "^0.1.0",
     "@smithy/node-http-handler": "4.12.1",
     "ai": "^7.0.127",

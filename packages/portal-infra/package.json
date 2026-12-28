@@ -104,6 +104,7 @@
     "@axiomhq/react": "0.4.1",
     "@playa-os/auth": "workspace:*",
     "@playa-os/db": "workspace:*",
+    "@prokizzle/givebutter-sdk": "^0.1.1",
     "@sentry/nextjs": "^11.4.0",
     "@supabase/supabase-js": "^2.117.2",
     "drizzle-orm": "^0.45.3",

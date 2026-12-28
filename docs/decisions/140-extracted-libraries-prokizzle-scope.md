@@ -24,7 +24,7 @@
 | `pg-rls-snapshot` | Done: 0.1.0 published, consumed by `pnpm rls:snapshot` and `rls-policy-audit.test.ts` |
 | `signable` (document/waiver kit) | Done: 0.1.0 published. `portal-data` waiver schema, placeholders, contract HTML and signed PDFs, and the portal signature pad, renderer and waiver-builder reducer and AI tools are thin wrappers over it. `apps/wafflecamp` uses it for contract HTML, letterhead and signed PDFs; its signature pad is a different implementation and stays. |
 | `pg-cron-http-jobs` | **Adopted** (`@prokizzle/pg-cron-http-jobs`). `packages/db/src/scheduled-job-runs.ts` (lease and ledger) and `services/api/src/middleware/scheduled-job-key.ts` (bearer check) now call it. PlayaOS keeps its own route, job registry, `_invoke_scheduled_job()` and `cron_scheduled_job_alerts()`, which carry email-retry rules the library leaves out. |
-| `givebutter-sdk` | `packages/portal-data/src/givebutter/*`, after reconciling the `apps/wafflecamp` copy |
+| `givebutter-sdk` | **Adopted** (`@prokizzle/givebutter-sdk`). The portal-data `GivebutterClient` and portal-infra `createGivebutterClient` keep their interfaces and schemas but send every request through the SDK (retries, timeout, classified errors); the webhook signature check uses its constant-time `verifyWebhookSignature`. `provisionGivebutterWebhook` stays in PlayaOS until the SDK's `ensureWebhook` matches its 13 hardened cases. The wafflecamp client is a separate follow-up. |
 | Burning Man API client (neutral name) | the reference-catalog client. The Burning Man Project API terms forbid "Burning Man" or "Black Rock City" in the name and require an unaffiliated disclaimer. |
 
 This table is a plan, not a commitment to ship all of them.

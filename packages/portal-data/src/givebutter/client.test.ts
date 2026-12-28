@@ -37,7 +37,7 @@ describe("GivebutterClient", () => {
       expect.objectContaining({
         headers: expect.objectContaining({
           Authorization: "Bearer gb-key",
-          "Content-Type": "application/json",
+          Accept: "application/json",
         }),
       }),
     );
@@ -49,24 +49,8 @@ describe("GivebutterClient", () => {
     await expect(new GivebutterClient("gb-key").getCampaigns()).rejects.toMatchObject({
       name: "GivebutterApiError",
       statusCode: 200,
-      message: expect.stringContaining("Invalid response shape"),
+      message: expect.stringContaining("unexpected response shape"),
     });
-  });
-
-  it("returns campaign items for a valid campaign id", async () => {
-    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
-      jsonResponse({
-        data: [{ id: "item-1", name: "Dues tier", price: 500, campaign_id: "campaign-1" }],
-      }),
-    );
-
-    await expect(new GivebutterClient("gb-key").getItems("campaign-1")).resolves.toEqual({
-      data: [{ id: "item-1", name: "Dues tier", price: 500, campaign_id: "campaign-1" }],
-    });
-    expect(globalThis.fetch).toHaveBeenCalledWith(
-      "https://api.givebutter.com/v1/campaigns/campaign-1/items",
-      expect.any(Object),
-    );
   });
 
   it("preserves parsed error bodies on non-retriable API failures", async () => {

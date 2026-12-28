@@ -1,4 +1,9 @@
-const BASE_URL = "https://api.givebutter.com/v1";
+import {
+  type HttpMethod,
+  GivebutterClient as SdkClient,
+  GivebutterApiError as SdkError,
+} from "@prokizzle/givebutter-sdk";
+import { z } from "zod";
 
 export class GivebutterApiError extends Error {
   constructor(
@@ -11,85 +16,81 @@ export class GivebutterApiError extends Error {
   }
 }
 
-async function request<T>(apiKey: string, method: string, path: string, body?: unknown): Promise<T> {
-  const headers: Record<string, string> = {
-    Authorization: `Bearer ${apiKey}`,
-    Accept: "application/json",
-  };
-  const init: RequestInit = { method, headers };
-  if (body !== undefined) {
-    headers["Content-Type"] = "application/json";
-    init.body = JSON.stringify(body);
+const anyBody = z.unknown();
+
+/** Transport from @prokizzle/givebutter-sdk (ADR-140): retries, timeout, classified errors. */
+async function request<T>(sdk: SdkClient, method: HttpMethod, path: string, body?: unknown): Promise<T> {
+  try {
+    return (await sdk.request(method, path, anyBody, body)) as T;
+  } catch (error) {
+    if (!(error instanceof SdkError)) throw error;
+    const responseBody = error.responseBody as { message?: unknown; errors?: unknown } | null;
+    const message = typeof responseBody?.message === "string" ? responseBody.message : "Givebutter API error";
+    throw new GivebutterApiError(error.status, message, responseBody?.errors);
   }
-  const res = await fetch(`${BASE_URL}${path}`, init);
-  if (!res.ok) {
-    const errorBody = await res.json().catch(() => ({}));
-    throw new GivebutterApiError(res.status, errorBody.message ?? "Givebutter API error", errorBody.errors);
-  }
-  return res.json() as Promise<T>;
 }
 
 export function createGivebutterClient(opts: { apiKey: string }) {
-  const { apiKey } = opts;
+  const sdk = new SdkClient({ apiKey: opts.apiKey });
 
   return {
     campaigns: {
       list: <T = unknown>(params?: Record<string, string>): Promise<{ data: T[]; links: unknown; meta: unknown }> =>
-        request(apiKey, "GET", `/campaigns${params ? `?${new URLSearchParams(params).toString()}` : ""}`),
+        request(sdk, "GET", `/campaigns${params ? `?${new URLSearchParams(params).toString()}` : ""}`),
 
-      get: <T = unknown>(id: number): Promise<{ data: T }> => request(apiKey, "GET", `/campaigns/${id}`),
+      get: <T = unknown>(id: number): Promise<{ data: T }> => request(sdk, "GET", `/campaigns/${id}`),
 
       create: <T = unknown>(body: Record<string, unknown>): Promise<{ data: T }> =>
-        request(apiKey, "POST", "/campaigns", body),
+        request(sdk, "POST", "/campaigns", body),
 
       update: <T = unknown>(id: number, body: Record<string, unknown>): Promise<{ data: T }> =>
-        request(apiKey, "PUT", `/campaigns/${id}`, body),
+        request(sdk, "PUT", `/campaigns/${id}`, body),
 
-      delete: (id: number): Promise<void> => request(apiKey, "DELETE", `/campaigns/${id}`),
+      delete: (id: number): Promise<void> => request(sdk, "DELETE", `/campaigns/${id}`),
 
       discountCodes: {
         list: <T = unknown>(
           campaignId: number,
           page?: number,
         ): Promise<{ data: T[]; meta?: { current_page: number; last_page: number } }> =>
-          request(apiKey, "GET", `/campaigns/${campaignId}/discount-codes${page ? `?page=${page}` : ""}`),
+          request(sdk, "GET", `/campaigns/${campaignId}/discount-codes${page ? `?page=${page}` : ""}`),
 
         get: <T = unknown>(campaignId: number, id: number): Promise<{ data: T }> =>
-          request(apiKey, "GET", `/campaigns/${campaignId}/discount-codes/${id}`),
+          request(sdk, "GET", `/campaigns/${campaignId}/discount-codes/${id}`),
 
         create: <T = unknown>(campaignId: number, body: Record<string, unknown>): Promise<{ data: T }> =>
-          request(apiKey, "POST", `/campaigns/${campaignId}/discount-codes`, body),
+          request(sdk, "POST", `/campaigns/${campaignId}/discount-codes`, body),
 
         update: <T = unknown>(campaignId: number, id: number, body: Record<string, unknown>): Promise<{ data: T }> =>
-          request(apiKey, "PUT", `/campaigns/${campaignId}/discount-codes/${id}`, body),
+          request(sdk, "PUT", `/campaigns/${campaignId}/discount-codes/${id}`, body),
 
         delete: (campaignId: number, id: number): Promise<void> =>
-          request(apiKey, "DELETE", `/campaigns/${campaignId}/discount-codes/${id}`),
+          request(sdk, "DELETE", `/campaigns/${campaignId}/discount-codes/${id}`),
       },
 
       tickets: {
         list: <T = unknown>(campaignId: number): Promise<{ data: T[] }> =>
-          request(apiKey, "GET", `/campaigns/${campaignId}/items/tickets`),
+          request(sdk, "GET", `/campaigns/${campaignId}/items/tickets`),
 
         get: <T = unknown>(campaignId: number, id: number): Promise<{ data: T }> =>
-          request(apiKey, "GET", `/campaigns/${campaignId}/items/tickets/${id}`),
+          request(sdk, "GET", `/campaigns/${campaignId}/items/tickets/${id}`),
 
         create: <T = unknown>(campaignId: number, body: Record<string, unknown>): Promise<{ data: T }> =>
-          request(apiKey, "POST", `/campaigns/${campaignId}/items/tickets`, body),
+          request(sdk, "POST", `/campaigns/${campaignId}/items/tickets`, body),
       },
     },
 
     transactions: {
       list: <T = unknown>(params?: Record<string, string>): Promise<{ data: T[] }> =>
-        request(apiKey, "GET", `/transactions${params ? `?${new URLSearchParams(params).toString()}` : ""}`),
+        request(sdk, "GET", `/transactions${params ? `?${new URLSearchParams(params).toString()}` : ""}`),
 
-      get: <T = unknown>(id: number): Promise<{ data: T }> => request(apiKey, "GET", `/transactions/${id}`),
+      get: <T = unknown>(id: number): Promise<{ data: T }> => request(sdk, "GET", `/transactions/${id}`),
 
       create: <T = unknown>(body: Record<string, unknown>): Promise<{ data: T }> =>
-        request(apiKey, "POST", "/transactions", body),
+        request(sdk, "POST", "/transactions", body),
 
       update: <T = unknown>(id: number, body: Record<string, unknown>): Promise<{ data: T }> =>
-        request(apiKey, "PUT", `/transactions/${id}`, body),
+        request(sdk, "PUT", `/transactions/${id}`, body),
     },
   };
 }

@@ -15,6 +15,10 @@ describe("verifyGivebutterSignature", () => {
   it("rejects signatures with a different byte length without throwing", () => {
     expect(verifyGivebutterSignature("{}", "short", "webhook-secret")).toBe(false);
   });
+
+  it("rejects an empty signature even when the stored secret is empty", () => {
+    expect(verifyGivebutterSignature("{}", "", "")).toBe(false);
+  });
 });
 
 describe("verifyCrowdedSignature", () => {

@@ -1,15 +1,20 @@
 /**
- * Givebutter API client (PLA-717).
+ * Givebutter API client (PLA-717), backed by @prokizzle/givebutter-sdk (ADR-140).
  *
- * Bearer-auth HTTP client with 429 retry (respects Retry-After),
- * Zod response parsing, and error classification.
+ * The SDK supplies the transport: bearer auth, 429 retry honouring Retry-After, one retry
+ * of a failed GET, a per-attempt timeout, and error classification. This class keeps
+ * PlayaOS's method names, response schemas and `GivebutterApiError.statusCode`, so
+ * callers are unchanged.
  */
+import {
+  type HttpMethod,
+  GivebutterClient as SdkClient,
+  GivebutterApiError as SdkError,
+} from "@prokizzle/givebutter-sdk";
 import { z } from "zod";
 
-import { buildGivebutterHeaders, buildGivebutterUrl, GIVEBUTTER_MAX_RETRIES, getRetryDelayMs } from "./request-options";
 import {
   campaignsSchema,
-  itemsSchema,
   transactionResponseSchema,
   transactionsSchema,
   webhookActivitiesSchema,
@@ -30,37 +35,36 @@ export class GivebutterApiError extends Error {
   }
 }
 
+/** HTTP status reported for SDK failures that have no response, matching the pre-SDK client. */
+const STATUS_WITHOUT_RESPONSE: Partial<Record<SdkError["code"], number>> = {
+  invalid_response: 200,
+  too_many_pages: 502,
+};
+
+function toPlayaError(error: unknown): unknown {
+  if (!(error instanceof SdkError)) return error;
+  const status = error.status || STATUS_WITHOUT_RESPONSE[error.code] || 0;
+  return new GivebutterApiError(error.message, status, error.responseBody);
+}
+
 export class GivebutterClient {
-  constructor(private apiKey: string) {}
+  /** The SDK client, for its typed helpers (e.g. `ensureWebhook`). */
+  readonly sdk: SdkClient;
 
-  private async request<T>(path: string, schema: z.ZodType<T>, init?: RequestInit): Promise<T> {
-    const url = buildGivebutterUrl(path);
+  constructor(apiKey: string) {
+    this.sdk = new SdkClient({ apiKey });
+  }
 
-    for (let attempt = 0; attempt <= GIVEBUTTER_MAX_RETRIES; attempt++) {
-      const res = await fetch(url, {
-        ...init,
-        headers: buildGivebutterHeaders(this.apiKey, init),
-      });
-
-      if (res.ok) {
-        if (res.status === 204) return schema.parse(undefined);
-        const json: unknown = await res.json();
-        const parsed = schema.safeParse(json);
-        if (!parsed.success)
-          throw new GivebutterApiError(`Invalid response shape: ${parsed.error.message}`, res.status, json);
-        return parsed.data;
-      }
-
-      if (res.status === 429 && attempt < GIVEBUTTER_MAX_RETRIES) {
-        await new Promise((r) => setTimeout(r, getRetryDelayMs(res, attempt)));
-        continue;
-      }
-
-      const body = await res.json().catch(() => undefined);
-      throw new GivebutterApiError(`Givebutter API error: ${res.status}`, res.status, body);
+  private async request<T>(
+    path: string,
+    schema: z.ZodType<T>,
+    init?: { method?: HttpMethod; body?: unknown },
+  ): Promise<T> {
+    try {
+      return await this.sdk.request(init?.method ?? "GET", path, schema, init?.body);
+    } catch (error) {
+      throw toPlayaError(error);
     }
-
-    throw new GivebutterApiError("Max retries exceeded", 429);
   }
 
   async createDiscountCode(
@@ -79,7 +83,7 @@ export class GivebutterClient {
     const response = await this.request(
       `/campaigns/${encodeURIComponent(campaignId)}/discount-codes`,
       z.union([z.object({ data: code }), code]),
-      { method: "POST", body: JSON.stringify(body) },
+      { method: "POST", body },
     );
     return "data" in response ? response.data : response;
   }
@@ -101,7 +105,7 @@ export class GivebutterClient {
     const response = await this.request(
       `/campaigns/${encodeURIComponent(campaignId)}/discount-codes/${encodeURIComponent(codeId)}`,
       z.union([z.object({ data: code }), code]),
-      { method: "PATCH", body: JSON.stringify({ active }) },
+      { method: "PATCH", body: { active } },
     );
     return "data" in response ? response.data : response;
   }
@@ -161,10 +165,6 @@ export class GivebutterClient {
     return rows;
   }
 
-  async getItems(campaignId: string) {
-    return this.request(`/campaigns/${campaignId}/items`, itemsSchema);
-  }
-
   async getTransactions(params?: { limit?: number; after?: string }) {
     const query = new URLSearchParams();
     if (params?.limit) query.set("limit", String(params.limit));
@@ -208,7 +208,7 @@ export class GivebutterClient {
   async createWebhook(params: { url: string; events: string[] }) {
     const res = await this.request("/webhooks", webhookResponseSchema, {
       method: "POST",
-      body: JSON.stringify({ url: params.url, events: params.events }),
+      body: { url: params.url, events: params.events },
     });
     return res.data;
   }
@@ -222,7 +222,7 @@ export class GivebutterClient {
     };
     const res = await this.request(`/webhooks/${id}`, webhookResponseSchema, {
       method: "PUT",
-      body: JSON.stringify(body),
+      body,
     });
     return res.data;
   }

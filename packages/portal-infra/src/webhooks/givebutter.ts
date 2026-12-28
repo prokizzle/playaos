@@ -1,12 +1,13 @@
+import { verifyWebhookSignature } from "@prokizzle/givebutter-sdk";
+
 import { createHmac, timingSafeEqual } from "node:crypto";
 
+/**
+ * Givebutter sends the webhook's secret itself in the `Signature` header. Compared in
+ * constant time by @prokizzle/givebutter-sdk (ADR-140); an empty header or secret fails.
+ */
 export function verifyGivebutterSignature(_payload: string, signature: string, secret: string): boolean {
-  // Givebutter sends the secret directly in the signature header
-  try {
-    return timingSafeEqual(Buffer.from(signature), Buffer.from(secret));
-  } catch {
-    return false;
-  }
+  return verifyWebhookSignature(signature, secret);
 }
 
 export function verifyCrowdedSignature(payload: string, signature: string, secret: string): boolean {
