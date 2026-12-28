@@ -22,7 +22,7 @@
 | Library | Source in PlayaOS today |
 |---|---|
 | `pg-rls-snapshot` | Done: 0.1.0 published, consumed by `pnpm rls:snapshot` and `rls-policy-audit.test.ts` |
-| `signable` (document/waiver kit) | Done: 0.1.0 published. `portal-data` waiver schema, placeholders, contract HTML and signed PDFs, and the portal signature pad, renderer and waiver-builder reducer and AI tools are thin wrappers over it. `apps/wafflecamp` still has its own copy of the signed-PDF code. |
+| `signable` (document/waiver kit) | Done: 0.1.0 published. `portal-data` waiver schema, placeholders, contract HTML and signed PDFs, and the portal signature pad, renderer and waiver-builder reducer and AI tools are thin wrappers over it. `apps/wafflecamp` uses it for contract HTML, letterhead and signed PDFs; its signature pad is a different implementation and stays. |
 | `pg-cron-http-jobs` | `packages/db/src/scheduled-job-runs.ts`, `services/api/src/middleware/scheduled-job-key.ts`, `services/api/src/jobs/registry.ts`, the scheduled-job migrations as a SQL template |
 | `givebutter-sdk` | `packages/portal-data/src/givebutter/*`, after reconciling the `apps/wafflecamp` copy |
 | Burning Man API client (neutral name) | the reference-catalog client. The Burning Man Project API terms forbid "Burning Man" or "Black Rock City" in the name and require an unaffiliated disclaimer. |
