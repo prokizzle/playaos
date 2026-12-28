@@ -21,7 +21,7 @@
 
 | Library | Source in PlayaOS today |
 |---|---|
-| `pg-rls-snapshot` | `scripts/rls-snapshot.mjs`, the lint half of `packages/db/src/__tests__/rls-policy-audit.test.ts` |
+| `pg-rls-snapshot` | Done: 0.1.0 published, consumed by `pnpm rls:snapshot` and `rls-policy-audit.test.ts` |
 | `signable` (document/waiver kit) | `packages/portal-data/src/waivers/*`, `documents/contract-*`, `signatures/generate-pdf.ts`, the portal waiver builder (reducer, AI tools, system prompt), `waiver-renderer.tsx`, `signature-pad.tsx` |
 | `pg-cron-http-jobs` | `packages/db/src/scheduled-job-runs.ts`, `services/api/src/middleware/scheduled-job-key.ts`, `services/api/src/jobs/registry.ts`, the scheduled-job migrations as a SQL template |
 | `givebutter-sdk` | `packages/portal-data/src/givebutter/*`, after reconciling the `apps/wafflecamp` copy |

@@ -6,9 +6,9 @@
 
 ## Decision
 
-`supabase/rls-snapshot.json` is the source of truth for the audit. It is generated from the database by `scripts/rls-snapshot.mjs` (`pnpm rls:snapshot`), committed, and read by `packages/db/src/__tests__/rls-policy-audit.test.ts`. A runtime test (`rls-snapshot-current.integration.test.ts`, in `pnpm test:rls`) regenerates it against a freshly migrated database and fails if the committed file differs.
+`supabase/rls-snapshot.json` is the source of truth for the audit. It is generated from the database by `pnpm rls:snapshot`, committed, and read by `packages/db/src/__tests__/rls-policy-audit.test.ts`. Since ADR-140 the generator and the generic audit rules come from `@prokizzle/pg-rls-snapshot`; PlayaOS's guards and exemptions live in `packages/db/src/__tests__/rls-audit-config.ts`. A runtime test (`rls-snapshot-current.integration.test.ts`, in `pnpm test:rls`) regenerates it against a freshly migrated database and fails if the committed file differs.
 
-The audit no longer parses migrations for RLS state. It still reads them for one thing: attributing a table to the file that created it in failure messages.
+The audit no longer parses migrations for RLS state. A few PlayaOS-specific tests still read them for grants and policy history that the snapshot does not record.
 
 ## Rationale (or "Why X over Y")
 
