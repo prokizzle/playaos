@@ -73,7 +73,7 @@ describe("generateSignedPdf", () => {
         signedAt: "2026-04-05T12:00:00Z",
         ipAddress: "127.0.0.1",
       }),
-    ).rejects.toThrow(/missing base64 content/i);
+    ).rejects.toThrow(/data:image\/png;base64/);
   });
 
   it("renders the signer/date/IP panel without a signature image when signatureDataUrl is omitted", async () => {

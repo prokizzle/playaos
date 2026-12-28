@@ -264,6 +264,7 @@
     "@playa-os/portal-infra": "workspace:*",
     "@playa-os/queue": "workspace:*",
     "@playa-os/shared": "workspace:*",
+    "@prokizzle/signable": "^0.1.0",
     "@smithy/node-http-handler": "4.12.1",
     "ai": "^7.0.127",
     "date-fns": "^4.4.0",
@@ -275,7 +276,6 @@
     "mailparser": "^3.10.0",
     "nodemailer": "^10.1.4",
     "p-queue": "^9.3.3",
-    "pdf-lib": "^1.17.1",
     "react": "19.3.0",
     "react-dom": "19.3.0",
     "react-email": "^6.11.0",
@@ -295,7 +295,6 @@
     }
   },
   "devDependencies": {
-    "next": "16.4.6",
     "@types/html-to-text": "^9.0.4",
     "@types/mailparser": "^3.9.0",
     "@types/node": "^26.6.2",
@@ -305,6 +304,8 @@
     "@types/sns-validator": "^0.3.3",
     "@vitejs/plugin-react": "^6.1.1",
     "fast-check": "^4.10.2",
+    "next": "16.4.6",
+    "pdf-lib": "^1.17.1",
     "typescript": "^7.0.2",
     "vitest": "^4.1.10"
   }

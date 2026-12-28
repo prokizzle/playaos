@@ -1,17 +1,10 @@
+import { documentSchema, sectionSchema } from "@prokizzle/signable";
 import { z } from "zod";
 
-export const waiverSectionSchema = z.object({
-  id: z.string().min(1),
-  heading: z.string().min(1),
-  body: z.string().min(1),
-  format: z.enum(["html", "text"]).optional(),
-  required: z.boolean().default(true),
-});
+// The section and document shapes come from @prokizzle/signable (ADR-140); PlayaOS adds orgFields.
+export const waiverSectionSchema = sectionSchema;
 
-export const waiverContentSchema = z.object({
-  title: z.string().min(1),
-  sections: z.array(waiverSectionSchema).min(1, "Waiver must have at least one section"),
-  effectiveDate: z.string().optional(),
+export const waiverContentSchema = documentSchema.extend({
   orgFields: z
     .object({
       campName: z.string().optional(),
