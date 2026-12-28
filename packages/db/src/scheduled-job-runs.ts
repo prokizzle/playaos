@@ -1,5 +1,6 @@
 /**
- * Run ledger for Node scheduled jobs (PLA-1185, ADR-089).
+ * Run ledger for Node scheduled jobs (PLA-1185, ADR-089), backed by
+ * @prokizzle/pg-cron-http-jobs (ADR-140).
  *
  * pg_cron invokes these jobs through pg_net, which is fire-and-forget: the cron run
  * succeeds once the request is queued, whatever the handler then does. So each run
@@ -14,11 +15,21 @@
  * job's domain function directly (an admin action, a script) is not covered.
  */
 
-import { sql } from "drizzle-orm";
+import { acquireJobLease as acquire, finishJobRun as finish, type QueryFn } from "@prokizzle/pg-cron-http-jobs";
+import type { Sql } from "postgres";
 
 import { dbAdmin } from "./client";
 
 export type ScheduledJobRunStatus = "running" | "success" | "partial" | "failed";
+
+const LEDGER = { table: "public.scheduled_job_runs" };
+
+/**
+ * The library's statements, run on the privileged postgres.js client behind `dbAdmin`.
+ * drizzle() exposes that client as `$client`; `dbAdmin`'s declared type leaves it out.
+ */
+const query: QueryFn = (text, params) =>
+  (dbAdmin as unknown as { $client: Sql }).$client.unsafe(text, params as never[]);
 
 /**
  * Start a run of `job`. Returns the run id, or `null` when another run of the same
@@ -28,35 +39,12 @@ export type ScheduledJobRunStatus = "running" | "success" | "partial" | "failed"
  * the pg_net timeout. A lease that expires under a live run lets the next
  * invocation reap it and start a second, overlapping run.
  *
- * Expired leases are reaped first, in the same transaction. A killed function never
- * finishes its row, and without the reap that `running` row would block the job
- * forever. The reaped row becomes `failed` with error `lease_expired`, which the
- * alerts report as `run_failed`.
+ * Expired leases are reaped first. A killed function never finishes its row, and
+ * without the reap that `running` row would block the job forever. The reaped row
+ * becomes `failed` with error `lease_expired`, which the alerts report as `run_failed`.
  */
-export async function acquireJobLease(job: string, invocationId: string, leaseMs: number): Promise<string | null> {
-  if (!Number.isInteger(leaseMs) || leaseMs <= 0) {
-    throw new RangeError(`acquireJobLease(${job}): leaseMs must be a positive integer, got ${leaseMs}`);
-  }
-
-  return dbAdmin.transaction(async (tx) => {
-    await tx.execute(sql`
-      UPDATE scheduled_job_runs
-      SET status = 'failed', error = 'lease_expired', finished_at = now()
-      WHERE job = ${job} AND status = 'running' AND lease_expires_at < now()
-    `);
-
-    // A live run's row trips the partial unique index; DO NOTHING turns that into
-    // zero returned rows instead of an error. The lease uses the database clock,
-    // the same clock the reap above and the alerts compare against.
-    const rows = await tx.execute<{ id: string }>(sql`
-      INSERT INTO scheduled_job_runs (job, invocation_id, lease_expires_at)
-      VALUES (${job}, ${invocationId}::uuid, now() + ${leaseMs}::integer * interval '1 millisecond')
-      ON CONFLICT DO NOTHING
-      RETURNING id
-    `);
-
-    return rows[0]?.id ?? null;
-  });
+export function acquireJobLease(job: string, invocationId: string, leaseMs: number): Promise<string | null> {
+  return acquire(query, job, invocationId, leaseMs, LEDGER);
 }
 
 /**
@@ -66,22 +54,11 @@ export async function acquireJobLease(job: string, invocationId: string, leaseMs
  * later invocation reaped it while this run was still working, so the lease is
  * shorter than the run and overlapping runs are possible. That needs to be loud.
  */
-export async function finishJobRun(
+export function finishJobRun(
   runId: string,
   status: Exclude<ScheduledJobRunStatus, "running">,
   stats: Record<string, unknown>,
   error?: string,
 ): Promise<void> {
-  const rows = await dbAdmin.execute<{ id: string }>(sql`
-    UPDATE scheduled_job_runs
-    SET status = ${status}, stats = ${JSON.stringify(stats)}::jsonb, error = ${error ?? null}, finished_at = now()
-    WHERE id = ${runId}::uuid AND status = 'running'
-    RETURNING id
-  `);
-
-  if (rows.length === 0) {
-    throw new Error(
-      `finishJobRun(${runId}): run is not running. Its lease expired and was reaped before it finished, or the id is wrong.`,
-    );
-  }
+  return finish(query, runId, status, stats, error, LEDGER);
 }
