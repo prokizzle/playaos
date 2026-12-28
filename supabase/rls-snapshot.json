@@ -177,7 +177,7 @@
           "roles": [
             "authenticated"
           ],
-          "using": "(org_id = current_org_id())",
+          "using": "((org_id = current_org_id()) AND current_is_org_admin(org_id))",
           "with_check": null
         },
         {
@@ -3269,13 +3269,13 @@
       "publications": [],
       "policies": [
         {
-          "name": "suppressed_addresses_read_org",
+          "name": "suppressed_addresses_select_admin",
           "cmd": "SELECT",
           "permissive": "PERMISSIVE",
           "roles": [
             "authenticated"
           ],
-          "using": "(org_id = current_org_id())",
+          "using": "((org_id = current_org_id()) AND current_is_org_admin(org_id))",
           "with_check": null
         }
       ]

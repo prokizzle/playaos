@@ -206,6 +206,7 @@ src/__tests__/kitchen-allergy-alerts-year.integration.test.ts \
   src/__tests__/member-tags-count.integration.test.ts \
   src/__tests__/member-name-search.integration.test.ts \
   src/__tests__/dues-summary-discount-codes-rls.integration.test.ts \
+  src/__tests__/admin-only-settings-rls.integration.test.ts \
   src/__tests__/refund-events-rls.integration.test.ts \
   src/__tests__/shelter-payer-requests-rls.integration.test.ts \
   src/__tests__/member-inbox.integration.test.ts \

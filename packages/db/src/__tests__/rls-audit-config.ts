@@ -66,10 +66,6 @@ export const rlsAuditConfig: AuditConfig = {
 
     /**
      * Tables whose policies are explicitly expected to be admin-gated (no broad SELECT).
-     *
-     * `app_config` and `suppressed_addresses` belong here but are left out until their SELECT
-     * policies gain an admin guard (playa-pprs5): both are `USING (org_id = current_org_id())`, so
-     * any member of the camp can read them. The old audit never enforced this for either table.
      */
     adminOnly: [
       "api_keys",
@@ -81,6 +77,9 @@ export const rlsAuditConfig: AuditConfig = {
       "email_retries",
       // Waffles import synthesizes one live single-use code per scholarship; members must not list them.
       "discount_codes",
+      // playa-pprs5: camp settings, and the camp's bounced/complained email addresses.
+      "app_config",
+      "suppressed_addresses",
     ],
 
     /** Tables intentionally exposed only to bypass-RLS service roles; no policies means deny-all for browser roles. */

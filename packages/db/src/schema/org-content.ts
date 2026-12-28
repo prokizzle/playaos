@@ -272,7 +272,7 @@ export const appConfig = pgTable(
       as: "permissive",
       for: "select",
       to: ["authenticated"],
-      using: sql`(org_id = current_org_id())`,
+      using: sql`((org_id = current_org_id()) AND current_is_org_admin(org_id))`,
     }),
   ],
 );

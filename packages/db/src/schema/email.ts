@@ -318,11 +318,11 @@ export const suppressedAddresses = pgTable(
       foreignColumns: [organizations.id],
       name: "suppressed_addresses_org_id_fkey",
     }).onDelete("cascade"),
-    pgPolicy("suppressed_addresses_read_org", {
+    pgPolicy("suppressed_addresses_select_admin", {
       as: "permissive",
       for: "select",
       to: ["authenticated"],
-      using: sql`(org_id = current_org_id())`,
+      using: sql`((org_id = current_org_id()) AND current_is_org_admin(org_id))`,
     }),
   ],
 );
