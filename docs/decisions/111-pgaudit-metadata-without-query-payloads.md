@@ -32,7 +32,7 @@ Log export is separate from audit generation. Supabase's managed drain costs $60
 usage and requires management access. Existing SQL/log connector access does not provide CLI
 or drain administration access. Paid export requires an explicit destination/cost decision;
 absence of external delivery is not audit completion. Deployment/delivery evidence is tracked
-on [PLA-1145](https://linear.app/feelingmindful/issue/PLA-1145).
+on PLA-1145.
 
 ## Alternatives
 

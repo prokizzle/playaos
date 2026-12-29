@@ -95,7 +95,7 @@ A **camp key** is a public key string prefixed `pk_live_` (production) or `pk_te
 
 ## CORS and embedding origins
 
-First-party origins — `playaos.app` and its subdomains (`*.playaos.app`), plus `localhost` and PlayaOS preview deploys (`*-feeling-mindful.vercel.app`) — are always allowed, on any request, for development.
+First-party origins — `playaos.app` and its subdomains (`*.playaos.app`), plus `localhost` and PlayaOS preview deploys (`*-<team>.vercel.app`, set by `PLAYAOS_PREVIEW_HOST_SUFFIX`) — are always allowed, on any request, for development.
 
 For **third-party sites**, the embed API reflects an origin only when it is registered in the requesting camp key's allowed-origins list (`camp_keys.allowed_embed_origins`). Set these under **Developer → Embed widget origins** in the platform console. A browser on an unregistered origin is blocked by CORS. Registered forms:
 

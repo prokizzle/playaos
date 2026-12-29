@@ -1,7 +1,7 @@
 # PLA-209: Durable Migration Sessions
 
 **Date:** 2026-07-08
-**Issue:** [PLA-209](https://linear.app/feelingmindful/issue/PLA-209)
+**Issue:** PLA-209
 **Status:** Approved
 
 ## Summary

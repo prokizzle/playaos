@@ -2,7 +2,7 @@
 
 A standalone Next.js app that demonstrates the `@playaos/sdk` drop-in components: `DuesStatusBadge` and `GivebutterPaymentWidget`. Deploy it to Vercel in one click to see the SDK running against your own camp.
 
-[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2Ffeeling-mindful%2Fplaya-os%2Ftree%2Fmain%2Fexamples%2Fsdk-consumer&env=NEXT_PUBLIC_PLAYAOS_API_KEY,NEXT_PUBLIC_PLAYAOS_ORG&envDescription=Get%20your%20API%20key%20from%20the%20PlayaOS%20admin%20portal%20under%20Settings%20%E2%86%92%20Integrations%20%E2%86%92%20API%20Keys&project-name=playaos-sdk-consumer&repository-name=playaos-sdk-consumer)
+[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2Fprokizzle%2Fplayaos%2Ftree%2Fmain%2Fexamples%2Fsdk-consumer&env=NEXT_PUBLIC_PLAYAOS_API_KEY,NEXT_PUBLIC_PLAYAOS_ORG&envDescription=Get%20your%20API%20key%20from%20the%20PlayaOS%20admin%20portal%20under%20Settings%20%E2%86%92%20Integrations%20%E2%86%92%20API%20Keys&project-name=playaos-sdk-consumer&repository-name=playaos-sdk-consumer)
 
 ## What it shows
 

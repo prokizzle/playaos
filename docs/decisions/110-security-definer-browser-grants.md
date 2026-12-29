@@ -35,7 +35,7 @@ runtime guard instead.
 ## Outcomes
 
 Production exposure was confirmed using catalog-only queries. The isolated full runtime suite passed 240 tests. Production deployment and post-deploy catalog verification are tracked on
-[PLA-1374](https://linear.app/feelingmindful/issue/PLA-1374); local checks alone do not establish production state. This does not enable
+PLA-1374; local checks alone do not establish production state. This does not enable
 pgaudit or establish pooler health.
 
 ## Related

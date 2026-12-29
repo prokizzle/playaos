@@ -8,7 +8,7 @@
 
 **Tech Stack:** Supabase Postgres + pgmq + pg_cron, Deno edge functions, `aws4fetch` (SigV4), AWS SES v2 / SNS / SQS, Drizzle schema, Vitest, LocalStack.
 
-**Spec:** `docs/superpowers/specs/2026-07-02-ses-delivery-event-ingestion-design.md` · **ADR:** `docs/decisions/049-ses-delivery-event-ingestion.md` · **Linear:** [PLA-798](https://linear.app/feelingmindful/issue/PLA-798)
+**Spec:** `docs/superpowers/specs/2026-07-02-ses-delivery-event-ingestion-design.md` · **ADR:** `docs/decisions/049-ses-delivery-event-ingestion.md` · **Linear:** PLA-798
 
 ---
 

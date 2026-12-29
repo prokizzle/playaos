@@ -2,8 +2,8 @@
 
 **Date:** 2026-05-19
 **Status:** Draft (needs approval)
-**Linear:** [PLA-488](https://linear.app/feelingmindful/issue/PLA-488)
-**Absorbs:** [PLA-499](https://linear.app/feelingmindful/issue/PLA-499) PDF-generation scope (see Re-scope)
+**Linear:** PLA-488
+**Absorbs:** PLA-499 PDF-generation scope (see Re-scope)
 
 > **Implementation note (PR #273):** `buildSignedPdf` ships as a thin wrapper over the existing pdf-lib stack (`generateWaiverPdf` + `generateSignedPdf` in `src/lib/signatures/generate-pdf.ts`), **not** `@react-pdf/renderer`. The original `@react-pdf/renderer` direction below was reversed during foundation to reuse the codebase's existing pdf-lib primitives. Treat the `@react-pdf/renderer` mentions in §"Section 4 (PDF gen)" and the Open Questions section as historical context — see `src/lib/documents/signed-pdf.ts` for the actual implementation.
 

@@ -62,7 +62,7 @@ See [ADR-089](../../docs/decisions/089-node-scheduled-jobs-invoked-by-pg-cron.md
   returned HTTP 200; run `3328aeb7-b732-4ae2-b29d-639d1db14d24` completed `success` with empty stats.
   Removed the temporary API key and promoted the original deployment; the machine route again
   fails closed with 503. All 25 cron definitions stayed unchanged, with no non-ping Node runs.
-  [Operator evidence: PLA-1314](https://linear.app/feelingmindful/issue/PLA-1314).
+  Operator evidence: PLA-1314.
 
 - **2026-09-14 (PLA-1185 PR 1):** decision and mapping recorded, with nothing built or scheduled.
   - Per-camp audit warnings: PR #1957.

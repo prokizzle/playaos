@@ -10,7 +10,7 @@ merges tenants until this exits green.
 
 | # | AC | Status | Evidence |
 |---|---|---|---|
-| 1 | PLA-1158 / PLA-1037 show pooler checkout errors = 0 on login (or explicit Nick waiver) | **OPEN** | PLA-1158 In Review (`ECHECKOUTTIMEOUT` down 207/day → ~8/day, PR #1939). The literal 72h-zero AC is unmet; the re-gate and conditions live in [PLA-1175](https://linear.app/feelingmindful/issue/PLA-1175). No waiver recorded. |
+| 1 | PLA-1158 / PLA-1037 show pooler checkout errors = 0 on login (or explicit Nick waiver) | **OPEN** | PLA-1158 In Review (`ECHECKOUTTIMEOUT` down 207/day → ~8/day, PR #1939). The literal 72h-zero AC is unmet; the re-gate and conditions live in PLA-1175. No waiver recorded. |
 | 2 | Feature inventory frozen, one row per route with `parity \| gap \| defer \| drop` | **MET** | [`waffles-feature-freeze.md`](waffles-feature-freeze.md) (PLA-1176): 194 routes — parity 95, gap 46, defer 15, drop 38. Domain-level analysis: [`waffles-api-coverage.md`](waffles-api-coverage.md). |
 | 3 | Schema/RLS diff written in `docs/plans/waffles-tenant-schema-diff.md` | **MET** | [`waffles-tenant-schema-diff.md`](waffles-tenant-schema-diff.md) (PLA-1177): 73 tables shared by name, 16 genuinely new, forward-migrate PlayaOS only (ADR-003). The "Open questions" list in that file is Phase 1/3 disposition, not a Phase 0 gap. |
 | 4 | Waffles org slug + production hostname decided | **MET** | PLA-1178: slug **`wafflecamp`**, custom domain **`wafflecamp.com`**. Verification/redirect allowlisting per [ADR-090](../decisions/090-verified-custom-domain-vercel-allowlist.md); session stays on `{slug}.{BASE_DOMAIN}`. |

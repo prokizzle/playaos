@@ -730,7 +730,7 @@ describe("portal middleware", () => {
   });
 
   // --- Sentry uptime-probe contract (PLAYA-OS-13) --------------------------
-  // The playa-os uptime monitors (org feeling-mindful) poll a camp host on
+  // The playa-os uptime monitors (in the Sentry org) poll a camp host on
   // UPTIME_PROBE_PATH every 60s with a 10s timeout. Before this, the camp
   // monitor polled "/" — an authenticated route that answers with a 3-hop
   // cross-app redirect chain (middleware -> /login -> auth app /c/<slug>/login,

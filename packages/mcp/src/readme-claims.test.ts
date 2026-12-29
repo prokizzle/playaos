@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url";
  *
  * Two had accumulated by the time PLA-1041 looked (both fixed in that PR):
  *
- *   1. "Published to the official MCP registry as io.github.feeling-mindful/playaos-mcp" — the
+ *   1. "Published to the official MCP registry" under the old org-scoped registry name — the
  *      submission had never been made; registry search for "playaos" returned zero results.
  *   2. "published to npm automatically when a tag matching `mcp-v*` is pushed" — `publish-mcp.yml`
  *      has no tag trigger at all, so following that instruction did nothing.

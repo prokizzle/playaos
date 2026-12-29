@@ -1,7 +1,7 @@
 # Email delivery-analytics dashboard design
 
 **Date:** 2026-07-03
-**Issue:** [PLA-799](https://linear.app/feelingmindful/issue/PLA-799) — repurposed from "Pinpoint tracking for delivery analytics"
+**Issue:** PLA-799 — repurposed from "Pinpoint tracking for delivery analytics"
 **Status:** Approved — ready for implementation plan.
 **Related:** PLA-798 (SES event ingestion — merged `354d6ccd`, populates the columns this reads), PLA-739 (email retry + observability), ADR-049.
 

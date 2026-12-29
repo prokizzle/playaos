@@ -4,7 +4,7 @@
 
 **Date:** 2026-08-11
 
-**Linear:** [PLA-1058](https://linear.app/feelingmindful/issue/PLA-1058)
+**Linear:** PLA-1058
 
 ## Context
 

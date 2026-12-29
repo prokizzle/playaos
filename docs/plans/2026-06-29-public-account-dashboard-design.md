@@ -2,7 +2,7 @@
 
 **Date:** 2026-06-29
 **Status:** Design — brainstormed + validated, ready for Linear breakdown
-**Parent:** [Public Gift Layer & Marketplace Consolidation](https://linear.app/feelingmindful/project/public-gift-layer-and-marketplace-consolidation-59e9825c031e) — new milestone **M6**
+**Parent:** Public Gift Layer & Marketplace Consolidation — new milestone **M6**
 **Builds on:** `docs/plans/2026-06-25-public-gift-layer-design.md` (M0 `global_accounts`, M1 packing endpoint, M4 marketplace — all shipped)
 
 ---

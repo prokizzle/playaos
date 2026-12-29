@@ -13,7 +13,7 @@ cross-origin from third-party camp marketing sites by the PlayaOS Embed SDK
 (`<playaos-dues>`, `<playaos-directory>`, `<playaos-apply>`). CORS is applied globally by a
 single `hono/cors` middleware whose origin decision lives in `resolveCorsOrigin`
 (`services/api/src/cors-origin.ts`). That function reflected an `Origin` only when its hostname
-was `playaos.app`, `*.playaos.app`, a `-feeling-mindful.vercel.app` preview, or localhost — a
+was `playaos.app`, `*.playaos.app`, a `-<team>.vercel.app` preview, or localhost — a
 static first-party allowlist that never consulted the camp key.
 
 Consequences of the status quo:

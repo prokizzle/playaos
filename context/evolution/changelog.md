@@ -3074,7 +3074,7 @@ found during verification: admin `getDocumentDownloadUrl` had no auth.
 ### Deferred to Phase 3
 
 - `getTemplateVariables`, `sendWelcomeBroadcast` (stub), allowlisted transitive wrappers
-  → [PLA-1082](https://linear.app/feelingmindful/issue/PLA-1082)
+  → PLA-1082
 
 ## [PLA-1080: gate admin applications/payments Server Actions] - 2026-08-11
 
@@ -3662,7 +3662,7 @@ are unchanged. Existing route/key-guard tests: 31 pass. Job arming remains separ
 
 - [Decision: Node scheduled jobs via API](../decisions/031-node-scheduled-jobs-via-api.md)
 - [Anti-pattern: Shared secrets implicitly arm scheduled jobs](../knowledge/anti-patterns/shared-secrets-implicitly-arm-jobs.md)
-- [Operator evidence: PLA-1314](https://linear.app/feelingmindful/issue/PLA-1314)
+- Operator evidence: PLA-1314
 
 ## 2026-10-13 — Photo upload transport documentation
 

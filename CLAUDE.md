@@ -360,7 +360,7 @@ SQL migrations live in `supabase/migrations/`. The legacy root `migrations/` dir
 
 ## CMS / Content
 
-- **No third-party CMS, and none planned.** Do not reintroduce Storyblok / Payload / Sanity / Contentful as npm deps. Storyblok scaffolding was fully removed in PLA-443/444/445. Marketing direction is block-canvas (`@playaos/ui-kit` `<Canvas>` + `page_blocks` table — see [PLA-436](https://linear.app/feelingmindful/issue/PLA-436)); product flows use plain React; email uses typed React + Resend.
+- **No third-party CMS, and none planned.** Do not reintroduce Storyblok / Payload / Sanity / Contentful as npm deps. Storyblok scaffolding was fully removed in PLA-443/444/445. Marketing direction is block-canvas (`@playaos/ui-kit` `<Canvas>` + `page_blocks` table — see PLA-436); product flows use plain React; email uses typed React + Resend.
 
 ## Email
 

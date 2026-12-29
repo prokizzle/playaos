@@ -8,7 +8,7 @@
 
 **Tech Stack:** Next.js App Router (server components), Drizzle ORM (`@playa-os/db`), `requireAdminContext` (`@playa-os/portal-auth`), Vitest, daisyUI/Tailwind.
 
-**Spec:** `docs/superpowers/specs/2026-07-03-email-delivery-analytics-dashboard-design.md` · **Linear:** [PLA-799](https://linear.app/feelingmindful/issue/PLA-799)
+**Spec:** `docs/superpowers/specs/2026-07-03-email-delivery-analytics-dashboard-design.md` · **Linear:** PLA-799
 
 ---
 

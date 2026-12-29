@@ -34,4 +34,4 @@ RLS suite `rls-privilege-escalation.integration.test.ts`.
 - [Feature: Multi-Tenancy and Org Context](../intent/feature-multi-tenancy.md)
 - [Decision: Browser-Reachable RLS Keys on `sub`](015-browser-session-rls.md)
 - ADR: [docs/decisions/075-block-privilege-self-escalation.md](../../docs/decisions/075-block-privilege-self-escalation.md)
-- Linear: [PLA-1058](https://linear.app/feelingmindful/issue/PLA-1058)
+- Linear: PLA-1058

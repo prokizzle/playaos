@@ -35,7 +35,7 @@ The settings copy already promised per-camp services. A global catalog would sha
 
 ## Related
 
-- Linear: [PLA-1032](https://linear.app/feelingmindful/issue/PLA-1032)
+- Linear: PLA-1032
 - [Feature: Camp Logistics](../../context/intent/feature-camp-logistics.md)
 - [Feature: Shifts and Labor](../../context/intent/feature-shifts-and-labor.md)
 - [Decision index](../../context/decisions/021-camp-services.md)

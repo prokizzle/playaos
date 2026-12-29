@@ -8,7 +8,7 @@
 
 **Tech Stack:** Next.js 16 (App Router), TypeScript, Drizzle ORM, Postgres (Supabase), Clerk (auth backing store), `jose` v5+ (JWT), Biome (lint/format), Vitest, Playwright.
 
-**Linear:** [PLA-490](https://linear.app/feelingmindful/issue/PLA-490)
+**Linear:** PLA-490
 **ADR:** [ADR-014](../../decisions/014-auth-app-clerk-mitm.md)
 **Design doc:** [2026-05-16-auth-app-design.md](../../plans/2026-05-16-auth-app-design.md)
 

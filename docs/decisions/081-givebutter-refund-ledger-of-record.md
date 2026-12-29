@@ -31,7 +31,7 @@ Givebutter already processed the money. Local state that leads Givebutter recrea
 
 ## Related
 
-- Linear: [PLA-1130](https://linear.app/feelingmindful/issue/PLA-1130)
+- Linear: PLA-1130
 - [Feature: Dues and Payments](../../context/intent/feature-dues-and-payments.md)
 - [Decision: Payments and Dues Approach](../../context/decisions/006-payments-and-dues.md)
 - [ADR-026 Givebutter direct integration](026-givebutter-direct-integration.md)
