@@ -8,7 +8,7 @@
 
 **Tech Stack:** Drizzle (`@playa-os/db`), Hono (`services/api`), `@playa-os/portal-infra` (`authenticateEmbedSubmissionRequest`, `getPublicUrl`), embed-sdk vanilla custom element, Vitest (jsdom).
 
-**Spec:** `docs/superpowers/specs/2026-07-04-embed-directory-slice1-design.md` · **Linear:** [PLA-804](https://linear.app/feelingmindful/issue/PLA-804)
+**Spec:** `docs/superpowers/specs/2026-07-04-embed-directory-slice1-design.md` · **Linear:** PLA-804
 
 ---
 

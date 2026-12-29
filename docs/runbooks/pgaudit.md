@@ -8,7 +8,7 @@ failures; extension presence was not proof of audit coverage.
 
 The role-scoped fix is described in [ADR-111](../decisions/111-pgaudit-metadata-without-query-payloads.md).
 Production rollout and external-delivery evidence are recorded on
-[PLA-1145](https://linear.app/feelingmindful/issue/PLA-1145).
+PLA-1145.
 
 ### Production verification — 2026-11-18
 

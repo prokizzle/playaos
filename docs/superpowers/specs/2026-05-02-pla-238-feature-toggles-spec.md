@@ -2,7 +2,7 @@
 
 **Date:** 2026-05-02
 **Status:** Draft (needs approval)
-**Linear:** [PLA-238](https://linear.app/feelingmindful/issue/PLA-238/drop-unused-db-tables-fix-all-references)
+**Linear:** PLA-238
 
 ## Re-scope from original
 

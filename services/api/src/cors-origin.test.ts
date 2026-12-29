@@ -1,5 +1,5 @@
 import type { Context } from "hono";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const getAllowedEmbedOrigins = vi.fn();
 vi.mock("@playa-os/portal-infra/embed", () => ({
@@ -18,7 +18,14 @@ function ctx(path: string, query: Record<string, string> = {}, headers: Record<s
 const INTERNAL_PATH = "/api/v1/anything";
 const EMBED_PATH = "/api/embed/v1/directory";
 
-beforeEach(() => vi.clearAllMocks());
+const PREVIEW_SUFFIX = "-example-team.vercel.app";
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  vi.stubEnv("PLAYAOS_PREVIEW_HOST_SUFFIX", PREVIEW_SUFFIX);
+});
+
+afterEach(() => vi.unstubAllEnvs());
 
 describe("resolveCorsOrigin", () => {
   it("blocks a missing origin (never returns '*')", async () => {
@@ -35,7 +42,7 @@ describe("resolveCorsOrigin", () => {
     "https://app.playaos.app",
     "https://auth.playaos.app",
     "https://foo.playaos.app",
-    "https://playa-os-git-feature-feeling-mindful.vercel.app",
+    "https://playa-os-git-feature-example-team.vercel.app",
     "http://localhost:3000",
     "http://127.0.0.1:3000",
   ])("reflects first-party origin %s on any route without a camp key", async (origin) => {
@@ -51,6 +58,33 @@ describe("resolveCorsOrigin", () => {
       expect(getAllowedEmbedOrigins).not.toHaveBeenCalled();
     },
   );
+
+  describe("preview host suffix (PLAYAOS_PREVIEW_HOST_SUFFIX)", () => {
+    const preview = "https://playa-os-git-feature-example-team.vercel.app";
+
+    it("blocks preview origins when the suffix is unset", async () => {
+      vi.stubEnv("PLAYAOS_PREVIEW_HOST_SUFFIX", "");
+      expect(await resolveCorsOrigin(preview, ctx(INTERNAL_PATH))).toBeNull();
+    });
+
+    it("blocks a preview origin from a different team", async () => {
+      expect(await resolveCorsOrigin("https://app-git-x-other-team.vercel.app", ctx(INTERNAL_PATH))).toBeNull();
+    });
+
+    it.each([".vercel.app", "vercel.app", "-team.example.com", "-"])(
+      "ignores malformed suffix %s instead of widening the allowlist",
+      async (suffix) => {
+        vi.stubEnv("PLAYAOS_PREVIEW_HOST_SUFFIX", suffix);
+        expect(await resolveCorsOrigin(preview, ctx(INTERNAL_PATH))).toBeNull();
+        expect(await resolveCorsOrigin("https://anything.vercel.app", ctx(INTERNAL_PATH))).toBeNull();
+      },
+    );
+
+    it("normalizes case and whitespace in the configured suffix", async () => {
+      vi.stubEnv("PLAYAOS_PREVIEW_HOST_SUFFIX", "  -Example-Team.vercel.app ");
+      expect(await resolveCorsOrigin(preview, ctx(INTERNAL_PATH))).toBe(preview);
+    });
+  });
 
   describe("embed route — per-camp-key gate", () => {
     it("reflects a third-party origin listed in the key's allowlist", async () => {

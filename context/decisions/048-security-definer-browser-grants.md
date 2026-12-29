@@ -12,7 +12,7 @@ not remove Supabase's explicit browser grants; revoking all functions would brea
 
 ## Outcomes
 
-Live catalog audit confirmed the gap. The isolated runtime suite passes 240 tests; root unit tests pass 11,094 tests. Production deployment and live grant-verification evidence are tracked on [PLA-1374](https://linear.app/feelingmindful/issue/PLA-1374); local checks alone do not establish production state.
+Live catalog audit confirmed the gap. The isolated runtime suite passes 240 tests; root unit tests pass 11,094 tests. Production deployment and live grant-verification evidence are tracked on PLA-1374; local checks alone do not establish production state.
 
 ## Related
 

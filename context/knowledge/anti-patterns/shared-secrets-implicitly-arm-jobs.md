@@ -49,7 +49,7 @@ isolated probe; permanent shared-key provisioning remains an explicit job-arming
 ## Related
 
 - [Decision: Node scheduled jobs via API](../../decisions/031-node-scheduled-jobs-via-api.md)
-- [Operator evidence: PLA-1314](https://linear.app/feelingmindful/issue/PLA-1314)
+- Operator evidence: PLA-1314
 
 ## Status
 

@@ -70,11 +70,16 @@ export default withMDX(
     // For all available options, see:
     // https://www.npmjs.com/package/@sentry/webpack-plugin#options
 
-    org: "feeling-mindful",
+    // No default org: without SENTRY_ORG (or SENTRY_AUTH_TOKEN) the build skips source-map upload.
+    org: process.env.SENTRY_ORG,
 
     project: "playa-os",
 
     authToken: process.env.SENTRY_AUTH_TOKEN,
+
+    sourcemaps: {
+      disable: !(process.env.SENTRY_AUTH_TOKEN && process.env.SENTRY_ORG),
+    },
 
     // Only print logs for uploading source maps in CI
     silent: !process.env.CI,

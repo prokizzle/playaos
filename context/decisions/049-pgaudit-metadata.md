@@ -13,7 +13,7 @@ See [ADR-111](../../docs/decisions/111-pgaudit-metadata-without-query-payloads.m
 ## Outcomes
 
 Production previously had the extension installed with auditing disabled. Live deployment and
-external-delivery evidence are tracked on [PLA-1145](https://linear.app/feelingmindful/issue/PLA-1145).
+external-delivery evidence are tracked on PLA-1145.
 
 ## Related
 

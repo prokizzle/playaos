@@ -1,7 +1,7 @@
 # PLA-590: Platform Vercel domain switch — root becomes pure marketing
 
 **Date:** 2026-06-03
-**Linear:** [PLA-590](https://linear.app/feelingmindful/issue/PLA-590)
+**Linear:** PLA-590
 
 ## Goal
 

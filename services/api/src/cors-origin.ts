@@ -6,6 +6,20 @@ import type { Context } from "hono";
 // Vercel previews, local dev). These reflect on ANY route.
 const ALLOWED_ORIGINS = ["https://playaos.app", "https://app.playaos.app", "https://auth.playaos.app"];
 
+/**
+ * Vercel preview deploys are served at `<project>-<hash>-<team>.vercel.app`. The team part comes
+ * from `PLAYAOS_PREVIEW_HOST_SUFFIX` (for example `-myteam.vercel.app`) so the account name is not
+ * hardcoded. Unset or malformed = no preview origin is trusted. The shape check stops a value such
+ * as `.vercel.app` from trusting every Vercel deployment on the internet.
+ */
+const PREVIEW_HOST_SUFFIX_PATTERN = /^-[a-z0-9][a-z0-9-]*\.vercel\.app$/;
+
+function previewHostSuffix(): string | null {
+  const suffix = process.env.PLAYAOS_PREVIEW_HOST_SUFFIX?.trim().toLowerCase();
+  if (!suffix || !PREVIEW_HOST_SUFFIX_PATTERN.test(suffix)) return null;
+  return suffix;
+}
+
 /** Path prefix for the public embed API — the only surface gated by per-camp-key origins. */
 const EMBED_PATH_PREFIX = "/api/embed/v1/";
 
@@ -22,7 +36,8 @@ function isInternalOrigin(origin: string): boolean {
     return false;
   }
   if (hostname.endsWith(".playaos.app")) return true;
-  if (hostname.endsWith("-feeling-mindful.vercel.app")) return true;
+  const previewSuffix = previewHostSuffix();
+  if (previewSuffix && hostname.endsWith(previewSuffix)) return true;
   if (hostname === "localhost" || hostname === "127.0.0.1") return true;
   return false;
 }

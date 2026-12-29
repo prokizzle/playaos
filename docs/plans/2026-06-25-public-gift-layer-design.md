@@ -2,7 +2,7 @@
 
 **Date:** 2026-06-25
 **Status:** Design — brainstormed, ready for Linear project breakdown
-**Linear:** [Public Gift Layer & Marketplace Consolidation](https://linear.app/feelingmindful/project/public-gift-layer-and-marketplace-consolidation-59e9825c031e) — PLA-841..PLA-877, 6 milestones (a project, not an epic — projects replace epics)
+**Linear:** Public Gift Layer & Marketplace Consolidation — PLA-841..PLA-877, 6 milestones (a project, not an epic — projects replace epics)
 **Repos in scope:** `playa-os` (primary), `playa-os-ai-toolkit` (sibling), `camp-list` (to decommission)
 
 ---

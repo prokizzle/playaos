@@ -20,15 +20,17 @@ const nextConfig: NextConfig = {
   allowedDevOrigins: ["127.0.0.1", "localhost", "auth.playaos.local", "*.playaos.local"],
 };
 
-const hasSentryAuthToken = Boolean(process.env.SENTRY_AUTH_TOKEN);
+// Source-map upload needs both the org slug and an auth token. There is no default org: without
+// SENTRY_ORG the build still succeeds, it just skips the upload.
+const canUploadSourceMaps = Boolean(process.env.SENTRY_AUTH_TOKEN && process.env.SENTRY_ORG);
 
 export default withSentryConfig(nextConfig, {
-  org: process.env.SENTRY_ORG ?? "feeling-mindful",
+  org: process.env.SENTRY_ORG,
   project: process.env.SENTRY_PROJECT ?? "playa-os-auth",
   authToken: process.env.SENTRY_AUTH_TOKEN,
   silent: !process.env.CI,
   sourcemaps: {
-    disable: !hasSentryAuthToken,
+    disable: !canUploadSourceMaps,
   },
-  widenClientFileUpload: hasSentryAuthToken,
+  widenClientFileUpload: canUploadSourceMaps,
 });

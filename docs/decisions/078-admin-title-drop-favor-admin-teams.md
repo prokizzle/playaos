@@ -2,7 +2,7 @@
 
 **Status:** Accepted
 **Date:** 2026-08-14
-**Linear:** [PLA-88](https://linear.app/feelingmindful/issue/PLA-88), [PLA-1127](https://linear.app/feelingmindful/issue/PLA-1127)
+**Linear:** PLA-88, PLA-1127
 
 ## Context
 

@@ -1,7 +1,7 @@
 # PLA-903 dual-path inventory (PLA-1002)
 
 **Date:** 2026-07-31  
-**Epic:** [PLA-903](https://linear.app/feelingmindful/issue/PLA-903) (rescoped per ADR-054)  
+**Epic:** PLA-903 (rescoped per ADR-054)  
 **Method:** static grep + file classification in repo root (no runtime traffic).
 
 ## Summary

@@ -1,7 +1,7 @@
 # Migration field-mapping design (WAFW → PlayaOS)
 
 **Date:** 2026-06-23
-**Issue:** [PLA-829](https://linear.app/feelingmindful/issue/PLA-829)
+**Issue:** PLA-829
 **Status:** Proposed — open questions below need answers before implementation.
 **Depends on:** PLA-204 (connect, done), PLA-205 (inspect), PLA-207 (execute), PLA-209 (session).
 

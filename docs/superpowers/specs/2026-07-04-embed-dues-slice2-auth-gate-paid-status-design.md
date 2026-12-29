@@ -1,7 +1,7 @@
 # Embed `<playaos-dues>` Slice 2 — member popup-auth gate + paid-status design
 
 **Date:** 2026-07-04
-**Issue:** [PLA-820](https://linear.app/feelingmindful/issue/PLA-820)
+**Issue:** PLA-820
 **Status:** Approved — ready for implementation plan.
 **Related:** ADR-040 (embed-dues-givebutter-wrap), PLA-803 (Slice 1 component, done), PLA-806 (embed session-refresh + origin allowlist, done), PLA-394 (popup OAuth, done), PLA-777 (dues `paymentStatus` filter, done).
 

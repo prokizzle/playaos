@@ -8,7 +8,7 @@
 
 **Tech Stack:** Hono (services/api), `@playa-os/portal-infra/embed/auth`, `getDuesStatus` (`@playa-os/db`), embed-sdk vanilla custom element (`packages/embed-sdk`), Vitest (jsdom).
 
-**Spec:** `docs/superpowers/specs/2026-07-04-embed-dues-slice2-auth-gate-paid-status-design.md` · **Linear:** [PLA-820](https://linear.app/feelingmindful/issue/PLA-820)
+**Spec:** `docs/superpowers/specs/2026-07-04-embed-dues-slice2-auth-gate-paid-status-design.md` · **Linear:** PLA-820
 
 ---
 

@@ -34,6 +34,6 @@ Custom portal items become `personal_items` (`me:<uuid>`) plus a status row. Cam
 
 ## Related
 
-- Linear: [PLA-1071](https://linear.app/feelingmindful/issue/PLA-1071)
+- Linear: PLA-1071
 - [Feature: Camp Logistics](../../context/intent/feature-camp-logistics.md)
 - [ADR-071 packing composition](071-packing-list-composition.md)

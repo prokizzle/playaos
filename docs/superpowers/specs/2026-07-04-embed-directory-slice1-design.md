@@ -1,7 +1,7 @@
 # Embed `<playaos-directory>` Slice 1 — member directory (auth-gated list) design
 
 **Date:** 2026-07-04
-**Issue:** [PLA-804](https://linear.app/feelingmindful/issue/PLA-804) (Slice 1 of the 8pt member-directory component)
+**Issue:** PLA-804 (Slice 1 of the 8pt member-directory component)
 **Status:** Approved — ready for implementation plan.
 **Related:** PLA-806 (embed auth, done), PLA-820 (embed dues Slice 2 — same auth/endpoint pattern, done), PLA-803/807, ADR-040.
 

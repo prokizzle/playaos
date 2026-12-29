@@ -2,7 +2,7 @@
 
 **Status:** Accepted
 **Date:** 2026-08-12
-**Linear:** [PLA-1070](https://linear.app/feelingmindful/issue/PLA-1070)
+**Linear:** PLA-1070
 
 ## Context
 

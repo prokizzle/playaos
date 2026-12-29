@@ -1,7 +1,7 @@
 # Auth App Design — `auth.playaos.app`
 
 **Date:** 2026-05-16
-**Linear:** [PLA-490](https://linear.app/feelingmindful/issue/PLA-490) (depends on this design landing first)
+**Linear:** PLA-490 (depends on this design landing first)
 **Status:** Design approved; ADR-014 captures the formal decision; implementation gated on threat model writeup
 **Related:** PLA-481 (embed applications API), PLA-489 (admin write hooks), PLA-486 (docs), [ADR-014](../decisions/014-auth-app-clerk-mitm.md)
 

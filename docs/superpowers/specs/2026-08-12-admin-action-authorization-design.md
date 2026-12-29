@@ -3,9 +3,9 @@
 **Status:** Accepted (ADR-077); Phase 1 code not started
 **Date:** 2026-08-12
 **Decision record:** [ADR-077](../../decisions/077-admin-server-action-authorization.md)
-**Linear:** [PLA-1070](https://linear.app/feelingmindful/issue/PLA-1070)
+**Linear:** PLA-1070
 **Parity source:** waffles-admin #581 (`deab4e95`) — adapted inventory; do not copy waffles paths/counts
-**Already shipped (related):** [PLA-1057](https://linear.app/feelingmindful/issue/PLA-1057) — member privilege mutations + `requireFullAdminContext`
+**Already shipped (related):** PLA-1057 — member privilege mutations + `requireFullAdminContext`
 
 ## 1. Problem
 

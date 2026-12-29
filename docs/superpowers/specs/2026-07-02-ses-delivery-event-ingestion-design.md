@@ -1,7 +1,7 @@
 # SES delivery-event ingestion design
 
 **Date:** 2026-07-02
-**Issue:** [PLA-798](https://linear.app/feelingmindful/issue/PLA-798) — repurposed from "SES email migration with SQS queue integration"
+**Issue:** PLA-798 — repurposed from "SES email migration with SQS queue integration"
 **Status:** Approved — ready for implementation plan.
 **Related:** PLA-799 (Pinpoint / delivery analytics — builds on this), PLA-739 (email retry + observability), ADR-045 (`@playa-os/queue`).
 
