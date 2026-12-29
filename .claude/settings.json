@@ -6,7 +6,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "npx biome check --write --no-errors-on-unmatched \"$FILE_PATH\" 2>/dev/null || true",
+            "command": "f=$(jq -r '.tool_input.file_path // empty'); [ -n \"$f\" ] && \"$CLAUDE_PROJECT_DIR\"/node_modules/.bin/biome check --write --no-errors-on-unmatched \"$f\" >/dev/null 2>&1; exit 0",
             "statusMessage": "Formatting with Biome"
           }
         ]
@@ -18,7 +18,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "echo \"$FILE_PATH\" | grep -qE '\\.(env|env\\..*)$|pnpm-lock\\.yaml$' && echo 'BLOCKED: Do not edit .env or lock files' && exit 1 || exit 0",
+            "command": "f=$(jq -r '.tool_input.file_path // empty'); if printf '%s' \"$f\" | grep -qE '(^|/)\\.env(\\..*)?$|(^|/)pnpm-lock\\.yaml$'; then echo 'BLOCKED: Do not edit .env or lock files' >&2; exit 2; fi; exit 0",
             "statusMessage": "Checking protected files"
           }
         ]
