@@ -13,7 +13,7 @@ import {
   type SupabaseCacheHeaders,
 } from "@playa-os/shared/supabase-cache-headers";
 import { withFetchTimeout } from "@playa-os/shared/supabase-timeout";
-import { type CookieOptionsWithName, createServerClient } from "@supabase/ssr";
+import { createServerClient } from "@supabase/ssr";
 
 import {
   EVENT_CONTEXT_COOKIE,
@@ -24,6 +24,7 @@ import {
   SELECTED_YEAR_HEADER,
   urlEventSelectionQuery,
 } from "./lib/event-context-cookie";
+import { getSupabaseCookieOptions, getSupabasePublishableKey, getSupabaseUrl } from "./lib/supabase-env";
 
 /**
  * Portal middleware — resolves org from subdomain and enforces Supabase auth.
@@ -96,28 +97,6 @@ function isDocumentNavigation(request: NextRequest): boolean {
   const dest = request.headers.get("sec-fetch-dest");
   if (dest) return dest === "document";
   return (request.headers.get("accept") ?? "").includes("text/html");
-}
-
-function getSupabaseUrl(): string {
-  const value = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  if (!value) throw new Error("NEXT_PUBLIC_SUPABASE_URL is required");
-  return value;
-}
-
-function getSupabasePublishableKey(): string {
-  const value = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ?? process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-  if (!value) {
-    throw new Error("NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY or NEXT_PUBLIC_SUPABASE_ANON_KEY is required");
-  }
-  return value;
-}
-
-function getSupabaseCookieOptions(): CookieOptionsWithName {
-  const baseOptions = { path: "/", sameSite: "lax" as const };
-  if (!BASE_DOMAIN || BASE_DOMAIN === "localhost" || BASE_DOMAIN.endsWith(".localhost")) {
-    return baseOptions;
-  }
-  return { ...baseOptions, domain: `.${BASE_DOMAIN}` };
 }
 
 async function forwardVerifiedSupabaseToken(token: string | null, requestHeaders: Headers): Promise<boolean> {
@@ -368,7 +347,8 @@ export default async function middleware(request: NextRequest) {
   // synthesize a slug.${BASE_DOMAIN} hostname so the same code path can
   // resolve org via subdomain. Custom domains forward as-is (also no port).
   let orgHost: string;
-  if (hostname.endsWith(`.${BASE_DOMAIN}`)) {
+  // BASE_DOMAIN may carry a dev port ("localhost:3200"); `hostname` never does.
+  if (hostname.endsWith(`.${BASE_DOMAIN.split(":")[0]}`)) {
     orgHost = hostname;
   } else if (hostname === "localhost" || hostname === "127.0.0.1") {
     orgHost = `${process.env.DEV_ORG_SLUG ?? "dev"}.${BASE_DOMAIN}`;
