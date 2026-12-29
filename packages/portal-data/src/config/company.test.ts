@@ -19,11 +19,11 @@ import { COMPANY_LEGAL_NAME, PRODUCT_NAME } from "./company";
 const CAMP_ENV_KEYS = ["NEXT_PUBLIC_CAMP_NAME", "NEXT_PUBLIC_ORG_NAME", "NEXT_PUBLIC_CAMP_SHORT_NAME"] as const;
 
 describe("company legal identity (PLA-1049)", () => {
-  it("names the operating company as a fixed legal entity", () => {
-    expect(COMPANY_LEGAL_NAME).toBe("Feeling Mindful Labs LLC");
+  it("names the operator as a fixed legal identity", () => {
+    expect(COMPANY_LEGAL_NAME).toBe("Nick Prokesch");
   });
 
-  it("names the product separately from the legal entity", () => {
+  it("names the product separately from the operator", () => {
     expect(PRODUCT_NAME).toBe("PlayaOS");
     expect(PRODUCT_NAME).not.toBe(COMPANY_LEGAL_NAME);
   });
@@ -51,7 +51,7 @@ describe("company legal identity (PLA-1049)", () => {
       const fresh = await import("./company");
 
       // Mutating company.ts to read NEXT_PUBLIC_CAMP_NAME makes both of these fail.
-      expect(fresh.COMPANY_LEGAL_NAME).toBe("Feeling Mindful Labs LLC");
+      expect(fresh.COMPANY_LEGAL_NAME).toBe("Nick Prokesch");
       expect(fresh.PRODUCT_NAME).toBe("PlayaOS");
       expect(fresh.COMPANY_LEGAL_NAME).not.toMatch(/Poison|Camp Branding/i);
       expect(fresh.PRODUCT_NAME).not.toMatch(/Poison|Camp Branding/i);

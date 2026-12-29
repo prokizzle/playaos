@@ -60,7 +60,7 @@ function Terms() {
       <h2>Definitions</h2>
       <ul>
         <li>
-          <strong>Company:</strong> {COMPANY_LEGAL_NAME}.
+          <strong>Operator:</strong> {COMPANY_LEGAL_NAME}, an individual.
         </li>
         <li>
           <strong>Service:</strong> {PRODUCT_NAME}, operated by {COMPANY_LEGAL_NAME} — the website, the camp portals,

@@ -85,32 +85,30 @@ describe.each(PAGES)("/$name with branding env unset", ({ Page }) => {
   });
 });
 
-describe.each(PAGES)("/$name names the operating company", ({ Page }) => {
-  it("names the legal entity as the counterparty", () => {
+describe.each(PAGES)("/$name names the operator", ({ Page }) => {
+  it("names the operator as the counterparty", () => {
     // These pages are served from the apex playaos.app, which has no tenant context — it is
-    // not {slug}.playaos.app. So the data controller is the operating company, not a camp.
+    // not {slug}.playaos.app. So the data controller is the operator, not a camp.
     const { container } = render(<Page />);
-    expect(container.textContent).toContain("Feeling Mindful Labs LLC");
+    expect(container.textContent).toContain("Nick Prokesch");
   });
 
   it("ignores camp branding env entirely", () => {
     // The regression this replaces: the pages used to read NEXT_PUBLIC_CAMP_NAME, so a camp
-    // name could appear as the publisher of the company's own privacy policy. Setting both
+    // name could appear as the publisher of the operator's own privacy policy. Setting both
     // vars must now change nothing (PLA-1049).
     process.env.NEXT_PUBLIC_CAMP_NAME = "Some Other Camp";
     process.env.NEXT_PUBLIC_ORG_NAME = "Some Other Entity";
     const { container } = render(<Page />);
-    expect(container.textContent).toContain("Feeling Mindful Labs LLC");
+    expect(container.textContent).toContain("Nick Prokesch");
     expect(container.textContent).not.toContain("Some Other Camp");
     expect(container.textContent).not.toContain("Some Other Entity");
   });
 
-  it("distinguishes the product from the company that operates it", () => {
+  it("distinguishes the product from the person who operates it", () => {
     const { container } = render(<Page />);
-    // Either phrasing states it; privacy leads with the company, terms defines the term.
-    expect(container.textContent).toMatch(
-      /PlayaOS, operated by Feeling Mindful Labs LLC|Feeling Mindful Labs LLC[^.]*operates PlayaOS/,
-    );
+    // Either phrasing states it; privacy leads with the operator, terms defines the term.
+    expect(container.textContent).toMatch(/PlayaOS, operated by Nick Prokesch|Nick Prokesch[^.]*operates PlayaOS/);
   });
 });
 
