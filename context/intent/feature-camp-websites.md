@@ -79,6 +79,7 @@ See [mobile intent](../../apps/wafflecamp-mobile/context/intent/project-intent.m
 - [Project Intent](project-intent.md)
 - [Decision: Camp sites share the workspace](../decisions/046-camp-sites-workspace.md)
 - [Decision: Camp consumer registry and reference templates](../decisions/075-camp-consumer-registry.md)
+- [Decision: Public core repo, private camp repos](../decisions/077-public-core-private-camp-repos.md)
 - [Feature: Public API and Embeds](feature-public-api-and-embeds.md)
 
 ## BRC member journeys

@@ -4,6 +4,7 @@ Import the independently released native companion with filtered history, preser
 
 ## Related
 
+- [Decision: Public core repo, private camp repos](077-public-core-private-camp-repos.md)
 - [Feature: Camp websites and native companion](../intent/feature-camp-websites.md)
 - [Pattern: Camp consumer isolation](../knowledge/patterns/camp-consumer-isolation.md)
 - [Decision: Camp consumer registry and reference templates](075-camp-consumer-registry.md)

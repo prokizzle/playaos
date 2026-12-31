@@ -15,6 +15,7 @@ See [ADR-140](../../docs/decisions/140-extracted-libraries-prokizzle-scope.md).
 
 ## Related
 
+- [Decision: Public core repo, private camp repos](077-public-core-private-camp-repos.md)
 - [ADR-140](../../docs/decisions/140-extracted-libraries-prokizzle-scope.md)
 - [Decision: Camp consumer registry](075-camp-consumer-registry.md)
 

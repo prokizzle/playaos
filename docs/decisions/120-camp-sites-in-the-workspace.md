@@ -1,6 +1,6 @@
 # ADR-120: Camp websites in the PlayaOS workspace
 
-**Status**: Accepted — owner approved consolidating both sites.
+**Status**: Superseded by [ADR-141](141-public-core-repo-private-camp-repos.md) for where camp apps live; applies until each app moves. Originally accepted: owner approved consolidating both sites.
 **Date**: 2026-10-22
 **Context**: Wafflecamp maintenance and BRC portal development require coordinated API, UI-kit and consuming-site changes. Separate repositories and release PRs slow that work.
 

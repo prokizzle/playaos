@@ -8,6 +8,7 @@ Camp-only unit jobs build their consumer dependencies before tests; core jobs al
 build all workspace packages. See ADR-120's camp-only dependency outcome.
 
 ## Related
+- [Decision: Public core repo, private camp repos](077-public-core-private-camp-repos.md)
 - [Decision: Camp consumer registry and reference templates](075-camp-consumer-registry.md)
 - [Pattern: Camp consumer isolation](../knowledge/patterns/camp-consumer-isolation.md)
 - [Anti-pattern: Unbounded local validation](../knowledge/anti-patterns/unbounded-local-validation.md)
