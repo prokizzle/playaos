@@ -10,7 +10,9 @@ drifted from the database without failing.
 ## Decision
 
 `supabase/rls-snapshot.json` is generated from the database, committed, and is what the audit
-asserts against. A runtime test fails if it drifts from a freshly migrated database.
+asserts against. A runtime test fails if it drifts from a freshly migrated database. The generator
+and generic audit rules are the `@prokizzle/pg-rls-snapshot` library (ADR-140); PlayaOS config is in
+`packages/db/src/__tests__/rls-audit-config.ts`.
 See [ADR-082](../../docs/decisions/082-rls-audited-from-a-database-snapshot.md).
 
 ## Related

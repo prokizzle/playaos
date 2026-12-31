@@ -3,22 +3,8 @@ import { isAllowedEmbedOrigin } from "@playa-os/shared/embed";
 import type { Context } from "hono";
 
 // First-party tooling that calls this API cross-origin (platform, portal, auth,
-// Vercel previews, local dev). These reflect on ANY route.
+// local dev). These reflect on ANY route.
 const ALLOWED_ORIGINS = ["https://playaos.app", "https://app.playaos.app", "https://auth.playaos.app"];
-
-/**
- * Vercel preview deploys are served at `<project>-<hash>-<team>.vercel.app`. The team part comes
- * from `PLAYAOS_PREVIEW_HOST_SUFFIX` (for example `-myteam.vercel.app`) so the account name is not
- * hardcoded. Unset or malformed = no preview origin is trusted. The shape check stops a value such
- * as `.vercel.app` from trusting every Vercel deployment on the internet.
- */
-const PREVIEW_HOST_SUFFIX_PATTERN = /^-[a-z0-9][a-z0-9-]*\.vercel\.app$/;
-
-function previewHostSuffix(): string | null {
-  const suffix = process.env.PLAYAOS_PREVIEW_HOST_SUFFIX?.trim().toLowerCase();
-  if (!suffix || !PREVIEW_HOST_SUFFIX_PATTERN.test(suffix)) return null;
-  return suffix;
-}
 
 /** Path prefix for the public embed API — the only surface gated by per-camp-key origins. */
 const EMBED_PATH_PREFIX = "/api/embed/v1/";
@@ -29,16 +15,17 @@ const EMBED_PATH_PREFIX = "/api/embed/v1/";
  */
 function isInternalOrigin(origin: string): boolean {
   if (ALLOWED_ORIGINS.includes(origin)) return true;
-  let hostname: string;
+  let url: URL;
   try {
-    hostname = new URL(origin).hostname;
+    url = new URL(origin);
   } catch {
     return false;
   }
-  if (hostname.endsWith(".playaos.app")) return true;
-  const previewSuffix = previewHostSuffix();
-  if (previewSuffix && hostname.endsWith(previewSuffix)) return true;
-  if (hostname === "localhost" || hostname === "127.0.0.1") return true;
+  // The first-party domain is https-only.
+  if (url.protocol === "https:" && url.hostname.endsWith(".playaos.app")) return true;
+  // No `*.vercel.app` suffix rule (playa-d338v): anyone can create a Vercel project whose URL
+  // ends in a chosen suffix, and these origins are reflected with credentials on every route.
+  if (url.hostname === "localhost" || url.hostname === "127.0.0.1") return true;
   return false;
 }
 
@@ -48,7 +35,7 @@ function isInternalOrigin(origin: string): boolean {
  *
  * - Missing Origin (non-browser / same-origin) → `null`. Never `"*"`: that is incompatible
  *   with `credentials: true` and is a wildcard we never want on this surface.
- * - First-party tooling origin (`*.playaos.app` / preview / localhost) → reflect, any route.
+ * - First-party tooling origin (`https://*.playaos.app` / localhost) → reflect, any route.
  * - Public embed route (`/api/embed/v1/*`) → reflect only when the request's camp key
  *   (`?camp_key=` query — the only key location present on the CORS `OPTIONS` preflight,
  *   which never carries custom headers like `X-Camp-Key`) lists this origin in its

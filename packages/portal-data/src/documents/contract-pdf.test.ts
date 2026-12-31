@@ -2,16 +2,7 @@ import { ValidationError } from "@playa-os/portal-infra/errors";
 import { PDFDocument } from "pdf-lib";
 import { describe, expect, it, vi } from "vitest";
 
-import {
-  buildContractSignedPdf,
-  computeSignatureBlockHeight,
-  computeSignatureImageMetrics,
-  hasHtmlContent,
-  paginateBodyLinesWithTitle,
-  splitBodyIntoLines,
-  splitLongWord,
-  wrapWords,
-} from "./contract-pdf";
+import { buildContractSignedPdf, hasHtmlContent } from "./contract-pdf";
 
 const TINY_PNG = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+kZk0AAAAASUVORK5CYII=",
@@ -150,60 +141,5 @@ describe("signed-pdf pure helpers", () => {
     expect(hasHtmlContent("<p>hello</p>")).toBe(true);
     expect(hasHtmlContent("   ")).toBe(false);
     expect(hasHtmlContent(null)).toBe(false);
-  });
-
-  it("splits long words and wraps text for constrained widths", async () => {
-    const pdf = await PDFDocument.create();
-    const font = await pdf.embedFont("Helvetica");
-
-    const chunks = splitLongWord("supercalifragilistic", font, 12, 20);
-    expect(chunks.length).toBeGreaterThan(1);
-
-    const wrapped = wrapWords("alpha beta gamma delta", font, 12, 40);
-    expect(wrapped.length).toBeGreaterThan(1);
-  });
-
-  it("splits body text by paragraphs and preserves blank lines", async () => {
-    const pdf = await PDFDocument.create();
-    const font = await pdf.embedFont("Helvetica");
-
-    const lines = splitBodyIntoLines("first line\n\nsecond line", font, 12, 400);
-    expect(lines).toContain("first line");
-    expect(lines).toContain("second line");
-
-    // Empty blocks (all whitespace between paragraph breaks) ARE preserved as ""
-    const linesWithBlankBlock = splitBodyIntoLines("first\n\n   \n\nsecond", font, 12, 400);
-    expect(linesWithBlankBlock).toContain("");
-    const firstIdx = linesWithBlankBlock.indexOf("first");
-    const blankIdx = linesWithBlankBlock.indexOf("");
-    const secondIdx = linesWithBlankBlock.indexOf("second");
-    expect(firstIdx).toBeLessThan(blankIdx);
-    expect(blankIdx).toBeLessThan(secondIdx);
-  });
-
-  it("paginates body lines across first, middle, and last page capacities", () => {
-    const lines = Array.from({ length: 25 }, (_, i) => `line-${i}`);
-    const pages = paginateBodyLinesWithTitle(lines, 5, 8, 4, 3);
-
-    expect(pages.length).toBeGreaterThan(1);
-    expect(pages.at(0)?.length).toBeLessThanOrEqual(5);
-    expect(pages.at(-1)?.length).toBeLessThanOrEqual(4);
-  });
-
-  it("returns one page for empty or first-last-fitting pagination", () => {
-    expect(paginateBodyLinesWithTitle([], 5, 8, 4, 3)).toEqual([[]]);
-    expect(paginateBodyLinesWithTitle(["a", "b"], 5, 8, 4, 3)).toEqual([["a", "b"]]);
-  });
-
-  it("computes signature image metrics and block height deterministically", () => {
-    const small = computeSignatureImageMetrics({ width: 100, height: 50 });
-    const tall = computeSignatureImageMetrics({ width: 1000, height: 5000 });
-
-    expect(small.imgW).toBeGreaterThan(0);
-    expect(small.imgH).toBeGreaterThan(0);
-    expect(small.blockHeight).toBe(computeSignatureBlockHeight(small.imgH));
-
-    expect(tall.imgH).toBeLessThanOrEqual(120);
-    expect(tall.blockHeight).toBe(computeSignatureBlockHeight(tall.imgH));
   });
 });

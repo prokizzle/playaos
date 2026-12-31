@@ -1,0 +1,3 @@
+### Givebutter requests go through @prokizzle/givebutter-sdk (ADR-140)
+
+The portal-data `GivebutterClient` and portal-infra `createGivebutterClient` now send requests through `@prokizzle/givebutter-sdk`. Their methods, schemas and error classes are unchanged. What changes: each attempt times out after 15 s, a failed GET is retried once, a network failure becomes a `GivebutterApiError` (status 0) instead of a raw `TypeError`, GET requests no longer send `Content-Type`, and a 204 from a DELETE no longer throws on an empty body. The webhook signature check now rejects an empty header against an empty secret. `request-options.ts` and the unused `getItems` are removed.

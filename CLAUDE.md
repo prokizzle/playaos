@@ -29,6 +29,7 @@ So the question to ask is "is this package published?", not "is this UI or data?
 
 - `@playaos/*` (no hyphen): `api-client`, `embed-sdk`, `mcp`, `react`, `sdk`, `ui`, `ui-default`, `ui-kit`
 - `@playa-os/*` (hyphen): `auth`, `casl`, `db`, `portal-auth`, `portal-data`, `portal-infra`, `portal-ui`, `queue`, `shared`, plus every app and service (`@playa-os/portal`, `@playa-os/auth-app`, `@playa-os/api`, …)
+- `@prokizzle/*` libraries are **not** workspace packages. General-purpose code extracted from PlayaOS lives in its own repo (`github.com/prokizzle/<name>`), is MIT, publishes to npm from there, and PlayaOS depends on the published version like any third-party package ([ADR-140](docs/decisions/140-extracted-libraries-prokizzle-scope.md)). Change the library in its repo, release, then bump the dependency here.
 
 Note `@playaos/api-client` is the **no-hyphen** form — it is a common mis-import.
 
@@ -129,26 +130,11 @@ Parallel branch work goes in `.worktrees/<short-slug>/`. `git worktree list` sho
 
 **Nothing prunes these.** The list currently sits around 55 worktrees, and roughly 30 `pr-*` entries are in **detached HEAD** — commits there don't advance any branch, so a later `git push` ships a stale ref. Check `git branch --show-current` (empty means detached) before pushing from one, and clean up with `git worktree remove <path>` / `git worktree prune`.
 
-## Linear CLI
+## Issue tracking
 
-**Always use `linear-cli` (binary: `linear-cli`) for all Linear operations** — not `linear-sprint`, not `linear-list`, not any other shorthand. The binary is at `~/.cargo/bin/linear-cli` and is on PATH.
+Issues live in **beads** (`bd`). Linear is gone (2026-12-27): do not use `linear-cli`. Beads with `lin-pla-*` ids and Linear URLs in `external_ref` were imported from it and are historical references only.
 
-Key subcommands (most accept `--team PLA`; add `--output json` for machine-readable output):
-
-| Purpose | Command |
-|--------|--------|
-| Current sprint | `linear-cli cycles current --team PLA` |
-| List cycles | `linear-cli cycles list --team PLA` |
-| List issues by state | `linear-cli issues list --team PLA --state "In Progress"` |
-| Get issue | `linear-cli issues get PLA-123` |
-| Update issue | `linear-cli issues update PLA-123 --state done` |
-| Create issue | `linear-cli issues create --team PLA "Title here" -d "markdown body"` (title is **positional** — there is no `--title` flag) |
-| List projects | `linear-cli projects list --team PLA` |
-| Triage | `linear-cli triage --team PLA` |
-| Search | `linear-cli search "query" --team PLA` |
-| Metrics | `linear-cli metrics --team PLA` |
-
-For agent workflows, pair `--output json` with a Python one-liner to extract the fields you need rather than parsing table output.
+Create with `bd create "<title>" -t <bug|feature|task|chore|epic> -p <0-4> -d "<body>"`; find work with `bd ready`.
 
 ## Git
 
@@ -381,7 +367,7 @@ Full reference + anti-patterns: **[llms.txt](./llms.txt)** and **[.cursor/rules/
 
 ## Parity Port Context
 
-- **PlayaOS** is a port of the **waffles-admin** app. Many Linear issues are "Parity" tasks that reference specific waffles-admin PRs and commits.
+- **PlayaOS** is a port of the **waffles-admin** app. Many issues (beads, formerly Linear) are "Parity" tasks that reference specific waffles-admin PRs and commits.
 - **Parity issue format:** "Parity: <description>" with description referencing `PR #NNN, ref <commit-hash>`.
 - **Sentry bugs from waffles-admin** should be investigated in PlayaOS — the same bugs likely exist since the codebase was ported. Even issues auto-created by Cursor bot with empty descriptions are real bugs to investigate; the bot simply lacked environment setup.
 - **When triaging parity items:** Check the referenced PR description for context, then verify whether the feature/fix already exists in PlayaOS or still needs porting.

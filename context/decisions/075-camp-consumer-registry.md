@@ -16,6 +16,7 @@ See [ADR-139](../../docs/decisions/139-camp-consumer-registry-and-reference-temp
 
 ## Related
 
+- [Decision: Public core repo, private camp repos](077-public-core-private-camp-repos.md)
 - [ADR-139](../../docs/decisions/139-camp-consumer-registry-and-reference-templates.md)
 - [Decision: Camp sites share the workspace](046-camp-sites-workspace.md)
 - [Decision: Wafflecamp mobile workspace](064-wafflecamp-mobile-workspace.md)

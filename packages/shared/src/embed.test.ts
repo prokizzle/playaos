@@ -16,6 +16,12 @@ describe("isAllowedEmbedOrigin", () => {
     expect(isAllowedEmbedOrigin("https://camp.org.evil.com", list)).toBe(false);
   });
 
+  it("does not let a subdomain wildcard admit a plain-http origin", () => {
+    expect(isAllowedEmbedOrigin("http://www.camp.org", ["*.camp.org"])).toBe(false);
+    // An http origin is still allowed when listed exactly.
+    expect(isAllowedEmbedOrigin("http://www.camp.org", ["*.camp.org", "http://www.camp.org"])).toBe(true);
+  });
+
   it("treats a path wildcard as an exact origin — no prefix bypass (PLA-806)", () => {
     const list = ["https://camp.org/*"];
     expect(isAllowedEmbedOrigin("https://camp.org", list)).toBe(true);

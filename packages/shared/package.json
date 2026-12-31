@@ -50,6 +50,7 @@
   },
   "dependencies": {
     "@aws-sdk/client-appconfigdata": "^3.1146.0",
+    "@prokizzle/playa-data": "^0.1.1",
     "@supabase/supabase-js": "^2.117.2",
     "zod": "^4.6.7"
   },

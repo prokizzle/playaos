@@ -1,3 +1,5 @@
+import { interpolateDocument, interpolateString } from "@prokizzle/signable";
+
 import type { WaiverContent } from "./types";
 
 export interface WaiverVars {
@@ -5,15 +7,15 @@ export interface WaiverVars {
   eventYear: number | string;
 }
 
-// Mustache-style placeholders supported in waiver text. Tolerant of inner
-// whitespace ({{campName}} or {{ campName }}). Kept narrow on purpose — the AI
-// builder is instructed to use only these two (see lib/waivers/system-prompt.ts).
-const PLACEHOLDER = /\{\{\s*(campName|eventYear)\s*\}\}/g;
+// Mustache-style placeholders, filled by @prokizzle/signable (ADR-140). Only these two keys are
+// passed, so any other {{placeholder}} stays as written. The AI builder is told to use only these
+// two (see apps/portal/src/lib/waivers/system-prompt.ts).
+function values(vars: WaiverVars) {
+  return { campName: vars.campName, eventYear: vars.eventYear };
+}
 
 export function interpolateWaiverString(text: string, vars: WaiverVars): string {
-  return text.replace(PLACEHOLDER, (_match, key: string) =>
-    key === "campName" ? vars.campName : String(vars.eventYear),
-  );
+  return interpolateString(text, values(vars));
 }
 
 // Pure + client-safe: returns a copy of the waiver content with placeholders in
@@ -24,13 +26,5 @@ export function interpolateWaiverContent<T extends Pick<WaiverContent, "title" |
   content: T,
   vars: WaiverVars,
 ): T {
-  return {
-    ...content,
-    title: interpolateWaiverString(content.title, vars),
-    sections: content.sections.map((section) => ({
-      ...section,
-      heading: interpolateWaiverString(section.heading, vars),
-      body: interpolateWaiverString(section.body, vars),
-    })),
-  };
+  return interpolateDocument(content, values(vars));
 }

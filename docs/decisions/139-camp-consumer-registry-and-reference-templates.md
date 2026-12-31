@@ -1,6 +1,6 @@
 # ADR-139: Camp consumer registry and reference camp templates
 
-**Status**: Accepted
+**Status**: Accepted; sections 2 and 3 amended by [ADR-141](141-public-core-repo-private-camp-repos.md)
 **Date**: 2026-12-26
 **Amends**: [ADR-120](120-camp-sites-in-the-workspace.md), [ADR-127](127-wafflecamp-mobile-workspace.md)
 

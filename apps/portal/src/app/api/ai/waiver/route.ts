@@ -2,7 +2,8 @@ import { requireAdminContext } from "@playa-os/portal-auth/context";
 import { GATEWAY_PROVIDER_OPTIONS } from "@playa-os/portal-data/ai";
 import { AuthError, ForbiddenError } from "@playa-os/portal-infra/errors/errors";
 import { logError } from "@playa-os/portal-infra/errors/logger";
-import { convertToModelMessages, gateway, stepCountIs, streamText, tool, type UIMessage } from "ai";
+import { describeDraft, documentToolDefinitions } from "@prokizzle/signable/ai";
+import { convertToModelMessages, gateway, stepCountIs, streamText, type UIMessage } from "ai";
 import { z } from "zod";
 
 import { WAIVER_BUILDER_SYSTEM_PROMPT } from "@/lib/waivers/system-prompt";
@@ -61,14 +62,7 @@ export async function POST(request: Request) {
     return new Response("Missing or invalid waiver chat request", { status: 400 });
   }
 
-  const draftContext = parsedBody.data.draft
-    ? `\n\n## Current Draft Context\nTitle: ${parsedBody.data.draft.title}\nSections:\n${parsedBody.data.draft.sections
-        .map(
-          (section) =>
-            `- sectionId: ${section.id}; heading: ${section.heading}; body: ${JSON.stringify(section.body)}; required: ${section.required ? "yes" : "no"}`,
-        )
-        .join("\n")}\nUse these exact sectionId values when updating or removing sections.`
-    : "\n\n## Current Draft Context\nThe current draft is blank. Add new sections instead of updating or removing existing sections.";
+  const draftContext = `\n\n${describeDraft(parsedBody.data.draft)}`;
   const messages = await convertToModelMessages(parsedBody.data.messages as UIMessage[], {
     ignoreIncompleteToolCalls: true,
   });
@@ -78,38 +72,8 @@ export async function POST(request: Request) {
     providerOptions: GATEWAY_PROVIDER_OPTIONS,
     system: `${WAIVER_BUILDER_SYSTEM_PROMPT}${draftContext}`,
     messages,
-    tools: {
-      addSection: tool({
-        description: "Add a new section to the waiver draft",
-        inputSchema: z.object({
-          afterSectionId: z.string().optional().describe("Insert after this section ID. Omit to append at end."),
-          heading: z.string().describe("Section heading"),
-          body: z.string().describe("Section body text. Use {{campName}} and {{eventYear}} as placeholders."),
-          required: z.boolean().default(true).describe("Whether this section requires acknowledgment"),
-        }),
-      }),
-      updateSection: tool({
-        description: "Update an existing section's content",
-        inputSchema: z.object({
-          sectionId: z.string().describe("The section ID to update"),
-          heading: z.string().optional().describe("New heading (omit to keep current)"),
-          body: z.string().optional().describe("New body text (omit to keep current)"),
-          required: z.boolean().optional().describe("New required flag (omit to keep current)"),
-        }),
-      }),
-      removeSection: tool({
-        description: "Remove a section from the waiver draft",
-        inputSchema: z.object({
-          sectionId: z.string().describe("The section ID to remove"),
-        }),
-      }),
-      setTitle: tool({
-        description: "Set the waiver title",
-        inputSchema: z.object({
-          title: z.string().describe("The new waiver title"),
-        }),
-      }),
-    },
+    // Draft-editing tools from @prokizzle/signable (ADR-140); the client applies each call.
+    tools: documentToolDefinitions(["campName", "eventYear"]),
     stopWhen: stepCountIs(5),
   });
 

@@ -1,0 +1,3 @@
+### app_config and suppressed_addresses are admin-only (playa-pprs5)
+
+Both SELECT policies were scoped only to the camp, so any member could read the camp's settings and its bounced/complained email addresses through `dbRls`. Migration `20261228120000` adds `current_is_org_admin(org_id)` to both (the realtime/`discount_codes` admin check); `suppressed_addresses_read_org` is renamed `suppressed_addresses_select_admin`. Both tables are back on the RLS audit's `adminOnly` list, and `admin-only-settings-rls.integration.test.ts` checks a member reads nothing and an admin reads the rows. Every PlayaOS reader uses `dbAdmin`, so no page loses access.

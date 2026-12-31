@@ -17,10 +17,10 @@
  * supabase/migrations/ or packages/db/.
  */
 
-import { sql } from "drizzle-orm";
+import { captureSnapshot, serializeSnapshot } from "@prokizzle/pg-rls-snapshot";
+import postgres from "postgres";
 import { describe, expect, it } from "vitest";
 
-import { dbAdmin } from "../client";
 import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -36,17 +36,27 @@ if (process.env.REQUIRE_RLS_TESTS && !hasDb) {
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../../../..");
 const snapshotPath = resolve(repoRoot, "supabase/rls-snapshot.json");
-const generatorPath = resolve(repoRoot, "scripts/rls-snapshot.mjs");
 
 describe.skipIf(!hasDb)("RLS snapshot is current (PLA-924)", () => {
   it("matches the live database byte-for-byte", async () => {
-    // Import the generator so the query and the normalizer are shared with `pnpm rls:snapshot`.
-    // Reimplementing either here would let the snapshot and its check drift apart, which is the
-    // exact class of bug this file exists to prevent.
-    const { SNAPSHOT_QUERY, normalizeSnapshot, serializeSnapshot } = await import(generatorPath);
-
-    const rows = await dbAdmin.execute(sql.raw(SNAPSHOT_QUERY));
-    const expected = serializeSnapshot(normalizeSnapshot(rows));
+    // Same library and options as `pnpm rls:snapshot`, so the snapshot and its check share one
+    // query and one normalizer. Reimplementing either here would let them drift apart, which is
+    // the exact class of bug this file exists to prevent.
+    const client = postgres(process.env.DATABASE_URL as string, {
+      max: 1,
+      // The snapshot query raises no notices worth reading; keep them out of the test output.
+      onnotice: () => undefined,
+    });
+    let expected: string;
+    try {
+      const snapshot = await captureSnapshot((text, params) => client.unsafe(text, params as never[]), {
+        schema: "public",
+        publications: ["supabase_realtime"],
+      });
+      expected = serializeSnapshot(snapshot);
+    } finally {
+      await client.end({ timeout: 5 });
+    }
     const committed = readFileSync(snapshotPath, "utf8");
 
     if (committed !== expected) {

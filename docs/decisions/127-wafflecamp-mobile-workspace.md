@@ -1,6 +1,6 @@
 # ADR-127: Wafflecamp mobile in the PlayaOS workspace
 
-**Status**: Accepted — owner requested the import after PR #2193 merged.
+**Status**: Superseded by [ADR-141](141-public-core-repo-private-camp-repos.md) for where the app lives; applies until it moves. Originally accepted: owner requested the import after PR #2193 merged.
 **Date**: 2026-10-27
 
 ## Decision
