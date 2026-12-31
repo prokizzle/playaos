@@ -2,6 +2,11 @@
   "name": "@playaos/ui-default",
   "version": "1.0.0",
   "description": "Shadcn-style vanilla Tailwind wrappers for @playaos/ui components",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/prokizzle/playaos.git",
+    "directory": "packages/ui-default"
+  },
   "type": "module",
   "main": "./dist/index.cjs",
   "module": "./dist/index.js",

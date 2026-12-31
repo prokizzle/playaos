@@ -2,6 +2,11 @@
   "name": "@playaos/ui",
   "version": "1.0.0",
   "description": "Headless React components for PlayaOS \u2014 shells, data tables, block-canvas, and form primitives",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/prokizzle/playaos.git",
+    "directory": "packages/ui"
+  },
   "license": "MIT",
   "type": "module",
   "main": "./dist/index.js",

@@ -46,6 +46,8 @@ Each step must finish before the next begins.
    | `@playaos/ui-kit` | 1.0.0 | 0.3.0 |
 
    npm trusted publishing is bound to a repository, so register `prokizzle/playaos` for each package. Add `repository` fields, publish the current versions, then add the prerelease workflow.
+
+   One workflow, `publish-packages.yml`, publishes both stable versions and `next` prereleases, so each package needs one registration. npm expires a registration that has not published within two days, so register just before the first run. `@playaos/mcp` keeps its own workflow, and `@playaos/sdk` has never been published.
 3. **Move the camp apps one at a time**. For each:
    - Replace `workspace:*` with published versions and remove paths outside the app. Test configs that alias core source folders are a known case.
    - Carry over the root settings it relies on, including dependency overrides. For mobile, also the calendar patch, `.easignore`, the release and Detox workflows, and `EXPO_TOKEN`.

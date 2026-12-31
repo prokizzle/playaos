@@ -1,0 +1,98 @@
+name: Publish packages
+
+# Publishes the packages listed in scripts/ci/publish-packages.mjs:
+#   - `latest`, when a package.json version is not on npm yet
+#   - `next`, a matching prerelease of every package, on each run
+#
+# npm trusted publishing is tied to this filename. Renaming it means registering
+# the new name for every package on npmjs.com.
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "packages/api-client/**"
+      - "packages/embed-sdk/**"
+      - "packages/react/**"
+      - "packages/ui/**"
+      - "packages/ui-default/**"
+      - "packages/ui-kit/**"
+      - "scripts/ci/publish-packages.mjs"
+      - ".github/workflows/publish-packages.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: publish-packages
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  pack:
+    name: Build and pack
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: "22"
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Build
+        run: >-
+          pnpm --filter @playaos/api-client --filter @playaos/embed-sdk --filter @playaos/react
+          --filter @playaos/ui --filter @playaos/ui-default --filter @playaos/ui-kit build
+
+      - name: Typecheck
+        run: >-
+          pnpm --filter @playaos/api-client --filter @playaos/embed-sdk --filter @playaos/react
+          --filter @playaos/ui --filter @playaos/ui-default --filter @playaos/ui-kit typecheck
+
+      - name: Pack
+        run: node scripts/ci/publish-packages.mjs pack npm-packages
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: npm-packages
+          path: npm-packages
+          if-no-files-found: error
+
+  # Separate job, so dependency install and build scripts never run with the
+  # permission to publish.
+  publish:
+    name: Publish to npm
+    needs: pack
+    # Must be GitHub-hosted: npm trusted publishing does not support self-hosted runners.
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # No registry-url: it writes a placeholder token that stops npm from using OIDC.
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: "22"
+
+      - name: Upgrade npm for trusted publishing
+        run: npm install --global npm@^11.5.1
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: npm-packages
+          path: npm-packages
+
+      - name: Publish
+        run: node scripts/ci/publish-packages.mjs publish npm-packages
