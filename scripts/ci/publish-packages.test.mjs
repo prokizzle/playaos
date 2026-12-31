@@ -1,7 +1,7 @@
+import { isPublished, nextVersion, PACKAGES, toPrerelease } from "./publish-packages.mjs";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { test } from "node:test";
-import { isPublished, nextVersion, PACKAGES, toPrerelease } from "./publish-packages.mjs";
 
 const manifests = PACKAGES.map((dir) => JSON.parse(readFileSync(`packages/${dir}/package.json`, "utf8")));
 
