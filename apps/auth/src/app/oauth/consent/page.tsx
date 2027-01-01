@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 
-import { getGlobalAccountById } from "@playa-os/db";
+import { getGlobalAccountById, getOAuthClientOrgName } from "@playa-os/db";
 
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 
@@ -92,6 +92,9 @@ export default async function OAuthConsentPage({
     redirect(data.redirect_url);
   }
 
+  const campName = await getOAuthClientOrgName(data.client.id);
+  const host = <strong>{redirectHost(data.redirect_uri)}</strong>;
+
   const scopes = data.scope
     .split(" ")
     .map((s) => s.trim())
@@ -99,20 +102,26 @@ export default async function OAuthConsentPage({
 
   return (
     <ConsentShell>
-      <h1 className="card-title">Authorize {data.client.name}</h1>
+      <h1 className="card-title">{campName ? `Sign in to ${campName}` : `Authorize ${data.client.name}`}</h1>
       <p className="text-base-content/70">
         <span className="font-medium">{data.client.name}</span> wants to access your PlayaOS account.
       </p>
 
-      <div role="alert" className="alert alert-warning mt-2 block text-sm">
-        <p className="font-medium">Unverified application</p>
-        <p className="mt-1">
-          This application registered itself and PlayaOS has not reviewed it. Anyone can pick the name it shows. If you
-          manage a camp, it will also be able to read your camp roster and approve members with your camp role. Only
-          approve if you started this from an app you trust, and it redirects to{" "}
-          <strong>{redirectHost(data.redirect_uri)}</strong>.
+      {campName ? (
+        <p className="mt-2 text-sm">
+          This app is registered to {campName} and sends you to {host}. If you manage a camp, it will also be able to
+          read your camp roster and approve members with your camp role. Only approve if you started this from {host}.
         </p>
-      </div>
+      ) : (
+        <div role="alert" className="alert alert-warning mt-2 block text-sm">
+          <p className="font-medium">Unverified application</p>
+          <p className="mt-1">
+            This application is not registered to a camp and PlayaOS has not reviewed it. Anyone can pick the name it
+            shows. If you manage a camp, it will also be able to read your camp roster and approve members with your
+            camp role. Only approve if you started this from an app you trust, and it redirects to {host}.
+          </p>
+        </div>
+      )}
 
       {scopes.length > 0 && (
         <div className="mt-2">

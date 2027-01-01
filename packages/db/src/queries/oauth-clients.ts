@@ -2,6 +2,7 @@ import { and, eq, isNull, or } from "drizzle-orm";
 
 import { dbAdmin } from "../client";
 import { oauthClients } from "../schema/oauth-security";
+import { organizations } from "../schema/organizations";
 
 /**
  * Whether an OAuth `client_id` claim names a live client bound to `orgId`
@@ -21,4 +22,19 @@ export async function isOAuthClientBoundToOrg(clientId: string, orgId: string): 
     ),
   });
   return row !== undefined;
+}
+
+/**
+ * Name of the camp a Supabase OAuth client is registered to, or null when it has no live
+ * camp registration. Camp admins can register clients themselves, so this says which camp
+ * owns the client, not that PlayaOS has reviewed it.
+ */
+export async function getOAuthClientOrgName(supabaseClientId: string): Promise<string | null> {
+  const [row] = await dbAdmin
+    .select({ name: organizations.name })
+    .from(oauthClients)
+    .innerJoin(organizations, eq(organizations.id, oauthClients.orgId))
+    .where(and(eq(oauthClients.supabaseClientId, supabaseClientId), isNull(oauthClients.revokedAt)))
+    .limit(1);
+  return row?.name ?? null;
 }
