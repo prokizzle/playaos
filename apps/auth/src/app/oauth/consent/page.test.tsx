@@ -17,6 +17,7 @@ const mocks = vi.hoisted(() => ({
   getUser: vi.fn(),
   getAuthorizationDetails: vi.fn(),
   getGlobalAccountById: vi.fn(),
+  getOAuthClientOrgName: vi.fn(),
   redirect: vi.fn((url: string) => {
     throw new Error(`NEXT_REDIRECT:${url}`);
   }),
@@ -26,6 +27,7 @@ vi.mock("next/navigation", () => ({ redirect: mocks.redirect }));
 
 vi.mock("@playa-os/db", () => ({
   getGlobalAccountById: mocks.getGlobalAccountById,
+  getOAuthClientOrgName: mocks.getOAuthClientOrgName,
 }));
 
 vi.mock("@/lib/supabase/server", () => ({
@@ -43,7 +45,7 @@ const DETAILS = {
   authorization_id: "auth-1",
   scope: "openid profile email",
   redirect_uri: "https://chatgpt.com/connector/callback",
-  client: { name: "ChatGPT" },
+  client: { id: "sb-client-1", name: "ChatGPT" },
 };
 
 const ACTIVE_ACCOUNT = {
@@ -70,6 +72,7 @@ beforeEach(() => {
   mocks.getUser.mockReset();
   mocks.getAuthorizationDetails.mockReset();
   mocks.getGlobalAccountById.mockReset();
+  mocks.getOAuthClientOrgName.mockReset().mockResolvedValue(null);
   mocks.redirect.mockClear();
   mocks.getUser.mockResolvedValue({ data: { user: { id: "user-1", email: "member@example.com" } } });
   mocks.getAuthorizationDetails.mockResolvedValue({ data: DETAILS, error: null });
@@ -106,6 +109,22 @@ describe("OAuth consent page", () => {
     // admin tools, so the screen must say so in plain words.
     expect(body).toMatch(/camp roster/i);
     expect(body).toMatch(/approve members/i);
+  });
+
+  it("names the camp instead of warning when the client is registered to one", async () => {
+    mocks.getOAuthClientOrgName.mockResolvedValue("Example Camp");
+
+    await renderPage();
+
+    expect(mocks.getOAuthClientOrgName).toHaveBeenCalledWith("sb-client-1");
+    expect(screen.getByRole("heading", { name: "Sign in to Example Camp" })).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
+    const body = document.body.textContent ?? "";
+    expect(body).not.toMatch(/unverified/i);
+    // Camp admins can register clients themselves, so the reach and the destination must still show.
+    expect(body).toMatch(/camp roster/i);
+    expect(body).toMatch(/approve members/i);
+    expect(screen.getAllByText("chatgpt.com", { selector: "strong" }).length).toBeGreaterThan(0);
   });
 
   it("shows the redirect host prominently, not just in the footer (MCP-01)", async () => {

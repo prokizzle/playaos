@@ -44,6 +44,7 @@ delegate administration without handing over everything.
 - [x] An org can submit a custom domain in settings; after DNS verification that origin may be allowlisted for absolute post-login redirects (cookie session bounce stays on `{slug}.{BASE_DOMAIN}`), and unverified hosts are refused (PLA-1221 / ADR-090)
 - [x] A response that sets session cookies, or that depends on who is asking (a redirect to sign-in, a role gate), is marked `private, no-store`, so a shared cache never serves one person's session or redirect to another. The portal, platform and wafflecamp middlewares and the auth app's cookie-setting Route Handlers apply the `@supabase/ssr` `setAll` cache headers (playa-0i3qp.11.92)
 - [ ] A first-party app on another domain (waffles-admin on `wafflecamp.com`) signs its members in through PlayaOS: the member is redirected to PlayaOS to sign in and approve access once, and returns signed in without a separate password. A migrated member's first sign-in uses an emailed code. The client talks only to `auth.playaos.app/oauth/{authorize,token,logout}`, never to the Supabase project URL (D8, ADR-102 and its 2026-10-08 amendment)
+- [x] The sign-in approval screen names the camp an app is registered to. Apps with no live camp registration show an unverified-application warning instead. Both show the permissions, the roster access and the destination host
 
 ## Account lifecycle
 
