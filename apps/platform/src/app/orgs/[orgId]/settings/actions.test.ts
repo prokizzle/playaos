@@ -92,6 +92,12 @@ describe("updateGeneral", () => {
     expect(result).toEqual({ success: true });
   });
 
+  it("rejects a name that reads as PlayaOS and writes nothing", async () => {
+    const result = await updateGeneral(ORG, { name: "PlayaOS", description: null, tagline: null, contactEmail: null });
+    expect(result).toEqual({ success: false, error: expect.stringContaining("PlayaOS") });
+    expect(updateOrgSettings).not.toHaveBeenCalled();
+  });
+
   it("does not write image or color columns (no clobber of concurrent uploads)", async () => {
     await updateGeneral(ORG, { name: "New", description: "d", tagline: "t", contactEmail: null });
     const written = updateOrgSettings.mock.calls[0][1];

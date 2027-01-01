@@ -11,6 +11,7 @@ import {
   profiles,
   seedDefaultChecklist,
 } from "@playa-os/db";
+import { isReservedOrgName, RESERVED_ORG_NAME_MESSAGE } from "@playa-os/shared";
 import { eq } from "drizzle-orm";
 import { z } from "zod/v4";
 
@@ -59,6 +60,8 @@ export async function createOrg(
   const { name, slug, preset } = parsed.data;
 
   if (RESERVED.has(slug)) return { success: false, error: { slug: "This slug is reserved" } };
+
+  if (isReservedOrgName(name)) return { success: false, error: RESERVED_ORG_NAME_MESSAGE };
 
   // Check slug availability
   const existing = await dbAdmin.query.organizations.findFirst({
