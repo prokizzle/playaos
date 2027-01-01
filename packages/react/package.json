@@ -1,6 +1,6 @@
 {
   "name": "@playaos/react",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "React hooks for PlayaOS \u2014 members, dues, shifts, applications, and org config",
   "repository": {
     "type": "git",
@@ -29,7 +29,7 @@
   "keywords": ["playaos", "burning-man", "camp-management", "react", "react-query"],
   "license": "MIT",
   "peerDependencies": {
-    "@playaos/api-client": ">=0.1.0",
+    "@playaos/api-client": ">=1.0.0",
     "@tanstack/react-query": ">=5.0.0",
     "react": ">=18.0.0"
   },
