@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 
 import { deleteFile, extractStorageKey, getPublicUrl, uploadFile } from "@playa-os/portal-infra/storage";
+import { isReservedOrgName, RESERVED_ORG_NAME_MESSAGE } from "@playa-os/shared";
 import { z } from "zod";
 
 import { invalidate } from "@/lib/cache/invalidate";
@@ -111,6 +112,7 @@ export async function updateGeneral(orgId: string, input: GeneralInput): Promise
   if (!gate.ok) return gate.result;
   const name = z.string().min(2).max(80).safeParse(input.name);
   if (!name.success) return { success: false, error: firstIssue(name.error) };
+  if (isReservedOrgName(name.data)) return { success: false, error: RESERVED_ORG_NAME_MESSAGE };
   // Empty string clears the contact email back to null (the DB column is nullable).
   const emailParsed = z.union([z.literal(""), z.email()]).safeParse(input.contactEmail ?? "");
   if (!emailParsed.success) return { success: false, error: "Contact email must be a valid email address." };

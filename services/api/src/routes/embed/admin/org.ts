@@ -3,6 +3,7 @@ import type { NextRequest } from "next/server";
 import { dbAdmin } from "@playa-os/db/client";
 import { updateOrg } from "@playa-os/portal-data/org/admin";
 import { authenticateEmbedAdminRequest } from "@playa-os/portal-infra/embed/auth";
+import { isReservedOrgName, RESERVED_ORG_NAME_MESSAGE } from "@playa-os/shared";
 import { Hono } from "hono";
 import { z } from "zod";
 
@@ -16,7 +17,11 @@ import { parseEmbedJsonBody } from "../parse-body";
 const embedAdminOrg = new Hono();
 
 const updateSchema = z.object({
-  name: z.string().min(1).optional(),
+  name: z
+    .string()
+    .min(1)
+    .refine((name) => !isReservedOrgName(name), RESERVED_ORG_NAME_MESSAGE)
+    .optional(),
   logoUrl: z.string().url().nullable().optional(),
   tagline: z.string().nullable().optional(),
   description: z.string().nullable().optional(),

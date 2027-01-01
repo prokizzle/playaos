@@ -36,6 +36,7 @@ tenant that keeps its own app (ADR-084/085) — wears the `waffles` pack shipped
 - [x] Switching vendor bike rentals on for a camp does not change which provider sends that camp's email (PLA-1180). Other integrations get the same guarantee only by writing a non-email category by hand; the schema does not enforce it
 - [x] A camp can attach its own domain; after DNS verification that host resolves to the camp and may be allowlisted for absolute auth redirects (session cookies remain on the base domain) (PLA-1221 / ADR-090)
 - [x] Only PlayaOS platform staff can create a camp. Server actions refuse everyone else, the create page 404s for them, and every sign-up call to action points to "request a camp" (email) instead. Joining an existing camp (member sign-up, applications, invites) is unchanged (ADR-135)
+- [x] A camp cannot be named, or renamed to, anything that reads as "PlayaOS", including spaced and common lookalike spellings, because the sign-in approval screen shows the camp name. One rule covers camp creation, platform settings and both API routes that update a camp
 
 - [x] Waffles migration previews identify missing suppression and personal packing preservation separately from intentional exclusions; unknown source counts remain unresolved. Partial rehearsals do not establish production readiness.
 

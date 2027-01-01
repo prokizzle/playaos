@@ -2,6 +2,7 @@ import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
 import { getOrgConfig, listEvents } from "@playa-os/db";
 import { dbAdmin } from "@playa-os/db/client";
 import { updateOrg } from "@playa-os/portal-data/org/admin";
+import { isReservedOrgName, RESERVED_ORG_NAME_MESSAGE } from "@playa-os/shared";
 
 import { ApiError, NotFoundError } from "../../lib/errors";
 import { configuredCampYear } from "../../lib/event-scope";
@@ -37,7 +38,11 @@ const ErrorSchema = z.object({ error: z.string(), code: z.string() }).openapi("O
 
 const UpdateOrgBody = z
   .object({
-    name: z.string().min(1).optional(),
+    name: z
+      .string()
+      .min(1)
+      .refine((name) => !isReservedOrgName(name), RESERVED_ORG_NAME_MESSAGE)
+      .optional(),
     logoUrl: z.string().url().nullable().optional(),
     tagline: z.string().nullable().optional(),
     description: z.string().nullable().optional(),

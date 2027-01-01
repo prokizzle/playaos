@@ -151,6 +151,12 @@ describe("createOrg", () => {
     expect(result.success).toBe(false);
   });
 
+  it("rejects a name that reads as PlayaOS", async () => {
+    const result = await createOrg(validFormData({ name: "Playa OS" }));
+    expect(result).toEqual({ success: false, error: expect.stringContaining("PlayaOS") });
+    expect(mockFindFirst).not.toHaveBeenCalled();
+  });
+
   it("returns error when slug is already taken", async () => {
     mockFindFirst.mockResolvedValueOnce({ id: "existing-org" });
     const result = await createOrg(validFormData());
