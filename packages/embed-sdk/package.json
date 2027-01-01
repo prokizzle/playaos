@@ -1,6 +1,11 @@
 {
   "name": "@playaos/embed-sdk",
   "version": "0.1.3",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/prokizzle/playaos.git",
+    "directory": "packages/embed-sdk"
+  },
   "license": "MIT",
   "type": "module",
   "main": "./dist/sdk.js",

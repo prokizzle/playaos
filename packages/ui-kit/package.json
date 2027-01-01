@@ -2,6 +2,11 @@
   "name": "@playaos/ui-kit",
   "version": "1.0.0",
   "description": "PlayaOS branded components \u2014 fully themed, ships precompiled CSS",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/prokizzle/playaos.git",
+    "directory": "packages/ui-kit"
+  },
   "type": "module",
   "main": "./dist/index.cjs",
   "module": "./dist/index.js",

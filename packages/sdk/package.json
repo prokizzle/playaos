@@ -2,6 +2,11 @@
   "name": "@playaos/sdk",
   "version": "0.1.0",
   "description": "PlayaOS SDK \u2014 Provider, hooks, and drop-in components for embedding PlayaOS into your own Vercel site",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/prokizzle/playaos.git",
+    "directory": "packages/sdk"
+  },
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",

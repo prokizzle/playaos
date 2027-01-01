@@ -2,6 +2,11 @@
   "name": "@playaos/react",
   "version": "0.1.0",
   "description": "React hooks for PlayaOS \u2014 members, dues, shifts, applications, and org config",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/prokizzle/playaos.git",
+    "directory": "packages/react"
+  },
   "type": "module",
   "main": "./dist/index.cjs",
   "module": "./dist/index.js",
