@@ -1,3 +1,5 @@
+import { logError } from "@playa-os/portal-infra/errors/logger";
+
 const TRANSIENT_DB_MESSAGE_FRAGMENTS = [
   "db_connection_closed",
   "failed to connect to database",
@@ -13,6 +15,9 @@ const TRANSIENT_DB_MESSAGE_FRAGMENTS = [
  * - "PGRST002" — PostgREST could not reload its schema cache
  */
 const TRANSIENT_DB_ERROR_CODES = new Set(["57014", "PGRST002"]);
+
+/** The server stopped answering (`stall_timeout` in packages/db/src/client.ts). */
+const CONNECTION_STALLED = "CONNECTION_STALLED";
 
 function errorMessage(error: unknown): string {
   if (error instanceof Error) return error.message;
@@ -48,16 +53,33 @@ export function isTransientDatabaseError(error: unknown): boolean {
   return errorCodes(error).some((code) => TRANSIENT_DB_ERROR_CODES.has(code));
 }
 
-/** Abort scheduled work on either coded DB outages or connection drops. */
-export function shouldAbortJobOnTransientDbError(error: unknown): boolean {
-  return isTransientDatabaseError(error) || isTransientDbConnectionError(error);
+/** The driver's codes sit in the `cause` chain; the message fragments are only in the outer error. */
+function isLostConnection(error: unknown): boolean {
+  const codes = errorCodes(error);
+  return (
+    codes.includes(CONNECTION_STALLED) || codes.includes("CONNECTION_CLOSED") || isTransientDbConnectionError(error)
+  );
 }
 
+/** Abort scheduled work on either coded DB outages or connection drops. */
+export function shouldAbortJobOnTransientDbError(error: unknown): boolean {
+  return isTransientDatabaseError(error) || isLostConnection(error);
+}
+
+/**
+ * Run `run`, and once more if the database connection was lost. The first attempt may have
+ * executed on the server, so `run` must only read.
+ */
 export async function withTransientDbRetry<T>(run: () => Promise<T>): Promise<T> {
   try {
     return await run();
   } catch (error) {
-    if (!isTransientDbConnectionError(error)) throw error;
+    if (!isLostConnection(error)) throw error;
+    // A successful retry hides the stall from everyone else, so report it here. Log the driver's
+    // error: Drizzle's message lists the query parameters, which can be user ids.
+    if (errorCodes(error).includes(CONNECTION_STALLED)) {
+      logError((error as { cause?: unknown }).cause ?? error, { action: "db.connection_stalled" });
+    }
     return await run();
   }
 }

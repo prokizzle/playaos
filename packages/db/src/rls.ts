@@ -91,9 +91,9 @@ export type RlsClient = {
  * reads/writes should go through `.rls(token, fn)`.
  */
 export function createRlsClient(connectionString: string): RlsClient {
-  // PLA-1037: same connection-pool sizing rationale as dbAdmin's client.ts — see the
+  // PLA-1037: same connection-pool sizing and stall_timeout rationale as dbAdmin's client.ts — see the
   // comment there.
-  const client = postgres(connectionString, { prepare: false, max: 3, idle_timeout: 20 });
+  const client = postgres(connectionString, { prepare: false, max: 3, idle_timeout: 20, stall_timeout: 20 });
   const db = drizzle(client, { schema: fullSchema });
 
   async function rls<T>(token: RlsToken, fn: (tx: Tx) => Promise<T>): Promise<T> {

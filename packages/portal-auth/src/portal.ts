@@ -127,7 +127,7 @@ async function buildSupabasePortalContext(
   org: NonNullable<Awaited<ReturnType<typeof resolveOrgFromHost>>>,
   context: SupabaseHeaderContext,
 ) {
-  if (await isAccountDeletionPending(context.supabaseUserId)) {
+  if (await withTransientDbRetry(() => isAccountDeletionPending(context.supabaseUserId))) {
     throw new AuthError("Account deletion is pending or completed");
   }
   // The org is authoritative from the host; the profile is the unique

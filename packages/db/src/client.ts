@@ -33,7 +33,13 @@ function createDb(): PostgresJsDatabase<DbSchema> {
   // backend connections and Supavisor starts rejecting checkouts (ECHECKOUTTIMEOUT).
   // Transaction-mode pooling already does the real pooling upstream — keep the local
   // pool small and let idle connections release instead of accumulating.
-  const client = postgres(connectionString, { prepare: false, max: 3, idle_timeout: 20 });
+  //
+  // stall_timeout (our driver patch) closes a connection whose server stops answering, and
+  // fails its query with CONNECTION_STALLED. Without it every stall holds one of the 3 slots
+  // forever. It does not limit how long a query runs, but a wait for a table lock before the
+  // query starts does count. Keep it above the 15s the pooler waits for a free backend, or it
+  // hides the ECHECKOUTTIMEOUT that withPoolRetry handles.
+  const client = postgres(connectionString, { prepare: false, max: 3, idle_timeout: 20, stall_timeout: 20 });
   return drizzle(client, { schema: fullSchema });
 }
 

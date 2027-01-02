@@ -14,11 +14,12 @@ function postgresOptions(source: string): string {
 }
 
 describe("PLA-1037 postgres.js connection pool sizing", () => {
-  it("caps dbAdmin client pool at 3 connections with a 20s idle timeout", () => {
+  it("caps dbAdmin client pool at 3 connections with 20s idle and stall timeouts", () => {
     const options = postgresOptions(clientSource);
     expect(options).toMatch(/prepare:\s*false/);
     expect(options).toMatch(/max:\s*3(?!\d)/);
     expect(options).toMatch(/idle_timeout:\s*20(?!\d)/);
+    expect(options).toMatch(/stall_timeout:\s*20(?!\d)/);
   });
 
   it("applies the same pool sizing to the RLS client factory", () => {
@@ -26,6 +27,7 @@ describe("PLA-1037 postgres.js connection pool sizing", () => {
     expect(options).toMatch(/prepare:\s*false/);
     expect(options).toMatch(/max:\s*3(?!\d)/);
     expect(options).toMatch(/idle_timeout:\s*20(?!\d)/);
+    expect(options).toMatch(/stall_timeout:\s*20(?!\d)/);
   });
 });
 

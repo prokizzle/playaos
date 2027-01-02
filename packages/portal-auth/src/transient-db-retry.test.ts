@@ -1,4 +1,8 @@
-import { describe, expect, it, vi } from "vitest";
+import { DrizzleQueryError } from "drizzle-orm";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const { mockLogError } = vi.hoisted(() => ({ mockLogError: vi.fn() }));
+vi.mock("@playa-os/portal-infra/errors/logger", () => ({ logError: mockLogError }));
 
 import {
   isTransientDatabaseError,
@@ -96,8 +100,54 @@ describe("shouldAbortJobOnTransientDbError", () => {
     expect(shouldAbortJobOnTransientDbError(new Error("connection terminated unexpectedly"))).toBe(true);
   });
 
+  it.each(["CONNECTION_STALLED", "CONNECTION_CLOSED"])("is true for a Drizzle-wrapped %s", (code) => {
+    const cause = Object.assign(new Error(`write ${code} localhost:5432`), { code });
+    expect(shouldAbortJobOnTransientDbError(new DrizzleQueryError("select 1", [], cause))).toBe(true);
+  });
+
   it("is false for ordinary application errors", () => {
     expect(shouldAbortJobOnTransientDbError(new Error('relation "profiles" does not exist'))).toBe(false);
+  });
+});
+
+describe("withTransientDbRetry on a lost database connection", () => {
+  /** The shape callers see: Drizzle wraps the driver's error, which has the code. */
+  function driverError(code: string) {
+    return new DrizzleQueryError("select 1", [], Object.assign(new Error(`write ${code} localhost:5432`), { code }));
+  }
+
+  beforeEach(() => {
+    mockLogError.mockReset();
+  });
+
+  it.each(["CONNECTION_STALLED", "CONNECTION_CLOSED"])("retries once on %s", async (code) => {
+    const run = vi.fn<() => Promise<string>>().mockRejectedValueOnce(driverError(code)).mockResolvedValueOnce("ok");
+
+    await expect(withTransientDbRetry(run)).resolves.toBe("ok");
+    expect(run).toHaveBeenCalledTimes(2);
+  });
+
+  it("logs a stall even when the retry hides it from the user", async () => {
+    const stall = driverError("CONNECTION_STALLED");
+    const run = vi.fn<() => Promise<string>>().mockRejectedValueOnce(stall).mockResolvedValueOnce("ok");
+
+    await withTransientDbRetry(run);
+    expect(mockLogError).toHaveBeenCalledExactlyOnceWith(stall.cause, { action: "db.connection_stalled" });
+  });
+
+  it("surfaces the second stall", async () => {
+    const run = vi.fn<() => Promise<string>>().mockRejectedValue(driverError("CONNECTION_STALLED"));
+
+    await expect(withTransientDbRetry(run)).rejects.toMatchObject({ cause: { code: "CONNECTION_STALLED" } });
+    expect(run).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not retry other driver errors", async () => {
+    const run = vi.fn<() => Promise<string>>().mockRejectedValue(driverError("CONNECTION_ENDED"));
+
+    await expect(withTransientDbRetry(run)).rejects.toThrow();
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(mockLogError).not.toHaveBeenCalled();
   });
 });
 

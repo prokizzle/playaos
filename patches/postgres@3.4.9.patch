@@ -1,8 +1,200 @@
 diff --git a/cf/src/connection.js b/cf/src/connection.js
-index 8e79170aeb13efe8c3c77ccede0cd3a115b5e1b5..b33a0e320c4638fa3ea563e57d94cc90c530dada 100644
+index 8e79170aeb13efe8c3c77ccede0cd3a115b5e1b5..eb17cb876d27e2b583458dc2d63dac58720a8409 100644
 --- a/cf/src/connection.js
 +++ b/cf/src/connection.js
-@@ -562,8 +562,9 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
+@@ -77,9 +77,14 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
+       , idleTimer = timer(end, options.idle_timeout)
+       , lifeTimer = timer(end, options.max_lifetime)
+       , connectTimer = timer(connectTimedOut, options.connect_timeout)
++      , stallTimer = timer(stallTimedOut, options.stall_timeout)
++      , closeTimer = timer(() => socket.destroy(), 5)
+ 
+   let socket = null
+     , cancelMessage
++    , stallStart = 0
++    , stallCheck = null
++    , stallError = null
+     , errorResponse = null
+     , result = new Result()
+     , incoming = Buffer.alloc(0)
+@@ -88,6 +93,7 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
+     , statements = {}
+     , statementId = Math.random().toString(36).slice(2)
+     , statementCount = 1
++    , loginStart = 0
+     , closedTime = 0
+     , remaining = 0
+     , hostIndex = 0
+@@ -114,12 +120,16 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
+     idleTimer,
+     connect(query) {
+       initial = query
++      loginStart = performance.now()
+       reconnect()
+     },
+     terminate,
+     execute,
+     cancel,
+     end,
++    destroy() {
++      socket.destroy()
++    },
+     count: 0,
+     id
+   }
+@@ -167,19 +177,22 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
+ 
+     try {
+       q.state = backend
++      build(q)
++      const x = toBuffer(q)
+       query
+         ? sent.push(q)
+-        : (query = q, query.active = true)
++        : (query = q, query.active = true, awaitServer(q))
+ 
+-      build(q)
+-      return write(toBuffer(q))
++      return write(x)
+         && !q.describeFirst
+         && !q.cursorFn
+         && sent.length < max_pipeline
+         && (!q.options.onexecute || q.options.onexecute(connection))
+     } catch (error) {
+-      sent.length === 0 && write(Sync)
+-      errored(error)
++      // Reject only q, since the active query may be another caller's. If there is
++      // none, q takes its place until the server answers the Sync.
++      queryError(q, error)
++      query || (query = q, startStallTimer(), write(Sync))
+       return true
+     }
+   }
+@@ -209,6 +222,7 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
+   function prepared(q) {
+     return Buffer.concat([
+       Bind(q.parameters, q.statement.types, q.statement.name, q.cursorName),
++      Flush, // Have Bind acknowledged before execution, so a long query is not taken for a stall
+       q.cursorFn
+         ? Execute('', q.cursorRows)
+         : ExecuteUnnamed
+@@ -265,6 +279,43 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
+     socket.destroy()
+   }
+ 
++  // The server acknowledges a statement before it executes it, so a missing
++  // acknowledgement is a stalled connection and not a long query. (Waiting for
++  // a table lock comes before the acknowledgement, and does count.) The simple
++  // protocol only answers when the statement is done, so of those statements
++  // only BEGIN, which is never long, is limited.
++  function awaitServer(q) {
++    (!q.options.simple || q.options.onexecute) && startStallTimer()
++  }
++
++  function startStallTimer() {
++    stallStart = performance.now()
++    stallTimer.start()
++  }
++
++  function serverAnswered() {
++    stallTimer.cancel()
++    clearImmediate(stallCheck)
++  }
++
++  // If this fires late, the process was suspended or busy, and the query may not
++  // even have been sent yet. Wait one more full period. Otherwise give the event
++  // loop one turn to read an answer that has already arrived. (In the cf build
++  // setImmediate is a microtask, so there only the late case is protected.)
++  function stallTimedOut() {
++    const late = performance.now() - stallStart - options.stall_timeout * 1000 > 100
++    stallCheck = setImmediate(late ? startStallTimer : stalled)
++  }
++
++  // closed() fails the query, when this connection can be reopened for a retry.
++  function stalled() {
++    stallError = Errors.connection('CONNECTION_STALLED', options, socket)
++    // Idle connections may be dead too, and a retry would be handed one of them.
++    while (queues.open.length)
++      queues.open.shift().destroy()
++    socket.destroy()
++  }
++
+   async function secure() {
+     if (sslnegotiation !== 'direct') {
+       write(SSLRequest)
+@@ -361,7 +412,8 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
+   }
+ 
+   function reconnect() {
+-    setTimeout(connect, closedTime ? Math.max(0, closedTime + delay - performance.now()) : 0)
++    // end() can reject the waiting query before this runs
++    setTimeout(() => initial && connect(), closedTime ? Math.max(0, closedTime + delay - performance.now()) : 0)
+   }
+ 
+   function connected() {
+@@ -431,6 +483,7 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
+       socket.removeListener('data', data)
+       socket.removeListener('connect', connected)
+       socket.readyState === 'open' && socket.end(b().X().end())
++      closeTimer.start() // A dead server never closes its side, which would keep the pool slot
+     }
+     ended && (ended(), ending = ended = null)
+   }
+@@ -445,18 +498,37 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
+     idleTimer.cancel()
+     lifeTimer.cancel()
+     connectTimer.cancel()
++    closeTimer.cancel()
++    serverAnswered()
+ 
+     socket.removeAllListeners()
+     socket = null
+ 
+-    if (initial)
+-      return reconnect()
++    const err = stallError || Errors.connection('CONNECTION_CLOSED', options, socket)
++    // Leave nothing for the next session, or its first answer goes to a query of
++    // this one. After an error event too: statements can still be added until now.
++    if (stallError || !initial) {
++      errored(err)
++      while (sent.length)
++        queryError(sent.shift(), err)
++    }
++    query = results = errorResponse = stallError = chunk = nextWriteTimer = null
++
++    if (initial && (hadError || terminated))
++      return reconnect() // To the next host
+ 
+-    !hadError && (query || sent.length) && error(Errors.connection('CONNECTION_CLOSED', options, socket))
+     closedTime = performance.now()
+-    hadError && options.shared.retries++
++    ;(hadError || (initial && options.shared.retries < 5)) && options.shared.retries++
+     delay = (typeof backoff === 'function' ? backoff(options.shared.retries) : backoff) * 1000
+-    onclose(connection, Errors.connection('CONNECTION_CLOSED', options, socket))
++
++    // The server closed the connection during login without an error. Try a few
++    // more times, for no longer than a login may take, and then fail the query.
++    if (initial && options.shared.retries < 5 && closedTime - loginStart < (options.connect_timeout || 30) * 1000)
++      return reconnect()
++
++    errored(err)
++    ended && (ended(), ending = ended = null)
++    onclose(connection, err)
+   }
+ 
+   /* Handlers */
+@@ -550,8 +622,10 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
+     }
+ 
+     query = results = errorResponse = null
++    rows = 0 // An error part way through a result skips CommandComplete
+     result = new Result()
+     connectTimer.cancel()
++    serverAnswered()
+ 
+     if (initial) {
+       if (target_session_attrs) {
+@@ -562,8 +636,9 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
        }
  
        if (needsTypes) {
@@ -14,19 +206,48 @@ index 8e79170aeb13efe8c3c77ccede0cd3a115b5e1b5..b33a0e320c4638fa3ea563e57d94cc90
        }
  
        initial && !initial.reserve && execute(initial)
-@@ -572,6 +573,11 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
+@@ -572,11 +647,18 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
        return
      }
  
+-    while (sent.length && (query = sent.shift()) && (query.active = true, query.cancelled))
+-      Connection(options).cancel(query.state, query.cancelled.resolve, query.cancelled.reject)
+-
+-    if (query)
+-      return // Consider opening if able and sent.length < 50
 +    // Array types fetch failed, so this connection would return arrays as
 +    // strings. Close it instead of opening it; the next connection refetches.
 +    if (needsTypes)
 +      return terminate()
 +
-     while (sent.length && (query = sent.shift()) && (query.active = true, query.cancelled))
-       Connection(options).cancel(query.state, query.cancelled.resolve, query.cancelled.reject)
++    if (sent.length) {
++      query = sent.shift()
++      query.active = true
++      // A cancelled query was sent too, so the next answer is still its own
++      query.cancelled && Connection(options).cancel(query.state, query.cancelled.resolve, query.cancelled.reject)
++      return awaitServer(query) // Consider opening if able and sent.length < 50
++    }
  
-@@ -767,9 +773,9 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
+     connection.reserved
+       ? !connection.reserved.release && x[5] === 73 // I
+@@ -621,6 +703,7 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
+   }
+ 
+   function BindComplete() {
++    serverAnswered()
+     !result.statement && (result.statement = query.statement)
+     result.columns = query.statement.columns
+   }
+@@ -632,7 +715,7 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
+       !query.statement.types[i] && (query.statement.types[i] = x.readUInt32BE(7 + i * 4))
+ 
+     query.prepare && (statements[query.signature] = query.statement)
+-    query.describeFirst && !query.onlyDescribe && (write(prepared(query)), query.describeFirst = false)
++    query.describeFirst && !query.onlyDescribe && (write(prepared(query)), query.describeFirst = false, serverAnswered(), startStallTimer())
+   }
+ 
+   function RowDescription(x) {
+@@ -767,9 +850,9 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
      backend.secret = x.readUInt32BE(9)
    }
  
@@ -38,7 +259,7 @@ index 8e79170aeb13efe8c3c77ccede0cd3a115b5e1b5..b33a0e320c4638fa3ea563e57d94cc90
        select b.oid, b.typarray
        from pg_catalog.pg_type a
        left join pg_catalog.pg_type b on b.oid = a.typelem
-@@ -777,6 +783,19 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
+@@ -777,6 +860,19 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
        group by b.oid, b.typarray
        order by b.oid
      `], [], execute)
@@ -58,11 +279,344 @@ index 8e79170aeb13efe8c3c77ccede0cd3a115b5e1b5..b33a0e320c4638fa3ea563e57d94cc90
      types.forEach(({ oid, typarray }) => addArrayType(oid, typarray))
    }
  
+diff --git a/cf/src/index.js b/cf/src/index.js
+index ffbe7aef075d6037c540cbd5e8f7e298d4345cc3..5cee804a24c31d5b9e4274ace6cf87b5ac68669f 100644
+--- a/cf/src/index.js
++++ b/cf/src/index.js
+@@ -84,6 +84,12 @@ function Postgres(a, b) {
+ 
+   return sql
+ 
++  // The stall limit needs the extended protocol, in which the server acknowledges a
++  // statement before it runs. That protocol refuses several statements in one string.
++  function acknowledged(string) {
++    return options.stall_timeout && !/;\s*\S/.test(string)
++  }
++
+   function Sql(handler) {
+     handler.debug = options.debug
+ 
+@@ -122,7 +128,7 @@ function Postgres(a, b) {
+       const query = new Query([string], args, handler, cancel, {
+         prepare: false,
+         ...options,
+-        simple: 'simple' in options ? options.simple : args.length === 0
++        simple: 'simple' in options ? options.simple : args.length === 0 && !acknowledged(string)
+       })
+       return query
+     }
+@@ -217,8 +223,19 @@ function Postgres(a, b) {
+       : move(c, reserved)
+     c.reserved.release = true
+ 
++    let lost = null
++    c.onclose = e => {
++      lost = e
++      while (queue.length)
++        queue.shift().reject(e)
++    }
++
+     const sql = Sql(handler)
+     sql.release = () => {
++      if (lost)
++        return
++
++      lost = Errors.generic('CONNECTION_RELEASED', 'The reserved connection has been released')
+       c.reserved = null
+       onopen(c)
+     }
+@@ -226,6 +243,9 @@ function Postgres(a, b) {
+     return sql
+ 
+     function handler(q) {
++      if (lost)
++        return q.reject(lost)
++
+       c.queue === full
+         ? queue.push(q)
+         : c.execute(q) || move(c, full)
+@@ -237,13 +257,20 @@ function Postgres(a, b) {
+     const queries = Queue()
+     let savepoints = 0
+       , connection
++      , lost = null
++      , last = null
+       , prepare = null
+ 
+     try {
+-      await sql.unsafe('begin ' + options.replace(/[^a-z ]/ig, ''), [], { onexecute }).execute()
++      await sql.unsafe('begin ' + options.replace(/[^a-z ]/ig, ''), [], { onexecute, simple: true }).execute()
+       return await Promise.race([
+         scope(connection, fn),
+-        new Promise((_, reject) => connection.onclose = reject)
++        new Promise((_, reject) => connection.onclose = e => {
++          lost = e
++          reject(e)
++          while (queries.length)
++            queries.shift().reject(e)
++        })
+       ])
+     } catch (error) {
+       throw error
+@@ -268,15 +295,15 @@ function Postgres(a, b) {
+       } catch (e) {
+         await (name
+           ? sql`rollback to ${ sql(name) }`
+-          : sql`rollback`
++          : (last = sql`rollback`)
+         )
+         throw e instanceof PostgresError && e.code === '25P02' && uncaughtError || e
+       }
+ 
+       if (!name) {
+         prepare
+-          ? await sql`prepare transaction '${ sql.unsafe(prepare) }'`
+-          : await sql`commit`
++          ? await (last = sql`prepare transaction '${ sql.unsafe(prepare) }'`)
++          : await (last = sql`commit`)
+       }
+ 
+       return result
+@@ -291,6 +318,14 @@ function Postgres(a, b) {
+ 
+       function handler(q) {
+         q.catch(e => uncaughtError || (uncaughtError = e))
++        // The pool reopens a lost connection for others, outside this transaction
++        if (lost)
++          return q.reject(lost)
++
++        // Anything sent after the final statement would run in another caller's transaction
++        if (last && q !== last)
++          return q.reject(Errors.generic('TRANSACTION_ENDED', 'The transaction has already ended'))
++
+         c.queue === full
+           ? queries.push(q)
+           : c.execute(q) || move(c, full)
+@@ -445,13 +480,14 @@ function parseOptions(a, b) {
+   'timeout' in o && (console.log('The timeout option is deprecated, use idle_timeout instead'), o.idle_timeout = o.timeout) // eslint-disable-line
+   query.sslrootcert === 'system' && (query.ssl = 'verify-full')
+ 
+-  const ints = ['idle_timeout', 'connect_timeout', 'max_lifetime', 'max_pipeline', 'backoff', 'keep_alive']
++  const ints = ['idle_timeout', 'connect_timeout', 'stall_timeout', 'max_lifetime', 'max_pipeline', 'backoff', 'keep_alive']
+   const defaults = {
+     max             : globalThis.Cloudflare ? 3 : 10,
+     ssl             : false,
+     sslnegotiation  : null,
+     idle_timeout    : null,
+     connect_timeout : 30,
++    stall_timeout   : null,
+     max_lifetime    : max_lifetime,
+     max_pipeline    : 100,
+     backoff         : backoff,
+diff --git a/cf/src/subscribe.js b/cf/src/subscribe.js
+index 8716100e87b92ac5b61f485b00b17d5f442646ab..7150bf9316b55b85125bcea958850fda4893af71 100644
+--- a/cf/src/subscribe.js
++++ b/cf/src/subscribe.js
+@@ -17,6 +17,7 @@ export default function Subscribe(postgres, options) {
+     fetch_types: false,
+     idle_timeout: null,
+     max_lifetime: null,
++    stall_timeout: null, // A replication connection only has the simple protocol
+     connection: {
+       ...options.connection,
+       replication: 'database'
 diff --git a/cjs/src/connection.js b/cjs/src/connection.js
-index 07f6716702ac888215c86ad6e0071aaf55ae519c..9b23cb350099b855bcb195200c2a7d628cc8d9e9 100644
+index 07f6716702ac888215c86ad6e0071aaf55ae519c..01a1c4e59d14b02980e8a0e932b5aff162ca860d 100644
 --- a/cjs/src/connection.js
 +++ b/cjs/src/connection.js
-@@ -560,8 +560,9 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
+@@ -75,9 +75,14 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
+       , idleTimer = timer(end, options.idle_timeout)
+       , lifeTimer = timer(end, options.max_lifetime)
+       , connectTimer = timer(connectTimedOut, options.connect_timeout)
++      , stallTimer = timer(stallTimedOut, options.stall_timeout)
++      , closeTimer = timer(() => socket.destroy(), 5)
+ 
+   let socket = null
+     , cancelMessage
++    , stallStart = 0
++    , stallCheck = null
++    , stallError = null
+     , errorResponse = null
+     , result = new Result()
+     , incoming = Buffer.alloc(0)
+@@ -86,6 +91,7 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
+     , statements = {}
+     , statementId = Math.random().toString(36).slice(2)
+     , statementCount = 1
++    , loginStart = 0
+     , closedTime = 0
+     , remaining = 0
+     , hostIndex = 0
+@@ -112,12 +118,16 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
+     idleTimer,
+     connect(query) {
+       initial = query
++      loginStart = performance.now()
+       reconnect()
+     },
+     terminate,
+     execute,
+     cancel,
+     end,
++    destroy() {
++      socket.destroy()
++    },
+     count: 0,
+     id
+   }
+@@ -165,19 +175,22 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
+ 
+     try {
+       q.state = backend
++      build(q)
++      const x = toBuffer(q)
+       query
+         ? sent.push(q)
+-        : (query = q, query.active = true)
++        : (query = q, query.active = true, awaitServer(q))
+ 
+-      build(q)
+-      return write(toBuffer(q))
++      return write(x)
+         && !q.describeFirst
+         && !q.cursorFn
+         && sent.length < max_pipeline
+         && (!q.options.onexecute || q.options.onexecute(connection))
+     } catch (error) {
+-      sent.length === 0 && write(Sync)
+-      errored(error)
++      // Reject only q, since the active query may be another caller's. If there is
++      // none, q takes its place until the server answers the Sync.
++      queryError(q, error)
++      query || (query = q, startStallTimer(), write(Sync))
+       return true
+     }
+   }
+@@ -207,6 +220,7 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
+   function prepared(q) {
+     return Buffer.concat([
+       Bind(q.parameters, q.statement.types, q.statement.name, q.cursorName),
++      Flush, // Have Bind acknowledged before execution, so a long query is not taken for a stall
+       q.cursorFn
+         ? Execute('', q.cursorRows)
+         : ExecuteUnnamed
+@@ -263,6 +277,43 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
+     socket.destroy()
+   }
+ 
++  // The server acknowledges a statement before it executes it, so a missing
++  // acknowledgement is a stalled connection and not a long query. (Waiting for
++  // a table lock comes before the acknowledgement, and does count.) The simple
++  // protocol only answers when the statement is done, so of those statements
++  // only BEGIN, which is never long, is limited.
++  function awaitServer(q) {
++    (!q.options.simple || q.options.onexecute) && startStallTimer()
++  }
++
++  function startStallTimer() {
++    stallStart = performance.now()
++    stallTimer.start()
++  }
++
++  function serverAnswered() {
++    stallTimer.cancel()
++    clearImmediate(stallCheck)
++  }
++
++  // If this fires late, the process was suspended or busy, and the query may not
++  // even have been sent yet. Wait one more full period. Otherwise give the event
++  // loop one turn to read an answer that has already arrived. (In the cf build
++  // setImmediate is a microtask, so there only the late case is protected.)
++  function stallTimedOut() {
++    const late = performance.now() - stallStart - options.stall_timeout * 1000 > 100
++    stallCheck = setImmediate(late ? startStallTimer : stalled)
++  }
++
++  // closed() fails the query, when this connection can be reopened for a retry.
++  function stalled() {
++    stallError = Errors.connection('CONNECTION_STALLED', options, socket)
++    // Idle connections may be dead too, and a retry would be handed one of them.
++    while (queues.open.length)
++      queues.open.shift().destroy()
++    socket.destroy()
++  }
++
+   async function secure() {
+     if (sslnegotiation !== 'direct') {
+       write(SSLRequest)
+@@ -359,7 +410,8 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
+   }
+ 
+   function reconnect() {
+-    setTimeout(connect, closedTime ? Math.max(0, closedTime + delay - performance.now()) : 0)
++    // end() can reject the waiting query before this runs
++    setTimeout(() => initial && connect(), closedTime ? Math.max(0, closedTime + delay - performance.now()) : 0)
+   }
+ 
+   function connected() {
+@@ -429,6 +481,7 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
+       socket.removeListener('data', data)
+       socket.removeListener('connect', connected)
+       socket.readyState === 'open' && socket.end(b().X().end())
++      closeTimer.start() // A dead server never closes its side, which would keep the pool slot
+     }
+     ended && (ended(), ending = ended = null)
+   }
+@@ -443,18 +496,37 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
+     idleTimer.cancel()
+     lifeTimer.cancel()
+     connectTimer.cancel()
++    closeTimer.cancel()
++    serverAnswered()
+ 
+     socket.removeAllListeners()
+     socket = null
+ 
+-    if (initial)
+-      return reconnect()
++    const err = stallError || Errors.connection('CONNECTION_CLOSED', options, socket)
++    // Leave nothing for the next session, or its first answer goes to a query of
++    // this one. After an error event too: statements can still be added until now.
++    if (stallError || !initial) {
++      errored(err)
++      while (sent.length)
++        queryError(sent.shift(), err)
++    }
++    query = results = errorResponse = stallError = chunk = nextWriteTimer = null
++
++    if (initial && (hadError || terminated))
++      return reconnect() // To the next host
+ 
+-    !hadError && (query || sent.length) && error(Errors.connection('CONNECTION_CLOSED', options, socket))
+     closedTime = performance.now()
+-    hadError && options.shared.retries++
++    ;(hadError || (initial && options.shared.retries < 5)) && options.shared.retries++
+     delay = (typeof backoff === 'function' ? backoff(options.shared.retries) : backoff) * 1000
+-    onclose(connection, Errors.connection('CONNECTION_CLOSED', options, socket))
++
++    // The server closed the connection during login without an error. Try a few
++    // more times, for no longer than a login may take, and then fail the query.
++    if (initial && options.shared.retries < 5 && closedTime - loginStart < (options.connect_timeout || 30) * 1000)
++      return reconnect()
++
++    errored(err)
++    ended && (ended(), ending = ended = null)
++    onclose(connection, err)
+   }
+ 
+   /* Handlers */
+@@ -548,8 +620,10 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
+     }
+ 
+     query = results = errorResponse = null
++    rows = 0 // An error part way through a result skips CommandComplete
+     result = new Result()
+     connectTimer.cancel()
++    serverAnswered()
+ 
+     if (initial) {
+       if (target_session_attrs) {
+@@ -560,8 +634,9 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
        }
  
        if (needsTypes) {
@@ -74,19 +628,48 @@ index 07f6716702ac888215c86ad6e0071aaf55ae519c..9b23cb350099b855bcb195200c2a7d62
        }
  
        initial && !initial.reserve && execute(initial)
-@@ -570,6 +571,11 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
+@@ -570,11 +645,18 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
        return
      }
  
+-    while (sent.length && (query = sent.shift()) && (query.active = true, query.cancelled))
+-      Connection(options).cancel(query.state, query.cancelled.resolve, query.cancelled.reject)
+-
+-    if (query)
+-      return // Consider opening if able and sent.length < 50
 +    // Array types fetch failed, so this connection would return arrays as
 +    // strings. Close it instead of opening it; the next connection refetches.
 +    if (needsTypes)
 +      return terminate()
 +
-     while (sent.length && (query = sent.shift()) && (query.active = true, query.cancelled))
-       Connection(options).cancel(query.state, query.cancelled.resolve, query.cancelled.reject)
++    if (sent.length) {
++      query = sent.shift()
++      query.active = true
++      // A cancelled query was sent too, so the next answer is still its own
++      query.cancelled && Connection(options).cancel(query.state, query.cancelled.resolve, query.cancelled.reject)
++      return awaitServer(query) // Consider opening if able and sent.length < 50
++    }
  
-@@ -765,9 +771,9 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
+     connection.reserved
+       ? !connection.reserved.release && x[5] === 73 // I
+@@ -619,6 +701,7 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
+   }
+ 
+   function BindComplete() {
++    serverAnswered()
+     !result.statement && (result.statement = query.statement)
+     result.columns = query.statement.columns
+   }
+@@ -630,7 +713,7 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
+       !query.statement.types[i] && (query.statement.types[i] = x.readUInt32BE(7 + i * 4))
+ 
+     query.prepare && (statements[query.signature] = query.statement)
+-    query.describeFirst && !query.onlyDescribe && (write(prepared(query)), query.describeFirst = false)
++    query.describeFirst && !query.onlyDescribe && (write(prepared(query)), query.describeFirst = false, serverAnswered(), startStallTimer())
+   }
+ 
+   function RowDescription(x) {
+@@ -765,9 +848,9 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
      backend.secret = x.readUInt32BE(9)
    }
  
@@ -98,7 +681,7 @@ index 07f6716702ac888215c86ad6e0071aaf55ae519c..9b23cb350099b855bcb195200c2a7d62
        select b.oid, b.typarray
        from pg_catalog.pg_type a
        left join pg_catalog.pg_type b on b.oid = a.typelem
-@@ -775,6 +781,19 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
+@@ -775,6 +858,19 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
        group by b.oid, b.typarray
        order by b.oid
      `], [], execute)
@@ -118,11 +701,344 @@ index 07f6716702ac888215c86ad6e0071aaf55ae519c..9b23cb350099b855bcb195200c2a7d62
      types.forEach(({ oid, typarray }) => addArrayType(oid, typarray))
    }
  
+diff --git a/cjs/src/index.js b/cjs/src/index.js
+index f09c61c7e998f411560b95c9a8e1ed6a97972c11..4b85551707de27cd8fb9a8ec835eb2391634cb35 100644
+--- a/cjs/src/index.js
++++ b/cjs/src/index.js
+@@ -83,6 +83,12 @@ function Postgres(a, b) {
+ 
+   return sql
+ 
++  // The stall limit needs the extended protocol, in which the server acknowledges a
++  // statement before it runs. That protocol refuses several statements in one string.
++  function acknowledged(string) {
++    return options.stall_timeout && !/;\s*\S/.test(string)
++  }
++
+   function Sql(handler) {
+     handler.debug = options.debug
+ 
+@@ -121,7 +127,7 @@ function Postgres(a, b) {
+       const query = new Query([string], args, handler, cancel, {
+         prepare: false,
+         ...options,
+-        simple: 'simple' in options ? options.simple : args.length === 0
++        simple: 'simple' in options ? options.simple : args.length === 0 && !acknowledged(string)
+       })
+       return query
+     }
+@@ -216,8 +222,19 @@ function Postgres(a, b) {
+       : move(c, reserved)
+     c.reserved.release = true
+ 
++    let lost = null
++    c.onclose = e => {
++      lost = e
++      while (queue.length)
++        queue.shift().reject(e)
++    }
++
+     const sql = Sql(handler)
+     sql.release = () => {
++      if (lost)
++        return
++
++      lost = Errors.generic('CONNECTION_RELEASED', 'The reserved connection has been released')
+       c.reserved = null
+       onopen(c)
+     }
+@@ -225,6 +242,9 @@ function Postgres(a, b) {
+     return sql
+ 
+     function handler(q) {
++      if (lost)
++        return q.reject(lost)
++
+       c.queue === full
+         ? queue.push(q)
+         : c.execute(q) || move(c, full)
+@@ -236,13 +256,20 @@ function Postgres(a, b) {
+     const queries = Queue()
+     let savepoints = 0
+       , connection
++      , lost = null
++      , last = null
+       , prepare = null
+ 
+     try {
+-      await sql.unsafe('begin ' + options.replace(/[^a-z ]/ig, ''), [], { onexecute }).execute()
++      await sql.unsafe('begin ' + options.replace(/[^a-z ]/ig, ''), [], { onexecute, simple: true }).execute()
+       return await Promise.race([
+         scope(connection, fn),
+-        new Promise((_, reject) => connection.onclose = reject)
++        new Promise((_, reject) => connection.onclose = e => {
++          lost = e
++          reject(e)
++          while (queries.length)
++            queries.shift().reject(e)
++        })
+       ])
+     } catch (error) {
+       throw error
+@@ -267,15 +294,15 @@ function Postgres(a, b) {
+       } catch (e) {
+         await (name
+           ? sql`rollback to ${ sql(name) }`
+-          : sql`rollback`
++          : (last = sql`rollback`)
+         )
+         throw e instanceof PostgresError && e.code === '25P02' && uncaughtError || e
+       }
+ 
+       if (!name) {
+         prepare
+-          ? await sql`prepare transaction '${ sql.unsafe(prepare) }'`
+-          : await sql`commit`
++          ? await (last = sql`prepare transaction '${ sql.unsafe(prepare) }'`)
++          : await (last = sql`commit`)
+       }
+ 
+       return result
+@@ -290,6 +317,14 @@ function Postgres(a, b) {
+ 
+       function handler(q) {
+         q.catch(e => uncaughtError || (uncaughtError = e))
++        // The pool reopens a lost connection for others, outside this transaction
++        if (lost)
++          return q.reject(lost)
++
++        // Anything sent after the final statement would run in another caller's transaction
++        if (last && q !== last)
++          return q.reject(Errors.generic('TRANSACTION_ENDED', 'The transaction has already ended'))
++
+         c.queue === full
+           ? queries.push(q)
+           : c.execute(q) || move(c, full)
+@@ -444,13 +479,14 @@ function parseOptions(a, b) {
+   'timeout' in o && (console.log('The timeout option is deprecated, use idle_timeout instead'), o.idle_timeout = o.timeout) // eslint-disable-line
+   query.sslrootcert === 'system' && (query.ssl = 'verify-full')
+ 
+-  const ints = ['idle_timeout', 'connect_timeout', 'max_lifetime', 'max_pipeline', 'backoff', 'keep_alive']
++  const ints = ['idle_timeout', 'connect_timeout', 'stall_timeout', 'max_lifetime', 'max_pipeline', 'backoff', 'keep_alive']
+   const defaults = {
+     max             : globalThis.Cloudflare ? 3 : 10,
+     ssl             : false,
+     sslnegotiation  : null,
+     idle_timeout    : null,
+     connect_timeout : 30,
++    stall_timeout   : null,
+     max_lifetime    : max_lifetime,
+     max_pipeline    : 100,
+     backoff         : backoff,
+diff --git a/cjs/src/subscribe.js b/cjs/src/subscribe.js
+index 6aaa8962ce85e49bdd0a5044e7f02b65f204b43e..89ba7d58591b5fbc144c38337344c8396f82a31a 100644
+--- a/cjs/src/subscribe.js
++++ b/cjs/src/subscribe.js
+@@ -16,6 +16,7 @@ module.exports = Subscribe;function Subscribe(postgres, options) {
+     fetch_types: false,
+     idle_timeout: null,
+     max_lifetime: null,
++    stall_timeout: null, // A replication connection only has the simple protocol
+     connection: {
+       ...options.connection,
+       replication: 'database'
 diff --git a/src/connection.js b/src/connection.js
-index 1b1cccde43b4570d5d071d6ffaab2669b3c2065a..d039cb072118d1ea00439e684f365649732ac36a 100644
+index 1b1cccde43b4570d5d071d6ffaab2669b3c2065a..3447be446aa224c0354ae6a22ec4d4160aa6d39d 100644
 --- a/src/connection.js
 +++ b/src/connection.js
-@@ -560,8 +560,9 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
+@@ -75,9 +75,14 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
+       , idleTimer = timer(end, options.idle_timeout)
+       , lifeTimer = timer(end, options.max_lifetime)
+       , connectTimer = timer(connectTimedOut, options.connect_timeout)
++      , stallTimer = timer(stallTimedOut, options.stall_timeout)
++      , closeTimer = timer(() => socket.destroy(), 5)
+ 
+   let socket = null
+     , cancelMessage
++    , stallStart = 0
++    , stallCheck = null
++    , stallError = null
+     , errorResponse = null
+     , result = new Result()
+     , incoming = Buffer.alloc(0)
+@@ -86,6 +91,7 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
+     , statements = {}
+     , statementId = Math.random().toString(36).slice(2)
+     , statementCount = 1
++    , loginStart = 0
+     , closedTime = 0
+     , remaining = 0
+     , hostIndex = 0
+@@ -112,12 +118,16 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
+     idleTimer,
+     connect(query) {
+       initial = query
++      loginStart = performance.now()
+       reconnect()
+     },
+     terminate,
+     execute,
+     cancel,
+     end,
++    destroy() {
++      socket.destroy()
++    },
+     count: 0,
+     id
+   }
+@@ -165,19 +175,22 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
+ 
+     try {
+       q.state = backend
++      build(q)
++      const x = toBuffer(q)
+       query
+         ? sent.push(q)
+-        : (query = q, query.active = true)
++        : (query = q, query.active = true, awaitServer(q))
+ 
+-      build(q)
+-      return write(toBuffer(q))
++      return write(x)
+         && !q.describeFirst
+         && !q.cursorFn
+         && sent.length < max_pipeline
+         && (!q.options.onexecute || q.options.onexecute(connection))
+     } catch (error) {
+-      sent.length === 0 && write(Sync)
+-      errored(error)
++      // Reject only q, since the active query may be another caller's. If there is
++      // none, q takes its place until the server answers the Sync.
++      queryError(q, error)
++      query || (query = q, startStallTimer(), write(Sync))
+       return true
+     }
+   }
+@@ -207,6 +220,7 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
+   function prepared(q) {
+     return Buffer.concat([
+       Bind(q.parameters, q.statement.types, q.statement.name, q.cursorName),
++      Flush, // Have Bind acknowledged before execution, so a long query is not taken for a stall
+       q.cursorFn
+         ? Execute('', q.cursorRows)
+         : ExecuteUnnamed
+@@ -263,6 +277,43 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
+     socket.destroy()
+   }
+ 
++  // The server acknowledges a statement before it executes it, so a missing
++  // acknowledgement is a stalled connection and not a long query. (Waiting for
++  // a table lock comes before the acknowledgement, and does count.) The simple
++  // protocol only answers when the statement is done, so of those statements
++  // only BEGIN, which is never long, is limited.
++  function awaitServer(q) {
++    (!q.options.simple || q.options.onexecute) && startStallTimer()
++  }
++
++  function startStallTimer() {
++    stallStart = performance.now()
++    stallTimer.start()
++  }
++
++  function serverAnswered() {
++    stallTimer.cancel()
++    clearImmediate(stallCheck)
++  }
++
++  // If this fires late, the process was suspended or busy, and the query may not
++  // even have been sent yet. Wait one more full period. Otherwise give the event
++  // loop one turn to read an answer that has already arrived. (In the cf build
++  // setImmediate is a microtask, so there only the late case is protected.)
++  function stallTimedOut() {
++    const late = performance.now() - stallStart - options.stall_timeout * 1000 > 100
++    stallCheck = setImmediate(late ? startStallTimer : stalled)
++  }
++
++  // closed() fails the query, when this connection can be reopened for a retry.
++  function stalled() {
++    stallError = Errors.connection('CONNECTION_STALLED', options, socket)
++    // Idle connections may be dead too, and a retry would be handed one of them.
++    while (queues.open.length)
++      queues.open.shift().destroy()
++    socket.destroy()
++  }
++
+   async function secure() {
+     if (sslnegotiation !== 'direct') {
+       write(SSLRequest)
+@@ -359,7 +410,8 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
+   }
+ 
+   function reconnect() {
+-    setTimeout(connect, closedTime ? Math.max(0, closedTime + delay - performance.now()) : 0)
++    // end() can reject the waiting query before this runs
++    setTimeout(() => initial && connect(), closedTime ? Math.max(0, closedTime + delay - performance.now()) : 0)
+   }
+ 
+   function connected() {
+@@ -429,6 +481,7 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
+       socket.removeListener('data', data)
+       socket.removeListener('connect', connected)
+       socket.readyState === 'open' && socket.end(b().X().end())
++      closeTimer.start() // A dead server never closes its side, which would keep the pool slot
+     }
+     ended && (ended(), ending = ended = null)
+   }
+@@ -443,18 +496,37 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
+     idleTimer.cancel()
+     lifeTimer.cancel()
+     connectTimer.cancel()
++    closeTimer.cancel()
++    serverAnswered()
+ 
+     socket.removeAllListeners()
+     socket = null
+ 
+-    if (initial)
+-      return reconnect()
++    const err = stallError || Errors.connection('CONNECTION_CLOSED', options, socket)
++    // Leave nothing for the next session, or its first answer goes to a query of
++    // this one. After an error event too: statements can still be added until now.
++    if (stallError || !initial) {
++      errored(err)
++      while (sent.length)
++        queryError(sent.shift(), err)
++    }
++    query = results = errorResponse = stallError = chunk = nextWriteTimer = null
++
++    if (initial && (hadError || terminated))
++      return reconnect() // To the next host
+ 
+-    !hadError && (query || sent.length) && error(Errors.connection('CONNECTION_CLOSED', options, socket))
+     closedTime = performance.now()
+-    hadError && options.shared.retries++
++    ;(hadError || (initial && options.shared.retries < 5)) && options.shared.retries++
+     delay = (typeof backoff === 'function' ? backoff(options.shared.retries) : backoff) * 1000
+-    onclose(connection, Errors.connection('CONNECTION_CLOSED', options, socket))
++
++    // The server closed the connection during login without an error. Try a few
++    // more times, for no longer than a login may take, and then fail the query.
++    if (initial && options.shared.retries < 5 && closedTime - loginStart < (options.connect_timeout || 30) * 1000)
++      return reconnect()
++
++    errored(err)
++    ended && (ended(), ending = ended = null)
++    onclose(connection, err)
+   }
+ 
+   /* Handlers */
+@@ -548,8 +620,10 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
+     }
+ 
+     query = results = errorResponse = null
++    rows = 0 // An error part way through a result skips CommandComplete
+     result = new Result()
+     connectTimer.cancel()
++    serverAnswered()
+ 
+     if (initial) {
+       if (target_session_attrs) {
+@@ -560,8 +634,9 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
        }
  
        if (needsTypes) {
@@ -134,19 +1050,48 @@ index 1b1cccde43b4570d5d071d6ffaab2669b3c2065a..d039cb072118d1ea00439e684f365649
        }
  
        initial && !initial.reserve && execute(initial)
-@@ -570,6 +571,11 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
+@@ -570,11 +645,18 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
        return
      }
  
+-    while (sent.length && (query = sent.shift()) && (query.active = true, query.cancelled))
+-      Connection(options).cancel(query.state, query.cancelled.resolve, query.cancelled.reject)
+-
+-    if (query)
+-      return // Consider opening if able and sent.length < 50
 +    // Array types fetch failed, so this connection would return arrays as
 +    // strings. Close it instead of opening it; the next connection refetches.
 +    if (needsTypes)
 +      return terminate()
 +
-     while (sent.length && (query = sent.shift()) && (query.active = true, query.cancelled))
-       Connection(options).cancel(query.state, query.cancelled.resolve, query.cancelled.reject)
++    if (sent.length) {
++      query = sent.shift()
++      query.active = true
++      // A cancelled query was sent too, so the next answer is still its own
++      query.cancelled && Connection(options).cancel(query.state, query.cancelled.resolve, query.cancelled.reject)
++      return awaitServer(query) // Consider opening if able and sent.length < 50
++    }
  
-@@ -765,9 +771,9 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
+     connection.reserved
+       ? !connection.reserved.release && x[5] === 73 // I
+@@ -619,6 +701,7 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
+   }
+ 
+   function BindComplete() {
++    serverAnswered()
+     !result.statement && (result.statement = query.statement)
+     result.columns = query.statement.columns
+   }
+@@ -630,7 +713,7 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
+       !query.statement.types[i] && (query.statement.types[i] = x.readUInt32BE(7 + i * 4))
+ 
+     query.prepare && (statements[query.signature] = query.statement)
+-    query.describeFirst && !query.onlyDescribe && (write(prepared(query)), query.describeFirst = false)
++    query.describeFirst && !query.onlyDescribe && (write(prepared(query)), query.describeFirst = false, serverAnswered(), startStallTimer())
+   }
+ 
+   function RowDescription(x) {
+@@ -765,9 +848,9 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
      backend.secret = x.readUInt32BE(9)
    }
  
@@ -158,7 +1103,7 @@ index 1b1cccde43b4570d5d071d6ffaab2669b3c2065a..d039cb072118d1ea00439e684f365649
        select b.oid, b.typarray
        from pg_catalog.pg_type a
        left join pg_catalog.pg_type b on b.oid = a.typelem
-@@ -775,6 +781,19 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
+@@ -775,6 +858,19 @@ function Connection(options, queues = {}, { onopen = noop, onend = noop, onclose
        group by b.oid, b.typarray
        order by b.oid
      `], [], execute)
@@ -178,3 +1123,161 @@ index 1b1cccde43b4570d5d071d6ffaab2669b3c2065a..d039cb072118d1ea00439e684f365649
      types.forEach(({ oid, typarray }) => addArrayType(oid, typarray))
    }
  
+diff --git a/src/index.js b/src/index.js
+index c7fba3dace20173f4cb13f3f138bb6d213b43683..96e9041e40444bffcc9b16209bd01d6fe531df71 100644
+--- a/src/index.js
++++ b/src/index.js
+@@ -83,6 +83,12 @@ function Postgres(a, b) {
+ 
+   return sql
+ 
++  // The stall limit needs the extended protocol, in which the server acknowledges a
++  // statement before it runs. That protocol refuses several statements in one string.
++  function acknowledged(string) {
++    return options.stall_timeout && !/;\s*\S/.test(string)
++  }
++
+   function Sql(handler) {
+     handler.debug = options.debug
+ 
+@@ -121,7 +127,7 @@ function Postgres(a, b) {
+       const query = new Query([string], args, handler, cancel, {
+         prepare: false,
+         ...options,
+-        simple: 'simple' in options ? options.simple : args.length === 0
++        simple: 'simple' in options ? options.simple : args.length === 0 && !acknowledged(string)
+       })
+       return query
+     }
+@@ -216,8 +222,19 @@ function Postgres(a, b) {
+       : move(c, reserved)
+     c.reserved.release = true
+ 
++    let lost = null
++    c.onclose = e => {
++      lost = e
++      while (queue.length)
++        queue.shift().reject(e)
++    }
++
+     const sql = Sql(handler)
+     sql.release = () => {
++      if (lost)
++        return
++
++      lost = Errors.generic('CONNECTION_RELEASED', 'The reserved connection has been released')
+       c.reserved = null
+       onopen(c)
+     }
+@@ -225,6 +242,9 @@ function Postgres(a, b) {
+     return sql
+ 
+     function handler(q) {
++      if (lost)
++        return q.reject(lost)
++
+       c.queue === full
+         ? queue.push(q)
+         : c.execute(q) || move(c, full)
+@@ -236,13 +256,20 @@ function Postgres(a, b) {
+     const queries = Queue()
+     let savepoints = 0
+       , connection
++      , lost = null
++      , last = null
+       , prepare = null
+ 
+     try {
+-      await sql.unsafe('begin ' + options.replace(/[^a-z ]/ig, ''), [], { onexecute }).execute()
++      await sql.unsafe('begin ' + options.replace(/[^a-z ]/ig, ''), [], { onexecute, simple: true }).execute()
+       return await Promise.race([
+         scope(connection, fn),
+-        new Promise((_, reject) => connection.onclose = reject)
++        new Promise((_, reject) => connection.onclose = e => {
++          lost = e
++          reject(e)
++          while (queries.length)
++            queries.shift().reject(e)
++        })
+       ])
+     } catch (error) {
+       throw error
+@@ -267,15 +294,15 @@ function Postgres(a, b) {
+       } catch (e) {
+         await (name
+           ? sql`rollback to ${ sql(name) }`
+-          : sql`rollback`
++          : (last = sql`rollback`)
+         )
+         throw e instanceof PostgresError && e.code === '25P02' && uncaughtError || e
+       }
+ 
+       if (!name) {
+         prepare
+-          ? await sql`prepare transaction '${ sql.unsafe(prepare) }'`
+-          : await sql`commit`
++          ? await (last = sql`prepare transaction '${ sql.unsafe(prepare) }'`)
++          : await (last = sql`commit`)
+       }
+ 
+       return result
+@@ -290,6 +317,14 @@ function Postgres(a, b) {
+ 
+       function handler(q) {
+         q.catch(e => uncaughtError || (uncaughtError = e))
++        // The pool reopens a lost connection for others, outside this transaction
++        if (lost)
++          return q.reject(lost)
++
++        // Anything sent after the final statement would run in another caller's transaction
++        if (last && q !== last)
++          return q.reject(Errors.generic('TRANSACTION_ENDED', 'The transaction has already ended'))
++
+         c.queue === full
+           ? queries.push(q)
+           : c.execute(q) || move(c, full)
+@@ -444,13 +479,14 @@ function parseOptions(a, b) {
+   'timeout' in o && (console.log('The timeout option is deprecated, use idle_timeout instead'), o.idle_timeout = o.timeout) // eslint-disable-line
+   query.sslrootcert === 'system' && (query.ssl = 'verify-full')
+ 
+-  const ints = ['idle_timeout', 'connect_timeout', 'max_lifetime', 'max_pipeline', 'backoff', 'keep_alive']
++  const ints = ['idle_timeout', 'connect_timeout', 'stall_timeout', 'max_lifetime', 'max_pipeline', 'backoff', 'keep_alive']
+   const defaults = {
+     max             : globalThis.Cloudflare ? 3 : 10,
+     ssl             : false,
+     sslnegotiation  : null,
+     idle_timeout    : null,
+     connect_timeout : 30,
++    stall_timeout   : null,
+     max_lifetime    : max_lifetime,
+     max_pipeline    : 100,
+     backoff         : backoff,
+diff --git a/src/subscribe.js b/src/subscribe.js
+index 4f8934cc8277fc58d2c37838cfb1afc315bc0744..07641ceb9121b158a662331a5d927569fc101def 100644
+--- a/src/subscribe.js
++++ b/src/subscribe.js
+@@ -16,6 +16,7 @@ export default function Subscribe(postgres, options) {
+     fetch_types: false,
+     idle_timeout: null,
+     max_lifetime: null,
++    stall_timeout: null, // A replication connection only has the simple protocol
+     connection: {
+       ...options.connection,
+       replication: 'database'
+diff --git a/types/index.d.ts b/types/index.d.ts
+index 13c3432f761e2c2ee5b7dc1bdafe93e49f993dc7..bfb4e555c6167655ffc023f4906317814621b0b2 100644
+--- a/types/index.d.ts
++++ b/types/index.d.ts
+@@ -60,6 +60,12 @@ interface BaseOptions<T extends Record<string, postgres.PostgresType>> {
+    * @default process.env['PGCONNECT_TIMEOUT']
+    */
+   connect_timeout: number;
++  /**
++   * Seconds the server may take to acknowledge a statement before the connection
++   * is closed with CONNECTION_STALLED. Does not limit how long the statement runs.
++   * @default null (no limit)
++   */
++  stall_timeout: number | null;
+   /** Array of custom types; see more in the README */
+   types: T;
+   /**
