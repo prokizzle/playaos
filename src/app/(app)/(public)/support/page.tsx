@@ -1,4 +1,4 @@
-import { getSupportContactEmail } from "@playa-os/portal-data/email/support-request";
+import { getSupportContactEmail, supportRequestSchema } from "@playa-os/portal-data/email/support-request";
 import type { Metadata } from "next";
 
 import { submitSupportRequest } from "./actions";
@@ -11,13 +11,20 @@ import { SupportForm } from "./support-form";
  * It exists to be a stable, linkable support URL: app stores require one (Guideline 1.5, the
  * original driver for this page in waffles-admin), and the published npm packages need one for
  * their `bugs` field.
+ *
+ * Camp sites redirect their own support page here with `?camp=<slug>`, which labels the request.
  */
 export const metadata: Metadata = {
   title: "Support",
   description: "Get help with PlayaOS — send us a message and we'll reply by email.",
 };
 
-export default function SupportPage() {
+export default async function SupportPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  const camp = supportRequestSchema.shape.camp.safeParse((await searchParams).camp).data;
   // null when CONTACT_EMAIL is unset — never render a mailto: to the placeholder domain.
   const contactEmail = getSupportContactEmail();
 
@@ -38,7 +45,7 @@ export default function SupportPage() {
         )}
       </p>
 
-      <SupportForm actions={{ submitSupportRequest }} />
+      <SupportForm actions={{ submitSupportRequest }} camp={camp} />
     </div>
   );
 }

@@ -1,26 +1,38 @@
-import { logError } from "@playa-os/portal-infra/errors/logger";
+import { z } from "zod";
 
 import { getCampBranding } from "../config/camp";
-import { sendPlatformEmail } from "./send-platform-email";
-import { SupportRequestEmail } from "./templates/support-request";
 
 /**
- * Deliver a public support request to the platform's support inbox (PLA-492).
- *
- * The caller passes plain fields, not a React element, on purpose. Root `src/` cannot import
- * this package's `.tsx` templates at all: its tsconfig has no `paths` mapping for
- * `@playa-os/*` (unlike `apps/portal`, which maps each package to its source), so it resolves
- * through the package `exports` map — where the `./email/*` pattern greedily matches
- * `email/templates/support-request` and resolves to a `.ts` file that does not exist. Keeping the
- * template on this side of the boundary sidesteps that, and is better encapsulation regardless:
- * the caller should not have to know which template renders its request.
+ * What the public support form accepts (PLA-492). Shared by the marketing server action, which
+ * shows the messages to the visitor, and `POST /api/public/support-requests`, which is the real
+ * boundary. Both are unauthenticated, so the length caps are what stops a stranger from posting
+ * megabytes into an email.
  */
-export interface SupportRequestInput {
-  name: string;
-  email: string;
-  subject: string;
-  message: string;
-}
+export const supportRequestSchema = z.object({
+  name: z.string().trim().min(1, "Please enter your name").max(100, "Name is too long"),
+  email: z
+    .string()
+    .trim()
+    .email("Please enter a valid email address")
+    // Zod does not enforce the 64-character local part or 63-character domain label limits. No such
+    // address can exist, and a mail provider may reject it as reply-to after we reported success.
+    .regex(/^[^@]{1,64}@(?:[^.]{1,63}\.)+[^.]{1,63}$/, "Please enter a valid email address")
+    .max(254),
+  subject: z.string().trim().min(1, "Please enter a subject").max(200, "Subject is too long"),
+  message: z
+    .string()
+    .trim()
+    .min(10, "Please describe your issue in a little more detail")
+    .max(5000, "Message is too long — please keep it under 5000 characters"),
+  /** Slug of the camp site that sent the visitor here. Same shape as `organizations.slug`; not looked up. */
+  camp: z
+    .string()
+    .max(30)
+    .regex(/^[a-z0-9-]+$/)
+    .optional(),
+});
+
+export type SupportRequestInput = z.infer<typeof supportRequestSchema>;
 
 /**
  * `getCampBranding()` falls back to `info@example.com` when CONTACT_EMAIL is unset. Delivering
@@ -40,26 +52,4 @@ const PLACEHOLDER_CONTACT_EMAIL = "info@example.com";
 export function getSupportContactEmail(): string | null {
   const to = getCampBranding().contactEmail;
   return !to || to === PLACEHOLDER_CONTACT_EMAIL ? null : to;
-}
-
-export async function sendSupportRequestEmail(
-  input: SupportRequestInput,
-): Promise<{ success: true } | { success: false; error: string }> {
-  const to = getSupportContactEmail();
-
-  if (!to) {
-    logError(new Error("CONTACT_EMAIL is unset — refusing to send a support request to the placeholder"), {
-      action: "sendSupportRequestEmail.misconfigured",
-    });
-    return { success: false, error: "Support is temporarily unavailable. Please try again later." };
-  }
-
-  return sendPlatformEmail({
-    to,
-    subject: `[Support] ${input.subject}`,
-    react: SupportRequestEmail(input),
-    // A reply from the support inbox goes to the requester, never back to ourselves.
-    replyTo: input.email,
-    context: "support-request",
-  });
 }
