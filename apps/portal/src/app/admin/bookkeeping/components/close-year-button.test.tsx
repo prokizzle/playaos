@@ -36,7 +36,11 @@ describe("CloseYearButton", () => {
     });
     render(<CloseYearButton year={2025} actions={{ closeYear }} />);
 
-    fireEvent.click(screen.getByRole("button", { name: "Close 2025", hidden: true }));
+    // The dialog says the next year becomes active, and that fee tiers are not copied.
+    expect(screen.getByText("2026 starts and becomes the active year right away.")).toBeTruthy();
+    expect(screen.getByText(/Fee tiers and pricing windows are not copied/)).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Close 2025 and start 2026", hidden: true }));
 
     await waitFor(() => expect(replace).toHaveBeenCalledTimes(1));
     const url = new URL(replace.mock.calls[0][0], "https://camp.test");

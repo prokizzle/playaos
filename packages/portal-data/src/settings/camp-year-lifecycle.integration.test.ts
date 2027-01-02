@@ -29,12 +29,14 @@ if (requested && (!databaseUrl || !localDatabase)) {
 const client = requested && databaseUrl && localDatabase ? postgres(databaseUrl, { max: 4, prepare: false }) : null;
 
 const lifecycle = await import("./camp-year-lifecycle");
-const { getPlanningYear } = await import("./camp-year-lifecycle-reads");
+const { getPlanningYear, getPlanningYears } = await import("./camp-year-lifecycle-reads");
 const { campYearEventId, sourceFingerprint } = await import("./camp-year-event-id");
 const { ACTIVE_YEAR_NEEDS_DATES } = await import("./camp-year-event-sync");
 const { insertImportantDate } = await import("./important-dates-admin");
 const { lockOrgYearOwnership } = await import("../participation/org-lock");
-const { recordImportedYearVerified, unverifiedImportedYearBlocker } = await import("./camp-year-import-intent");
+const { recordImportedYearVerified, unverifiedImportedYearBlocker, unverifiedImportedYears } = await import(
+  "./camp-year-import-intent"
+);
 const { eventIdsInLockOrder } = await import("../org/event-lock-order");
 const { resolveYearOnlyEvent } = await import("@playa-os/db");
 const { dbAdmin } = await import("@playa-os/db/client");
@@ -70,6 +72,20 @@ const orgs = {
   finalizeNextPlanning: randomUUID(),
   finalizeNextActive: randomUUID(),
   rolloverNextExists: randomUUID(),
+  rolloverNextFinalized: randomUUID(),
+  closeThenRollover: randomUUID(),
+  closeUndatedRepeat: randomUUID(),
+  rolloverOtherActive: randomUUID(),
+  rolloverExistingOtherActive: randomUUID(),
+  closeNextImported: randomUUID(),
+  closeNextVerified: randomUUID(),
+  closeNextArchived: randomUUID(),
+  closeNextAmbiguous: randomUUID(),
+  rolloverPastGap: randomUUID(),
+  closeBeforePlanning: randomUUID(),
+  activateRepeat: randomUUID(),
+  activateOtherActive: randomUUID(),
+  closeRace: randomUUID(),
   severalPlanning: randomUUID(),
   importedYear: randomUUID(),
   verifiedImportedYear: randomUUID(),
@@ -123,6 +139,12 @@ async function insertEvent(
     VALUES (${id}, ${orgId}, ${slug}, ${slug}, 'draft', ${dates?.start ?? null}, ${dates?.end ?? null},
       ${dates ? "America/Los_Angeles" : null})`;
   return id;
+}
+
+async function yearsOf(orgId: string) {
+  const rows = await sql()<{ year: number; status: string }[]>`
+    SELECT year, status FROM public.camp_years WHERE org_id = ${orgId} ORDER BY year`;
+  return Object.fromEntries(rows.map((row) => [row.year, row.status]));
 }
 
 const burnOf = (year: number) => ({ start: `${year}-08-25`, end: `${year}-09-02` });
@@ -383,7 +405,7 @@ describe.skipIf(!client)("camp-year lifecycle mints and mirrors the main event (
     expect(markers).toHaveLength(0);
   });
 
-  it("closing archives the year's event, which is then read-only, and rolls into a draft next-year event", async () => {
+  it("closing archives the year's event, which is then read-only, and makes the next year active with a draft event", async () => {
     const orgId = orgs.close;
     await insertYear(orgId, YEAR, "planning");
     const eventId = await insertEvent(orgId, "burn", burnOf(YEAR));
@@ -396,8 +418,11 @@ describe.skipIf(!client)("camp-year lifecycle mints and mirrors the main event (
     expect(closed.event).toMatchObject({ eventId, publication: null, blocker: null });
     expect(closed.next).toEqual({
       year: YEAR + 1,
-      event: { eventId: nextId, link: "minted", publication: null, blocker: null },
+      // Active, but no dates are invented: the new event stays a draft until an admin dates it.
+      event: { eventId: nextId, link: "minted", publication: "needs_dates", blocker: ACTIVE_YEAR_NEEDS_DATES },
+      activationBlocker: null,
     });
+    expect(await yearsOf(orgId)).toEqual({ [YEAR]: "finalized", [YEAR + 1]: "active" });
     expect(await eventsOf(orgId)).toEqual([
       { id: eventId, status: "archived", slug: "burn", source_event_id: null },
       { id: nextId, status: "draft", slug: `camp-year-${YEAR + 1}`, source_event_id: eventId },
@@ -440,6 +465,8 @@ describe.skipIf(!client)("camp-year lifecycle mints and mirrors the main event (
       publication: null,
       blocker: "camp_year_event_mapped_to_other_year",
     });
+    expect(next.activationBlocker).toBe("event_unresolved");
+    expect(await yearsOf(orgId)).toEqual({ [YEAR]: "finalized", [YEAR + 1]: "planning" });
     // The year-only rule would pick the event by its start date; the lifecycle refuses it and passes no target.
     const clones = await sql()<{ event_id: string | null }[]>`
       SELECT event_id FROM public.important_dates WHERE org_id = ${orgId} AND year = ${YEAR + 1}`;
@@ -460,7 +487,12 @@ describe.skipIf(!client)("camp-year lifecycle mints and mirrors the main event (
 
     const next = await lifecycle.rolloverCampYear(orgId, YEAR);
 
-    expect(next.event).toEqual({ eventId: nextId, link: "adopted", publication: null, blocker: null });
+    expect(next.event).toEqual({
+      eventId: nextId,
+      link: "adopted",
+      publication: "needs_dates",
+      blocker: ACTIVE_YEAR_NEEDS_DATES,
+    });
     expect((await eventsOf(orgId)).find((row) => row.id === nextId)?.source_event_id).toBe(
       campYearEventId(orgId, YEAR),
     );
@@ -508,6 +540,8 @@ describe.skipIf(!client)("camp-year lifecycle mints and mirrors the main event (
       publication: null,
       blocker: "camp_year_event_ambiguous",
     });
+    expect(next.activationBlocker).toBe("event_unresolved");
+    expect(await yearsOf(orgId)).toEqual({ [YEAR]: "finalized", [YEAR + 1]: "planning" });
     expect(await eventsOf(orgId)).toHaveLength(2);
     expect(await mappingOf(orgId, YEAR + 1)).toMatchObject({ target_event_id: null, status: "unresolved" });
   });
@@ -518,7 +552,8 @@ describe.skipIf(!client)("camp-year lifecycle mints and mirrors the main event (
     await lifecycle.finalizeCampYear(orgId, YEAR, { rollover: false });
     const nextId = await insertEvent(orgId, "next-burn", burnOf(YEAR + 1));
     const next = await lifecycle.rolloverCampYear(orgId, YEAR);
-    expect(next.event).toEqual({ eventId: nextId, link: "adopted", publication: null, blocker: null });
+    // The event already has dates and a timezone, so the activation rule publishes it.
+    expect(next.event).toEqual({ eventId: nextId, link: "adopted", publication: "published", blocker: null });
     const rows = await eventsOf(orgId);
     expect(rows.find((row) => row.id === nextId)?.source_event_id).toBe(campYearEventId(orgId, YEAR));
   });
@@ -695,8 +730,8 @@ describe.skipIf(!client)("camp-year lifecycle mints and mirrors the main event (
     });
   });
 
-  // Copilot 4539391675: activation must not flip a planning year to active when its target is archived.
-  it("activating a planning year whose mapped event is archived refuses and leaves the year planning", async () => {
+  // Archiving is terminal, so a refusal would leave the year in planning for good.
+  it("activating a planning year whose mapped event is archived works and reports the event blocked", async () => {
     const orgId = orgs.activateArchivedMapped;
     await insertYear(orgId, YEAR, "planning");
     const eventId = await insertEvent(orgId, "burn", burnOf(YEAR));
@@ -704,23 +739,24 @@ describe.skipIf(!client)("camp-year lifecycle mints and mirrors the main event (
     expect(await mappingOf(orgId, YEAR)).toMatchObject({ target_event_id: eventId });
     await sql()`UPDATE public.events SET status = 'archived', archived_at = now() WHERE id = ${eventId}`;
 
-    await expect(lifecycle.activateCampYear(orgId, YEAR)).rejects.toMatchObject({ code: "conflict" });
-    const [row] = await sql()<{ status: string }[]>`
-      SELECT status FROM public.camp_years WHERE org_id = ${orgId} AND year = ${YEAR}`;
-    expect(row?.status).toBe("planning");
+    await expect(lifecycle.activateCampYear(orgId, YEAR)).resolves.toMatchObject({
+      event: { eventId, link: "blocked", publication: null, blocker: "camp_year_event_archived" },
+    });
+    expect(await yearsOf(orgId)).toEqual({ [YEAR]: "active" });
     expect((await eventsOf(orgId)).map((e) => e.status)).toEqual(["archived"]);
   });
 
-  it("activating a planning year whose only event is archived refuses and leaves the year planning", async () => {
+  it("activating a planning year whose only event is archived works and links no event", async () => {
     const orgId = orgs.activateArchivedOnly;
     await insertYear(orgId, YEAR, "planning");
     const eventId = await insertEvent(orgId, "burn", burnOf(YEAR));
     await sql()`UPDATE public.events SET status = 'archived', archived_at = now() WHERE id = ${eventId}`;
 
-    await expect(lifecycle.activateCampYear(orgId, YEAR)).rejects.toMatchObject({ code: "conflict" });
-    const [row] = await sql()<{ status: string }[]>`
-      SELECT status FROM public.camp_years WHERE org_id = ${orgId} AND year = ${YEAR}`;
-    expect(row?.status).toBe("planning");
+    await expect(lifecycle.activateCampYear(orgId, YEAR)).resolves.toMatchObject({
+      event: { eventId: null, link: "blocked", publication: null, blocker: "camp_year_event_archived" },
+    });
+    expect(await yearsOf(orgId)).toEqual({ [YEAR]: "active" });
+    expect((await eventsOf(orgId)).map((e) => e.status)).toEqual(["archived"]);
   });
 
   // Copilot 4533998929: an event write on a lifecycle-owned target refreshes the year's mapping.
@@ -810,7 +846,7 @@ describe.skipIf(!client)("camp-year lifecycle mints and mirrors the main event (
     expect(await lifecycle.campYearsWithUnresolvedEvent(orgId)).toEqual([YEAR]);
   });
 
-  it("a finalize with rollover keeps an existing planning next year: no clones, its event still mapped", async () => {
+  it("a finalize with rollover makes an existing planning next year active: no clones, its event mapped", async () => {
     const orgId = orgs.finalizeNextPlanning;
     await insertYear(orgId, YEAR, "active");
     await insertYear(orgId, YEAR + 1, "planning");
@@ -823,16 +859,15 @@ describe.skipIf(!client)("camp-year lifecycle mints and mirrors the main event (
 
     expect(closed.next).toEqual({
       year: YEAR + 1,
-      event: { eventId: nextId, link: "adopted", publication: null, blocker: null },
+      event: { eventId: nextId, link: "adopted", publication: "published", blocker: null },
+      activationBlocker: null,
     });
     const rows = await eventsOf(orgId);
     expect(rows.find((row) => row.id === eventId)?.status).toBe("archived");
     // The year was not rolled over (no rolled_from_year), so its event takes no predecessor link.
-    expect(rows.find((row) => row.id === nextId)).toMatchObject({ status: "draft", source_event_id: null });
+    expect(rows.find((row) => row.id === nextId)).toMatchObject({ status: "published", source_event_id: null });
     expect(await mappingOf(orgId, YEAR + 1)).toMatchObject({ target_event_id: nextId, status: "mapped" });
-    const [year] = await sql()<{ status: string }[]>`
-      SELECT status FROM public.camp_years WHERE org_id = ${orgId} AND year = ${YEAR}`;
-    expect(year?.status).toBe("finalized");
+    expect(await yearsOf(orgId)).toEqual({ [YEAR]: "finalized", [YEAR + 1]: "active" });
     // The existing year was not re-created, so nothing was cloned into it.
     const clones = await sql()`SELECT 1 FROM public.important_dates WHERE org_id = ${orgId} AND year = ${YEAR + 1}`;
     expect(clones).toHaveLength(0);
@@ -855,20 +890,252 @@ describe.skipIf(!client)("camp-year lifecycle mints and mirrors the main event (
     ]);
   });
 
-  it("a standalone rollover into an existing next year still conflicts and changes nothing", async () => {
-    const orgId = orgs.rolloverNextExists;
-    await insertYear(orgId, YEAR, "finalized");
-    await insertYear(orgId, YEAR + 1, "planning");
-    await insertEvent(orgId, "next-burn", burnOf(YEAR + 1));
-    const before = await eventsOf(orgId);
+  // The deployed clients close and roll over in two requests.
+  it("a separate close then rollover leaves the next year active; a repeated rollover conflicts and changes nothing", async () => {
+    const orgId = orgs.closeThenRollover;
+    await lifecycle.startCampYear(orgId, YEAR);
+    await lifecycle.finalizeCampYear(orgId, YEAR, { rollover: false });
+    expect(await yearsOf(orgId)).toEqual({ [YEAR]: "finalized" });
+
+    await expect(lifecycle.rolloverCampYear(orgId, YEAR)).resolves.toMatchObject({
+      year: YEAR + 1,
+      activationBlocker: null,
+      event: { link: "minted", publication: "needs_dates" },
+    });
+    expect(await yearsOf(orgId)).toEqual({ [YEAR]: "finalized", [YEAR + 1]: "active" });
 
     await expect(lifecycle.rolloverCampYear(orgId, YEAR)).rejects.toMatchObject({
       code: "conflict",
       message: `Year ${YEAR + 1} already exists`,
     });
+    expect(await yearsOf(orgId)).toEqual({ [YEAR]: "finalized", [YEAR + 1]: "active" });
+  });
 
-    expect(await eventsOf(orgId)).toEqual(before);
+  it("a repeated close conflicts and leaves the year the first one started active", async () => {
+    const orgId = orgs.closeUndatedRepeat;
+    await lifecycle.startCampYear(orgId, YEAR);
+    await lifecycle.finalizeCampYear(orgId, YEAR, { rollover: true });
+
+    await expect(lifecycle.finalizeCampYear(orgId, YEAR, { rollover: true })).rejects.toMatchObject({
+      code: "conflict",
+    });
+    expect(await yearsOf(orgId)).toEqual({ [YEAR]: "finalized", [YEAR + 1]: "active" });
+    expect((await eventsOf(orgId)).map((row) => row.status)).toEqual(["archived", "draft"]);
+  });
+
+  it("two closes at once start the next year once", async () => {
+    const orgId = orgs.closeRace;
+    await lifecycle.startCampYear(orgId, YEAR);
+
+    const results = await Promise.allSettled([
+      lifecycle.finalizeCampYear(orgId, YEAR, { rollover: true }),
+      lifecycle.finalizeCampYear(orgId, YEAR, { rollover: true }),
+    ]);
+
+    expect(results.map((result) => result.status).sort()).toEqual(["fulfilled", "rejected"]);
+    expect(await yearsOf(orgId)).toEqual({ [YEAR]: "finalized", [YEAR + 1]: "active" });
+  });
+
+  it("a standalone rollover makes an existing planning next year active, so a stuck camp recovers", async () => {
+    const orgId = orgs.rolloverNextExists;
+    await insertYear(orgId, YEAR, "finalized");
+    await insertYear(orgId, YEAR + 1, "planning");
+    const nextId = await insertEvent(orgId, "next-burn", burnOf(YEAR + 1));
+
+    await expect(lifecycle.rolloverCampYear(orgId, YEAR)).resolves.toEqual({
+      year: YEAR + 1,
+      event: { eventId: nextId, link: "adopted", publication: "published", blocker: null },
+      activationBlocker: null,
+    });
+    expect(await yearsOf(orgId)).toEqual({ [YEAR]: "finalized", [YEAR + 1]: "active" });
+  });
+
+  it("a standalone rollover into a finalized next year still conflicts and changes nothing", async () => {
+    const orgId = orgs.rolloverNextFinalized;
+    await insertYear(orgId, YEAR, "finalized");
+    await insertYear(orgId, YEAR + 1, "finalized");
+
+    await expect(lifecycle.rolloverCampYear(orgId, YEAR)).rejects.toMatchObject({
+      code: "conflict",
+      message: `Year ${YEAR + 1} already exists`,
+    });
+    expect(await eventsOf(orgId)).toEqual([]);
+  });
+
+  it("a rollover while another year is active creates the next year in planning and says why", async () => {
+    const orgId = orgs.rolloverOtherActive;
+    await insertYear(orgId, YEAR, "finalized");
+    await insertYear(orgId, YEAR + 3, "active");
+
+    await expect(lifecycle.rolloverCampYear(orgId, YEAR)).resolves.toMatchObject({
+      year: YEAR + 1,
+      activationBlocker: "another_year_active",
+      event: { publication: null },
+    });
+    expect(await yearsOf(orgId)).toEqual({ [YEAR]: "finalized", [YEAR + 1]: "planning", [YEAR + 3]: "active" });
+  });
+
+  it("a rollover into an existing planning year while another is active conflicts with the reason", async () => {
+    const orgId = orgs.rolloverExistingOtherActive;
+    await insertYear(orgId, YEAR, "finalized");
+    await insertYear(orgId, YEAR + 1, "planning");
+    await insertYear(orgId, YEAR + 3, "active");
+
+    await expect(lifecycle.rolloverCampYear(orgId, YEAR)).rejects.toMatchObject({
+      code: "conflict",
+      message: expect.stringContaining("another camp year is active"),
+    });
+    // Rolled back whole: no minted event, no mapping.
+    expect(await eventsOf(orgId)).toEqual([]);
     expect(await mappingOf(orgId, YEAR + 1)).toBeUndefined();
+  });
+
+  it("a close keeps an unverified imported next year in planning, and an explicit activate still works", async () => {
+    const orgId = orgs.closeNextImported;
+    await insertYear(orgId, YEAR, "active");
+    await insertYear(orgId, YEAR + 1, "planning");
+    const nextId = await insertEvent(orgId, "next-burn", burnOf(YEAR + 1));
+    await sql()`INSERT INTO public.migration_id_map (org_id, source_table, source_uuid, target_id)
+      VALUES (${orgId}, 'camp_years:import_intent', ${`${YEAR + 1}:planning`}, ${nextId})`;
+
+    const closed = await lifecycle.finalizeCampYear(orgId, YEAR, { rollover: true });
+
+    expect(closed.next).toEqual({
+      year: YEAR + 1,
+      event: { eventId: nextId, link: "adopted", publication: null, blocker: null },
+      activationBlocker: "import_unverified",
+    });
+    expect(await unverifiedImportedYears(dbAdmin, orgId)).toEqual([YEAR + 1]);
+    expect(await yearsOf(orgId)).toEqual({ [YEAR]: "finalized", [YEAR + 1]: "planning" });
+    expect((await eventsOf(orgId)).find((row) => row.id === nextId)?.status).toBe("draft");
+
+    // A rollover is automatic activation too, so it refuses with the reason.
+    await expect(lifecycle.rolloverCampYear(orgId, YEAR)).rejects.toMatchObject({
+      code: "conflict",
+      message: expect.stringContaining("imported and is not verified yet"),
+    });
+    await lifecycle.activateCampYear(orgId, YEAR + 1);
+    expect(await yearsOf(orgId)).toEqual({ [YEAR]: "finalized", [YEAR + 1]: "active" });
+  });
+
+  it("a close makes an imported next year active once the operator verified it", async () => {
+    const orgId = orgs.closeNextVerified;
+    await insertYear(orgId, YEAR, "active");
+    await insertYear(orgId, YEAR + 1, "planning");
+    const nextId = await insertEvent(orgId, "next-burn", null);
+    await sql()`INSERT INTO public.legacy_camp_year_details (org_id, event_id, source_year, source_status)
+      VALUES (${orgId}, ${nextId}, ${YEAR + 1}, 'planning')`;
+    await sql()`INSERT INTO public.migration_id_map (org_id, source_table, source_uuid, target_id)
+      VALUES (${orgId}, 'camp_years:import_intent', ${`${YEAR + 1}:planning`}, ${nextId}),
+             (${orgId}, 'camp_years:import_verified', ${String(YEAR + 1)}, ${nextId})`;
+
+    const closed = await lifecycle.finalizeCampYear(orgId, YEAR, { rollover: true });
+
+    expect(closed.next).toMatchObject({ activationBlocker: null, event: { publication: "needs_dates" } });
+    expect(await unverifiedImportedYears(dbAdmin, orgId)).toEqual([]);
+    expect(await yearsOf(orgId)).toEqual({ [YEAR]: "finalized", [YEAR + 1]: "active" });
+  });
+
+  it("a close keeps a next year whose event is archived in planning; activating it gets the camp moving again", async () => {
+    const orgId = orgs.closeNextArchived;
+    await insertYear(orgId, YEAR, "active");
+    await insertYear(orgId, YEAR + 1, "planning");
+    const nextId = await insertEvent(orgId, "next-burn", burnOf(YEAR + 1));
+    await sql()`UPDATE public.events SET status = 'archived', archived_at = now() WHERE id = ${nextId}`;
+
+    const closed = await lifecycle.finalizeCampYear(orgId, YEAR, { rollover: true });
+
+    expect(closed.next).toMatchObject({
+      activationBlocker: "event_archived",
+      event: { link: "blocked", blocker: "camp_year_event_archived" },
+    });
+    expect(await yearsOf(orgId)).toEqual({ [YEAR]: "finalized", [YEAR + 1]: "planning" });
+
+    await lifecycle.activateCampYear(orgId, YEAR + 1);
+    const nextClosed = await lifecycle.finalizeCampYear(orgId, YEAR + 1, { rollover: true });
+    expect(nextClosed.next).toMatchObject({ year: YEAR + 2, activationBlocker: null });
+    expect(await yearsOf(orgId)).toEqual({
+      [YEAR]: "finalized",
+      [YEAR + 1]: "finalized",
+      [YEAR + 2]: "active",
+    });
+  });
+
+  it("a rollover into a gap before a finalized year leaves it in planning; an explicit activate works", async () => {
+    const orgId = orgs.rolloverPastGap;
+    await insertYear(orgId, YEAR, "finalized");
+    await insertYear(orgId, YEAR + 5, "finalized");
+    const gapId = await insertEvent(orgId, "gap-burn", burnOf(YEAR + 1));
+
+    await expect(lifecycle.rolloverCampYear(orgId, YEAR)).resolves.toMatchObject({
+      year: YEAR + 1,
+      activationBlocker: "later_year_finalized",
+      event: { eventId: gapId, publication: null },
+    });
+    expect((await eventsOf(orgId)).find((row) => row.id === gapId)?.status).toBe("draft");
+    // The latest finalized year still starts the year after it.
+    await expect(lifecycle.rolloverCampYear(orgId, YEAR + 5)).resolves.toMatchObject({ activationBlocker: null });
+    await lifecycle.finalizeCampYear(orgId, YEAR + 6, { rollover: false });
+    await lifecycle.activateCampYear(orgId, YEAR + 1);
+    expect((await yearsOf(orgId))[YEAR + 1]).toBe("active");
+  });
+
+  it("a later year that is only in planning does not stop a close from starting the next year", async () => {
+    const orgId = orgs.closeBeforePlanning;
+    await insertYear(orgId, YEAR, "active");
+    await insertYear(orgId, YEAR + 2, "planning");
+
+    const closed = await lifecycle.finalizeCampYear(orgId, YEAR, { rollover: true });
+
+    expect(closed.next).toMatchObject({ year: YEAR + 1, activationBlocker: null });
+  });
+
+  it("a close keeps an ambiguous next year in planning; re-dating the extra event lets it activate", async () => {
+    const orgId = orgs.closeNextAmbiguous;
+    await insertYear(orgId, YEAR, "active");
+    const keep = await insertEvent(orgId, "next-burn", burnOf(YEAR + 1));
+    const extra = await insertEvent(orgId, "extra", burnOf(YEAR + 1));
+
+    const closed = await lifecycle.finalizeCampYear(orgId, YEAR, { rollover: true });
+
+    expect(closed.next).toMatchObject({ activationBlocker: "event_unresolved", event: { link: "ambiguous" } });
+    expect(await yearsOf(orgId)).toEqual({ [YEAR]: "finalized", [YEAR + 1]: "planning" });
+
+    await updateOrgEvent({ orgId, actorProfileId: randomUUID() }, extra, {
+      startDate: `${YEAR + 5}-08-25`,
+      endDate: `${YEAR + 5}-09-02`,
+    });
+    await expect(lifecycle.activateCampYear(orgId, YEAR + 1)).resolves.toMatchObject({
+      event: { eventId: keep, publication: "published", blocker: null },
+    });
+    expect(await yearsOf(orgId)).toEqual({ [YEAR]: "finalized", [YEAR + 1]: "active" });
+  });
+
+  it("activating twice keeps the first start time", async () => {
+    const orgId = orgs.activateRepeat;
+    await insertYear(orgId, YEAR, "planning");
+    const startedAt = async () => {
+      const [row] = await sql()<{ started_at: string }[]>`
+        SELECT started_at::text FROM public.camp_years WHERE org_id = ${orgId} AND year = ${YEAR}`;
+      return row?.started_at;
+    };
+    const first = await lifecycle.activateCampYear(orgId, YEAR);
+    const started = await startedAt();
+
+    await expect(lifecycle.activateCampYear(orgId, YEAR)).resolves.toMatchObject({
+      year: YEAR,
+      event: { eventId: first.event.eventId, publication: "needs_dates" },
+    });
+    expect(await startedAt()).toBe(started);
+  });
+
+  it("activating a planning year while another is active conflicts and changes nothing", async () => {
+    const orgId = orgs.activateOtherActive;
+    await insertYear(orgId, YEAR, "active");
+    await insertYear(orgId, YEAR + 1, "planning");
+
+    await expect(lifecycle.activateCampYear(orgId, YEAR + 1)).rejects.toMatchObject({ code: "conflict" });
+    expect(await yearsOf(orgId)).toEqual({ [YEAR]: "active", [YEAR + 1]: "planning" });
   });
 
   it("getPlanningYear returns the newest of several planning years, whatever the insert order", async () => {
@@ -878,6 +1145,7 @@ describe.skipIf(!client)("camp-year lifecycle mints and mirrors the main event (
     await insertYear(orgId, YEAR + 5, "finalized");
 
     expect(await getPlanningYear(orgId)).toMatchObject({ year: YEAR + 4, status: "planning" });
+    expect(await getPlanningYears(orgId)).toEqual([YEAR + 4, YEAR + 3, YEAR + 2]);
   });
 
   it("a resync refuses a finalized year and changes nothing, so it never archives", async () => {

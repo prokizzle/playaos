@@ -6,6 +6,8 @@ import { redirect } from "next/navigation";
 import { dbAdmin } from "@playa-os/db/client";
 import { campYears, discountCodes, importantDates, inventoryItems, vendors } from "@playa-os/db/schema";
 import { requireOrgContext } from "@playa-os/portal-auth/context";
+import { hasAdminRole } from "@playa-os/portal-auth/roles";
+import { unverifiedImportedYears } from "@playa-os/portal-data/settings/camp-year-import-intent";
 import { campYearsWithUnresolvedEvent } from "@playa-os/portal-data/settings/camp-year-lifecycle";
 import { and, count, desc, eq } from "drizzle-orm";
 import type { Metadata } from "next";
@@ -73,6 +75,9 @@ export default async function YearsSettingsPage() {
   // Check which years have a "next year" already
   const yearSet = new Set(yearNumbers);
   const unresolvedEventYears = new Set(await campYearsWithUnresolvedEvent(orgId));
+  const unverifiedImports = new Set(await unverifiedImportedYears(dbAdmin, orgId));
+  // The lifecycle actions need the finance role; the page itself is open to every admin.
+  const canChangeYears = await hasAdminRole("finance");
 
   const yearsWithContext = yearList.map((y) => ({
     year: y.year,
@@ -82,6 +87,7 @@ export default async function YearsSettingsPage() {
     rolled_from_year: y.rolledFromYear,
     lessons_learned: y.lessonsLearned,
     hasNextYear: yearSet.has(y.year + 1),
+    importUnverified: unverifiedImports.has(y.year),
     eventLinkUnresolved: unresolvedEventYears.has(y.year),
     stats: stats[y.year] ?? { vendors: 0, inventory: 0, discounts: 0, dates: 0 },
   }));
@@ -91,17 +97,16 @@ export default async function YearsSettingsPage() {
       <div>
         <h1 className="font-bold text-2xl text-base-content">Camp Years</h1>
         <p className="mt-1 text-base-content/70">
-          Manage year lifecycle — finalize completed years and roll data forward to start planning the next one.
+          Finalize a finished year, then begin the next one. The year you begin becomes the active year.
         </p>
       </div>
 
       <div className="alert">
         <span>
-          Year lifecycle management (finalize, rollover, activate) has moved to{" "}
           <Link href="/admin/bookkeeping" className="link link-primary">
             Bookkeeping
-          </Link>
-          .
+          </Link>{" "}
+          closes the active year and starts the next one in a single step.
         </span>
       </div>
 
@@ -112,7 +117,11 @@ export default async function YearsSettingsPage() {
         />
       </Suspense>
 
-      <YearCards years={yearsWithContext} emptyAction={<StartCampYearButton actions={{ startCampYear }} />} />
+      <YearCards
+        years={yearsWithContext}
+        canChangeYears={canChangeYears}
+        emptyAction={<StartCampYearButton actions={{ startCampYear }} />}
+      />
     </div>
   );
 }

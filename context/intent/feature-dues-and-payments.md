@@ -25,6 +25,8 @@ support quiet, dignified variation in what different members owe.
 - [x] Camps can grant scholarships or reduced rates to individuals
 - [x] An administrator can reactivate an expired scholarship, and its discount code applies again only once the scholarship reads as assigned
 - [x] Administrators can see collection status across the roster (tabbed dues page, attendance segments, type detail modal)
+- [x] Closing a camp year and starting the next one makes the next year active at once, so the finance pages always have a year to work on
+- [x] A camp year still in planning can be made active from Bookkeeping or Camp Years; missing fee tiers are a reminder on Bookkeeping and never a block
 - [x] Payment records are retained for reconciliation
 - [x] A Givebutter-originated payment cannot be recorded as refunded locally unless Givebutter shows that refund
 - [x] A Givebutter webhook delivered twice — concurrently or as a replay — records one payment and one set of dues lines (PLA-1186)
@@ -351,4 +353,5 @@ Application, payment configuration, webhook and database failures remain visible
 - **Updated**: 2026-11-08 (finance configuration writes resolve scope in write mode and check the event in-transaction — playa-0i3qp.11.2.42)
 - **Updated**: 2026-11-10 (scholarship codes sync to their own scope's Givebutter campaign; event codes sync and reconcile — playa-0i3qp.11.4.12)
 - **Updated**: 2026-11-10 (admin dues edits enforce the payment status transition table under the row lock — playa-0i3qp.11.2.52)
+- **Updated**: 2027-01-01 (starting the next camp year makes it active; fee tiers are a reminder — [ADR-132](../../docs/decisions/132-event-scope-on-published-contracts.md))
 - **Status**: Active (already implemented)

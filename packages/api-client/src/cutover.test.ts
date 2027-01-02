@@ -43,6 +43,19 @@ describe("cutover member-bound transport", () => {
     );
   });
 
+  it("sends the camp-year operations that make a year active", async () => {
+    for (const operation of [
+      { action: "activate", year: 2028 },
+      { action: "close", year: 2027, startNext: true },
+    ] as const) {
+      await client.bookkeeping.adminOperation(operation);
+      expect(fetch).toHaveBeenLastCalledWith(
+        "https://camp.example/api/v1/admin/bookkeeping/operations",
+        expect.objectContaining({ method: "POST", body: JSON.stringify(operation) }),
+      );
+    }
+  });
+
   it("passes payer request year and decision ids through the scoped endpoints", async () => {
     await client.shelters.pendingPayerRequests({ year: 2027 });
     expect(vi.mocked(fetch).mock.calls[0]?.[0]).toBe("https://camp.example/api/v1/shelters/payer-requests?year=2027");

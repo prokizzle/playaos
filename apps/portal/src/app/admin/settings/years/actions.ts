@@ -31,14 +31,18 @@ export async function finalizeYear(year: number): Promise<Result<CampYearEventOu
   );
 }
 
-/** Start the planning year after a finalized one, minting or adopting its event. */
+/**
+ * Start the year after a finalized one and make it active, minting or adopting its event. Activation
+ * can publish a dated event, so the finance gate, as activateYear.
+ */
 export async function beginNewYear(currentYear: number): Promise<Result<CampYearEventOutcome[]>> {
   return withErrorHandling(
     async () => {
-      const { orgId } = await requireAdminContext();
+      const { orgId } = await requireFinanceOrgCaller();
       const next = await runCampYearLifecycle(() => rolloverCampYear(orgId, currentYear));
       invalidate.settingsYears();
-      return [{ year: next.year, event: next.event }];
+      invalidate.adminBookkeeping();
+      return [next];
     },
     { action: "beginNewYear", extra: { currentYear } },
   );

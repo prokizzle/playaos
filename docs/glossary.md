@@ -27,7 +27,7 @@ The following terms describe the approved target in [ADR-128](decisions/128-cano
 
 | Term | Definition |
 |------|-----------|
-| **Camp Year** | An annual instance of the camp. States: `planning` → `active` → `finalized`. |
+| **Camp Year** | An annual instance of the camp. States: `planning` → `active` → `finalized`. At most one is active. Starting the next year after a close makes it active. |
 | **Pre-Event** | Planning phase before the camp physically begins. |
 | **Build Week** | The week before the main event when infrastructure is constructed on-site. |
 | **Burn Week** | The main event week. (Burning Man terminology.) |

@@ -24,6 +24,13 @@ describe("camp-year event param", () => {
     expect(parseCampYearEventParam(value)).toEqual([adopted, ambiguous]);
   });
 
+  it("round-trips why a started year stayed in planning", () => {
+    const outcome = { ...adopted, activationBlocker: "import_unverified" as const };
+    const value = encodeCampYearEventOutcomes([outcome]);
+    expect(value).toBe(`2026.adopted.-.-.${EVENT_ID}.import_unverified`);
+    expect(parseCampYearEventParam(value)).toEqual([outcome]);
+  });
+
   it("leaves the path alone when nothing needs saying", () => {
     expect(encodeCampYearEventOutcomes([{ year: 2026, event: null }])).toBeNull();
     expect(withCampYearEventParam("/admin/bookkeeping", [{ year: 2026, event: null }])).toBe("/admin/bookkeeping");
@@ -38,7 +45,8 @@ describe("camp-year event param", () => {
   it.each([
     ["an empty value", ""],
     ["a missing field", "2026.adopted.-.-"],
-    ["an extra field", `2026.adopted.-.-.${EVENT_ID}.x`],
+    ["an unknown activation blocker", `2026.adopted.-.-.${EVENT_ID}.x`],
+    ["an extra field", `2026.adopted.-.-.${EVENT_ID}.import_unverified.x`],
     ["an unknown link", `2026.stolen.-.-.${EVENT_ID}`],
     ["an unknown publication", `2026.adopted.live.-.${EVENT_ID}`],
     ["a non-uuid event id", "2026.adopted.-.-.javascript:alert(1)"],

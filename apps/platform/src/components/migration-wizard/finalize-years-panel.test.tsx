@@ -154,7 +154,7 @@ describe("finalizeMessage", () => {
         year: 2026,
         refusal: { refusal: "another_year_active", activeYear: 2025 },
       },
-      "Camp year 2026 is active in the source, but camp year 2025 is already active here. Nothing changed. Finalize camp year 2025 from the camp's Bookkeeping page, without a rollover, then finalize 2026 here again.",
+      "Camp year 2026 is active in the source, but camp year 2025 is already active here. Nothing changed. Finalize camp year 2025 in the camp's portal under Settings > Camp Years, which does not start the next year, then finalize 2026 here again.",
     ],
     [
       {

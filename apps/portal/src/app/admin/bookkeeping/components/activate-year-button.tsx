@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 import { useRouter } from "next/navigation";
 
@@ -12,18 +12,23 @@ import { ArrowRight, Loader2 } from "lucide-react";
 import type { CampYearEventOutcome } from "@/lib/camp-year-event-notice";
 import { withCampYearEventParam } from "@/lib/camp-year-event-param";
 
+import { ActivateYearWarning } from "./activate-year-warning";
+
 interface ActivateYearButtonActions {
   activateYear: (year: number) => Promise<Result<CampYearEventOutcome[]>>;
 }
 
 interface ActivateYearButtonProps {
   year: number;
+  /** The year was imported and nobody verified it yet; the dialog says so. */
+  importUnverified: boolean;
   actions: ActivateYearButtonActions;
 }
 
-export function ActivateYearButton({ year, actions }: ActivateYearButtonProps) {
+export function ActivateYearButton({ year, importUnverified, actions }: ActivateYearButtonProps) {
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const dialogRef = useRef<HTMLDialogElement>(null);
   const router = useRouter();
 
   async function handleActivate() {
@@ -37,27 +42,61 @@ export function ActivateYearButton({ year, actions }: ActivateYearButtonProps) {
         return;
       }
 
+      dialogRef.current?.close();
       // The notice rides in the URL, so it survives the navigation to bookkeeping.
       router.push(withCampYearEventParam("/admin/bookkeeping", result.data));
     } catch (error) {
       logError(error, { action: "bookkeeping.activateYear" });
-      setError("Failed to activate year. Please try again.");
+      setError("Could not make the year active. Please try again.");
     } finally {
       setIsLoading(false);
     }
   }
 
   return (
-    <div>
-      {error && (
-        <div className="alert alert-error mb-2 text-sm">
-          <span>{error}</span>
-        </div>
-      )}
-      <Button variant="primary" loading={isLoading} onClick={handleActivate}>
-        {isLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <ArrowRight className="h-4 w-4" />}
-        Activate {year}
+    <>
+      <Button
+        variant="primary"
+        onClick={() => {
+          setError(null);
+          dialogRef.current?.showModal();
+        }}
+      >
+        <ArrowRight className="h-4 w-4" />
+        Make {year} active
       </Button>
-    </div>
+
+      <dialog
+        ref={dialogRef}
+        className="modal"
+        aria-labelledby={`activate-${year}-title`}
+        onCancel={(event) => {
+          if (isLoading) event.preventDefault();
+        }}
+      >
+        <div className="modal-box text-base-content">
+          <h3 id={`activate-${year}-title`} className="font-bold text-lg">
+            Make {year} active?
+          </h3>
+          <ActivateYearWarning year={year} importUnverified={importUnverified} />
+          {error && (
+            <div className="alert alert-error text-sm">
+              <span>{error}</span>
+            </div>
+          )}
+          <div className="modal-action">
+            <form method="dialog">
+              <Button variant="ghost" type="submit" disabled={isLoading}>
+                Cancel
+              </Button>
+            </form>
+            <Button variant="primary" loading={isLoading} onClick={handleActivate}>
+              {isLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+              Make {year} active
+            </Button>
+          </div>
+        </div>
+      </dialog>
+    </>
   );
 }
