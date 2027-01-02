@@ -1,0 +1,29 @@
+name: Uptime
+
+# Free outage alerts. Sentry's free plan covers one site. GitHub can start scheduled runs late,
+# and turns the schedule off after 60 days without repository activity.
+on:
+  schedule:
+    - cron: "3-59/10 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: uptime
+
+jobs:
+  check:
+    name: Check sites
+    # Forks inherit the schedule but have nothing to check.
+    if: github.repository == 'prokizzle/playaos'
+    runs-on: ubuntu-latest
+    timeout-minutes: 9
+    steps:
+      - uses: actions/checkout@v7
+      - run: scripts/ci/uptime-check.sh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          UPTIME_EXTRA_URLS: ${{ secrets.UPTIME_EXTRA_URLS }}
