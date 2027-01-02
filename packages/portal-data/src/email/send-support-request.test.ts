@@ -19,7 +19,7 @@ beforeEach(() => {
   mocks.isQueueEnabled.mockReset().mockReturnValue(true);
   mocks.logError.mockReset();
   vi.stubEnv("CONTACT_EMAIL", "owner@example.org");
-  for (const name of ["EMAIL_FROM_NAME", "EMAIL_FROM"]) vi.stubEnv(name, "");
+  for (const name of ["EMAIL_FROM_NAME", "EMAIL_FROM", "SUPPORT_INBOX_EMAIL"]) vi.stubEnv(name, "");
 });
 
 afterEach(() => vi.unstubAllEnvs());
@@ -39,6 +39,14 @@ describe("sendSupportRequestEmail", () => {
       replyTo: "ada@example.com",
       retryCount: 0,
     });
+  });
+
+  it("prefers the private SUPPORT_INBOX_EMAIL and keeps it out of the message", async () => {
+    vi.stubEnv("SUPPORT_INBOX_EMAIL", "private@example.org\n");
+    await sendSupportRequestEmail(INPUT);
+    const payload = mocks.enqueue.mock.calls[0]?.[1];
+    expect(payload.to).toBe("private@example.org");
+    expect(payload.html).not.toContain("private@example.org");
   });
 
   it("names the camp in the subject", async () => {

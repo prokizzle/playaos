@@ -15,15 +15,16 @@ const headerSafe = (value: string) => value.replace(/[\r\n]+/g, " ").trim();
  * Not `sendEmail()`: that needs an `orgId` for provider choice, logging and suppression, and this
  * mail has no org. Suppression would also be harmful here, because the recipient is our own inbox.
  *
- * The recipient is always CONTACT_EMAIL. The requester's address is only ever `replyTo` and body
+ * The recipient is SUPPORT_INBOX_EMAIL, or CONTACT_EMAIL when that is unset. Use the first for a
+ * private inbox: CONTACT_EMAIL is shown to visitors and in camp emails. The requester's address is only ever `replyTo` and body
  * text, so this cannot relay mail to a third party.
  *
  * Returns false, after logging why, unless the message is on the queue.
  */
 export async function sendSupportRequestEmail(input: SupportRequestInput): Promise<boolean> {
-  const to = getSupportContactEmail();
+  const to = process.env.SUPPORT_INBOX_EMAIL?.trim() || getSupportContactEmail();
   if (!to) {
-    logError(new Error("CONTACT_EMAIL is unset — refusing to send a support request to the placeholder"), {
+    logError(new Error("SUPPORT_INBOX_EMAIL and CONTACT_EMAIL are unset — support request not sent"), {
       action: "sendSupportRequestEmail.misconfigured",
     });
     return false;
