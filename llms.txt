@@ -46,7 +46,7 @@ account; 60 requests/minute). It works in ChatGPT (developer mode), Claude
 (custom connector), Claude Code, and MCP-native agent harnesses such as
 OpenClaw and Hermes. Harnesses without MCP can use the skill pack
 (skills/playaos/SKILL.md) and @playaos/cli from
-https://github.com/playaos/ai-toolkit. Setup guides:
+https://github.com/prokizzle/playaos-ai-toolkit. Setup guides:
 https://playaos.app/ai and https://playaos.app/agents.
 
 ### 4. Build-your-own portal (for developers and coding agents)

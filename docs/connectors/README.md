@@ -21,8 +21,8 @@ Widget MIME / host matrix (skybridge vs MCP Apps): see [Widget host support](./c
 Maintainers changing packing-list MCP tools or widgets should use the
 [MCP packing tools developer guide](../guides/mcp-packing-tools.md).
 
-For the SKILL.md agent harnesses (OpenClaw / Hermes / Claude Code) that consume the
-`playaos` CLI rather than the MCP, see the [`playaos/ai-toolkit`](https://github.com/playaos/ai-toolkit) repo.
+For the SKILL.md skill pack (OpenClaw / Hermes / Claude Code) and the `playaos` CLI, the
+fallback for harnesses without MCP, see the [`prokizzle/playaos-ai-toolkit`](https://github.com/prokizzle/playaos-ai-toolkit) repo.
 
 **Nothing here auto-submits.** Adding a connector by URL works today; listing in a
 platform's connector/app directory is a launch-time step (see each connector's launch
