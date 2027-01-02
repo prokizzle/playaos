@@ -14,6 +14,17 @@ Keep camps/events/art lists, aggregates and Deep Research search/fetch. Retire s
 
 Retire non-MCP reference REST endpoints with 410 responses and portal event/art browsing, retaining camp-curated resource links. Disable exact BM schedules and enqueue entry points using a forward migration; remove BM consumers from the shared dispatcher. Retain mirror tables, imported rows, queues and run history initially. Historical migrations remain intact. No destructive drop or queue purge.
 
+## Amendment: default year (2027-01-02)
+"Do not automatically substitute another year" still holds for an explicit year. It no longer holds for an omitted one. Burning Man answers 404 for a year it has not published, so from 1 January every read without a year failed.
+
+- An omitted year means the latest published year: the current UTC year, or the previous one when the current year answers 404. It never goes back more than one year. An event `day` filter names a year, so it counts as explicit.
+- Only a 404 moves the year. Rate limits, 5xx, timeouts, invalid payloads and a missing key still fail.
+- A current year that answers 200 with no records is published. It is returned as an empty result with `not_published` status, not replaced.
+- Responses report the year used. Statistics use one year for every total, chosen by events, their primary source; a resource not yet published for that year has a null total and `not_published` status. Search resolves each official source separately, because resources publish at different times, and reports `dataStatus.<source>.year`.
+- A list 404 is remembered for 10 minutes per resource and year, so follow-up calls do not repeat the request. This also applies to an explicit year, which fails with the same error. Newly published data can therefore appear up to 10 minutes late on a warm instance.
+
+Packing, containers and other camp or member data keep the calendar year.
+
 ## Alternatives
 A shared persistent mirror/cache retains infrastructure the owner wants removed. Live reads without caching repeatedly download entire event arrays. A third-party MCP adds a paid dependency without verified functional parity. Existing unlimited stale cache masks outages.
 

@@ -22,6 +22,12 @@ const { item, ...status } = await fetchPlayaRecord("camp", uid);
 // Project explicit public fields; do not return the source object.
 ```
 
+When the caller may omit the year, wrap the whole read in `readBmYear`. It retries once with the previous year, only on a 404 of the read's primary source. Return the year the callback received. Do not default with `currentBmYear()` for official data: the new year is unpublished for months. Camp and member data (packing, containers) do keep the calendar year.
+
+```ts
+readBmYear(input.year, async (year) => ({ year, ...(await listBmArt({ year })) }));
+```
+
 ## Files Using This Pattern
 - [Cache and validation](../../../packages/shared/src/playa.ts)
 - [MCP adapters](../../../packages/mcp/src/tools/burning-man.ts)

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import * as playa from "./playa";
-import { __resetPlayaCaches, fetchPlayaResource } from "./playa";
+import { __resetPlayaCaches, fetchPlayaResource, readBmYear } from "./playa";
 
 const fetchMock = vi.fn<typeof fetch>();
 const event = { uid: "event-1", year: 2026, title: "Sunrise", occurrence_set: [] };
@@ -189,5 +189,70 @@ describe("official API coverage", () => {
     });
     await vi.advanceTimersByTimeAsync(24 * 3_600_000);
     await expect(playa.fetchPlayaRecord("event", event.uid)).rejects.toThrow("unavailable");
+  });
+});
+
+describe("default year", () => {
+  const readEvents = (year: number) => fetchPlayaResource("event", year).then(({ items }) => ({ year, items }));
+  const years = () => fetchMock.mock.calls.map(([url]) => Number(new URL(String(url)).searchParams.get("year")));
+  const upstream = (responses: Record<number, () => Response>) =>
+    fetchMock.mockImplementation(async (url) => {
+      const year = Number(new URL(String(url)).searchParams.get("year"));
+      return responses[year]();
+    });
+  const notFound = () => new Response("missing", { status: 404 });
+  beforeEach(() => {
+    vi.setSystemTime(new Date("2027-01-02T00:00:00Z"));
+  });
+
+  it("uses the current year once it is published", async () => {
+    upstream({ 2027: () => ok([{ ...event, year: 2027 }]) });
+    await expect(readBmYear(undefined, readEvents)).resolves.toMatchObject({ year: 2027 });
+    expect(years()).toEqual([2027]);
+  });
+  it("falls back one year on a 404 and remembers the 404 for ten minutes", async () => {
+    upstream({ 2027: notFound, 2026: () => ok([event]) });
+    await expect(readBmYear(undefined, readEvents)).resolves.toMatchObject({ year: 2026, items: [{ uid: "event-1" }] });
+    await readBmYear(undefined, readEvents);
+    expect(years()).toEqual([2027, 2026]);
+    upstream({ 2027: () => ok([{ ...event, year: 2027 }]) });
+    await vi.advanceTimersByTimeAsync(10 * 60_000);
+    await expect(readBmYear(undefined, readEvents)).resolves.toMatchObject({ year: 2027 });
+    expect(years()).toEqual([2027, 2026, 2027]);
+  });
+  it("never changes an explicit year", async () => {
+    upstream({ 2027: notFound });
+    await expect(readBmYear(2027, readEvents)).rejects.toThrow("unavailable (404)");
+    expect(years()).toEqual([2027]);
+  });
+  it("goes back at most one year", async () => {
+    upstream({ 2027: notFound, 2026: notFound });
+    await expect(readBmYear(undefined, readEvents)).rejects.toThrow("unavailable (404)");
+    expect(years()).toEqual([2027, 2026]);
+  });
+  it.each([401, 403, 429, 500, 503])(
+    "surfaces a %i instead of falling back, and does not remember it",
+    async (status) => {
+      upstream({ 2027: () => new Response("no", { status }) });
+      await expect(readBmYear(undefined, readEvents)).rejects.toThrow(`unavailable (${status})`);
+      await expect(readBmYear(undefined, readEvents)).rejects.toThrow(`unavailable (${status})`);
+      expect(years()).toEqual([2027, 2027]);
+    },
+  );
+  it("surfaces a missing key and a network failure", async () => {
+    fetchMock.mockRejectedValue(new Error("offline"));
+    await expect(readBmYear(undefined, readEvents)).rejects.toThrow("request failed");
+    expect(years()).toEqual([2027]);
+    vi.stubEnv("BURNING_MAN_API_KEY", "");
+    await expect(readBmYear(undefined, readEvents)).rejects.toThrow("not configured");
+  });
+  it("surfaces an outage of the earlier year", async () => {
+    upstream({ 2027: notFound, 2026: () => new Response("no", { status: 503 }) });
+    await expect(readBmYear(undefined, readEvents)).rejects.toThrow("unavailable (503)");
+  });
+  it("keeps a current year that is published but empty", async () => {
+    upstream({ 2027: () => ok([]) });
+    await expect(readBmYear(undefined, readEvents)).resolves.toEqual({ year: 2027, items: [] });
+    expect(years()).toEqual([2027]);
   });
 });

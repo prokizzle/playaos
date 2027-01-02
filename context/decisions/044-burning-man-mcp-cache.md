@@ -3,6 +3,8 @@
 ## Decision
 Use direct official Burning Man API reads with a bounded process-local cache for MCP discovery. Retire portal discovery, non-MCP reference endpoints, mirror sync and embedding work; retain imported data initially.
 
+An omitted year means the latest published year (amended 2027-01-02).
+
 Canonical rationale, limits, alternatives and deployment order: [ADR-118](../../docs/decisions/118-burning-man-mcp-on-demand-cache.md).
 
 ## Related
