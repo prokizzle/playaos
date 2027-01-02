@@ -44,6 +44,21 @@ export async function getPlanningYear(orgId: string) {
 }
 
 /**
+ * Every camp year in planning, newest first. Bookkeeping offers to activate one only when it is the
+ * only one, so an admin never activates the wrong year.
+ *
+ * @deprecated Legacy annual authority (ADR-132), as {@link getPlanningYear}.
+ */
+export async function getPlanningYears(orgId: string): Promise<number[]> {
+  const rows = await dbAdmin.query.campYears.findMany({
+    columns: { year: true },
+    where: and(eq(campYears.orgId, orgId), eq(campYears.status, "planning")),
+    orderBy: [desc(campYears.year)],
+  });
+  return rows.map((row) => row.year);
+}
+
+/**
  * Returns true when the org has zero camp_years rows.
  * Used to gate the first-year bootstrap CTA on the Bookkeeping page.
  *

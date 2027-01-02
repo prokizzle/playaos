@@ -45,7 +45,7 @@ export const CAMP_YEARS_MODULE: LegacyModule = {
 export const ACTIVE_YEAR_MODULE: LegacyModule = {
   files: ["packages/portal-data/src/settings/camp-year-lifecycle-reads"],
   specifiers: ["@playa-os/portal-data/settings/camp-year-lifecycle-reads"],
-  names: ["getActiveYear", "getPlanningYear", "hasNoCampYears"],
+  names: ["getActiveYear", "getPlanningYear", "getPlanningYears", "hasNoCampYears"],
 };
 
 /** `@playa-os/db`'s own camp-years queries, reached through its root and `queries` barrels. */

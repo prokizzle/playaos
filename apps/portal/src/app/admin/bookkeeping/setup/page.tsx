@@ -10,6 +10,7 @@ import {
   YEAR_EVENT_ARCHIVED,
   YEAR_EVENT_OTHER_YEAR,
 } from "@playa-os/portal-data/settings/camp-year-event-sync";
+import { unverifiedImportedYears } from "@playa-os/portal-data/settings/camp-year-import-intent";
 import { getPlanningYear } from "@playa-os/portal-data/settings/camp-year-lifecycle-reads";
 import { Button } from "@playaos/ui-kit";
 import { and, asc, eq } from "drizzle-orm";
@@ -86,7 +87,8 @@ export default async function YearSetupPage() {
     );
   }
 
-  const [tiers, windows] = await Promise.all([
+  const [importedYears, tiers, windows] = await Promise.all([
+    unverifiedImportedYears(dbAdmin, orgId),
     dbAdmin.query.feeTiers.findMany({
       where: and(eq(feeTiers.orgId, orgId), feeTierScope(scope)),
       orderBy: [asc(feeTiers.displayName)],
@@ -96,15 +98,14 @@ export default async function YearSetupPage() {
       orderBy: [asc(pricingWindows.startsAt)],
     }),
   ]);
-
-  const hasFeeTiers = tiers.length > 0;
+  const importUnverified = importedYears.includes(year);
 
   return (
     <div className="space-y-6">
       <div>
         <h1 className="font-bold text-2xl">{year} Setup</h1>
         <p className="text-base-content/70">
-          Prepare the {year} camp year before activating it.
+          Prepare the {year} camp year. You can make it active now and finish the setup later.
           {planningYear.rolledFromYear && <> Rolled forward from {planningYear.rolledFromYear}.</>}
         </p>
       </div>
@@ -128,8 +129,8 @@ export default async function YearSetupPage() {
               <span>
                 No fee tiers configured for {year}.{" "}
                 {scope.kind === "event"
-                  ? "Add fee tiers before activating this year."
-                  : `Create the ${year} event, then add its fee tiers before activating this year.`}
+                  ? "Add them before members pay. You can still make the year active without them."
+                  : `Making ${year} active creates its event. Add fee tiers to it before members pay.`}
               </span>
             </div>
           ) : (
@@ -204,20 +205,14 @@ export default async function YearSetupPage() {
 
       <div className="card border border-primary/30 bg-base-100">
         <div className="card-body">
-          <h2 className="card-title text-lg">Ready to activate?</h2>
+          <h2 className="card-title text-lg">Make {year} the active year</h2>
           <p className="text-base-content/70 text-sm">
-            Activating {year} will make it the current operating year. Finance pages (Payments, Dues, Budget, Vendors)
-            will operate against this year.
+            Payments, Dues, Budget and Vendors will then use {year}. Its event is published only if it already has dates
+            and a timezone.
           </p>
-          {!hasFeeTiers ? (
-            <div className="alert alert-warning mt-2">
-              <span>Add at least one fee tier before activating.</span>
-            </div>
-          ) : (
-            <div className="card-actions mt-2">
-              <ActivateYearButton year={year} actions={{ activateYear }} />
-            </div>
-          )}
+          <div className="card-actions mt-2">
+            <ActivateYearButton year={year} importUnverified={importUnverified} actions={{ activateYear }} />
+          </div>
         </div>
       </div>
     </div>

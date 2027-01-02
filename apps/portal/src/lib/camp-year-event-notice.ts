@@ -1,9 +1,12 @@
 import type { YearEventSync } from "@playa-os/portal-data/settings/camp-year-event-sync";
+import type { NextYearActivationBlocker } from "@playa-os/portal-data/settings/camp-year-lifecycle";
 
 /** A camp year a lifecycle action changed, and how its main event came out (playa-0i3qp.11.5.6). */
 export interface CampYearEventOutcome {
   year: number;
   event: YearEventSync | null;
+  /** Set when a close or begin started this year but had to leave it in planning. */
+  activationBlocker?: NextYearActivationBlocker | null;
 }
 
 /** What an admin is told about a camp year's main event after a lifecycle action. */
@@ -84,10 +87,41 @@ export function campYearEventNotice(year: number, event: YearEventSync | null): 
   return { tone: "info", message, href: eventHref(event.eventId), linkLabel: "Open event settings", recheckYear: null };
 }
 
+/** Why a started year stayed in planning, when the event notice does not already say it. */
+const NOT_ACTIVE_REASONS: Partial<Record<NextYearActivationBlocker, string>> = {
+  another_year_active: "another camp year is active. Close that year, then make this one active.",
+  later_year_finalized: "a later camp year is already finalized. Make this one active yourself if you need it.",
+  import_unverified:
+    "it was imported and is not verified yet. Ask a platform admin to verify it, or make the year active yourself.",
+  event_archived: "its event is archived and stays read-only. You can still make the year active yourself.",
+};
+
+/**
+ * The notice for one year an action changed. A year left in planning says so first, then why: the
+ * event's own warning when the event is the cause.
+ */
+export function campYearOutcomeNotice({
+  year,
+  event,
+  activationBlocker,
+}: CampYearEventOutcome): CampYearEventNotice | null {
+  const notice = campYearEventNotice(year, event);
+  if (!activationBlocker) return notice;
+  const reason = NOT_ACTIVE_REASONS[activationBlocker];
+  if (!reason && notice) return { ...notice, message: `${year} is still in planning. ${notice.message}` };
+  return {
+    tone: "warning",
+    message: `${year} is still in planning: ${reason ?? "its event needs attention."}`,
+    href: "/admin/settings/years",
+    linkLabel: "Open Camp Years",
+    recheckYear: null,
+  };
+}
+
 /** Notices for every year an action changed, in order. */
 export function campYearEventNotices(outcomes: readonly CampYearEventOutcome[]): CampYearEventNotice[] {
-  return outcomes.flatMap(({ year, event }) => {
-    const notice = campYearEventNotice(year, event);
+  return outcomes.flatMap((outcome) => {
+    const notice = campYearOutcomeNotice(outcome);
     return notice ? [notice] : [];
   });
 }

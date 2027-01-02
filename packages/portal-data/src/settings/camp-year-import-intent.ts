@@ -1,6 +1,6 @@
 import type { Tx } from "@playa-os/db";
 import { migrationIdMap } from "@playa-os/db/schema/bm-sync";
-import { and, eq, like } from "drizzle-orm";
+import { and, eq, inArray, like } from "drizzle-orm";
 
 /**
  * The platform importer records each camp year it provisions in the org's `migration_id_map`, as
@@ -56,6 +56,23 @@ export async function importedYearVerified(tx: Tx, orgId: string, year: number):
 export async function unverifiedImportedYearBlocker(tx: Tx, orgId: string, year: number): Promise<string | null> {
   if (!(await hasImportIntent(tx, orgId, year))) return null;
   return (await importedYearVerified(tx, orgId, year)) ? null : unverifiedImportedYearMessage(year);
+}
+
+/** The org's imported years no operator has verified: {@link unverifiedImportedYearBlocker}'s rule, as a list. */
+export async function unverifiedImportedYears(db: Pick<Tx, "select">, orgId: string): Promise<number[]> {
+  const rows = await db
+    .select({ key: migrationIdMap.sourceTable, source: migrationIdMap.sourceUuid })
+    .from(migrationIdMap)
+    .where(
+      and(
+        eq(migrationIdMap.orgId, orgId),
+        inArray(migrationIdMap.sourceTable, [CAMP_YEAR_INTENT_KEY, CAMP_YEAR_VERIFIED_KEY]),
+      ),
+    );
+  const yearsOf = (key: string) =>
+    new Set(rows.filter((row) => row.key === key).map((row) => Number.parseInt(row.source, 10)));
+  const verified = yearsOf(CAMP_YEAR_VERIFIED_KEY);
+  return [...yearsOf(CAMP_YEAR_INTENT_KEY)].filter((year) => !verified.has(year));
 }
 
 /** Whether the importer created this year: it has an intent record (`CAMP_YEAR_INTENT_KEY`). */

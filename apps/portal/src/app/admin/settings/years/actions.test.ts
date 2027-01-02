@@ -78,12 +78,17 @@ describe("finance gate on the actions that can publish or archive an event (Copi
     await expect(resyncYear(2030)).resolves.toMatchObject({ success: true });
   });
 
-  // Neither publishes nor archives: their gate stays requireAdminContext, as on main.
-  it("keeps beginNewYear and saveLessonsLearned on the admin gate", async () => {
+  // Beginning a year makes it active, which can publish its event.
+  it("refuses a scholarship-only admin on beginNewYear without reaching the lifecycle", async () => {
     asScholarshipOnly();
-    h.rollover.mockResolvedValue({ year: 2031, event });
+    await expect(beginNewYear(2030)).resolves.toMatchObject({ success: false });
+    expect(h.rollover).not.toHaveBeenCalled();
+  });
+
+  // Neither publishes nor archives: its gate stays requireAdminContext.
+  it("keeps saveLessonsLearned on the admin gate", async () => {
+    asScholarshipOnly();
     h.lessons.mockResolvedValue({ year: 2030, event: null });
-    await expect(beginNewYear(2030)).resolves.toMatchObject({ success: true });
     await expect(saveLessonsLearned(2030, "shade")).resolves.toMatchObject({ success: true });
   });
 });
@@ -120,13 +125,14 @@ describe("finalizeYear", () => {
 
 describe("beginNewYear", () => {
   it("rolls over through the lifecycle and returns the new year's event outcome", async () => {
-    const next = { year: 2031, event: { ...event, link: "minted" } };
+    const next = { year: 2031, event: { ...event, link: "minted" }, activationBlocker: "another_year_active" };
     h.rollover.mockResolvedValue(next);
 
     const result = await beginNewYear(2030);
 
     expect(h.rollover).toHaveBeenCalledWith("org-1", 2030);
     expect(result).toEqual({ success: true, data: [next] });
+    expect(h.adminBookkeeping).toHaveBeenCalled();
   });
 
   it("refuses to roll over a year that is not finalized", async () => {

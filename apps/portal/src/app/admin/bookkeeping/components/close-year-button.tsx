@@ -62,7 +62,7 @@ export function CloseYearButton({ year, actions }: CloseYearButtonProps) {
           dialogRef.current?.showModal();
         }}
       >
-        Close Year
+        Close {year}
       </Button>
 
       <dialog
@@ -75,16 +75,23 @@ export function CloseYearButton({ year, actions }: CloseYearButtonProps) {
         }}
       >
         <div className="modal-box">
-          <h3 className="font-bold text-lg">Close {year}?</h3>
+          <h3 className="font-bold text-lg">
+            Close {year} and start {year + 1}?
+          </h3>
           <div className="space-y-3 py-4">
             <div className="flex items-start gap-3">
               <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-warning" />
               <div className="text-sm">
                 <p className="font-medium">This action cannot be undone.</p>
                 <ul className="mt-2 list-disc pl-4 text-base-content/70">
-                  <li>The {year} financial data will be locked (read-only)</li>
-                  <li>A new {year + 1} year will be created in planning state</li>
-                  <li>Fee tiers and pricing windows will be rolled forward</li>
+                  <li>{year} closes. Its event is archived and becomes read-only.</li>
+                  <li>{year + 1} starts and becomes the active year right away.</li>
+                  <li>
+                    Vendors, inventory and important dates are copied to {year + 1}, unless {year + 1} is already set
+                    up.
+                  </li>
+                  <li>Fee tiers and pricing windows are not copied. Add them for {year + 1} afterwards.</li>
+                  <li>If {year + 1} already has an event with dates and a timezone, that event is published.</li>
                 </ul>
               </div>
             </div>
@@ -102,7 +109,7 @@ export function CloseYearButton({ year, actions }: CloseYearButtonProps) {
             </form>
             <Button variant="error" loading={isLoading} onClick={handleClose}>
               {isLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
-              Close {year}
+              Close {year} and start {year + 1}
             </Button>
           </div>
         </div>

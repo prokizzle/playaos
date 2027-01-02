@@ -1,7 +1,7 @@
 import { flagLegacyMirrorWrite, type Tx } from "@playa-os/db";
 import { dbAdmin } from "@playa-os/db/client";
 import { campYears, eventMigrationMappings, events } from "@playa-os/db/schema";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, gt, sql } from "drizzle-orm";
 
 import { sameUuid } from "../org/uuid";
 import { lockOrgYearOwnership } from "../participation/org-lock";
@@ -23,8 +23,8 @@ import { hasImportIntent, unverifiedImportedYearBlocker } from "./camp-year-impo
 
 /**
  * The camp-year lifecycle (playa-0i3qp.11.5.6): planning → active → finalized, then rollover into
- * the next year. The only writer of `camp_years`; the portal bookkeeping and settings pages and the
- * REST bookkeeping operation are thin adapters over it.
+ * the next year, which the rollover also makes active. The only writer of `camp_years`; the portal
+ * bookkeeping and settings pages and the REST bookkeeping operation are thin adapters over it.
  *
  * Each transition is one transaction that keeps the year's main event in step (ADR-132):
  * planning → draft, active → published when the event already has dates and a timezone (else it
@@ -32,9 +32,10 @@ import { hasImportIntent, unverifiedImportedYearBlocker } from "./camp-year-impo
  * the next year's event and links it to this year's as its source.
  *
  * Lock order: the org FOR NO KEY UPDATE (`lockOrgYearOwnership`, the year-ownership lock), then
- * the camp_years row FOR UPDATE, then every event the transition touches FOR UPDATE in uuid order
- * (`lockYearEventSet`: the years' events and the rollover predecessor), then provenance and
- * mapping, and rollover_year_into_event last, with the selected event. See context/knowledge/patterns/event-row-lock-order.md.
+ * the camp_years rows FOR UPDATE (a year before the next one), then every event the transition
+ * touches FOR UPDATE in uuid order (`lockYearEventSet`: the years' events and the rollover
+ * predecessor), then provenance and mapping, and rollover_year_into_event last, with the selected
+ * event. See context/knowledge/patterns/event-row-lock-order.md.
  */
 
 export interface CampYearTransition {
@@ -43,9 +44,33 @@ export interface CampYearTransition {
   event: YearEventSync;
 }
 
+/**
+ * Why a rollover left the next year in planning. The year exists and `activateCampYear` is the way
+ * forward. Only `another_year_active` has to be dealt with first; the others wait for an admin to
+ * ask for the year by name:
+ * - `another_year_active`: the org has at most one active year.
+ * - `later_year_finalized`: the camp already finished a later year, so this one fills a gap in the past.
+ * - `import_unverified`: the importer created the year and its rows are not verified.
+ * - `event_archived`: its event is archived, so the year can never publish it.
+ * - `event_unresolved`: no single usable event; the event's `link` and `blocker` say why.
+ */
+export const NEXT_YEAR_ACTIVATION_BLOCKERS = [
+  "another_year_active",
+  "later_year_finalized",
+  "import_unverified",
+  "event_archived",
+  "event_unresolved",
+] as const;
+export type NextYearActivationBlocker = (typeof NEXT_YEAR_ACTIVATION_BLOCKERS)[number];
+
+/** The year a rollover started: active, or still planning with the reason. */
+export interface NextCampYear extends CampYearTransition {
+  activationBlocker: NextYearActivationBlocker | null;
+}
+
 export interface CampYearClose extends CampYearTransition {
-  /** The next planning year, when the close also rolled over. */
-  next: CampYearTransition | null;
+  /** The next year, when the close also rolled over. Null when it was already finalized. */
+  next: NextCampYear | null;
 }
 
 /** Bootstrap the first camp year of an org that has none, directly as active. */
@@ -66,16 +91,19 @@ export async function startCampYear(orgId: string, year: number): Promise<CampYe
   });
 }
 
-/** planning → active. A year already active is a no-op apart from re-syncing its event. */
+/**
+ * planning → active. A year already active is a no-op apart from re-syncing its event.
+ *
+ * An archived event does not refuse it. Archiving is terminal and the year keeps its mapping, so a
+ * refusal would leave the year in planning for good, and with it the camp: a planning year can be
+ * neither finalized nor rolled over. The year becomes active with its event reported as blocked, as
+ * when an active year's event is archived.
+ */
 export async function activateCampYear(orgId: string, year: number): Promise<CampYearTransition> {
   return inLifecycle(orgId, async (tx) => {
-    const [active] = await tx
-      .select({ year: campYears.year })
-      .from(campYears)
-      .where(and(eq(campYears.orgId, orgId), eq(campYears.status, "active")))
-      .limit(1);
-    if (active && active.year !== year) {
-      throw new SettingsError("conflict", `Year ${active.year} is already active. Finalize it first.`);
+    const active = await activeYear(tx, orgId);
+    if (active !== null && active !== year) {
+      throw new SettingsError("conflict", `Year ${active} is already active. Finalize it first.`);
     }
     const { status, rolledFromYear } = await lockCampYear(tx, orgId, year);
     await lockYearEventSet(tx, orgId, [year], predecessorOf(rolledFromYear));
@@ -84,37 +112,41 @@ export async function activateCampYear(orgId: string, year: number): Promise<Cam
     }
     const target = await linkYearEvent(tx, orgId, year);
     if (status === "planning") {
-      await refuseArchivedTarget(tx, orgId, year, target);
       await updateCampYear(tx, orgId, year, { status: "active", startedAt: new Date().toISOString() });
     }
     return { year, event: await syncYearEvent(tx, orgId, year, target) };
   });
 }
 
-/**
- * An archived event is read-only and archiving is terminal, so a year whose target is archived could
- * never publish: activating it would leave the year active with a blocked event. Refuse before the
- * status changes, so the transaction rolls back whole (playa-0i3qp.11.2.65). An already active year
- * re-run is not refused; it reports the archived event as blocked.
- */
-async function refuseArchivedTarget(tx: Tx, orgId: string, year: number, target: YearEventTarget): Promise<void> {
-  let archived = target.blocker === YEAR_EVENT_ARCHIVED;
-  if (!archived && target.eventId) {
-    const [event] = await tx
-      .select({ status: events.status })
-      .from(events)
-      .where(and(eq(events.orgId, orgId), eq(events.id, target.eventId)));
-    archived = event?.status === "archived";
-  }
-  if (archived) {
-    throw new SettingsError(
-      "conflict",
-      `Camp year ${year}'s event is archived. Archived events are read-only, so the year cannot be activated.`,
-    );
-  }
+/** The org's active camp year, or null. The caller holds the org lock, so it stays so. */
+async function activeYear(tx: Tx, orgId: string): Promise<number | null> {
+  const [active] = await tx
+    .select({ year: campYears.year })
+    .from(campYears)
+    .where(and(eq(campYears.orgId, orgId), eq(campYears.status, "active")))
+    .limit(1);
+  return active?.year ?? null;
 }
 
-/** active → finalized, archiving the year's event; with `rollover`, also start the next year. */
+/**
+ * An archived event is read-only and archiving is terminal, so a year whose target is archived can
+ * never publish it. A rollover leaves such a year for an explicit activation.
+ */
+async function isArchivedTarget(tx: Tx, orgId: string, target: YearEventTarget): Promise<boolean> {
+  if (target.blocker === YEAR_EVENT_ARCHIVED) return true;
+  if (!target.eventId) return false;
+  const [event] = await tx
+    .select({ status: events.status })
+    .from(events)
+    .where(and(eq(events.orgId, orgId), eq(events.id, target.eventId)));
+  return event?.status === "archived";
+}
+
+/**
+ * active → finalized, archiving the year's event. With `rollover`, the next year starts and becomes
+ * active in the same transaction, so the org is never without an active year between the two. A next
+ * year that cannot be activated does not undo the close: `next.activationBlocker` says why.
+ */
 export async function finalizeCampYear(
   orgId: string,
   year: number,
@@ -130,9 +162,13 @@ export async function finalizeCampYear(
     }
     const imported = await unverifiedImportedYearBlocker(tx, orgId, year);
     if (imported) throw new SettingsError("conflict", imported);
-    // A rollover in the same transaction also touches next year's event: lock both years' events now.
+    // A rollover in the same transaction also touches next year: lock its row, then both years' events.
+    const following = options.rollover ? await lockExistingCampYear(tx, orgId, year + 1) : null;
     const years = options.rollover ? [year, year + 1] : [year];
-    await lockYearEventSet(tx, orgId, years, predecessorOf(rolledFromYear));
+    await lockYearEventSet(tx, orgId, years, [
+      ...predecessorOf(rolledFromYear),
+      ...predecessorOf(following?.rolledFromYear ?? null),
+    ]);
     await updateCampYear(tx, orgId, year, { status: "finalized", finalizedAt: new Date().toISOString() });
     const event = await syncYear(tx, orgId, year);
     const next = options.rollover ? await rolloverInTransaction(tx, orgId, year, "keep") : null;
@@ -140,8 +176,13 @@ export async function finalizeCampYear(
   });
 }
 
-/** Start the planning year after a finalized one, cloning its catalog through rollover_year_into_event. */
-export async function rolloverCampYear(orgId: string, fromYear: number): Promise<CampYearTransition> {
+/**
+ * Start the year after a finalized one, cloning its catalog through rollover_year_into_event, and
+ * make it active. A next year already in planning is made active without cloning, so a camp that
+ * closed its year and stayed without an active one recovers by rolling over. A new year that cannot
+ * be activated stays in planning with its `activationBlocker`; an existing one refuses with the reason.
+ */
+export async function rolloverCampYear(orgId: string, fromYear: number): Promise<NextCampYear> {
   return inLifecycle(orgId, async (tx) => {
     const next = await rolloverInTransaction(tx, orgId, fromYear, "conflict");
     // "conflict" never returns null: an existing next year throws.
@@ -509,35 +550,49 @@ async function importedPredecessor(tx: Tx, orgId: string, source: ImportedCampYe
 }
 
 /**
- * What a rollover does when the next year already exists. A standalone rollover refuses
- * (`conflict`). A finalize with rollover keeps the close (`keep`), as `rollover_year` did by
- * treating an existing target as a no-op: it creates and clones nothing, and re-syncs the next
- * year's event only while that year is planning, so it never archives anything.
+ * What a rollover does when the next year already exists and cannot be made active. A standalone
+ * rollover refuses (`conflict`), because it would change nothing. A finalize with rollover keeps the
+ * close (`keep`). Either way an existing next year is never cloned into, and its event is synced only
+ * while that year is planning, so nothing is archived.
  */
 type ExistingNextYear = "conflict" | "keep";
+
+const NEXT_YEAR_REFUSALS: Record<NextYearActivationBlocker, string> = {
+  another_year_active: "another camp year is active. Finalize it first",
+  later_year_finalized: "a later camp year is already finalized. Make the year active yourself if you need it",
+  import_unverified:
+    "it was imported and is not verified yet. Ask a platform admin to verify it, or make the year active yourself",
+  event_archived: "its event is archived and stays read-only. Make the year active yourself to use it anyway",
+  event_unresolved: "it is not linked to one usable event. Keep one event for the year, then make it active",
+};
 
 async function rolloverInTransaction(
   tx: Tx,
   orgId: string,
   fromYear: number,
   whenNextExists: ExistingNextYear,
-): Promise<CampYearTransition | null> {
+): Promise<NextCampYear | null> {
   const { status } = await lockCampYear(tx, orgId, fromYear);
   if (status !== "finalized") {
     throw new SettingsError("conflict", "Finalize the current year before starting the next");
   }
   const toYear = fromYear + 1;
+  const existing = await lockExistingCampYear(tx, orgId, toYear);
   // The next year's event links to this year's. In a finalize with rollover these are already held.
-  await lockYearEventSet(tx, orgId, [toYear], [fromYear]);
-  const [existing] = await tx
-    .select({ status: campYears.status })
-    .from(campYears)
-    .where(and(eq(campYears.orgId, orgId), eq(campYears.year, toYear)))
-    .limit(1)
-    .for("update");
+  await lockYearEventSet(tx, orgId, [toYear], [fromYear, ...predecessorOf(existing?.rolledFromYear ?? null)]);
   if (existing) {
+    if (existing.status === "planning") {
+      const next = await startNextYear(tx, orgId, toYear, await linkYearEvent(tx, orgId, toYear));
+      if (next.activationBlocker && whenNextExists === "conflict") {
+        throw new SettingsError(
+          "conflict",
+          `Year ${toYear} is still in planning: ${NEXT_YEAR_REFUSALS[next.activationBlocker]}.`,
+        );
+      }
+      return next;
+    }
     if (whenNextExists === "conflict") throw new SettingsError("conflict", `Year ${toYear} already exists`);
-    return existing.status === "planning" ? { year: toYear, event: await syncYear(tx, orgId, toYear) } : null;
+    return null;
   }
   // The event first, then the clones join it. A blocked or ambiguous link has no event id, so the
   // cloned important dates stay annual rather than joining an event the link refused.
@@ -547,7 +602,43 @@ async function rolloverInTransaction(
   await tx.execute(
     sql`SELECT rollover_year_into_event(${orgId}::uuid, ${fromYear}, ${toYear}, ${target.eventId}::uuid)`,
   );
-  return { year: toYear, event: await syncYearEvent(tx, orgId, toYear, target) };
+  return startNextYear(tx, orgId, toYear, target);
+}
+
+/** Make the planning year a rollover leads into active when nothing blocks it, then sync its event. */
+async function startNextYear(tx: Tx, orgId: string, year: number, target: YearEventTarget): Promise<NextCampYear> {
+  const activationBlocker = await nextYearActivationBlocker(tx, orgId, year, target);
+  if (!activationBlocker) {
+    await updateCampYear(tx, orgId, year, { status: "active", startedAt: new Date().toISOString() });
+  }
+  return { year, event: await syncYearEvent(tx, orgId, year, target), activationBlocker };
+}
+
+/**
+ * Stricter than `activateCampYear`: nobody asked for this year by name, so a gap year in the past, an
+ * unverified import, or an archived or unsettled event waits for an explicit activation.
+ */
+async function nextYearActivationBlocker(
+  tx: Tx,
+  orgId: string,
+  year: number,
+  target: YearEventTarget,
+): Promise<NextYearActivationBlocker | null> {
+  if ((await activeYear(tx, orgId)) !== null) return "another_year_active";
+  if (await hasLaterFinalizedYear(tx, orgId, year)) return "later_year_finalized";
+  if (await unverifiedImportedYearBlocker(tx, orgId, year)) return "import_unverified";
+  if (await isArchivedTarget(tx, orgId, target)) return "event_archived";
+  return target.eventId ? null : "event_unresolved";
+}
+
+/** Later planning years do not count: the camp has not moved past `year` by only preparing one. */
+async function hasLaterFinalizedYear(tx: Tx, orgId: string, year: number): Promise<boolean> {
+  const [later] = await tx
+    .select({ year: campYears.year })
+    .from(campYears)
+    .where(and(eq(campYears.orgId, orgId), gt(campYears.year, year), eq(campYears.status, "finalized")))
+    .limit(1);
+  return !!later;
 }
 
 async function syncYear(tx: Tx, orgId: string, year: number): Promise<YearEventSync> {
@@ -579,14 +670,24 @@ async function lockCampYear(
   orgId: string,
   year: number,
 ): Promise<{ status: string; rolledFromYear: number | null }> {
+  const row = await lockExistingCampYear(tx, orgId, year);
+  if (!row) throw new SettingsError("not_found", `Camp year ${year} not found`);
+  return row;
+}
+
+/** The camp_years row FOR UPDATE, or null when the org has no such year. */
+async function lockExistingCampYear(
+  tx: Tx,
+  orgId: string,
+  year: number,
+): Promise<{ status: string; rolledFromYear: number | null } | null> {
   const [row] = await tx
     .select({ status: campYears.status, rolledFromYear: campYears.rolledFromYear })
     .from(campYears)
     .where(and(eq(campYears.orgId, orgId), eq(campYears.year, year)))
     .limit(1)
     .for("update");
-  if (!row) throw new SettingsError("not_found", `Camp year ${year} not found`);
-  return row;
+  return row ?? null;
 }
 
 /** The year a rollover links this year's event to, as a predecessor list for `lockYearEventSet`. */

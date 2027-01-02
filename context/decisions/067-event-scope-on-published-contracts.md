@@ -7,6 +7,7 @@
 ## Related
 
 - [Public API and embeds intent](../intent/feature-public-api-and-embeds.md)
+- [Dues and payments intent](../intent/feature-dues-and-payments.md)
 - [AI agent access intent](../intent/feature-ai-agent-access.md)
 - [Canonical event operations](065-canonical-event-operations.md)
 - [Event-scoped dues selection](066-event-scoped-dues-selection.md)
@@ -17,6 +18,7 @@
 
 - **Created**: 2026-11-03 (Phase: Decision)
 - **Status**: Accepted. The shared resolver, error and schema helpers are implemented (`playa-0i3qp.11.3.1`); routes, clients, embed and MCP adopt it in `playa-0i3qp.11.3.2`–`.11.3.13`.
+- **Updated**: 2027-01-01. Starting the next camp year makes it active in the same transaction; a year that cannot be activated stays in planning with an `activationBlocker`. New REST action `activate` and `close` option `startNext`. Missing fee tiers are a reminder, not a block. See ADR-132 "starting the next year makes it active".
 - **Updated**: 2026-11-12. In the portal a camp year is a member selection (`playa-0i3qp.11.124`): `?year=` on /member/* resolves like the API's member year-only rule, a link for another year shows a notice, and /member/* remembers a selection only after the shell rendered ready under it. Middleware writes the cookie on /admin/* only. See ADR-132 "in the portal, a year is a selection".
 - **Updated**: 2026-11-10. Org-level carve-out (`playa-0i3qp.11.69`): the unattributed payments queue at `/admin/payments/unattributed` gates on `requireFinanceOrgCaller()` (admin + `finance` role, no event scope) instead of a rendered event scope. An unattributed payment belongs to no event yet, so an event-scoped gate would hide exactly the rows the queue exists for. Admin event scoping (ADR-128, ADR-132) still governs every event-attributed payments action; `recordManualPayment` and `recordRefund` remain the only callers of `requireFinanceReconciliationScope`.
 - **Updated**: 2026-11-08. Dues updates are split (`playa-0i3qp.11.2.47`): on an archived event a new amount or a status back to `pending` is refused; marking succeeded, failed or refunded and the payment method stay reconciliation. See ADR-132 "A dues update is split by what it changes". Updated 2026-11-10 (`playa-0i3qp.11.2.53`): a dues edit no longer marks a record refunded; that is 400 validation, and the `refund` / `link_refund` action records it.

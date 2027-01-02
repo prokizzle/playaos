@@ -285,9 +285,12 @@ apps/portal/src/app/admin/bookkeeping/archive/[year]/page.tsx	apps/portal	source
 apps/portal/src/app/admin/bookkeeping/archive/page.tsx	apps/portal	source-candidate	reviewed-exception	ADR-132	camp-year lifecycle: manages the camp_years rows themselves. Lists the org's finalized `campYears` rows (`eq(campYears.status, "finalized")`) and their year financial summaries. This is camp-year lifecycle and archive listing.
 apps/portal/src/app/admin/bookkeeping/components/activate-year-button.test.tsx	apps/portal	tests	not-annual	-	no legacy-context word, year predicate, clock year or active-year/camp-years import
 apps/portal/src/app/admin/bookkeeping/components/activate-year-button.tsx	apps/portal	source-candidate	not-annual	-	no legacy-context word, year predicate, clock year or active-year/camp-years import
+apps/portal/src/app/admin/bookkeeping/components/activate-year-warning.tsx	apps/portal	source-candidate	not-annual	-	no legacy-context word, year predicate, clock year or active-year/camp-years import
 apps/portal/src/app/admin/bookkeeping/components/close-year-button.test.tsx	apps/portal	tests	annual-exception	ADR-132	ADR-132 annual-only: bookkeeping years list, close-year and rollover lifecycle
 apps/portal/src/app/admin/bookkeeping/components/close-year-button.tsx	apps/portal	source-candidate	annual-exception	ADR-132	ADR-132 annual-only: bookkeeping years list, close-year and rollover lifecycle
 apps/portal/src/app/admin/bookkeeping/components/export-button.tsx	apps/portal	source-candidate	not-annual	-	no legacy-context word, year predicate, clock year or active-year/camp-years import
+apps/portal/src/app/admin/bookkeeping/components/fee-tier-reminder.test.tsx	apps/portal	tests	not-annual	-	no legacy-context word, year predicate, clock year or active-year/camp-years import
+apps/portal/src/app/admin/bookkeeping/components/fee-tier-reminder.tsx	apps/portal	source-candidate	not-annual	-	no legacy-context word, year predicate, clock year or active-year/camp-years import
 apps/portal/src/app/admin/bookkeeping/components/start-camp-year-button.tsx	apps/portal	source-candidate	reviewed-exception	ADR-132	display-only year: shown or offered as an editable default, never scopes a query. the year input starts at the clock year and the admin can change it before startCampYear; it scopes no query.
 apps/portal/src/app/admin/bookkeeping/components/year-summary-cards.test.tsx	apps/portal	tests	not-annual	-	no legacy-context word, year predicate, clock year or active-year/camp-years import
 apps/portal/src/app/admin/bookkeeping/components/year-summary-cards.tsx	apps/portal	source-candidate	not-annual	-	no legacy-context word, year predicate, clock year or active-year/camp-years import
@@ -2904,6 +2907,7 @@ packages/portal-ui/src/admin/dues-engagement-funnel.tsx	packages/portal-ui	sourc
 packages/portal-ui/src/admin/export-shifts-button.test.ts	packages/portal-ui	tests	owned:playa-0i3qp.11.2	playa-0i3qp.11.2	portal UI components follow their route's event cutover
 packages/portal-ui/src/admin/export-shifts-button.tsx	packages/portal-ui	source-candidate	owned:playa-0i3qp.11.2	playa-0i3qp.11.2	portal UI components follow their route's event cutover
 packages/portal-ui/src/admin/interview-instructions-panel.tsx	packages/portal-ui	source-candidate	owned:playa-0i3qp.11.2	playa-0i3qp.11.2	portal UI components follow their route's event cutover
+packages/portal-ui/src/admin/no-active-year-banner.test.tsx	packages/portal-ui	tests	owned:playa-0i3qp.11.2	playa-0i3qp.11.2	portal UI components follow their route's event cutover
 packages/portal-ui/src/admin/no-active-year-banner.tsx	packages/portal-ui	source-candidate	owned:playa-0i3qp.11.2	playa-0i3qp.11.2	portal UI components follow their route's event cutover
 packages/portal-ui/src/admin/notify-members-button.tsx	packages/portal-ui	source-candidate	owned:playa-0i3qp.11.2	playa-0i3qp.11.2	portal UI components follow their route's event cutover
 packages/portal-ui/src/admin/record-payment-dialog.test.tsx	packages/portal-ui	tests	owned:playa-0i3qp.11.2	playa-0i3qp.11.2	portal UI components follow their route's event cutover

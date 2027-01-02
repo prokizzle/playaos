@@ -43,7 +43,7 @@ export function refusalMessage(year: number, detail: ImportedYearCompletionRefus
       return `Camp year ${year} is ${detail.status} here. Finalize completes only an imported planning year, or an active one that is finalized in the source. Nothing changed.`;
     case "another_year_active":
       // Finalize here cannot close that year: for a verified or non-imported year it changes nothing.
-      return `Camp year ${year} is active in the source, but camp year ${detail.activeYear} is already active here. Nothing changed. Finalize camp year ${detail.activeYear} from the camp's Bookkeeping page, without a rollover, then finalize ${year} here again.`;
+      return `Camp year ${year} is active in the source, but camp year ${detail.activeYear} is already active here. Nothing changed. Finalize camp year ${detail.activeYear} in the camp's portal under Settings > Camp Years, which does not start the next year, then finalize ${year} here again.`;
     case "year_event_unmapped": {
       const why = detail.eventReason ? ` (${detail.eventReason})` : "";
       return `Camp year ${year} has no mapped event to verify against${why}. Nothing changed. Resolve the year's event, then finalize.`;

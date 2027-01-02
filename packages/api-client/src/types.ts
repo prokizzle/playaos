@@ -2652,23 +2652,48 @@ export interface AdminImportResult {
 }
 
 export type BookkeepingAdminOperation =
-  | { action: "close" | "rollover" | "resync"; year: number }
+  /** `startNext` also starts the next year and makes it active, in the same transaction. */
+  | { action: "close"; year: number; startNext?: boolean }
+  /** `rollover` starts the year after `year` and makes it active; `activate` makes a planning year active. */
+  | { action: "rollover" | "activate" | "resync"; year: number }
   | { action: "lessons"; year: number; text: string };
+
+/** A camp year's main event after a bookkeeping operation. */
+export interface BookkeepingYearEvent {
+  eventId: string | null;
+  /** How the year found its event: minted, adopted, or unresolved (ambiguous / blocked). */
+  link: "minted" | "adopted" | "ambiguous" | "blocked";
+  /** Set for an active year only: published, or still a draft that needs dates and a timezone. */
+  publication: "published" | "needs_dates" | null;
+  /** Why the year's event mapping stays unresolved, else null. */
+  blocker: string | null;
+}
+
+/**
+ * Why a started year is still in planning. Send `activate` to make it active anyway; only
+ * `another_year_active` has to be dealt with first.
+ */
+export type CampYearActivationBlocker =
+  | "another_year_active"
+  | "later_year_finalized"
+  | "import_unverified"
+  | "event_archived"
+  | "event_unresolved";
 
 /** The year a bookkeeping operation changed and its main event afterwards (playa-0i3qp.11.5.6). */
 export interface BookkeepingOperationResult {
   success: true;
-  /** The closed, re-checked or lessons year, or the new planning year a rollover created. */
+  /** The closed, activated, re-checked or lessons year, or the year a rollover started. */
   year: number;
   /** Null when the year has no main event (lessons on a year without one). */
-  event: {
-    eventId: string | null;
-    /** How the year found its event: minted, adopted, or unresolved (ambiguous / blocked). */
-    link: "minted" | "adopted" | "ambiguous" | "blocked";
-    /** Set for an active year only: published, or still a draft that needs dates and a timezone. */
-    publication: "published" | "needs_dates" | null;
-    /** Why the year's event mapping stays unresolved, else null. */
-    blocker: string | null;
+  event: BookkeepingYearEvent | null;
+  /** After a `rollover`: null when the started year is active, else why it is still in planning. */
+  activationBlocker: CampYearActivationBlocker | null;
+  /** The year a `close` with `startNext` started. Null otherwise, or when it was already finalized. */
+  next: {
+    year: number;
+    event: BookkeepingYearEvent | null;
+    activationBlocker: CampYearActivationBlocker | null;
   } | null;
 }
 export interface AdminGivebutterWidgets {

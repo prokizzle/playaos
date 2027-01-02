@@ -92,6 +92,27 @@ describe("campYearEventNotice recheckYear", () => {
 });
 
 describe("campYearEventNotices", () => {
+  it("says a started year is still in planning, with the reason", () => {
+    const ambiguous = { eventId: null, link: "ambiguous" as const, publication: null, blocker: "x" };
+    const archived = { ...base, link: "blocked" as const, blocker: "camp_year_event_archived" };
+    const notices = campYearEventNotices([
+      { year: 2031, event: base, activationBlocker: "import_unverified" },
+      { year: 2032, event: { ...base, link: "minted" }, activationBlocker: "another_year_active" },
+      { year: 2033, event: ambiguous, activationBlocker: "event_unresolved" },
+      { year: 2034, event: archived, activationBlocker: "event_archived" },
+      { year: 2035, event: base, activationBlocker: "later_year_finalized" },
+    ]);
+    expect(notices.map((n) => n.message)).toEqual([
+      "2031 is still in planning: it was imported and is not verified yet. Ask a platform admin to verify it, or make the year active yourself.",
+      "2032 is still in planning: another camp year is active. Close that year, then make this one active.",
+      "2033 is still in planning. Several events fall in 2033, so none was linked to the camp year. Keep one event for 2033.",
+      "2034 is still in planning: its event is archived and stays read-only. You can still make the year active yourself.",
+      "2035 is still in planning: a later camp year is already finalized. Make this one active yourself if you need it.",
+    ]);
+    expect(notices.every((n) => n.tone === "warning")).toBe(true);
+    expect(notices[2]?.recheckYear).toBe(2033);
+  });
+
   it("keeps the years in order and drops those with nothing to say", () => {
     const notices = campYearEventNotices([
       { year: 2030, event: base },

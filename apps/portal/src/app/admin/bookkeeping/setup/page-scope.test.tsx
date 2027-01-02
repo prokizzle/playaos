@@ -27,6 +27,9 @@ vi.mock("next/link", () => ({
 vi.mock("@playa-os/portal-auth/context", () => ({ requireAdminContext: m.requireAdminContext }));
 vi.mock("@playa-os/portal-auth/roles", () => ({ hasAdminRole: m.hasAdminRole }));
 vi.mock("@playa-os/portal-data/settings/camp-year-lifecycle-reads", () => ({ getPlanningYear: m.getPlanningYear }));
+vi.mock("@playa-os/portal-data/settings/camp-year-import-intent", () => ({
+  unverifiedImportedYears: vi.fn().mockResolvedValue([]),
+}));
 vi.mock("@playa-os/db/client", () => ({
   dbAdmin: { query: { feeTiers: { findMany: m.tiers }, pricingWindows: { findMany: m.windows } } },
 }));
@@ -75,13 +78,13 @@ describe("year setup page scope (playa-0i3qp.11.2.65)", () => {
     expect(html).toContain("activate");
   });
 
-  it("keeps activation blocked when the planning event has no tiers of its own", async () => {
+  it("reminds about missing fee tiers without blocking activation", async () => {
     m.getYearEventScope.mockResolvedValue({ kind: "event", year: 2028, event: PLANNING_EVENT });
 
     const html = await render();
 
-    expect(html).toContain("Add at least one fee tier before activating.");
-    expect(html).not.toContain("activate</button>");
+    expect(html).toContain("No fee tiers configured for 2028.");
+    expect(html).toContain("activate</button>");
   });
 
   it("reads the annual rows when the planning year has no event, with no fees link", async () => {
@@ -92,7 +95,7 @@ describe("year setup page scope (playa-0i3qp.11.2.65)", () => {
 
     expect(m.feeTierScope).toHaveBeenCalledWith(scope);
     expect(html).not.toContain("/admin/settings/fees");
-    expect(html).toContain("Create the 2028 event");
+    expect(html).toContain("Making 2028 active creates its event");
   });
 
   it("reads no tiers when the actor cannot use the planning year's event", async () => {

@@ -8,6 +8,8 @@ import { Button } from "@playaos/ui-kit";
 
 import { withCampYearEventParam } from "@/lib/camp-year-event-param";
 
+import { activateYear } from "../../bookkeeping/actions";
+import { ActivateYearWarning } from "../../bookkeeping/components/activate-year-warning";
 import { beginNewYear, finalizeYear, resyncYear, saveLessonsLearned } from "./actions";
 
 interface YearData {
@@ -18,6 +20,8 @@ interface YearData {
   rolled_from_year: number | null;
   lessons_learned: string | null;
   hasNextYear: boolean;
+  /** The importer created the year and nobody verified it yet. */
+  importUnverified: boolean;
   /** The year's event mapping is unresolved, so the card offers "Re-check event link". */
   eventLinkUnresolved: boolean;
   stats: {
@@ -30,6 +34,8 @@ interface YearData {
 
 interface YearCardsProps {
   years: YearData[];
+  /** Whether the viewer has the finance role every lifecycle action needs. */
+  canChangeYears: boolean;
   /** Rendered in the empty state so an org with no years can start its first one. */
   emptyAction?: ReactNode;
 }
@@ -51,9 +57,18 @@ function formatDate(iso: string | null) {
   });
 }
 
-function YearCard({ year }: { year: YearData }) {
+interface YearCardProps {
+  year: YearData;
+  canChangeYears: boolean;
+  /** The org's active year, which may be this one. */
+  activeYear: number | null;
+  /** The org's newest finalized year. */
+  lastFinalizedYear: number | null;
+}
+
+function YearCard({ year, canChangeYears, activeYear, lastFinalizedYear }: YearCardProps) {
   const [isPending, startTransition] = useTransition();
-  const [confirmAction, setConfirmAction] = useState<"finalize" | "begin" | null>(null);
+  const [confirmAction, setConfirmAction] = useState<"finalize" | "begin" | "activate" | null>(null);
   const [lessonsText, setLessonsText] = useState(year.lessons_learned ?? "");
   const [saveStatus, setSaveStatus] = useState<"idle" | "saving" | "saved">("idle");
   const router = useRouter();
@@ -62,10 +77,22 @@ function YearCard({ year }: { year: YearData }) {
 
   const badge = statusBadge[year.status] ?? { className: "badge-ghost", label: year.status };
 
-  const canFinalize = year.status === "planning" || year.status === "active";
-  const canBeginNext = year.status === "finalized" && !year.hasNextYear;
+  // Only an active year can be finalized; the lifecycle refuses a planning one.
+  const canFinalize = canChangeYears && year.status === "active";
+  // One active year at a time, so a planning year waits for the active one to close.
+  const canActivate = canChangeYears && year.status === "planning" && activeYear === null;
+  const canBeginNext = canChangeYears && year.status === "finalized" && !year.hasNextYear;
+  // The lifecycle's rule: a year begun before one the camp already finished waits in planning.
+  const nextFillsGap = lastFinalizedYear !== null && lastFinalizedYear > year.year + 1;
+  const nextWaitsFor =
+    activeYear !== null
+      ? `${activeYear} is the active year`
+      : nextFillsGap
+        ? `${lastFinalizedYear} is already finalized`
+        : null;
   // Only open years: a finalized year's re-check would archive its event, so it is refused.
-  const canRecheck = year.eventLinkUnresolved && (year.status === "planning" || year.status === "active");
+  const canRecheck =
+    canChangeYears && year.eventLinkUnresolved && (year.status === "planning" || year.status === "active");
 
   const handleFinalize = useCallback(() => {
     startTransition(async () => {
@@ -83,6 +110,18 @@ function YearCard({ year }: { year: YearData }) {
   const handleBeginNext = useCallback(() => {
     startTransition(async () => {
       const result = await beginNewYear(year.year);
+      if (!result.success) {
+        alert(result.error);
+      } else {
+        router.replace(withCampYearEventParam(pathname, result.data), { scroll: false });
+      }
+      setConfirmAction(null);
+    });
+  }, [year.year, router, pathname]);
+
+  const handleActivate = useCallback(() => {
+    startTransition(async () => {
+      const result = await activateYear(year.year);
       if (!result.success) {
         alert(result.error);
       } else {
@@ -137,6 +176,11 @@ function YearCard({ year }: { year: YearData }) {
               Finalize {year.year}
             </Button>
           )}
+          {canActivate && (
+            <Button variant="primary" size="sm" onClick={() => setConfirmAction("activate")}>
+              Make {year.year} active
+            </Button>
+          )}
           {canBeginNext && (
             <Button variant="primary" size="sm" onClick={() => setConfirmAction("begin")}>
               Begin {year.year + 1}
@@ -144,6 +188,12 @@ function YearCard({ year }: { year: YearData }) {
           )}
         </div>
       </div>
+
+      {year.status === "planning" && activeYear !== null && (
+        <p className="mt-3 text-base-content/70 text-sm">
+          {activeYear} is the active year. Close it before you make {year.year} active.
+        </p>
+      )}
 
       {/* Timestamps & Source */}
       <div className="mt-3 flex flex-wrap gap-x-6 gap-y-1 text-base-content/60 text-sm">
@@ -197,7 +247,8 @@ function YearCard({ year }: { year: YearData }) {
               <>
                 <h3 className="font-bold text-lg">Finalize {year.year}?</h3>
                 <p className="py-4 text-base-content/70">
-                  This marks {year.year} as complete. You can still begin a new year from it afterward.
+                  This closes {year.year} and archives its event, which cannot be undone. The camp then has no active
+                  year until you begin the next one or make another year active.
                 </p>
               </>
             )}
@@ -205,9 +256,21 @@ function YearCard({ year }: { year: YearData }) {
               <>
                 <h3 className="font-bold text-lg">Begin {year.year + 1}?</h3>
                 <p className="py-4 text-base-content/70">
-                  This will create a new planning year and clone vendors, inventory, discount codes, and important dates
-                  from {year.year}. Member attendance will be reset.
+                  This starts {year.year + 1}{" "}
+                  {nextWaitsFor === null
+                    ? "and makes it the active year right away"
+                    : `in planning, because ${nextWaitsFor}`}
+                  . Vendors, inventory and important dates are copied from {year.year}. Fee tiers and discount codes are
+                  not.
+                  {nextWaitsFor === null &&
+                    ` If ${year.year + 1} already has an event with dates and a timezone, that event is published.`}
                 </p>
+              </>
+            )}
+            {confirmAction === "activate" && (
+              <>
+                <h3 className="font-bold text-lg">Make {year.year} active?</h3>
+                <ActivateYearWarning year={year.year} importUnverified={year.importUnverified} />
               </>
             )}
             <div className="modal-action">
@@ -217,10 +280,16 @@ function YearCard({ year }: { year: YearData }) {
               <Button
                 variant={confirmAction === "finalize" ? "warning" : "primary"}
                 loading={isPending}
-                onClick={confirmAction === "finalize" ? handleFinalize : handleBeginNext}
+                onClick={{ finalize: handleFinalize, begin: handleBeginNext, activate: handleActivate }[confirmAction]}
               >
                 {isPending ? <span className="loading loading-spinner loading-sm" /> : null}
-                {confirmAction === "finalize" ? `Finalize ${year.year}` : `Begin ${year.year + 1}`}
+                {
+                  {
+                    finalize: `Finalize ${year.year}`,
+                    begin: `Begin ${year.year + 1}`,
+                    activate: `Make ${year.year} active`,
+                  }[confirmAction]
+                }
               </Button>
             </div>
           </div>
@@ -235,7 +304,7 @@ function YearCard({ year }: { year: YearData }) {
   );
 }
 
-export function YearCards({ years, emptyAction }: YearCardsProps) {
+export function YearCards({ years, canChangeYears, emptyAction }: YearCardsProps) {
   if (years.length === 0) {
     return (
       <div className="flex flex-col items-center gap-4 rounded-lg bg-base-100 p-8 text-center shadow">
@@ -245,10 +314,23 @@ export function YearCards({ years, emptyAction }: YearCardsProps) {
     );
   }
 
+  const activeYear = years.find((year) => year.status === "active")?.year ?? null;
+  const finalizedYears = years.filter((year) => year.status === "finalized").map((year) => year.year);
+  const lastFinalizedYear = finalizedYears.length > 0 ? Math.max(...finalizedYears) : null;
+
   return (
     <div className="space-y-6">
+      {!canChangeYears && (
+        <p className="text-base-content/70 text-sm">You need the finance role to begin, activate or finalize a year.</p>
+      )}
       {years.map((year) => (
-        <YearCard key={year.year} year={year} />
+        <YearCard
+          key={year.year}
+          year={year}
+          canChangeYears={canChangeYears}
+          activeYear={activeYear}
+          lastFinalizedYear={lastFinalizedYear}
+        />
       ))}
     </div>
   );

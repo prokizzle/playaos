@@ -44,6 +44,8 @@ const OPERATIONS = [
   { action: "rollover", year: 2026 },
   { action: "resync", year: 2026 },
   { action: "lessons", year: 2026, text: "notes" },
+  { action: "activate", year: 2027 },
+  { action: "close", year: 2026, startNext: true },
 ] as const;
 
 function post(body: unknown) {
@@ -77,6 +79,37 @@ describe("POST /admin/bookkeeping/operations gate", () => {
 
     expect(res.status).toBe(200);
     expect(h.runBookkeepingOperation).toHaveBeenCalledWith(ORG, OPERATIONS[2]);
+  });
+
+  it.each(OPERATIONS.slice(4))("passes $action to the lifecycle for an active admin", async (operation) => {
+    h.member = { role: "admin", status: "active" };
+
+    expect((await post(operation)).status).toBe(200);
+    expect(h.runBookkeepingOperation).toHaveBeenCalledWith(ORG, operation);
+  });
+
+  it("answers 409 when another year is active, and 404 for an unknown year", async () => {
+    h.member = { role: "admin", status: "active" };
+    const { SettingsError } = await import("@playa-os/portal-data/settings/admin");
+    h.runBookkeepingOperation.mockRejectedValueOnce(new SettingsError("conflict", "Year 2026 is already active."));
+    h.runBookkeepingOperation.mockRejectedValueOnce(new SettingsError("not_found", "Camp year 2027 not found"));
+
+    expect((await post(OPERATIONS[4])).status).toBe(409);
+    expect((await post(OPERATIONS[4])).status).toBe(404);
+  });
+
+  it("refuses a startNext past the last year the operations accept", async () => {
+    h.member = { role: "admin", status: "active" };
+
+    expect((await post({ action: "close", year: 2100, startNext: true })).status).toBe(400);
+    expect(h.runBookkeepingOperation).not.toHaveBeenCalled();
+  });
+
+  it("refuses startNext on any other action", async () => {
+    h.member = { role: "admin", status: "active" };
+
+    expect((await post({ action: "activate", year: 2027, startNext: true })).status).toBe(400);
+    expect(h.runBookkeepingOperation).not.toHaveBeenCalled();
   });
 
   it("answers 409 with the refusal when close meets a year the importer provisioned (playa-0i3qp.11.5.13)", async () => {
