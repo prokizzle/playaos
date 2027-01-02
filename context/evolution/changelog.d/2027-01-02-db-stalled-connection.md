@@ -1,0 +1,23 @@
+## 2027-01-02 — A stalled database connection no longer hangs a portal page
+
+- postgres.js waited forever when the server stopped answering before a query ran. Each stall held one of the three connections per server instance, so after three, every later query hung too.
+- `dbAdmin` and `dbRls` now close a connection whose server does not acknowledge a statement within 20 seconds (`stall_timeout`, added to the existing driver patch), which frees the slot. The query fails with `CONNECTION_STALLED`. Running queries are not limited, however long they take.
+- PostgreSQL waits for table locks before it acknowledges a statement, so a query that waits more than 20 seconds for a table lock also fails with `CONNECTION_STALLED`.
+- This also covers queries without parameters. postgres.js sends those in a way that is only answered when the query is done, so the driver now sends them like the others.
+- A stall also closes the idle connections in the same pool, because they may be dead too. The next query then opens a new connection.
+- The signed-in portal reads (camp, account-deletion guard, profile, abilities) try once more on a fresh connection, and log the stall. A second failure is an error; the guard never lets an unverified account through. Writes and transactions are never repeated.
+- A write that fails with `CONNECTION_STALLED` may still have run, so check before repeating it.
+- `COPY ... FROM STDIN` must be opened with `.writable()`. A plain `await` used to work and now stalls. No code in the repo uses it.
+- After any lost connection, the driver now sends nothing more for the lost transaction, which could reach another request's transaction; reports a refused login instead of reconnecting forever; and lets `end()` finish.
+- Fixed an existing driver bug: when a connection was reset, a statement sent just before the driver noticed stayed behind and received the first answer of the next session, which can belong to another caller. Such statements are now always rejected.
+- Fixed an existing driver bug: a statement sent on a transaction after it had ended, for example by a second `Promise.all` branch after the first failed, could run and commit inside another request's transaction, or never finish. It is now rejected with `TRANSACTION_ENDED`. A reserved connection rejects statements after its release in the same way.
+- Fixed an existing driver bug: cancelling a query that was already sent and waited behind another one gave its answer to the next query. Cancelling a query before it is sent can still block its connection. No app code cancels queries.
+- Fixed an existing driver bug: after a query failed part way through its rows, the next result on that connection started with empty entries, so an existing record could look missing.
+- A query that cannot be built, for example because a parameter is undefined, now fails on its own. Before, the error went to another query running on the same connection, and a later query hung.
+- Closing an idle or old connection waits at most 5 seconds for the server to close its side. A dead server used to keep the slot for many minutes.
+- Statements that wait inside a transaction or a reserved connection are rejected when that connection is lost.
+- If a server accepts a connection and closes it during login without an error, the driver tries again up to four times with a growing pause and then fails the query with `CONNECTION_CLOSED`. Before, it reconnected without a pause or an end.
+- A process that was suspended just after it started a query no longer reports a false stall. The driver waits one more period.
+- Scheduled jobs that stop on a database outage now also stop on `CONNECTION_STALLED` and `CONNECTION_CLOSED`, instead of skipping a row.
+- Not covered: a reply lost after the server acknowledged the statement, several statements in one string (no app code sends these), and a query queued behind either on the same connection. These look the same as a long query.
+- See the [anti-pattern](../../knowledge/anti-patterns/unbounded-database-wait.md).
