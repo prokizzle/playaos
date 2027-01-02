@@ -32,6 +32,7 @@ beforeEach(() => {
   mocks.fetch.mockReset().mockResolvedValue(new Response("{}", { status: 202 }));
   vi.stubGlobal("fetch", mocks.fetch);
   vi.stubEnv("NEXT_PUBLIC_API_URL", "https://api.test");
+  vi.stubEnv("API_URL", "");
 });
 
 afterEach(() => {
@@ -40,6 +41,12 @@ afterEach(() => {
 });
 
 describe("submitSupportRequest", () => {
+  it("prefers the server-only API_URL", async () => {
+    vi.stubEnv("API_URL", "https://internal.test");
+    await submitSupportRequest(form(VALID));
+    expect(mocks.fetch.mock.calls[0]?.[0]).toBe("https://internal.test/api/public/support-requests");
+  });
+
   it("sends a valid request", async () => {
     const result = await submitSupportRequest(form(VALID));
 

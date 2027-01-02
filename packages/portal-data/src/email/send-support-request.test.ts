@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const mocks = vi.hoisted(() => ({ enqueue: vi.fn(), isQueueEnabled: vi.fn(), logError: vi.fn() }));
+const mocks = vi.hoisted(() => ({ enqueue: vi.fn(), logError: vi.fn() }));
 
-vi.mock("@playa-os/queue", () => ({ enqueue: mocks.enqueue, isQueueEnabled: mocks.isQueueEnabled }));
+vi.mock("@playa-os/queue", () => ({ enqueue: mocks.enqueue }));
 vi.mock("@playa-os/portal-infra/errors/logger", () => ({ logError: mocks.logError }));
 
 import { sendSupportRequestEmail } from "./send-support-request";
@@ -16,7 +16,6 @@ const INPUT = {
 
 beforeEach(() => {
   mocks.enqueue.mockReset().mockResolvedValue({ msgId: 1 });
-  mocks.isQueueEnabled.mockReset().mockReturnValue(true);
   mocks.logError.mockReset();
   vi.stubEnv("CONTACT_EMAIL", "owner@example.org");
   for (const name of ["EMAIL_FROM_NAME", "EMAIL_FROM", "SUPPORT_INBOX_EMAIL"]) vi.stubEnv(name, "");
@@ -82,13 +81,6 @@ describe("sendSupportRequestEmail", () => {
 
   it.each(["", "info@example.com"])("refuses to send when CONTACT_EMAIL is %j", async (contact) => {
     vi.stubEnv("CONTACT_EMAIL", contact);
-    expect(await sendSupportRequestEmail(INPUT)).toBe(false);
-    expect(mocks.enqueue).not.toHaveBeenCalled();
-    expect(mocks.logError).toHaveBeenCalledOnce();
-  });
-
-  it("fails and logs when the email queue is disabled", async () => {
-    mocks.isQueueEnabled.mockReturnValue(false);
     expect(await sendSupportRequestEmail(INPUT)).toBe(false);
     expect(mocks.enqueue).not.toHaveBeenCalled();
     expect(mocks.logError).toHaveBeenCalledOnce();

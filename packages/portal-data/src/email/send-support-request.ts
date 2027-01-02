@@ -1,5 +1,5 @@
 import { logError } from "@playa-os/portal-infra/errors/logger";
-import { enqueue, isQueueEnabled } from "@playa-os/queue";
+import { enqueue } from "@playa-os/queue";
 import { render } from "react-email";
 
 import { getDefaultEmailFrom, getDefaultEmailFromName } from "../contracts/emails";
@@ -30,15 +30,8 @@ export async function sendSupportRequestEmail(input: SupportRequestInput): Promi
     return false;
   }
 
-  // There is no second delivery path and nothing else records the request, so a disabled queue
-  // is a failure here, unlike a marketplace reply, which is already stored.
-  if (!isQueueEnabled("email")) {
-    logError(new Error("QUEUE_ENABLED does not include email — support request not sent"), {
-      action: "sendSupportRequestEmail.queueDisabled",
-    });
-    return false;
-  }
-
+  // Not gated on QUEUE_ENABLED: that switch chooses between the queue and a direct send, and this
+  // mail has no direct path.
   try {
     // Same sender as queued mail from sendEmail(). SES rejects an unverified sender only after the
     // visitor has been told the message was sent, so this must not read a different env var.

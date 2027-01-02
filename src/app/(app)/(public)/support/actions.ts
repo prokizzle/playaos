@@ -44,8 +44,10 @@ export async function submitSupportRequest(formData: FormData): Promise<SupportR
   }
 
   try {
-    const baseUrl = process.env.NEXT_PUBLIC_API_URL;
-    if (!baseUrl) throw new Error("NEXT_PUBLIC_API_URL is required to send support requests");
+    // API_URL is server-only, so a deploy can enable support without the public pages that read
+    // NEXT_PUBLIC_API_URL.
+    const baseUrl = process.env.API_URL || process.env.NEXT_PUBLIC_API_URL;
+    if (!baseUrl) throw new Error("API_URL or NEXT_PUBLIC_API_URL is required to send support requests");
 
     const res = await fetch(`${baseUrl}/api/public/support-requests`, {
       method: "POST",
