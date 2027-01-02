@@ -6,16 +6,16 @@ import { marketingMetadata } from "@/lib/marketing/metadata";
 
 export const metadata = marketingMetadata(
   "PlayaOS for OpenClaw and Hermes agents",
-  "Set up PlayaOS in OpenClaw, Hermes, or any agent harness: connect the MCP server at api.playaos.app/mcp with a free personal key, or install the skill pack and CLI from the open-source ai-toolkit repo. Copyable setup prompts included.",
+  "Set up PlayaOS in OpenClaw, Hermes, or any agent harness: connect the MCP server at api.playaos.app/mcp with a free personal key, or install the skill pack and CLI from the open-source playaos-ai-toolkit repo. Copyable setup prompts included.",
 );
 
 const MCP_URL = HOSTED_MCP_URL;
-const TOOLKIT_REPO = "https://github.com/playaos/ai-toolkit";
+const TOOLKIT_REPO = "https://github.com/prokizzle/playaos-ai-toolkit";
 
 const FAQS = [
   {
     q: "Do OpenClaw and Hermes work with PlayaOS?",
-    a: "Yes. Both harnesses speak MCP natively, so the recommended setup is the remote PlayaOS MCP server at api.playaos.app/mcp with OAuth or a personal key — no install, always current. For harnesses or scripts that can't attach an MCP server, the open-source ai-toolkit repo ships a skill pack (skills/playaos/SKILL.md) and the @playaos/cli that wrap the same API.",
+    a: "Yes. Both harnesses speak MCP natively, so the recommended setup is the remote PlayaOS MCP server at api.playaos.app/mcp with OAuth or a personal key — no install, always current. For harnesses or scripts that can't attach an MCP server, the open-source playaos-ai-toolkit repo ships a skill pack (skills/playaos/SKILL.md) and the @playaos/cli, which covers camp data (read-only), the public packing list, the camp directory, and the marketplace. Burning Man event and art search is available only over MCP.",
   },
   {
     q: "What can an agent do once it's connected?",
@@ -91,7 +91,7 @@ export default function AgentsPage() {
               rel="noopener noreferrer"
               className="inline-flex w-full items-center justify-center rounded-full border border-[var(--playa-alkali)]/40 px-8 py-3.5 font-semibold text-[var(--playa-alkali)] transition hover:border-[var(--playa-alkali)]/70 hover:bg-[var(--playa-alkali)]/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--playa-alkali)] focus-visible:outline-offset-2 sm:w-auto"
             >
-              ai-toolkit on GitHub
+              playaos-ai-toolkit on GitHub
             </a>
           </div>
         </div>
@@ -126,7 +126,7 @@ export default function AgentsPage() {
                   rel="noopener noreferrer"
                   className="font-medium text-[var(--playa-burnt-text)] underline-offset-2 hover:underline"
                 >
-                  playaos/ai-toolkit
+                  prokizzle/playaos-ai-toolkit
                 </a>{" "}
                 repo ships{" "}
                 <code className="rounded bg-[var(--playa-night)]/10 px-1.5 py-0.5 text-xs">
@@ -134,7 +134,8 @@ export default function AgentsPage() {
                 </code>{" "}
                 — a skill pack your agent can read — plus the{" "}
                 <code className="rounded bg-[var(--playa-night)]/10 px-1.5 py-0.5 text-xs">@playaos/cli</code> with a
-                stable JSON and exit-code contract, wrapping the same API.
+                stable JSON and exit-code contract. The CLI covers camp data (read-only), the public packing list, the
+                camp directory, and the marketplace; Burning Man event and art search is MCP only.
               </p>
             </div>
           </div>

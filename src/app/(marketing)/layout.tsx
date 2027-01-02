@@ -38,7 +38,7 @@ const SITE_JSONLD = {
       logo: `${SITE_URL}/icon-512.png`,
       description:
         "PlayaOS is open-source camp management software for Burning Man theme camps, with a hosted camp portal, roster, applications, dues, shelters, shifts, and kitchen operations. It also offers free playa tools for burners, AI assistant access over MCP, and developer tools for custom camp portals.",
-      sameAs: ["https://github.com/playaos/ai-toolkit", "https://playaos.app/docs"],
+      sameAs: ["https://github.com/prokizzle/playaos-ai-toolkit", "https://playaos.app/docs"],
     },
     {
       "@type": "WebSite",
