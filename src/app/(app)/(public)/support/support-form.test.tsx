@@ -34,6 +34,16 @@ describe("SupportForm", () => {
     expect(submitSupportRequest).toHaveBeenCalledOnce();
   });
 
+  it("submits the camp it was opened for", async () => {
+    const submitSupportRequest = vi.fn().mockResolvedValue({ success: true });
+    render(<SupportForm actions={{ submitSupportRequest }} camp="dusty-llamas" />);
+    fill();
+    submitForm();
+
+    await waitFor(() => expect(submitSupportRequest).toHaveBeenCalledOnce());
+    expect(submitSupportRequest.mock.calls[0]?.[0].get("camp")).toBe("dusty-llamas");
+  });
+
   it("surfaces a returned error and keeps the form usable", async () => {
     const submitSupportRequest = vi.fn().mockResolvedValue({ success: false, error: "Subject is too long" });
     render(<SupportForm actions={{ submitSupportRequest }} />);

@@ -18,7 +18,7 @@ export interface SupportFormActions {
   submitSupportRequest: (formData: FormData) => Promise<SupportRequestResult>;
 }
 
-export function SupportForm({ actions }: { actions: SupportFormActions }) {
+export function SupportForm({ actions, camp }: { actions: SupportFormActions; camp?: string }) {
   const submit = actions.submitSupportRequest;
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -57,6 +57,7 @@ export function SupportForm({ actions }: { actions: SupportFormActions }) {
 
   return (
     <form onSubmit={handleSubmit} className="flex w-full flex-col gap-4">
+      {camp && <input type="hidden" name="camp" value={camp} />}
       {error && (
         // role=alert so a screen reader announces the failure; the visual alert alone would be
         // silent for anyone not looking at that region.

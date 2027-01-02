@@ -1,10 +1,8 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const mocks = vi.hoisted(() => ({ sendSupportRequestEmail: vi.fn() }));
+const mocks = vi.hoisted(() => ({ logError: vi.fn(), fetch: vi.fn() }));
 
-vi.mock("@playa-os/portal-data/email/support-request", () => ({
-  sendSupportRequestEmail: mocks.sendSupportRequestEmail,
-}));
+vi.mock("@playa-os/portal-infra/errors/logger", () => ({ logError: mocks.logError }));
 
 import { submitSupportRequest } from "./actions";
 
@@ -27,26 +25,55 @@ const VALID = {
   message: "I get a redirect loop when I try to sign in to my camp portal.",
 };
 
+const sentBody = () => JSON.parse(mocks.fetch.mock.calls[0]?.[1].body);
+
 beforeEach(() => {
-  vi.clearAllMocks();
-  mocks.sendSupportRequestEmail.mockResolvedValue({ success: true });
+  mocks.logError.mockReset();
+  mocks.fetch.mockReset().mockResolvedValue(new Response("{}", { status: 202 }));
+  vi.stubGlobal("fetch", mocks.fetch);
+  vi.stubEnv("NEXT_PUBLIC_API_URL", "https://api.test");
+  vi.stubEnv("API_URL", "");
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
 });
 
 describe("submitSupportRequest", () => {
+  it("prefers the server-only API_URL", async () => {
+    vi.stubEnv("API_URL", "https://internal.test");
+    await submitSupportRequest(form(VALID));
+    expect(mocks.fetch.mock.calls[0]?.[0]).toBe("https://internal.test/api/public/support-requests");
+  });
+
   it("sends a valid request", async () => {
     const result = await submitSupportRequest(form(VALID));
 
     expect(result).toEqual({ success: true });
-    expect(mocks.sendSupportRequestEmail).toHaveBeenCalledWith(VALID);
+    expect(mocks.fetch).toHaveBeenCalledWith(
+      "https://api.test/api/public/support-requests",
+      expect.objectContaining({ method: "POST", signal: expect.any(AbortSignal) }),
+    );
+    expect(sentBody()).toEqual(VALID);
+  });
+
+  it("passes the camp through", async () => {
+    await submitSupportRequest(form({ ...VALID, camp: "dusty-llamas" }));
+    expect(sentBody().camp).toBe("dusty-llamas");
+  });
+
+  it("drops a tampered camp instead of blocking the visitor", async () => {
+    const result = await submitSupportRequest(form({ ...VALID, camp: "x] spoofed\r\nBcc: a@b.c" }));
+    expect(result).toEqual({ success: true });
+    expect(sentBody()).toEqual(VALID);
   });
 
   it("trims whitespace before sending", async () => {
     await submitSupportRequest(form({ ...VALID, name: "  Ada  ", email: "  ada@example.com  " }));
 
     // Untrimmed input would put leading spaces into the replyTo header.
-    expect(mocks.sendSupportRequestEmail).toHaveBeenCalledWith(
-      expect.objectContaining({ name: "Ada", email: "ada@example.com" }),
-    );
+    expect(sentBody()).toMatchObject({ name: "Ada", email: "ada@example.com" });
   });
 
   it.each([
@@ -60,7 +87,7 @@ describe("submitSupportRequest", () => {
     expect(result.success).toBe(false);
     if (!result.success) expect(result.error).toMatch(expected);
     // The important half: nothing reaches the inbox.
-    expect(mocks.sendSupportRequestEmail).not.toHaveBeenCalled();
+    expect(mocks.fetch).not.toHaveBeenCalled();
   });
 
   it("bounds every field so a single request cannot post an unbounded body", async () => {
@@ -71,28 +98,25 @@ describe("submitSupportRequest", () => {
       ["subject", 201],
       ["message", 5001],
     ] as const) {
-      mocks.sendSupportRequestEmail.mockClear();
+      mocks.fetch.mockClear();
       const oversized = field === "email" ? `${"a".repeat(len - 12)}@example.com` : "a".repeat(len);
       const result = await submitSupportRequest(form({ ...VALID, [field]: oversized }));
 
       expect(result.success, `${field} at ${len} chars must be rejected`).toBe(false);
-      expect(mocks.sendSupportRequestEmail).not.toHaveBeenCalled();
+      expect(mocks.fetch).not.toHaveBeenCalled();
     }
   });
 
-  it("does not leak the provider error to the visitor", async () => {
-    mocks.sendSupportRequestEmail.mockResolvedValue({
-      success: false,
-      error: "Resend: domain playaos-internal.example not verified (key re_abc123)",
-    });
-
+  it.each([
+    ["the API refuses", () => mocks.fetch.mockResolvedValue(new Response("re_abc123 internal", { status: 503 }))],
+    ["the API times out", () => mocks.fetch.mockRejectedValue(new DOMException("internal", "TimeoutError"))],
+    ["the API URL is unset", () => vi.stubEnv("NEXT_PUBLIC_API_URL", "")],
+  ])("logs and shows a generic error when %s", async (_label, arrange) => {
+    arrange();
     const result = await submitSupportRequest(form(VALID));
 
-    expect(result.success).toBe(false);
-    if (!result.success) {
-      // Provider errors can name internal addresses, domains and key prefixes.
-      expect(result.error).not.toMatch(/resend|re_abc123|internal/i);
-      expect(result.error).toMatch(/email us directly/i);
-    }
+    // The cause can name internal addresses, domains and key prefixes.
+    expect(result).toEqual({ success: false, error: "We couldn't send your message. Please email us directly." });
+    expect(mocks.logError).toHaveBeenCalledOnce();
   });
 });

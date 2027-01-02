@@ -73,6 +73,7 @@ automate the parts specific to them.
 - [x] Camp tasks + member check-in/out exposed via `/api/v1` (PLA-1103)
 - [x] Logistics dashboard + vehicle-pass tracking exposed via `/api/v1` (PLA-1107)
 - [x] Export, reports, and audit log exposed via `/api/v1`; settings already on `GET /org` (PLA-1109)
+- [x] Anyone can reach the platform owner through `playaos.app/support` without an account. A camp site can link there with `?camp=<slug>` so the request names the camp, and the visitor is told it was sent only once the email is queued (`POST /api/public/support-requests`)
 - [x] Public gift-layer routes for my listings, my camps, packing sources/status (PLA-1111/1112)
 - [x] Member groups on `/api/v1`; tags already existed (PLA-1113)
 - [x] api-client + MCP coverage for contacts, notifications, payments list, accounts, documents, shelters, bikes (PLA-1114–1117)
@@ -237,6 +238,7 @@ Logistics, reports and bookkeeping reads take `eventId` or `year` (playa-0i3qp.1
 - **Updated**: 2026-11-05 (ADR-132 adopted by logistics, reports, bookkeeping and sheet sync)
 - **Updated**: 2026-11-10 (anonymous application submits never reuse an existing profile — playa-0i3qp.11.76; waiver status and PDF reads require ownership or the signingToken — playa-0i3qp.11.75; SDK dues widgets select by explicit eventId or annual year, DuesPaymentWidget removed — playa-0i3qp.11.10)
 - **Updated**: 2026-12-25 (ADR-136 per-key rate limits and failed-auth throttle)
+- **Updated**: 2027-01-01 (public support requests go through `/api/public` and the email queue)
 - **Status**: Active (already implemented)
 
 ## Related camp consumers

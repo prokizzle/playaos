@@ -36,7 +36,7 @@ Related decisions:
 |---------|---------|------------|
 | `/api/v1/*` | Published camp API for first-party server apps and external integrations | `Authorization: Bearer pk_live_*`; add `X-PlayaOS-Member-Token` only when the operation is member-scoped |
 | `/api/embed/v1/*` | Cross-origin widgets and public applicant flows | Varies by route: camp key, member bearer token, or schedule token |
-| `/api/public/*` | Anonymous public/gift-layer reads | No org API key; IP-rate limited |
+| `/api/public/*` | Anonymous public/gift-layer reads, and the public support form (`POST /support-requests`) | No org API key; IP-rate limited |
 
 The live OpenAPI document is available at `/api/v1/openapi.json`, with Swagger UI
 at `/api/v1/docs`; both are public and need no API key (ADR-136). Do not use this guide as the endpoint inventory; it documents

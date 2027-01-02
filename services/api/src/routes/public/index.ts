@@ -7,6 +7,7 @@ import { publicMarketplace } from "./marketplace";
 import { publicPacking } from "./packing";
 import { publicPackingList } from "./packing-list";
 import { publicPlaya } from "./playa";
+import { publicSupportRequests } from "./support-requests";
 
 /**
  * Anonymous public API surface (/api/public/*) for the gift layer (PLA-843).
@@ -44,3 +45,6 @@ publicRouter.route("/marketplace", publicMarketplace);
 
 // Caller's own camp memberships (PLA-1111).
 publicRouter.route("/camps", publicCamps);
+
+// Public support form → platform owner's inbox (PLA-492).
+publicRouter.route("/support-requests", publicSupportRequests);

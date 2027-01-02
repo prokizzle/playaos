@@ -1,33 +1,21 @@
 "use server";
 
-import { sendSupportRequestEmail } from "@playa-os/portal-data/email/support-request";
-import { z } from "zod";
+import { supportRequestSchema } from "@playa-os/portal-data/email/support-request";
+import { logError } from "@playa-os/portal-infra/errors/logger";
 
 /**
  * Public support request (PLA-492).
  *
- * UNAUTHENTICATED and rate-limited by nothing but Resend's own queue, so treat every field as
- * hostile input:
- *
- *   - Zod validates and bounds every field. The length caps are the real guard — without them a
- *     single request can post a multi-megabyte body straight into an email.
- *   - The requester's address is used ONLY as `replyTo` and as body text. It never becomes the
- *     `to`, so this cannot be used to relay mail to a third party; the recipient is always our
- *     own CONTACT_EMAIL.
- *   - The message is rendered as text by react-email, not as HTML, so markup in it is escaped.
+ * UNAUTHENTICATED, so every field is hostile input. This validates for the visitor's benefit and
+ * hands the request to `POST /api/public/support-requests`, which validates again, rate-limits,
+ * picks the recipient and queues the email. This app holds no email or queue credentials.
  *
  * Errors are returned rather than thrown: this is called from a client component and the visitor
  * needs to see what to fix.
  */
-const supportRequestSchema = z.object({
-  name: z.string().trim().min(1, "Please enter your name").max(100, "Name is too long"),
-  email: z.string().trim().email("Please enter a valid email address").max(254),
-  subject: z.string().trim().min(1, "Please enter a subject").max(200, "Subject is too long"),
-  message: z
-    .string()
-    .trim()
-    .min(10, "Please describe your issue in a little more detail")
-    .max(5000, "Message is too long — please keep it under 5000 characters"),
+const formSchema = supportRequestSchema.extend({
+  // A hidden field the visitor cannot correct, so a bad value is dropped instead of blocking them.
+  camp: supportRequestSchema.shape.camp.catch(undefined),
 });
 
 export type SupportRequestResult = { success: true } | { success: false; error: string };
@@ -42,11 +30,12 @@ export async function submitSupportRequest(formData: FormData): Promise<SupportR
     return typeof value === "string" ? value : "";
   };
 
-  const parsed = supportRequestSchema.safeParse({
+  const parsed = formSchema.safeParse({
     name: field("name"),
     email: field("email"),
     subject: field("subject"),
     message: field("message"),
+    camp: field("camp"),
   });
 
   if (!parsed.success) {
@@ -54,12 +43,23 @@ export async function submitSupportRequest(formData: FormData): Promise<SupportR
     return { success: false, error: parsed.error.issues[0]?.message ?? "Please check the form and try again" };
   }
 
-  // The recipient, subject prefix, replyTo and template all live on the portal-data side —
-  // see sendSupportRequestEmail for why the template cannot cross this boundary.
-  const result = await sendSupportRequestEmail(parsed.data);
+  try {
+    // API_URL is server-only, so a deploy can enable support without the public pages that read
+    // NEXT_PUBLIC_API_URL.
+    const baseUrl = process.env.API_URL || process.env.NEXT_PUBLIC_API_URL;
+    if (!baseUrl) throw new Error("API_URL or NEXT_PUBLIC_API_URL is required to send support requests");
 
-  if (!result.success) {
-    // Deliberately generic: the Resend error can name internal addresses or configuration.
+    const res = await fetch(`${baseUrl}/api/public/support-requests`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(parsed.data),
+      signal: AbortSignal.timeout(10_000),
+      cache: "no-store",
+    });
+    if (!res.ok) throw new Error(`Support request API returned ${res.status}`);
+  } catch (err) {
+    logError(err, { action: "submitSupportRequest" });
+    // Deliberately generic: the cause can name internal addresses or configuration.
     return { success: false, error: "We couldn't send your message. Please email us directly." };
   }
 
