@@ -1,6 +1,6 @@
 /** MCP-only official Burning Man reads; no mirror, scheduled work or AI provider. */
 import {
-  currentBmYear,
+  BurningManApiError,
   fetchPlayaRecord,
   fetchPlayaResource,
   type PlayaArt,
@@ -10,8 +10,6 @@ import {
   type PlayaResource,
   type PlayaResources,
 } from "@playa-os/shared/playa";
-
-export { currentBmYear };
 
 interface Options {
   year: number;
@@ -271,27 +269,37 @@ export function describeAvailability(state: Availability, resource: string, year
     .filter(Boolean)
     .join(" ");
 }
-export async function getBmEventByUid(uid: string, year = currentBmYear()) {
+export async function getBmEventByUid(uid: string, year: number) {
   const result = await listBmEvents({ year, limit: Number.MAX_SAFE_INTEGER });
   const item = result.items.find((e) => e.uid === uid);
   return item ? { ...item, dataStatus: result.availability } : null;
 }
-export async function getBmArtByUid(uid: string, year = currentBmYear()) {
+export async function getBmArtByUid(uid: string, year: number) {
   const result = await listBmArt({ year, limit: Number.MAX_SAFE_INTEGER });
   const item = result.items.find((e) => e.uid === uid);
   return item ? { ...item, dataStatus: result.availability } : null;
 }
+/**
+ * Every total is for one year, so the numbers stay comparable and hosts match their events. Events are
+ * the primary source: an unpublished event year rejects, and the other resources follow its year.
+ */
 export async function bmPlayaStats(year: number) {
   const warnings: string[] = [];
-  const unavailable = (name: string) => {
-    warnings.push(`${name} totals unavailable; statistics are partial.`);
-    return { total: null, availability: { state: "unavailable" as const, source: "https://api.burningman.org" } };
+  const missing = (name: string) => (error: unknown) => {
+    const unpublished = error instanceof BurningManApiError && error.status === 404;
+    warnings.push(
+      unpublished
+        ? `${name} totals not published for ${year}; statistics are partial.`
+        : `${name} totals unavailable; statistics are partial.`,
+    );
+    const state = unpublished ? ("not_published" as const) : ("unavailable" as const);
+    return { total: null, availability: { state, source: "https://api.burningman.org" } };
   };
   const [events, camps, art, vehicles] = await Promise.all([
     listBmEvents({ year, limit: Number.MAX_SAFE_INTEGER }),
-    year >= 2015 ? listBmCamps({ year }).catch(() => unavailable("Camp")) : null,
-    year >= 2015 ? listBmArt({ year }).catch(() => unavailable("Art")) : null,
-    year >= 2026 ? listBmMutantVehicles({ year }).catch(() => unavailable("Mutant vehicle")) : null,
+    year >= 2015 ? listBmCamps({ year }).catch(missing("Camp")) : null,
+    year >= 2015 ? listBmArt({ year }).catch(missing("Art")) : null,
+    year >= 2026 ? listBmMutantVehicles({ year }).catch(missing("Mutant vehicle")) : null,
   ]);
   const types = new Map<string, number>();
   const hours = new Map<number, number>();

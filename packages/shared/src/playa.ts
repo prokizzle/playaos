@@ -23,6 +23,13 @@ export { playaArtSchema, playaCampSchema, playaEventSchema, playaMutantVehicleSc
 
 export class BurningManApiError extends Error {
   override name = "BurningManApiError";
+  constructor(
+    message: string,
+    /** The upstream HTTP status, when Burning Man answered with one. */
+    readonly status?: number,
+  ) {
+    super(message);
+  }
 }
 
 export interface PlayaData<T> {
@@ -38,7 +45,30 @@ export function currentBmYear(now = new Date()): number {
   return now.getUTCFullYear();
 }
 
+/**
+ * Run a Burning Man read for the caller's year, or for the latest published year when it is omitted.
+ *
+ * Burning Man answers 404 for a year it has not published, which is normal for the first months of a
+ * calendar year. Only that 404 moves an omitted year back, and only by one year. Every other failure,
+ * and any failure for an explicit year, rejects. A published but empty year is an answer, not a
+ * reason to go back. `read` must report the year it was given.
+ */
+export async function readBmYear<T>(year: number | undefined, read: (year: number) => Promise<T>): Promise<T> {
+  if (year !== undefined) return read(year);
+  const current = currentBmYear();
+  try {
+    return await read(current);
+  } catch (error) {
+    if (!(error instanceof BurningManApiError) || error.status !== 404) throw error;
+    return read(current - 1);
+  }
+}
+
 let cache: { key: string; cache: PlayaCache } | undefined;
+
+/** The library does not cache failures, so an unpublished year would be requested on every call. */
+const UNPUBLISHED_MS = 10 * 60 * 1000;
+const unpublishedUntil = new Map<string, number>();
 
 /** One cache per process, rebuilt if the API key changes. The key is read on every call. */
 function getCache(): PlayaCache {
@@ -60,6 +90,7 @@ function toPlayaOsError(error: unknown, invalidInput: string): unknown {
     case "unavailable":
       return new BurningManApiError(
         error.status ? `Burning Man API unavailable (${error.status})` : "Burning Man data unavailable",
+        error.status,
       );
     case "too_large":
       return new BurningManApiError("Burning Man response exceeds cache limit");
@@ -76,10 +107,18 @@ export async function fetchPlayaResource<R extends PlayaResource>(
   resource: R,
   year: number,
 ): Promise<PlayaData<PlayaResources[R]>> {
+  const playaCache = getCache();
+  const key = `${resource}:${year}`;
+  if ((unpublishedUntil.get(key) ?? 0) > Date.now()) {
+    throw new BurningManApiError("Burning Man API unavailable (404)", 404);
+  }
   try {
-    const { items, fetchedAt, stale } = await getCache().list(resource, year);
+    const { items, fetchedAt, stale } = await playaCache.list(resource, year);
     return { items, source: SOURCE, fetchedAt, stale };
   } catch (error) {
+    if (error instanceof PlayaApiError && error.status === 404) {
+      unpublishedUntil.set(key, Date.now() + UNPUBLISHED_MS);
+    }
     throw toPlayaOsError(error, "Invalid Burning Man year for this resource");
   }
 }
@@ -97,4 +136,5 @@ export async function fetchPlayaRecord<R extends PlayaResource>(resource: R, uid
 /** Test isolation; production caches live only for the lifetime of the process. */
 export function __resetPlayaCaches(): void {
   cache = undefined;
+  unpublishedUntil.clear();
 }

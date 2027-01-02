@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mockListBmEvents = vi.fn();
 const mockListBmArt = vi.fn();
@@ -18,7 +18,6 @@ function page(items: unknown[]) {
 }
 
 vi.mock("@playa-os/db", () => ({
-  currentBmYear: () => 2026,
   listBmEvents: (...args: unknown[]) => mockListBmEvents(...args),
   listBmArt: (...args: unknown[]) => mockListBmArt(...args),
   getBmEventByUid: (...args: unknown[]) => mockGetBmEventByUid(...args),
@@ -33,7 +32,6 @@ vi.mock("./burning-man.js", () => ({
   listBmCamps: (...args: unknown[]) => mockListBmCamps(...args),
   listBmMutantVehicles: (...args: unknown[]) => mockListVehicles(...args),
   getBmRecordByUid: (...args: unknown[]) => mockGetBmRecord(...args),
-  currentBmYear: () => 2026,
   listBmEvents: (...args: unknown[]) => mockListBmEvents(...args),
   listBmArt: (...args: unknown[]) => mockListBmArt(...args),
   getBmEventByUid: (...args: unknown[]) => mockGetBmEventByUid(...args),
@@ -41,6 +39,13 @@ vi.mock("./burning-man.js", () => ({
 }));
 
 import { fetchResource, searchResources } from "./public-search";
+
+beforeEach(() => {
+  vi.setSystemTime(new Date("2026-08-30T00:00:00Z"));
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 describe("searchResources", () => {
   beforeEach(() => {

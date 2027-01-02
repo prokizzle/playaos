@@ -1,6 +1,6 @@
 import { McpServer } from "@modelcontextprotocol/server";
 import { BurningManApiError } from "@playa-os/shared/playa";
-import { beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 const { events, art, camps, stats, directory, listings, vehicles, record } = vi.hoisted(() => ({
   vehicles: vi.fn(),
@@ -13,7 +13,6 @@ const { events, art, camps, stats, directory, listings, vehicles, record } = vi.
   listings: vi.fn(),
 }));
 vi.mock("./burning-man.js", () => ({
-  currentBmYear: () => 2026,
   describeAvailability: () => "Fetched official data at test-time",
   listBmEvents: events,
   listBmArt: art,
@@ -45,7 +44,11 @@ function tools() {
     }
   )._registeredTools;
 }
+afterEach(() => {
+  vi.useRealTimers();
+});
 beforeEach(() => {
+  vi.setSystemTime(new Date("2026-08-30T00:00:00Z"));
   vi.clearAllMocks();
   for (const mock of [events, art, camps, vehicles])
     mock.mockResolvedValue({ items: [], total: 0, availability: { state: "ok" } });

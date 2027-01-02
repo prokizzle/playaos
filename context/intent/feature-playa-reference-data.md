@@ -10,6 +10,7 @@ Conversational discovery is useful without maintaining a second festival-guide a
 
 ## Acceptance Criteria
 - [x] Assistants can search all four official resource types for an explicit supported year.
+- [x] A question without a year uses the latest year Burning Man has published, and the answer says which year that is. An explicit year is never changed.
 - [x] Assistants can retrieve an individual record and distinguish not-found from unavailable.
 - [x] All matching records are reachable through pagination, with totals and a next page indicator.
 - [x] Art can be narrowed by category, program, tours and volunteer needs; vehicles by tag.
@@ -34,5 +35,5 @@ The public website no longer offers event/art catalogs. Assistants can still sho
 
 ## Status
 - **Created**: 2026-08-04 (Phase: Intent)
-- **Updated**: 2026-10-22 (playa-sa6; playa-3lg)
+- **Updated**: 2027-01-02 (default year); 2026-10-22 (playa-sa6; playa-3lg)
 - **Status**: Active — MCP discovery; background sync retired in production (playa-sa6).

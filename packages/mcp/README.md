@@ -108,7 +108,8 @@ reference data and do not require a camp API key.
 Official data is fetched on demand with a bounded process-local cache (1h fresh, at most 24h stale on failed refresh). Set server-only `BURNING_MAN_API_KEY` on the hosted API deployment. Notes disclose fetch time and stale status; unavailable sources produce tool errors. Semantic similarity tools are retired.
 
 List/search tools cap responses at 50 rows and surface a `note` when Burning Man data for a year
-has no published records yet. Public list/search tools return plain JSON; they do not carry
+has no published records yet. Without a `year`, official data comes from the latest year Burning Man
+has published (the current year, or the previous one), and the response reports the year used. Public list/search tools return plain JSON; they do not carry
 ChatGPT widget `_meta`. Interactive widgets are registered separately for the personal-account
 packing tools.
 

@@ -36,8 +36,8 @@ marked `readOnlyHint: true`, and `playaos_send_email` is the only one marked
 ### P2 — Public gift-layer read
 > "Using PlayaOS, what art installations are on the playa this year?"
 
-**Expect:** `playaos_list_art` returns installations for the current Burning Man year as
-structured data (not a card — list/search tools return plain JSON; the one interactive
+**Expect:** `playaos_list_art` returns installations for the latest published Burning Man
+year, reported as `year`, as structured data (not a card — list/search tools return plain JSON; the one interactive
 tool is covered in P2b below).
 
 ### P2b — Interactive packing-item card
